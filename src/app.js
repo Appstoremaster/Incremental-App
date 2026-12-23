@@ -8,6 +8,11 @@ import {
   ABILITY_MAX_LEVEL,
   RESEARCH_MAX_LEVEL,
   REPORT_MIN_MS,
+  ITEMS,
+  DECORATIONS,
+  DECO_MAX_PLACED,
+  INCUBATOR,
+  LEGENDARY_EGG,
 } from "./data.js";
 import * as G from "./game.js";
 
@@ -86,6 +91,16 @@ function hasResearchNews(report) {
   );
 }
 
+function effectText(effects = {}) {
+  const parts = [];
+  if (effects.workPct) parts.push(`+${effects.workPct} % Münzen bei Arbeit`);
+  if (effects.focusPct) parts.push(`+${effects.focusPct} % Fokus-Regeneration`);
+  if (effects.lootPct) parts.push(`+${effects.lootPct} % Beute im Wildpfad`);
+  if (effects.atk) parts.push(`+${effects.atk} Angriff`);
+  if (effects.hp) parts.push(`+${effects.hp} Herz`);
+  return parts.join(" · ");
+}
+
 /* ---------- Forschungstexte ---------- */
 
 function researchEffectText(lineId, level) {
@@ -134,7 +149,7 @@ function renderEggStation() {
   const epicText = pity.epicIn <= 1 ? "im nächsten Ei" : `in ${pity.epicIn} Eiern`;
   const dots = SPECIES.map(
     (sp) =>
-      `<span class="species-dot ${found.has(sp.id) ? "found" : ""}" title="${esc(sp.name)}${
+      `<span class="species-dot ${found.has(sp.id) ? "found" : ""} ${sp.rarity === "legendary" ? "legendary" : ""}" title="${esc(sp.name)}${
         found.has(sp.id) ? " – entdeckt" : " – noch nicht entdeckt"
       }">${found.has(sp.id) ? sp.emoji : "·"}</span>`
   ).join("");
@@ -142,9 +157,11 @@ function renderEggStation() {
     <section class="egg-panel">
       <div class="egg-art" aria-hidden="true">🥚</div>
       <div class="egg-info">
-        <div class="eyebrow">Brutstube</div>
+        <div class="eyebrow">Eierladen</div>
         <h2>Ein neues Ei?</h2>
-        <p class="egg-copy">Jedes Ei kostet mehr als das letzte. Doppelte Tiere geben Trainingsmarken.</p>
+        <p class="egg-copy">Jedes Ei kostet mehr als das letzte. Doppelte Tiere geben Trainingsmarken.${
+          state.incubator?.owned ? " Eier wandern zuerst in den Brutkasten." : ""
+        }</p>
         <div class="egg-meta">
           <span><strong>${distinct} / ${SPECIES.length}</strong> Arten entdeckt</span>
           <span class="dot-sep">·</span>
@@ -160,6 +177,83 @@ function renderEggStation() {
         }><span>Ei kaufen</span><span class="btn-price">${fmtInt(price)} 🪙</span></button>
         <span class="odds">70 % häufig · 25 % selten · 5 % episch</span>
       </div>
+    </section>`;
+}
+
+function renderIncubatorPanel() {
+  const owned = !!state.incubator?.owned;
+  const queue = state.incubator?.queue || [];
+  const legendaries = SPECIES.filter((sp) => sp.rarity === "legendary");
+  const legendaryNames = legendaries.map((sp) => sp.name).join(", ");
+  let body = "";
+  if (!owned) {
+    body = `
+      <p class="egg-copy">Der Brutkasten brütet gekaufte Eier in Echtzeit aus – auch offline. Ohne Brutkasten schlüpft ein Ei sofort.</p>
+      <div class="incubator-buy">
+        <button class="btn primary" data-action="buy-incubator" data-need-coins="${INCUBATOR.price}" ${
+          state.coins + 1e-9 < INCUBATOR.price ? "disabled" : ""
+        }><span>🪺 Brutkasten kaufen</span><span class="btn-price">${fmtInt(INCUBATOR.price)} 🪙</span></button>
+        <span class="odds">Bis zu ${INCUBATOR.maxQueue} Eier · ${fmtDuration(INCUBATOR.hatchMs)} pro Ei</span>
+      </div>`;
+  } else {
+    const queueFull = queue.length >= INCUBATOR.maxQueue;
+    const rows = queue.length
+      ? `<ul class="queue-list">${queue
+          .map((egg, i) => {
+            const label = egg.kind === "legendary" ? "Legendäres Ei" : `${RARITIES[egg.rarity].label}es Ei`;
+            const pct = i === 0 ? Math.max(0, Math.min(100, 100 * (1 - egg.remainingMs / Math.max(1, egg.totalMs)))) : 0;
+            return `<li class="queue-row ${i === 0 ? "active" : ""}">
+              <span class="queue-icon" aria-hidden="true">${egg.kind === "legendary" ? "✨" : "🥚"}</span>
+              <div class="queue-main">
+                <div class="queue-top"><strong>${label}</strong><span class="queue-state">${
+                  i === 0 ? `<span data-incubator-remaining>noch ${fmtDuration(egg.remainingMs)}</span>` : "wartet"
+                }</span></div>
+                ${i === 0 ? `<div class="bar"><div class="bar-fill" data-incubator-fill style="width:${pct.toFixed(1)}%"></div></div>` : ""}
+              </div>
+            </li>`;
+          })
+          .join("")}</ul>`
+      : `<p class="egg-copy">Gerade brütet kein Ei. Kaufe ein Ei oben oder ein legendäres Ei darunter.</p>`;
+    body = `
+      ${rows}
+      <div class="incubator-foot">
+        <button class="btn gold" data-action="buy-legendary-egg" ${
+          queueFull ? "" : `data-need-coins="${LEGENDARY_EGG.price}"`
+        } ${
+          queueFull || state.coins + 1e-9 < LEGENDARY_EGG.price ? "disabled" : ""
+        }><span>✨ Legendäres Ei kaufen</span><span class="btn-price">${fmtInt(LEGENDARY_EGG.price)} 🪙</span></button>
+        <span class="odds">${
+          queueFull ? `Brutkasten voll (${queue.length}/${INCUBATOR.maxQueue})` : `Schlüpft nach ${fmtDuration(LEGENDARY_EGG.hatchMs)}`
+        } · ${esc(legendaryNames)}</span>
+      </div>`;
+  }
+  return `
+    <section class="incubator-panel ${owned ? "is-owned" : ""}" aria-labelledby="incubator-title">
+      <div class="incubator-icon" aria-hidden="true">🪺</div>
+      <div class="incubator-info">
+        <div class="eyebrow">Im Eierladen</div>
+        <h2 id="incubator-title">Brutkasten <span class="status-chip ${owned ? "running" : "locked"}">${
+          owned ? (queue.length ? `${queue.length} ${queue.length === 1 ? "Ei" : "Eier"} im Kasten` : "bereit") : "noch nicht gekauft"
+        }</span></h2>
+        ${body}
+      </div>
+    </section>`;
+}
+
+function renderRunDock() {
+  const entries = G.availableRunAnimals(state);
+  const ready = entries.filter((e) => e.canRun).length;
+  return `
+    <section class="run-dock" aria-labelledby="run-dock-title">
+      <div class="run-dock-icon" aria-hidden="true">🌲</div>
+      <div class="run-dock-copy">
+        <div class="eyebrow">Roguelite-Run</div>
+        <h2 id="run-dock-title">Wildpfad</h2>
+        <p>Drei Kämpfe, Beute und Trainingsmarken. ${ready} von ${entries.length} ${
+          entries.length === 1 ? "Tier ist" : "Tieren sind"
+        } bereit (1 Fokus pro Lauf).</p>
+      </div>
+      <button class="btn gold" data-action="open-run-hub">Run-Zugang öffnen</button>
     </section>`;
 }
 
@@ -224,6 +318,17 @@ function renderAnimalCard(animal) {
   const canRun = animal.focus >= 1 - 1e-9;
   const isOpen = openAbilities.has(animal.id);
   const name = esc(animal.name);
+  const stats = G.combatStatsFor(state, animal.id) || { hp: sp.hp, atk: sp.atk };
+  const ownedItems = state.items?.owned || [];
+  const equippedId = G.equippedItemId(state, animal.id);
+  const equipped = equippedId ? G.getItem(equippedId) : null;
+  const itemOptions = ownedItems
+    .map((id) => {
+      const item = G.getItem(id);
+      if (!item) return "";
+      return `<option value="${item.id}" ${equippedId === item.id ? "selected" : ""}>${item.icon} ${esc(item.name)}</option>`;
+    })
+    .join("");
   return `
     <article class="animal-card" style="--c1:${sp.palette.from};--c2:${sp.palette.to};--ink:${sp.palette.ink}">
       <div class="animal-top">
@@ -241,9 +346,13 @@ function renderAnimalCard(animal) {
         <div class="status-badge ${animal.mode}">${animal.mode === "work" ? "🌾 arbeitet" : "🌙 ruht"}</div>
       </div>
       <div class="stat-row">
-        <span>❤️ Herz <strong>${sp.hp}</strong></span>
-        <span>⚔️ Biss <strong>${sp.atk}</strong></span>
-        <span>🍀 Art <strong>${sp.rarity === "epic" ? "episch" : sp.rarity === "rare" ? "selten" : "häufig"}</strong></span>
+        <span>❤️ Herz <strong>${stats.hp}</strong>${
+          stats.hp !== sp.hp ? `<small class="stat-bonus">+${stats.hp - sp.hp}</small>` : ""
+        }</span>
+        <span>⚔️ Biss <strong>${stats.atk}</strong>${
+          stats.atk !== sp.atk ? `<small class="stat-bonus">+${stats.atk - sp.atk}</small>` : ""
+        }</span>
+        <span>🍀 Art <strong>${esc(RARITIES[sp.rarity].label.toLowerCase())}</strong></span>
       </div>
       <div class="focus-row">
         <span class="focus-label">✨ Fokus</span>
@@ -254,6 +363,17 @@ function renderAnimalCard(animal) {
         <button class="mode-btn ${animal.mode === "work" ? "active" : ""}" data-action="set-mode" data-animal="${animal.id}" data-mode="work" aria-pressed="${animal.mode === "work"}">🌾 Arbeiten</button>
         <button class="mode-btn ${animal.mode === "rest" ? "active" : ""}" data-action="set-mode" data-animal="${animal.id}" data-mode="rest" aria-pressed="${animal.mode === "rest"}">☕ Ruhen</button>
       </div>
+      <div class="item-row">
+        <label class="item-row-label" for="item-${animal.id}">🎒 Item</label>
+        <select class="item-select" id="item-${animal.id}" data-animal-item="${animal.id}" ${
+          ownedItems.length ? "" : "disabled"
+        }>
+          <option value="">Kein Item</option>${itemOptions}
+        </select>
+      </div>
+      <p class="item-effect-line ${equipped ? "" : "muted"}">${
+        equipped ? `${equipped.icon} ${esc(effectText(equipped.effects))}` : ownedItems.length ? "Kein Item angelegt." : "Items im Ausstatter unten kaufen."
+      }</p>
       <button class="btn run-btn" data-action="start-run" data-animal="${animal.id}" data-run-animal="${animal.id}" ${
         canRun ? "" : "disabled"
       }>
@@ -406,6 +526,85 @@ function renderStudy() {
     </section>`;
 }
 
+function renderItemShop() {
+  const owned = state.items?.owned || [];
+  const rows = ITEMS.map((item) => {
+    const has = owned.includes(item.id);
+    const wornByAnimalId = has
+      ? Object.entries(state.items.equipped || {}).find(([, itemId]) => itemId === item.id)?.[0]
+      : null;
+    const wearer = wornByAnimalId ? state.animals.find((a) => a.id === wornByAnimalId) : null;
+    return `
+      <div class="shop-row ${has ? "is-owned" : ""}">
+        <span class="shop-icon" aria-hidden="true">${item.icon}</span>
+        <div class="shop-main">
+          <strong>${esc(item.name)}</strong>
+          <span class="shop-desc">${esc(item.desc)}</span>
+          <span class="shop-effect">${esc(effectText(item.effects))}</span>
+        </div>
+        <div class="shop-side">${
+          has
+            ? `<span class="status-chip ${wearer ? "running" : "idle"}">${wearer ? `bei ${esc(wearer.name)}` : "im Lager"}</span>`
+            : `<button class="btn small gold" data-action="buy-item" data-item="${item.id}" data-need-coins="${item.price}" ${
+                state.coins + 1e-9 < item.price ? "disabled" : ""
+              }><span>Kaufen</span><span class="btn-sub">${fmtInt(item.price)} 🪙</span></button>`
+        }</div>
+      </div>`;
+  }).join("");
+  return `
+    <section class="panel shop-panel" aria-labelledby="item-shop-title">
+      <div class="section-head">
+        <div>
+          <h2 id="item-shop-title">🛍️ Ausstatter · Items</h2>
+          <p>Items einmal kaufen und in der Tierkarte anlegen. Sie wirken nur beim Träger.</p>
+        </div>
+        <span class="count-chip">${owned.length} / ${ITEMS.length}</span>
+      </div>
+      <div class="shop-list">${rows}</div>
+    </section>`;
+}
+
+function renderDecoShop() {
+  const owned = state.decorations?.owned || [];
+  const placed = state.decorations?.placed || [];
+  const rows = DECORATIONS.map((deco) => {
+    const has = owned.includes(deco.id);
+    const isPlaced = placed.includes(deco.id);
+    const full = !isPlaced && placed.length >= DECO_MAX_PLACED;
+    return `
+      <div class="shop-row ${has ? "is-owned" : ""}">
+        <span class="shop-icon" aria-hidden="true">${deco.icon}</span>
+        <div class="shop-main">
+          <strong>${esc(deco.name)}</strong>
+          <span class="shop-desc">${esc(deco.desc)}</span>
+          <span class="shop-effect">${esc(effectText(deco.effects))}</span>
+        </div>
+        <div class="shop-side">${
+          has
+            ? `<button class="btn small ${isPlaced ? "toggle-on" : "ghost"}" data-action="toggle-decoration" data-deco="${deco.id}" ${
+                full ? "disabled" : ""
+              } title="${full ? `Höchstens ${DECO_MAX_PLACED} Stücke aufgestellt` : ""}">${
+                isPlaced ? "Aufgestellt ✓" : full ? "Hof voll" : "Aufstellen"
+              }</button>`
+            : `<button class="btn small gold" data-action="buy-decoration" data-deco="${deco.id}" data-need-coins="${deco.price}" ${
+                state.coins + 1e-9 < deco.price ? "disabled" : ""
+              }><span>Kaufen</span><span class="btn-sub">${fmtInt(deco.price)} 🪙</span></button>`
+        }</div>
+      </div>`;
+  }).join("");
+  return `
+    <section class="panel shop-panel" aria-labelledby="deco-shop-title">
+      <div class="section-head">
+        <div>
+          <h2 id="deco-shop-title">🌼 Hof-Deko</h2>
+          <p>Bis zu ${DECO_MAX_PLACED} Stücke aufstellen. Jedes aufgestellte Stück gibt einen kleinen Hofbonus.</p>
+        </div>
+        <span class="count-chip">${placed.length} / ${DECO_MAX_PLACED} aufgestellt</span>
+      </div>
+      <div class="shop-list">${rows}</div>
+    </section>`;
+}
+
 function renderProtoBar() {
   return `
     <footer class="proto-bar">
@@ -426,6 +625,8 @@ function renderApp() {
     `<div class="layout">
       <section class="farm-col">
         ${renderEggStation()}
+        ${renderIncubatorPanel()}
+        ${renderRunDock()}
         <div class="section-head">
           <div>
             <h2>Dein Hof</h2>
@@ -436,7 +637,8 @@ function renderApp() {
         <div class="animal-grid">${state.animals.map(renderAnimalCard).join("")}</div>
       </section>
       <aside class="study-col">${renderStudy()}</aside>
-    </div>` +
+    </div>
+    <div class="extra-grid">${renderItemShop()}${renderDecoShop()}</div>` +
     renderProtoBar();
 }
 
@@ -483,6 +685,17 @@ function updateLive() {
     const animal = state.animals.find((a) => a.id === btn.dataset.runAnimal);
     btn.disabled = !animal || animal.focus < 1 - 1e-9;
   });
+
+  const frontEgg = state.incubator?.queue?.[0];
+  if (frontEgg) {
+    const fill = document.querySelector("[data-incubator-fill]");
+    const rem = document.querySelector("[data-incubator-remaining]");
+    if (fill) {
+      const pct = Math.max(0, Math.min(100, 100 * (1 - frontEgg.remainingMs / Math.max(1, frontEgg.totalMs))));
+      fill.style.width = pct.toFixed(2) + "%";
+    }
+    if (rem) rem.textContent = `noch ${fmtDuration(frontEgg.remainingMs)}`;
+  }
 }
 
 /* ---------- Modale ---------- */
@@ -546,6 +759,22 @@ function showReportModal(report, opts = {}) {
     ? `<span class="report-sub">${focusRows.map((r) => `${esc(r.name)} +${fmtFocus(r.gain)}`).join(" · ")}</span>`
     : "";
 
+  const hatchRows = (report.incubatorHatched || []).map((h) =>
+    h.isNew
+      ? `🥚 ${h.name} ist geschlüpft – neue Art!`
+      : `🥚 ${h.name} ist geschlüpft – doppelt, +${h.tokensGained} Trainingsmarken`
+  );
+  const hatchShown = hatchRows.slice(0, 5);
+  const hatchMore = hatchRows.length - hatchShown.length;
+  const hatchHtml = hatchRows.length
+    ? `<div class="report-card research-card">
+        <span class="report-icon" aria-hidden="true">🪺</span>
+        <small>Brutkasten</small>
+        <ul class="report-list">${hatchShown.map((r) => `<li>${esc(r)}</li>`).join("")}</ul>
+        ${hatchMore > 0 ? `<span class="report-more">… und ${hatchMore} weitere</span>` : ""}
+      </div>`
+    : "";
+
   const timeLine = capped
     ? `Du warst ${fmtDuration(away)} weg. Angerechnet wurden <strong>12 Std. 0 Min.</strong> – mehr gibt das Offline-Fenster nicht her.`
     : `Du warst ${fmtDuration(away)} weg. Der Hof hat in dieser Zeit ruhig weitergemacht.`;
@@ -584,6 +813,7 @@ function showReportModal(report, opts = {}) {
         <small>Forschung</small>
         ${researchHtml}
       </div>
+      ${hatchHtml}
       <p class="muted center report-foot">Nichts geht verloren. Was als Nächstes passiert, entscheidest du jetzt.</p>
       <button class="btn primary wide" data-action="close-modal" data-autofocus>Zum Hof</button>
     `,
@@ -592,7 +822,32 @@ function showReportModal(report, opts = {}) {
   updateLive();
 }
 
+function showQueuedEggModal(result) {
+  const rarity = RARITIES[result.rarity];
+  const waitMs = result.egg?.remainingMs ?? (result.rarity === "legendary" ? LEGENDARY_EGG.hatchMs : INCUBATOR.hatchMs);
+  openModal(
+    `
+      <div class="eyebrow">Im Brutkasten</div>
+      <div class="big-emoji egg-glow ${result.rarity}" aria-hidden="true">${result.rarity === "legendary" ? "✨" : "🥚"}</div>
+      <h2>${result.rarity === "legendary" ? "Legendäres Ei" : `${rarity.label}es Ei`}</h2>
+      <div class="tag-row center"><span class="rarity-tag ${result.rarity}">${rarity.label}</span></div>
+      <p class="ability-lead">Das Ei liegt im Brutkasten – Schlupf in <strong>${fmtDuration(waitMs)}</strong></p>
+      <p class="small-note">${
+        result.rarity === "legendary"
+          ? "Daraus schlüpft eines der legendären Tiere."
+          : "Der Brutkasten brütet die Eier nacheinander aus – auch offline."
+      }</p>
+      ${result.rarity !== "legendary" ? `<p class="price-note">Nächstes Ei: <strong>${fmtInt(G.eggPrice(state))} 🪙</strong></p>` : ""}
+      <button class="btn primary wide" data-action="close-modal" data-autofocus>Alles klar!</button>`,
+    "egg-modal"
+  );
+}
+
 function showEggModal(result) {
+  if (result.queued) {
+    showQueuedEggModal(result);
+    return;
+  }
   const sp = result.species;
   const rarity = RARITIES[result.rarity];
   let body = "";
@@ -699,6 +954,41 @@ function handleBuyEgg() {
   showEggModal(result);
 }
 
+function openRunHub() {
+  const entries = G.availableRunAnimals(state);
+  const rows = entries
+    .map(({ animal, species, canRun, reason }) => {
+      const stats = G.combatStatsFor(state, animal.id) || { hp: species.hp, atk: species.atk };
+      const itemId = G.equippedItemId(state, animal.id);
+      const item = itemId ? G.getItem(itemId) : null;
+      return `
+        <div class="run-entry ${canRun ? "" : "is-tired"}">
+          <span class="run-entry-icon" aria-hidden="true">${species.emoji}</span>
+          <div class="run-entry-main">
+            <strong>${esc(animal.name)}</strong>
+            <span class="run-entry-meta">${esc(species.name)} · ❤️ ${stats.hp} · ⚔️ ${stats.atk} · ✨ ${fmtFocus(animal.focus)}${
+              item ? ` · ${item.icon} ${esc(item.name)}` : ""
+            }</span>
+            ${canRun ? "" : `<span class="run-entry-reason">${esc(reason)}</span>`}
+          </div>
+          <button class="btn small gold" data-action="start-run" data-animal="${animal.id}" data-run-animal="${animal.id}" ${
+            canRun ? "" : "disabled"
+          }>🌲 Starten</button>
+        </div>`;
+    })
+    .join("");
+  openModal(
+    `
+      <div class="eyebrow">Roguelite-Run · Zugang</div>
+      <h2>🌲 Wildpfad</h2>
+      <p class="muted">Wähle ein Tier mit mindestens 1 Fokus. Drei Kämpfe warten auf dich. Sieg und Niederlage bringen Münzen und Trainingsmarken; der erste Sieg schaltet die Forschung „Kräuterkunde“ frei.</p>
+      <div class="run-entry-list">${rows}</div>
+      <p class="small-note">Tipp: Items und Hof-Deko erhöhen Werte und Beute. Fokus lädt sich mit der Zeit wieder auf.</p>
+      <div class="modal-actions"><button class="btn ghost" data-action="close-modal">Schließen</button></div>`,
+    "run-hub-modal"
+  );
+}
+
 document.addEventListener("click", (event) => {
   const el = event.target.closest("[data-action]");
   if (!el) return;
@@ -770,6 +1060,68 @@ document.addEventListener("click", (event) => {
     case "buy-egg":
       handleBuyEgg();
       break;
+    case "open-run-hub":
+      openRunHub();
+      break;
+    case "buy-incubator": {
+      const result = G.buyIncubator(state);
+      if (!result.ok) {
+        toast(result.msg);
+        break;
+      }
+      G.saveState(state);
+      renderApp();
+      updateLive();
+      toast("Brutkasten gekauft – Eier schlüpfen jetzt im Brutkasten.");
+      break;
+    }
+    case "buy-legendary-egg": {
+      const result = G.buyLegendaryEgg(state);
+      if (!result.ok) {
+        toast(result.msg);
+        break;
+      }
+      G.saveState(state);
+      renderApp();
+      updateLive();
+      showQueuedEggModal(result);
+      break;
+    }
+    case "buy-item": {
+      const result = G.buyItem(state, el.dataset.item);
+      if (!result.ok) {
+        toast(result.msg);
+        break;
+      }
+      G.saveState(state);
+      renderApp();
+      updateLive();
+      toast(`${result.item.icon} ${result.item.name} gekauft – lege es in der Tierkarte an.`);
+      break;
+    }
+    case "buy-decoration": {
+      const result = G.buyDecoration(state, el.dataset.deco);
+      if (!result.ok) {
+        toast(result.msg);
+        break;
+      }
+      G.saveState(state);
+      renderApp();
+      updateLive();
+      toast(`${result.decoration.icon} ${result.decoration.name} gekauft – jetzt aufstellen.`);
+      break;
+    }
+    case "toggle-decoration": {
+      const result = G.toggleDecoration(state, el.dataset.deco);
+      if (!result.ok) {
+        toast(result.msg);
+        break;
+      }
+      G.saveState(state);
+      renderApp();
+      updateLive();
+      break;
+    }
     case "simulate-offline":
       demoOffline();
       break;
@@ -813,6 +1165,18 @@ app.addEventListener(
   true
 );
 
+app.addEventListener("change", (event) => {
+  const select = event.target.closest ? event.target.closest("[data-animal-item]") : null;
+  if (!select) return;
+  const animalId = select.dataset.animalItem;
+  const itemId = select.value;
+  const result = itemId ? G.equipItem(state, animalId, itemId) : G.unequipItem(state, animalId);
+  if (!result.ok) toast(result.msg);
+  G.saveState(state);
+  renderApp();
+  updateLive();
+});
+
 /* ---------- Mini-Lauf ---------- */
 
 function handleStartRun(animalId) {
@@ -823,6 +1187,7 @@ function handleStartRun(animalId) {
     return;
   }
   G.saveState(state);
+  if (modalRoot.hasChildNodes()) modalRoot.innerHTML = "";
   renderApp();
   updateLive();
   beginBattle(result.animal, result.species);
@@ -830,16 +1195,18 @@ function handleStartRun(animalId) {
 
 function beginBattle(animal, species) {
   const values = G.getAbilityValues(state, species.id);
+  const stats = G.combatStatsFor(state, animal.id) || { hp: species.hp, atk: species.atk };
   battle = {
     animalId: animal.id,
     animalName: animal.name,
     species,
+    atk: stats.atk,
     values,
     stageIndex: 0,
     combatTime: 0,
     hero: {
-      hp: species.hp,
-      maxHp: species.hp,
+      hp: stats.hp,
+      maxHp: stats.hp,
       shield: 0,
       shieldUntil: 0,
       buffPct: 0,
@@ -1132,7 +1499,7 @@ function battleTick() {
     battle.heroTimer += every;
     if (battle.heroTimer < 0) battle.heroTimer = every;
     const mult = hero.buffUntil > t ? 1 + hero.buffPct / 100 : 1;
-    const dmg = Math.max(1, Math.round(battle.species.atk * mult));
+    const dmg = Math.max(1, Math.round(battle.atk * mult));
     addLog(`${battle.animalName} greift an: ${dmg} Schaden.`);
     damageEnemy(dmg);
     if (battle.transitionMs > 0 || battle.ended) {
@@ -1229,11 +1596,20 @@ overlayRoot.addEventListener("click", (event) => {
 
 /* ---------- Zeit und Speichern ---------- */
 
+function announceHatches(report) {
+  const hatched = report?.incubatorHatched || [];
+  if (!hatched.length) return;
+  const last = hatched[hatched.length - 1];
+  toast(last.isNew ? `🥚 ${last.name} ist geschlüpft – neue Art!` : `🥚 ${last.name} doppelt · +${last.tokensGained} Marken`);
+}
+
 function onTick() {
   if (document.hidden) return;
   const report = G.settle(state, Date.now());
   if (report.creditedMs >= REPORT_MIN_MS) queueReport(report);
-  if (hasResearchNews(report)) renderApp();
+  const hatched = (report.incubatorHatched || []).length > 0;
+  if (hasResearchNews(report) || hatched) renderApp();
+  announceHatches(report);
   updateLive();
 }
 
@@ -1246,7 +1622,9 @@ function onVisibility() {
   }
   const report = G.settle(state, Date.now());
   if (report.creditedMs >= REPORT_MIN_MS) queueReport(report);
-  if (hasResearchNews(report)) renderApp();
+  const hatched = (report.incubatorHatched || []).length > 0;
+  if (hasResearchNews(report) || hatched) renderApp();
+  announceHatches(report);
   updateLive();
   G.saveState(state);
 }

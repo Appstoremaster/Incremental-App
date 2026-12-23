@@ -17,11 +17,19 @@ import {
   PITY_EPIC,
   DUPLICATE_TOKENS,
   RUN,
+  INCUBATOR,
+  LEGENDARY_EGG,
+  ITEMS,
+  DECORATIONS,
+  DECO_MAX_PLACED,
 } from "./data.js";
 
 const SAVE_KEY = "mooswinkel-save-v1";
 const speciesById = new Map(SPECIES.map((s) => [s.id, s]));
 const lineById = new Map(RESEARCH_LINES.map((l) => [l.id, l]));
+const itemById = new Map(ITEMS.map((it) => [it.id, it]));
+const decoById = new Map(DECORATIONS.map((d) => [d.id, d]));
+const EGG_RARITIES = ["common", "rare", "epic"];
 
 export function uid() {
   return Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
@@ -33,6 +41,14 @@ export function getSpecies(id) {
 
 export function getLine(id) {
   return lineById.get(id);
+}
+
+export function getItem(id) {
+  return itemById.get(id) || null;
+}
+
+export function getDecoration(id) {
+  return decoById.get(id) || null;
 }
 
 function emptySlot() {
@@ -62,12 +78,16 @@ export function newState() {
     sinceRare: 0,
     sinceEpic: 0,
     miniRunsWon: 0,
+    items: { owned: [], equipped: {} },
+    decorations: { owned: [], placed: [] },
+    incubator: { owned: false, queue: [] },
     lastUpdate: Date.now(),
     lastReport: null,
   };
 }
 
-function normalizeState(saved) {
+export function normalizeState(saved) {
+  if (!saved || typeof saved !== "object") return newState();
   const s = saved;
   s.coins = Number.isFinite(s.coins) && s.coins >= 0 ? s.coins : 80;
   s.tokens = clampInt(s.tokens, 0, 1e9, 0);
@@ -133,6 +153,64 @@ function normalizeState(saved) {
   s.sinceRare = clampInt(saved.sinceRare, 0, PITY_RARE, 0);
   s.sinceEpic = clampInt(saved.sinceEpic, 0, PITY_EPIC, 0);
   s.miniRunsWon = clampInt(saved.miniRunsWon, 0, 1e9, 0);
+
+  const rawItems = saved.items && typeof saved.items === "object" ? saved.items : {};
+  const ownedItems = [];
+  if (Array.isArray(rawItems.owned)) {
+    for (const id of rawItems.owned) {
+      if (itemById.has(id) && !ownedItems.includes(id)) ownedItems.push(id);
+    }
+  }
+  const equipped = {};
+  const usedItems = new Set();
+  const animalIds = new Set(s.animals.map((a) => a.id));
+  const rawEquipped = rawItems.equipped && typeof rawItems.equipped === "object" ? rawItems.equipped : {};
+  for (const [animalId, itemId] of Object.entries(rawEquipped)) {
+    if (!animalIds.has(animalId) || !ownedItems.includes(itemId) || usedItems.has(itemId)) continue;
+    equipped[animalId] = itemId;
+    usedItems.add(itemId);
+  }
+  s.items = { owned: ownedItems, equipped };
+
+  const rawDeco = saved.decorations && typeof saved.decorations === "object" ? saved.decorations : {};
+  const ownedDecos = [];
+  if (Array.isArray(rawDeco.owned)) {
+    for (const id of rawDeco.owned) {
+      if (decoById.has(id) && !ownedDecos.includes(id)) ownedDecos.push(id);
+    }
+  }
+  const placed = [];
+  if (Array.isArray(rawDeco.placed)) {
+    for (const id of rawDeco.placed) {
+      if (ownedDecos.includes(id) && !placed.includes(id) && placed.length < DECO_MAX_PLACED) placed.push(id);
+    }
+  }
+  s.decorations = { owned: ownedDecos, placed };
+
+  const rawInc = saved.incubator && typeof saved.incubator === "object" ? saved.incubator : {};
+  const queue = [];
+  if (rawInc.owned && Array.isArray(rawInc.queue)) {
+    for (const egg of rawInc.queue) {
+      if (queue.length >= INCUBATOR.maxQueue) break;
+      if (!egg || typeof egg !== "object") continue;
+      const kind = egg.kind === "legendary" ? "legendary" : egg.kind === "normal" ? "normal" : null;
+      const sp = speciesById.get(egg.speciesId);
+      if (!kind || !sp) continue;
+      if (kind === "legendary" ? sp.rarity !== "legendary" : !EGG_RARITIES.includes(sp.rarity)) continue;
+      if (!Number.isFinite(egg.remainingMs) || egg.remainingMs <= 0) continue;
+      const fallbackMs = kind === "legendary" ? LEGENDARY_EGG.hatchMs : INCUBATOR.hatchMs;
+      const totalMs = Math.max(egg.remainingMs, Number.isFinite(egg.totalMs) && egg.totalMs > 0 ? egg.totalMs : fallbackMs);
+      queue.push({
+        id: typeof egg.id === "string" && egg.id ? egg.id : uid(),
+        kind,
+        rarity: sp.rarity,
+        speciesId: sp.id,
+        totalMs,
+        remainingMs: Math.min(egg.remainingMs, totalMs),
+      });
+    }
+  }
+  s.incubator = { owned: !!rawInc.owned, queue };
   s.version = 1;
   if (!Number.isFinite(s.lastUpdate) || s.lastUpdate > Date.now() + 60000) {
     s.lastUpdate = Date.now();
@@ -212,6 +290,7 @@ export function slotUnlocked(state, index) {
 }
 
 export function researchUnlocked(state, line) {
+  if (!line) return false;
   if (line.unlock.type === "start") return true;
   if (line.unlock.type === "miniWin") return state.miniRunsWon >= 1;
   return false;
@@ -228,6 +307,9 @@ export function researchNext(state, lineId) {
   const line = lineById.get(lineId);
   const level = researchLevel(state, lineId);
   const unlocked = researchUnlocked(state, line);
+  if (!line) {
+    return { lineId, level, unlocked: false, maxed: false, cost: null, durationMs: 0, fullDurationMs: 0, paused: null };
+  }
   if (level >= RESEARCH_MAX_LEVEL) {
     return { lineId, level, unlocked, maxed: true, cost: null, durationMs: 0, paused: null };
   }
@@ -264,7 +346,7 @@ export function startResearch(state, lineId) {
   const fullDurationMs = researchDurationFor(state, lineId);
   const remainingMs = paused ? paused.remainingMs : fullDurationMs;
   const totalMs = paused ? paused.totalMs : fullDurationMs;
-  state.coins -= cost;
+  state.coins = Math.max(0, state.coins - cost);
   delete state.research.paused[lineId];
   state.research.slots[slotIndex] = {
     lineId,
@@ -293,15 +375,21 @@ function applyResearchElapsed(state, elapsedMs, report) {
   if (elapsedMs <= 0) return;
   for (let si = 0; si < state.research.slots.length; si++) {
     if (!slotUnlocked(state, si)) continue;
-    const slot = state.research.slots[si];
     let timeLeft = elapsedMs;
     let guard = 0;
-    while (slot.lineId && timeLeft > 0 && guard++ < 100) {
-      const step = Math.min(timeLeft, slot.remainingMs);
-      slot.remainingMs -= step;
-      timeLeft -= step;
-      if (slot.remainingMs > 1e-6) break;
+    // Ein frisch per Auto gestartetes Folgelevel bekommt die Restzeit nicht anteilig abgezogen.
+    // Restzeit schließt es nur ab, wenn sie für die volle Dauer reicht; sonst startet es mit voller Dauer.
+    let justAutoStarted = false;
+    while (timeLeft > 0 && guard++ < 100) {
+      const slot = state.research.slots[si];
+      if (!slot || !slot.lineId) break;
 
+      if (slot.remainingMs > timeLeft + 1e-6) {
+        if (!justAutoStarted) slot.remainingMs -= timeLeft;
+        break;
+      }
+
+      timeLeft = Math.max(0, timeLeft - slot.remainingMs);
       const lineId = slot.lineId;
       const newLevel = researchLevel(state, lineId) + 1;
       state.research.levels[lineId] = newLevel;
@@ -322,7 +410,7 @@ function applyResearchElapsed(state, elapsedMs, report) {
         state.research.slots[si] = emptySlot();
         break;
       }
-      state.coins -= nextCost;
+      state.coins = Math.max(0, state.coins - nextCost);
       report.coinsSpent += nextCost;
       const dur = researchDurationFor(state, lineId);
       state.research.slots[si] = {
@@ -333,6 +421,7 @@ function applyResearchElapsed(state, elapsedMs, report) {
         paid: nextCost,
       };
       report.researchStarted.push({ lineId, level: newLevel + 1, cost: nextCost, auto: true });
+      justAutoStarted = true;
     }
   }
 }
@@ -356,13 +445,20 @@ export function settle(state, now, { forceReport = false } = {}) {
     researchDone: [],
     researchStarted: [],
     researchStopped: [],
+    incubatorHatched: [],
     running: [],
     hadActivity: false,
   };
 
   if (elapsed > 0) {
-    const working = state.animals.filter((a) => a.mode === "work").length;
-    const earned = working * workCoinsPerMin(state) * (elapsed / 60000);
+    const earnedBase = workCoinsPerMin(state);
+    const decoWork = decoBonus(state, "workPct");
+    let earned = 0;
+    for (const animal of state.animals) {
+      if (animal.mode !== "work") continue;
+      const bonus = 1 + (itemBonuses(state, animal.id).workPct + decoWork) / 100;
+      earned += earnedBase * bonus * (elapsed / 60000);
+    }
     if (earned > 0) {
       state.coins += earned;
       report.coinsEarned = earned;
@@ -370,9 +466,11 @@ export function settle(state, now, { forceReport = false } = {}) {
 
     const cap = focusMax(state);
     const regen = (elapsed / FOCUS_REGEN_MS) * focusRegenMultiplier(state);
+    const decoFocus = decoBonus(state, "focusPct");
     for (const animal of state.animals) {
       const before = Math.min(cap, Math.max(0, animal.focus));
-      animal.focus = Math.min(cap, before + regen);
+      const bonus = 1 + (itemBonuses(state, animal.id).focusPct + decoFocus) / 100;
+      animal.focus = Math.min(cap, before + regen * bonus);
       const gain = animal.focus - before;
       if (gain > 0.0001) {
         report.focusGained.push({ name: animal.name, gain });
@@ -381,6 +479,7 @@ export function settle(state, now, { forceReport = false } = {}) {
     }
 
     applyResearchElapsed(state, elapsed, report);
+    advanceIncubator(state, elapsed, report);
   }
 
   report.running = state.research.slots
@@ -400,7 +499,9 @@ export function settle(state, now, { forceReport = false } = {}) {
     report.coinsEarned > 0.01 ||
     report.totalFocusGained > 0.01 ||
     report.researchDone.length > 0 ||
-    report.researchStopped.length > 0;
+    report.researchStopped.length > 0 ||
+    report.incubatorHatched.length > 0 ||
+    report.researchStarted.length > 0;
 
   state.lastUpdate = now;
   if (elapsed >= 60_000 || forceReport) state.lastReport = report;
@@ -437,7 +538,7 @@ export function upgradeAbility(state, speciesId, trackIdx) {
   if (state.tokens < cost.tokens) return { ok: false, msg: "Zu wenig Trainingsmarken." };
   if (state.coins + 1e-9 < cost.coins) return { ok: false, msg: "Zu wenig Münzen." };
   state.tokens -= cost.tokens;
-  state.coins -= cost.coins;
+  state.coins = Math.max(0, state.coins - cost.coins);
   state.abilities[speciesId][trackIdx] = level + 1;
   return { ok: true, level: level + 1 };
 }
@@ -456,9 +557,13 @@ export function pityInfo(state) {
 }
 
 export function buyEgg(state) {
+  const queuedMode = !!state.incubator?.owned;
+  if (queuedMode && state.incubator.queue.length >= INCUBATOR.maxQueue) {
+    return { ok: false, msg: "Der Brutkasten ist voll. Warte, bis ein Ei geschlüpft ist." };
+  }
   const price = eggPrice(state);
   if (state.coins + 1e-9 < price) return { ok: false, msg: "Nicht genug Münzen für ein Ei." };
-  state.coins -= price;
+  state.coins = Math.max(0, state.coins - price);
 
   const beforeSpecies = new Set(state.animals.map((a) => a.speciesId));
   let rarity;
@@ -486,6 +591,31 @@ export function buyEgg(state) {
 
   const pool = SPECIES.filter((sp) => sp.rarity === rarity);
   const species = pool[Math.floor(Math.random() * pool.length)];
+
+  if (queuedMode) {
+    const egg = {
+      id: uid(),
+      kind: "normal",
+      rarity,
+      speciesId: species.id,
+      totalMs: INCUBATOR.hatchMs,
+      remainingMs: INCUBATOR.hatchMs,
+    };
+    state.incubator.queue.push(egg);
+    return {
+      ok: true,
+      price,
+      rarity,
+      species,
+      queued: true,
+      egg,
+      isNew: false,
+      tokensGained: 0,
+      animal: null,
+      slotUnlockedNow: false,
+    };
+  }
+
   const isNew = !beforeSpecies.has(species.id);
   let tokensGained = 0;
   let animal = null;
@@ -504,6 +634,172 @@ export function buyEgg(state) {
   return { ok: true, price, rarity, species, isNew, tokensGained, animal, slotUnlockedNow };
 }
 
+/* ---------- Eierladen: Brutkasten und legendäre Eier ---------- */
+
+export function buyIncubator(state) {
+  if (state.incubator?.owned) return { ok: false, msg: "Der Brutkasten ist schon gekauft." };
+  if (state.coins + 1e-9 < INCUBATOR.price) return { ok: false, msg: "Nicht genug Münzen für den Brutkasten." };
+  state.coins = Math.max(0, state.coins - INCUBATOR.price);
+  state.incubator = { owned: true, queue: [] };
+  return { ok: true, price: INCUBATOR.price };
+}
+
+export function buyLegendaryEgg(state) {
+  if (!state.incubator?.owned) return { ok: false, msg: "Kaufe zuerst den Brutkasten." };
+  if (state.incubator.queue.length >= INCUBATOR.maxQueue) {
+    return { ok: false, msg: "Der Brutkasten ist voll. Warte, bis ein Ei geschlüpft ist." };
+  }
+  const price = LEGENDARY_EGG.price;
+  if (state.coins + 1e-9 < price) return { ok: false, msg: "Nicht genug Münzen für ein legendäres Ei." };
+  const pool = SPECIES.filter((sp) => sp.rarity === "legendary");
+  if (pool.length === 0) return { ok: false, msg: "Gerade gibt es keine legendären Eier." };
+  state.coins = Math.max(0, state.coins - price);
+  const species = pool[Math.floor(Math.random() * pool.length)];
+  const egg = {
+    id: uid(),
+    kind: "legendary",
+    rarity: "legendary",
+    speciesId: species.id,
+    totalMs: LEGENDARY_EGG.hatchMs,
+    remainingMs: LEGENDARY_EGG.hatchMs,
+  };
+  state.incubator.queue.push(egg);
+  return { ok: true, price, rarity: "legendary", species, queued: true, egg };
+}
+
+function hatchQueuedEgg(state, egg) {
+  const species = speciesById.get(egg.speciesId);
+  if (!species) return null;
+  const beforeSpecies = new Set(state.animals.map((a) => a.speciesId));
+  const isNew = !beforeSpecies.has(species.id);
+  let tokensGained = 0;
+  let animal = null;
+  let slotUnlockedNow = false;
+  if (isNew) {
+    animal = { id: uid(), speciesId: species.id, name: species.name, mode: "rest", focus: focusMax(state) };
+    state.animals.push(animal);
+    const after = distinctSpeciesCount(state);
+    slotUnlockedNow = beforeSpecies.size < 3 && after >= 3;
+  } else {
+    tokensGained = DUPLICATE_TOKENS[species.rarity] ?? 5;
+    state.tokens += tokensGained;
+  }
+  return {
+    name: species.name,
+    speciesId: species.id,
+    rarity: species.rarity,
+    isNew,
+    tokensGained,
+    animal,
+    slotUnlockedNow,
+  };
+}
+
+function advanceIncubator(state, elapsedMs, report) {
+  const inc = state.incubator;
+  if (!inc?.owned || !Array.isArray(inc.queue) || inc.queue.length === 0) return;
+  let timeLeft = elapsedMs;
+  let guard = 0;
+  while (timeLeft > 0 && inc.queue.length > 0 && guard++ < 1000) {
+    const egg = inc.queue[0];
+    if (egg.remainingMs > timeLeft + 1e-6) {
+      egg.remainingMs -= timeLeft;
+      break;
+    }
+    timeLeft = Math.max(0, timeLeft - egg.remainingMs);
+    inc.queue.shift();
+    const hatched = hatchQueuedEgg(state, egg);
+    if (hatched) report.incubatorHatched.push(hatched);
+  }
+}
+
+/* ---------- Items und Hof-Deko ---------- */
+
+function emptyBonuses() {
+  return { workPct: 0, focusPct: 0, lootPct: 0, atk: 0, hp: 0 };
+}
+
+export function itemBonuses(state, animalId) {
+  const out = emptyBonuses();
+  const itemId = state.items?.equipped?.[animalId];
+  const item = itemId ? itemById.get(itemId) : null;
+  if (!item) return out;
+  for (const key of Object.keys(out)) out[key] += item.effects[key] || 0;
+  return out;
+}
+
+export function equippedItemId(state, animalId) {
+  const itemId = state.items?.equipped?.[animalId];
+  return itemId && itemById.has(itemId) ? itemId : null;
+}
+
+export function decoBonus(state, key) {
+  if (!state.decorations) return 0;
+  let total = 0;
+  for (const id of state.decorations.placed || []) {
+    const deco = decoById.get(id);
+    if (deco && deco.effects) total += deco.effects[key] || 0;
+  }
+  return total;
+}
+
+export function buyItem(state, itemId) {
+  const item = itemById.get(itemId);
+  if (!item) return { ok: false, msg: "Dieses Item gibt es nicht." };
+  if (!state.items) state.items = { owned: [], equipped: {} };
+  if (state.items.owned.includes(itemId)) return { ok: false, msg: "Dieses Item ist schon im Besitz." };
+  if (state.coins + 1e-9 < item.price) return { ok: false, msg: "Nicht genug Münzen für dieses Item." };
+  state.coins = Math.max(0, state.coins - item.price);
+  state.items.owned.push(itemId);
+  return { ok: true, item };
+}
+
+export function equipItem(state, animalId, itemId) {
+  const animal = state.animals.find((a) => a.id === animalId);
+  if (!animal) return { ok: false, msg: "Dieses Tier gibt es nicht mehr." };
+  const item = itemById.get(itemId);
+  if (!item || !state.items?.owned?.includes(itemId)) return { ok: false, msg: "Dieses Item ist nicht im Besitz." };
+  if (!state.items.equipped) state.items.equipped = {};
+  for (const [otherAnimalId, otherItemId] of Object.entries(state.items.equipped)) {
+    if (otherItemId === itemId) delete state.items.equipped[otherAnimalId];
+  }
+  state.items.equipped[animalId] = itemId;
+  return { ok: true, item };
+}
+
+export function unequipItem(state, animalId) {
+  if (!state.items?.equipped || !(animalId in state.items.equipped)) return { ok: false, msg: "Hier ist kein Item angelegt." };
+  delete state.items.equipped[animalId];
+  return { ok: true };
+}
+
+export function buyDecoration(state, decoId) {
+  const deco = decoById.get(decoId);
+  if (!deco) return { ok: false, msg: "Diese Dekoration gibt es nicht." };
+  if (!state.decorations) state.decorations = { owned: [], placed: [] };
+  if (state.decorations.owned.includes(decoId)) return { ok: false, msg: "Diese Dekoration ist schon im Besitz." };
+  if (state.coins + 1e-9 < deco.price) return { ok: false, msg: "Nicht genug Münzen für diese Dekoration." };
+  state.coins = Math.max(0, state.coins - deco.price);
+  state.decorations.owned.push(decoId);
+  return { ok: true, decoration: deco };
+}
+
+export function toggleDecoration(state, decoId) {
+  const deco = decoById.get(decoId);
+  if (!deco || !state.decorations?.owned?.includes(decoId)) return { ok: false, msg: "Diese Dekoration ist nicht im Besitz." };
+  const placed = state.decorations.placed || [];
+  const idx = placed.indexOf(decoId);
+  if (idx >= 0) {
+    placed.splice(idx, 1);
+    state.decorations.placed = placed;
+    return { ok: true, placed: false };
+  }
+  if (placed.length >= DECO_MAX_PLACED) return { ok: false, msg: `Mehr als ${DECO_MAX_PLACED} Deko-Stücke passen nicht in den Hof.` };
+  placed.push(decoId);
+  state.decorations.placed = placed;
+  return { ok: true, placed: true };
+}
+
 /* ---------- Tiere ---------- */
 
 export function renameAnimal(state, animalId, rawName) {
@@ -515,7 +811,29 @@ export function renameAnimal(state, animalId, rawName) {
   return animal.name;
 }
 
-/* ---------- Mini-Lauf ---------- */
+/* ---------- Mini-Lauf / Wildpfad-Zugang ---------- */
+
+export function availableRunAnimals(state) {
+  return state.animals.map((animal) => {
+    const species = speciesById.get(animal.speciesId);
+    const canRun = animal.focus >= 1 - 1e-9;
+    return {
+      animal,
+      species,
+      canRun,
+      reason: canRun ? "" : "Kein Fokus – ein Punkt braucht 4 Stunden.",
+    };
+  });
+}
+
+export function combatStatsFor(state, animalId) {
+  const animal = state.animals.find((a) => a.id === animalId);
+  if (!animal) return null;
+  const sp = speciesById.get(animal.speciesId);
+  if (!sp) return null;
+  const bonus = itemBonuses(state, animalId);
+  return { hp: sp.hp + (bonus.hp || 0), atk: sp.atk + (bonus.atk || 0) };
+}
 
 export function startMiniRun(state, animalId) {
   const animal = state.animals.find((a) => a.id === animalId);
@@ -527,7 +845,8 @@ export function startMiniRun(state, animalId) {
 
 export function finishMiniRun(state, animalId, won, lootBonusPct = 0) {
   const baseCoins = won ? RUN.winCoins : RUN.lossCoins;
-  const coins = Math.round(baseCoins * lootMultiplier(state) * (1 + Math.max(0, lootBonusPct) / 100));
+  const gearLoot = (itemBonuses(state, animalId).lootPct + decoBonus(state, "lootPct")) / 100;
+  const coins = Math.round(baseCoins * lootMultiplier(state) * (1 + Math.max(0, lootBonusPct) / 100) * (1 + Math.max(0, gearLoot)));
   const tokens = won ? RUN.winTokens : RUN.lossTokens;
   state.coins += coins;
   state.tokens += tokens;

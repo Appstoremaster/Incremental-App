@@ -33,13 +33,19 @@ export const EGG_PRICE_GROWTH = 1.35;
 export const EGG_ODDS = { common: 0.7, rare: 0.25, epic: 0.05 };
 export const PITY_RARE = 10;
 export const PITY_EPIC = 30;
-export const DUPLICATE_TOKENS = { common: 2, rare: 3, epic: 5 };
+export const DUPLICATE_TOKENS = { common: 2, rare: 3, epic: 5, legendary: 10 };
 
 export const RARITIES = {
   common: { label: "Häufig" },
   rare: { label: "Selten" },
   epic: { label: "Episch" },
+  legendary: { label: "Legendär" },
 };
+
+// Runde 38: Brutkasten im Eierladen. Eier brüten in Echtzeit (auch offline) und schlüpfen nacheinander.
+export const INCUBATOR = { price: 300, hatchMs: 30 * 1000, maxQueue: 6 };
+export const LEGENDARY_EGG = { price: 800, hatchMs: 60 * 1000 };
+export const DECO_MAX_PLACED = 3;
 
 export const SPECIES = [
   {
@@ -162,6 +168,67 @@ export const SPECIES = [
       ],
     },
   },
+  // ---------- Runde 38: legendäre Tiere aus dem Brutkasten (legendäre Eier) ----------
+  {
+    id: "polarhirsch",
+    name: "Polarhirsch",
+    emoji: "🦌",
+    rarity: "legendary",
+    palette: { from: "#eaf3fc", to: "#bdd4ea", ink: "#2c4258" },
+    hp: 118,
+    atk: 17,
+    ability: {
+      name: "Nordlichtschritt",
+      icon: "🌌",
+      type: "windstep",
+      desc: "Tanzt über den Schnee: mehr Beute und schnellere Angriffe.",
+      tracks: [
+        { label: "Beute", base: 20, per: 4, suffix: " %", decimals: 0 },
+        { label: "Dauer", base: 8, per: 1, suffix: " s", decimals: 0 },
+        { label: "Abklingzeit", base: 48, per: -4, suffix: " s", decimals: 0 },
+      ],
+    },
+  },
+  {
+    id: "frostdrache",
+    name: "Frostdrache",
+    emoji: "🐉",
+    rarity: "legendary",
+    palette: { from: "#e2f4fb", to: "#9fd0e8", ink: "#1d3f58" },
+    hp: 145,
+    atk: 20,
+    ability: {
+      name: "Eisatem",
+      icon: "❄️",
+      type: "burn",
+      desc: "Haucht eisigen Frost über den Gegner.",
+      tracks: [
+        { label: "Frostschaden", base: 10, per: 2, suffix: " /s", decimals: 0 },
+        { label: "Dauer", base: 5, per: 1, suffix: " s", decimals: 0 },
+        { label: "Abklingzeit", base: 55, per: -4, suffix: " s", decimals: 0 },
+      ],
+    },
+  },
+  {
+    id: "mondhase",
+    name: "Mondhase",
+    emoji: "🐇",
+    rarity: "legendary",
+    palette: { from: "#eee6fb", to: "#cbb8ef", ink: "#3a2a5c" },
+    hp: 100,
+    atk: 18,
+    ability: {
+      name: "Mondsegen",
+      icon: "🌙",
+      type: "heal",
+      desc: "Badet im Mondlicht und heilt Wunden.",
+      tracks: [
+        { label: "Heilung", base: 6, per: 2, suffix: " /s", decimals: 0 },
+        { label: "Dauer", base: 5, per: 1, suffix: " s", decimals: 0 },
+        { label: "Abklingzeit", base: 55, per: -4, suffix: " s", decimals: 0 },
+      ],
+    },
+  },
 ];
 
 export const RESEARCH_LINES = [
@@ -192,6 +259,126 @@ export const RESEARCH_LINES = [
     icon: "🌿",
     desc: "Mehr Beute aus Mini-Läufen.",
     unlock: { type: "miniWin" },
+  },
+];
+
+// Runde 38: Items beim Ausstatter. Jedes Item wird einmal gekauft und kann einem Tier angelegt werden.
+export const ITEMS = [
+  {
+    id: "regenschirm",
+    name: "Regenschirm",
+    icon: "☂️",
+    price: 120,
+    desc: "Schützt im Regen und bringt dem Träger etwas mehr Leben im Wildpfad.",
+    effects: { hp: 15 },
+  },
+  {
+    id: "sonnenbrille",
+    name: "Sonnenbrille",
+    icon: "🕶️",
+    price: 180,
+    desc: "Cooler Blick: etwas mehr Beute im Wildpfad.",
+    effects: { lootPct: 10 },
+  },
+  {
+    id: "zylinder",
+    name: "Zylinder",
+    icon: "🎩",
+    price: 240,
+    desc: "Vornehm und fleißig: mehr Münzen bei der Arbeit.",
+    effects: { workPct: 14 },
+  },
+  {
+    id: "schal",
+    name: "Warmer Schal",
+    icon: "🧣",
+    price: 150,
+    desc: "Gemütlich: schnellere Fokus-Regeneration.",
+    effects: { focusPct: 15 },
+  },
+  {
+    id: "rose",
+    name: "Rose",
+    icon: "🌹",
+    price: 200,
+    desc: "Ein kleines Geschenk: mehr Beute und ein wenig mehr Arbeitslohn.",
+    effects: { lootPct: 8, workPct: 6 },
+  },
+  {
+    id: "umhang",
+    name: "Umhang",
+    icon: "🧥",
+    price: 320,
+    desc: "Schützt vor Wind und Wetter: mehr Arbeitslohn und schnellerer Fokus.",
+    effects: { workPct: 10, focusPct: 10 },
+  },
+  {
+    id: "laterne",
+    name: "Laterne",
+    icon: "🏮",
+    price: 260,
+    desc: "Weist den Weg: schnellere Fokus-Regeneration und mehr Beute.",
+    effects: { focusPct: 20, lootPct: 5 },
+  },
+  {
+    id: "zauberstab",
+    name: "Zauberstab",
+    icon: "🪄",
+    price: 500,
+    desc: "Stark und glücklich: mehr Arbeitslohn, mehr Beute und ein Angriffspunkt.",
+    effects: { workPct: 12, lootPct: 12, atk: 2 },
+  },
+];
+
+// Runde 38: Hof-Deko. Gekaufte Deko kann aufgestellt werden (höchstens drei Stücke) und gibt einen kleinen Hofbonus.
+export const DECORATIONS = [
+  {
+    id: "schneemann",
+    name: "Schneemann",
+    icon: "⛄",
+    price: 90,
+    desc: "Ein freundlicher Schneemann im Hof: schnellere Fokus-Regeneration.",
+    effects: { focusPct: 5 },
+  },
+  {
+    id: "sonnenblume",
+    name: "Sonnenblume",
+    icon: "🌻",
+    price: 120,
+    desc: "Leuchtet gelb: etwas mehr Münzen bei der Arbeit.",
+    effects: { workPct: 4 },
+  },
+  {
+    id: "gartenbank",
+    name: "Gartenbank",
+    icon: "🪑",
+    price: 140,
+    desc: "Zum Ausruhen: schnellere Fokus-Regeneration.",
+    effects: { focusPct: 8 },
+  },
+  {
+    id: "kraeuterbeet",
+    name: "Kräuterbeet",
+    icon: "🪴",
+    price: 160,
+    desc: "Frisches Grün: etwas mehr Beute im Wildpfad.",
+    effects: { lootPct: 5 },
+  },
+  {
+    id: "vogelhaus",
+    name: "Vogelhaus",
+    icon: "🐦",
+    price: 200,
+    desc: "Gäste zwitschern: mehr Beute im Wildpfad.",
+    effects: { lootPct: 8 },
+  },
+  {
+    id: "gartenlaterne",
+    name: "Gartenlaterne",
+    icon: "🏮",
+    price: 220,
+    desc: "Warmes Licht am Abend: mehr Münzen bei der Arbeit.",
+    effects: { workPct: 6 },
   },
 ];
 

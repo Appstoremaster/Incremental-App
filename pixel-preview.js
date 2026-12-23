@@ -3946,7 +3946,7 @@
     }
   }
 
-  // Runde 19: Die Löcher graben sich ein, Erde fliegt, und schließen sich wieder, wenn die Hasen weg sind
+  // Runde 19/25: Die Löcher graben sich ein, Erde fliegt, und schließen sich sofort, sobald der Hase heraus ist
   function updateHareHoles(dt) {
     for (let i = hareHoles.length - 1; i >= 0; i--) {
       const hl = hareHoles[i];
@@ -4026,6 +4026,9 @@
         h.out = Math.min(1, (hl.t - start) / HARE_HOLE_RISE);
         if (h.out >= 1) {
           h.emerging = false;
+          // Runde 25: Das Loch schließt sich sofort, sobald der Hase herausgeklettert ist
+          if (!hl.closing) { hl.closing = true; hl.closeT = 0; }
+          h.hole = -1;
           h.waitT = 0.2 + Math.random() * 0.45;
         }
         continue;
@@ -5248,29 +5251,28 @@
       const col = rng() < 0.45 ? "#d8c8ac" : rng() < 0.5 ? "#9c896d" : "#cbb895";
       rect(x, y, 2, 1 + ((rng() * 2) | 0), col, rng() < 0.65 ? 1 : 170 / 255);
     }
-    // 3) weiche Silhouetten-Schatten (Sonne aus Südwesten)
+    // 3) Runde 25: dünne, helle Silhouetten- und Kontaktschatten wie bei Tieren und Bäumen
+    //    (Sonne aus Südwesten, Schatten fallen nach Nordosten)
     const sil = (id, bx, by, dx, dy, alpha) => {
       const s = groundSil[id];
       if (!s) return;
-      const rgb = hexRgb("#132010");
+      const rgb = hexRgb("#12200d");
       for (let y = 0; y < s.h; y++) for (let x = 0; x < s.w; x++) {
         if (s.a[y * s.w + x] > 128) setPx(bx + dx + x, by + dy + y, rgb, alpha);
       }
     };
     const hx = h.ax - h.w / 2, hy = h.ay + h.yo;
-    sil("house", hx, hy, 20, -6, 46 / 255);
-    sil("house", hx, hy, 34, -12, 52 / 255);
-    sil("house", hx, hy, 27, -9, 66 / 255);
-    ell(h.ax, h.ay - 14, 58, 6, "#2c2418", 46 / 255);
-    ell(h.ax, h.ay - 5, 42, 3.4, "#2c2418", 62 / 255);
-    ell(h.ax + 3, h.ay - 2, 24, 2.8, "#2c2418", 58 / 255);
+    sil("house", hx, hy, 9, -3, 18 / 255);
+    sil("house", hx, hy, 16, -6, 28 / 255);
+    ell(h.ax, h.ay - 1.5, 56, 3.4, "#12200d", 40 / 255);
+    ell(h.ax, h.ay - 1.5, 36, 2.0, "#12200d", 52 / 255);
     const shx = sh.ax - sh.w / 2 + 1, shy = sh.ay + sh.yo;
-    sil("shed", shx, shy, 16, -7, 50 / 255);
-    sil("shed", shx, shy, 22, -9, 60 / 255);
-    ell(sh.ax - 2, sh.ay - 3, 36, 4.2, "#2c2418", 52 / 255);
-    ell(sh.ax - 2, sh.ay, 30, 2.6, "#2c2418", 58 / 255);
-    ell(sh.ax - 13, sh.ay + 16, 19, 2.8, "#2c2418", 52 / 255);
-    ell(sh.ax - 9, sh.ay + 14, 15, 2.6, "#2c2418", 40 / 255);
+    sil("shed", shx, shy, 7, -2, 18 / 255);
+    sil("shed", shx, shy, 12, -4, 26 / 255);
+    ell(sh.ax - 2, sh.ay - 1, 31, 3.0, "#12200d", 40 / 255);
+    ell(sh.ax - 2, sh.ay - 1, 20, 1.8, "#12200d", 52 / 255);
+    ell(sh.ax - 12, sh.ay + 16, 17, 2.0, "#12200d", 40 / 255);
+    ell(sh.ax - 12, sh.ay + 16, 11, 1.3, "#12200d", 50 / 255);
     g.putImageData(img, 0, 0);
     groundDirty = false;
   }
@@ -5490,7 +5492,7 @@
   }
 
   /* ---------- Gras: wächst zufällig, wird von den Tieren abgefressen ---------- */
-  const GRASS_MAX = 12;
+  const GRASS_MAX = 22; // Runde 25: mehr Gras, gleichmäßig über die ganze Wiese verteilt
   function grassByUid(uid) {
     for (const g of grass) if (g.uid === uid) return g;
     return null;
@@ -5518,21 +5520,38 @@
     }
     for (const pd of puddleState.list) if (Math.hypot(pd.x - x, pd.y - y) < 22) return false;
     for (const d of placedDecos) { const def = decoDef(d.id); if (def && Math.abs(d.x - x) < def.w / 2 + 8 && Math.abs(d.y - y) < 10) return false; }
-    for (const g of grass) if (g !== id && Math.hypot(g.x - x, g.y - y) < 16) return false;
+    for (const g of grass) if (g !== id && Math.hypot(g.x - x, g.y - y) < 18) return false;
     return true;
   }
   function randomGrassSpot() {
-    for (let i = 0; i < 90; i++) {
+    const X0 = 64, X1 = 576, Y0 = 112, Y1 = 328, COLS = 6, ROWS = 3;
+    const CW = (X1 - X0) / COLS, CH = (Y1 - Y0) / ROWS;
+    for (let i = 0; i < 140; i++) {
       let x, y;
-      if (Math.random() < 0.32) {
-        // Ecken und Ränder bevorzugen
+      if (Math.random() < 0.08) {
+        // nur noch selten Ecken bevorzugen, damit das Gras überall gleichmäßig steht
         const left = Math.random() < 0.5;
         const top = Math.random() < 0.5;
         x = left ? 64 + Math.random() * 110 : 466 + Math.random() * 110;
         y = top ? 112 + Math.random() * 74 : 256 + Math.random() * 70;
       } else {
-        x = 64 + Math.random() * 512;
-        y = 112 + Math.random() * 216;
+        // Runde 25: Wiese in 6 × 3 Sektoren teilen; leere Sektoren bekommen mehr Gewicht
+        const counts = new Array(COLS * ROWS).fill(0);
+        for (const g of grass) {
+          const c = Math.max(0, Math.min(COLS - 1, Math.floor((g.x - X0) / CW)));
+          const r = Math.max(0, Math.min(ROWS - 1, Math.floor((g.y - Y0) / CH)));
+          counts[r * COLS + c]++;
+        }
+        let total = 0;
+        const weights = counts.map((n) => { const w = 1 / (1 + n); total += w; return w; });
+        let pick = Math.random() * total, cell = 0;
+        for (let k = 0; k < weights.length; k++) {
+          pick -= weights[k];
+          if (pick <= 0) { cell = k; break; }
+        }
+        const col = cell % COLS, row = (cell / COLS) | 0;
+        x = X0 + (col + 0.15 + Math.random() * 0.7) * CW;
+        y = Y0 + (row + 0.15 + Math.random() * 0.7) * CH;
       }
       if (grassSpotFree(x, y, null)) return { x: Math.round(x), y: Math.round(y) };
     }
@@ -5550,8 +5569,8 @@
   function initGrass() {
     grass.length = 0;
     grassUid = 1;
-    for (let i = 0; i < 11; i++) {
-      const g = spawnGrass({ stage: i < 7 ? 3 : 2 });
+    for (let tries = 0; tries < 80 && grass.length < 20; tries++) {
+      const g = spawnGrass({ stage: grass.length < 12 ? 3 : 2 });
       if (g) g.grow = 5 + Math.random() * 8;
     }
     grassTimer = 4;
@@ -5589,8 +5608,8 @@
     }
     grassTimer -= dt;
     if (grassTimer <= 0) {
-      if (grass.length < GRASS_MAX) spawnGrass({ stage: grass.length < 7 ? 1 : 0 });
-      grassTimer = grass.length < 7 ? 2.2 + Math.random() * 2 : 5 + Math.random() * 5;
+      if (grass.length < GRASS_MAX) spawnGrass({ stage: grass.length < 14 ? 2 : 1 });
+      grassTimer = grass.length < 14 ? 1.2 + Math.random() * 1.2 : 2.2 + Math.random() * 2;
     }
     // ab und zu verschwindet ein freies Büschel und wächst woanders neu
     grassWander -= dt;

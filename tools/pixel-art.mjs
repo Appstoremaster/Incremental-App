@@ -928,7 +928,7 @@ export function buildBackground() {
   for (let y = 64; y < 150; y += 5) {
     p.rect(0, y, W, 5, C("#c8e697", Math.max(0, Math.round(20 - (y - 64) / 4))));
   }
-  grassBlades(p, rng, 7600, 0, 62, W, H);
+  grassBlades(p, rng, 10200, 0, 62, W, H); // Runde 25: mehr kleine Grashalme auf der ganzen Wiese
   for (let i = 0; i < 240; i++) {
     const x = Math.round(rng() * W);
     const y = Math.round(66 + rng() * (H - 86));
@@ -1085,7 +1085,7 @@ export function buildFrontLayer(bg) {
   // Runde 13: Pfeil-Schild „STADT“ (zeigt nach links) neben dem linken Tor
   p.blit(makeTownSignpost(), 42, 240);
   // foreground grass
-  grassBlades(p, rng, 420, 0, 350, W, H, (x, y) => x > 302 && x < 340 && y > 350);
+  grassBlades(p, rng, 540, 0, 350, W, H, (x, y) => x > 302 && x < 340 && y > 350);
   for (let i = 0; i < 26; i++) {
     const x = 14 + rng() * (W - 28);
     if (x > 296 && x < 346) continue;
@@ -1994,6 +1994,17 @@ function buildStatic(bg, front, anims, metas) {
   for (const pd of PUDDLES) p.blit(makePuddle(), pd.x - 19, pd.y - 7);
   p.blit(makeMailbox(), 364, 260);
   const house = makeHouse(), shed = makeShed(), trough = makeTrough(), lantern = makeLantern();
+  // Runde 25: dünne, helle Schatten fürs feste Bild – passend zu den Tierschatten
+  paintSilhouetteShadow(p, house, 247, 44, 9, -3, () => true, 18, "#12200d");
+  paintSilhouetteShadow(p, house, 247, 44, 16, -6, () => true, 28, "#12200d");
+  p.ellipse(322, 164.5, 56, 3.4, C("#12200d", 40));
+  p.ellipse(322, 164.5, 36, 2.0, C("#12200d", 52));
+  paintSilhouetteShadow(p, shed, 414, 100, 7, -2, () => true, 18, "#12200d");
+  paintSilhouetteShadow(p, shed, 414, 100, 12, -4, () => true, 26, "#12200d");
+  p.ellipse(448, 163, 31, 3.0, C("#12200d", 40));
+  p.ellipse(448, 163, 20, 1.8, C("#12200d", 52));
+  p.ellipse(438, 180, 17, 2.0, C("#12200d", 40));
+  p.ellipse(438, 180, 11, 1.3, C("#12200d", 50));
   const order = Object.keys(START).filter((id) => !PEN_START.includes(id)).map((id) => ({ id, ...START[id] }));
   const items = order.map((o) => ({ y: o.y, o }));
   for (const pr of [
@@ -2352,13 +2363,13 @@ function buildPreviewHtml() {
         <li>Stallgehege anklicken: Tiere zwischen Hof und Gehege tauschen – im Gehege laufen höchstens 2 Tiere (die stärksten, oder selbst auswählen)</li>
         <li>Gebäude verschieben: Haus, Scheune oder Gehege anklicken, ziehen, loslassen – die Wege wandern mit</li>
         <li>Futter geben (Knopf oben rechts): frisches Gras wächst, bis zu 4 Tiere laufen hin und fressen es ab</li>
-        <li>Gras wächst zufällig auf der Wiese (auch in den Ecken), wird abgefressen und wächst woanders neu</li>
+        <li>Mehr Gras: bis zu 22 Büschel, gleichmäßig über die ganze Wiese verteilt, wächst nach, wird abgefressen und wächst woanders neu</li>
         <li>Hasensymbol neben den Edelsteinen: zwei Hasengesichter, Herz und Sanduhr zeigen an, wann die Hasen wiederkommen</li>
         <li>Schlammpfützen: verschwinden nach 20–30 Sekunden sanft und tauchen woanders wieder auf – mindestens eine ist immer da</li>
         <li>Briefkasten am Weg: anklicken öffnet den alten Kasten mit großer Zeitschrift, Fähnchen und lesbarer Post</li>
         <li>Himmel, Wolken und sanfte Hügel</li>
         <li>Schnee auf Dächern, Bäumen und Zaun</li>
-        <li>Schatten fallen nach Nordosten</li>
+        <li>Schatten fallen nach Nordosten; Haus und Scheune werfen dünne, weiche Schatten wie die Tiere</li>
         <li>Hover: weißer Glanz ums Tier</li>
         <li>Klick aufs Tier: Tier-Fenster mit Werten &amp; Job</li>
         <li>Ziehen: Tier gedrückt halten, verschieben &amp; loslassen</li>
@@ -2390,7 +2401,7 @@ function buildPreviewHtml() {
         <li>Hasen: nach dem Neuladen sofort da, danach 15-Minuten-Takt; zum Spieltest die ersten zwei Besuche nach je 1 Minute, der dritte erst nach ca. 40 Minuten (15 + 15 Minuten Summe)</li>
         <li>Laterne anfassen und ziehen: Sie lässt sich wie ein Gebäude verschieben und leuchtet dann an der neuen Stelle; ein grüner oder roter Rahmen zeigt, ob der Platz gültig ist</li>
         <li>Wege bleiben verbunden: Hoftor → Haustür, Stichweg zur Scheune und Stadtweg am linken Tor hängen immer zusammen; steht ein Gebäude im Weg, macht der Weg einen Bogen darum</li>
-        <li>Hasen kommen aus einem kleinen Loch: Es wölbt sich zufällig auf der Wiese auf (nicht auf Wegen, nicht bei Tieren oder Gras), die Hasen klettern heraus und hüpfen über die Farm; nach ihrem Abgang schließen sich die Löcher wieder</li>
+        <li>Hasen kommen aus einem kleinen Loch: Es wölbt sich zufällig auf der Wiese auf (nicht auf Wegen, nicht bei Tieren oder Gras), die Hasen klettern heraus und hüpfen über die Farm; jedes Loch schließt sich sofort, sobald sein Hase herausgeklettert ist</li>
         <li>Hase antippen: Der Edelstein ploppt nur als Sprite auf (kein Kasten), fliegt mit Schwung zur Leiste oben links und bringt dort +3 – erst bei Ankunft wird gezählt; beide Hasen zusammen bringen +6</li>
         <li>Beide Hasen antippen: Herzen &amp; Abgang durchs Tor; sobald beide Edelsteine in der Leiste angekommen sind, beginnt der Cooldown für den nächsten Besuch (nicht erst beim Verlassen)</li>
         <li>Edelsteine oben links: eigene Zeile unter Stein, Holz und Erz – Symbol und Anzahl</li>
@@ -2420,9 +2431,10 @@ function buildPreviewHtml() {
     <section class="panel" aria-labelledby="new-title">
       <div class="panel-head">
         <h2 id="new-title">Was sich geändert hat</h2>
-        <p>Runde 24: Wanted-Schild weg, Hasensymbol &amp; neuer Hasen-Takt, Briefkasten, Ziege statt Wolkenkamel, Tiger, Wege &amp; Pfützen · Runde 23: Start mit 1000 Edelsteinen · Runde 22: Layout-Werkstatt · Runde 21: Lager &amp; Tier-Rohstoffe, Brutkasten, Vögel · Runde 20: Laternen verschiebbar</p>
+        <p>Runde 25: Hasenlöcher sofort zu, mehr Gras, dünnere Schatten · Runde 24: Wanted-Schild weg, Hasensymbol &amp; neuer Hasen-Takt, Briefkasten, Ziege statt Wolkenkamel, Tiger, Wege &amp; Pfützen · Runde 23: Start mit 1000 Edelsteinen · Runde 22: Layout-Werkstatt · Runde 21: Lager &amp; Tier-Rohstoffe, Brutkasten, Vögel · Runde 20: Laternen verschiebbar</p>
       </div>
       <ul class="changes">
+        <li><strong>Hasenlöcher, mehr Gras &amp; dünnere Schatten:</strong> Jedes Hasenloch schließt sich sofort, sobald sein Hase herausgeklettert ist – nicht erst beim Abgang. Auf der Wiese wachsen jetzt bis zu 22 Grasbüschel, gleichmäßig über alle Bereiche verteilt, dazu mehr kleine Grashalme im Hintergrund. Die Schatten von Wohnhaus und Scheune sind deutlich dünner, heller und in derselben Farbe wie die Tierschatten; die dicken dunklen Ränder sind weg.<span class="tentative">provisorisch</span></li>
         <li><strong>Wanted-Schild entfernt, Hasensymbol neu:</strong> Das Wanted-Schild am Zaun ist komplett weg. Oben links neben den Edelsteinen sitzt jetzt ein kleines Hasensymbol: zwei Hasengesichter nebeneinander, ein Herz und eine Sanduhr. Fährt man mit der Maus darüber, zeigt der Hinweis an, wann die Hasen wiederkommen.<span class="tentative">provisorisch</span></li>
         <li><strong>Hasen-Takt &amp; 6 Edelsteine:</strong> Nach jedem Neuladen sind die Hasen sofort da. Jeder Hase bringt 3 Edelsteine, beide zusammen 6. Nach der Abgabe startet der 15-Minuten-Takt; für den Spieltest kommen die nächsten beiden Besuche schon nach je 1 Minute, danach ist der dritte Besuch erst nach ca. 40 Minuten fällig (die 15 + 15 Minuten summieren sich).<span class="tentative">provisorisch</span></li>
         <li><strong>Briefkasten mit Post:</strong> Am Weg steht ein kleiner Briefkasten mit Pfosten, Schnee und rotem Fähnchen. Ein Klick öffnet ihn: Oben steckt eine große Zeitschrift im Einwurf, das Fähnchen lässt sich hoch- und herunterklappen, und die Nachrichten (darunter das „Mooswinkel Magazin“) sind auf dem Leseblatt lesbar.<span class="tentative">provisorisch</span></li>

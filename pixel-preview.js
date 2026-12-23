@@ -204,6 +204,7 @@
   let shedAlpha = null;
   let shedGlow = null;
   let shedHovered = false;
+  let houseHovered = false; // Runde 32: Haus, Lager, Brutkasten und Briefkasten leuchten mit derselben Umrandung wie die Scheune
   // depth-sorted props (house, shed, trough, lanterns) and the live sky
   const propImgs = {};
   let props = [];
@@ -231,6 +232,9 @@
   const debugCells = [];
   const hearts = [];
   const flakes = [];
+  const smokePuffs = []; // Runde 32: bewegter Schornsteinrauch am Haus
+  let smokeSeeded = false;
+  let smokeSpawnT = 0;
   const splashes = [];
   // extra idle actions: how often, how long and what a species can do
   // Runde 26: Tiere ruhen öfter, schlafen länger und laufen weniger weit umher
@@ -253,8 +257,9 @@
   // Runde 19: Hasen kommen aus einem kleinen Loch, das sich zufällig auf der Wiese auftut
   const HARE_HOLE_DIG = 0.95; // so lange baut sich das Loch auf (Erde fliegt, Loch öffnet sich)
   const HARE_HOLE_RISE = 0.8; // so lange klettert der Hase aus dem Loch
-  const HARE_X0 = 62, HARE_X1 = 578, HARE_Y0 = 178, HARE_Y1 = 316; // freie Wiese unter den Gebäuden, mit Abstand zum Zaun
-  const HARE_GATE_X = 320, HARE_GATE_Y = 338;
+  // Runde 32: Der Zaun steht am Bildrand, die Hasen nutzen die ganze Wiese bis an den neuen Zaun.
+  const HARE_X0 = 30, HARE_X1 = 606, HARE_Y0 = 178, HARE_Y1 = 332;
+  const HARE_GATE_X = 320, HARE_GATE_Y = 344;
   // Runde 18: Jeder Hasen-Edelstein ist 3 Edelsteine wert und wird erst gutgeschrieben, wenn er in der Leiste ankommt.
   const GEM_VALUE = 3;
   const GEM_POP = 0.36; // Aufploppen über dem Hasen
@@ -579,7 +584,8 @@
   }
 
   /* ---------- Runde 26: Wegfindung auf einem kleinen Raster (A*) ---------- */
-  const NAV_X0 = 56, NAV_Y0 = 88, NAV_CELL = 8, NAV_COLS = 66, NAV_ROWS = 30;
+  // Runde 32: Das Wegfindungsraster reicht bis an den neuen Zaun (x 24..616, y 88..344).
+  const NAV_X0 = 24, NAV_Y0 = 88, NAV_CELL = 8, NAV_COLS = 74, NAV_ROWS = 32;
   let navCache = { sig: "", blocked: null };
   function navGrid() {
     let sig = "";
@@ -731,7 +737,8 @@
     const others = animals.filter((o) => o !== a && !stationOfAnimal(o.id) && !inPen(o.id));
     const cands = [];
     for (let i = 0; i < 56; i++) {
-      const x = left + 36 + Math.random() * Math.max(20, right - left - 72);
+      // Runde 32: Ziele bis nah an den neuen Zaun zulassen (clampRoam hält den Tierkörper im Zaun)
+      const x = left + 16 + Math.random() * Math.max(20, right - left - 32);
       const y = r.yMin + 12 + Math.random() * (r.yMax - r.yMin - 24);
       if (isBlocked(x, y, 14)) continue;
       const d = Math.hypot(x - a.x, y - a.y);
@@ -1147,6 +1154,7 @@
     updateGemFlies(dt);
     updateBirds(dt);
     if (TENTATIVE.snow) updateSnow(dt);
+    updateSmoke(dt); // Runde 32: Schornsteinrauch steigt und driftet mit dem Wind
     for (let i = splashes.length - 1; i >= 0; i--) {
       const sp = splashes[i];
       sp.t += dt;
@@ -1301,6 +1309,288 @@
     ctx.drawImage(getShedGlow(), Math.round((s.x - GLOW_PAD) * SCALE), Math.round((s.y - GLOW_PAD) * SCALE));
     // Scheune danach sauber darüber zeichnen, damit sie nicht weiß überzogen wird
     ctx.drawImage(shedImg, Math.round(s.x * SCALE), Math.round(s.y * SCALE), s.w * SCALE, s.h * SCALE);
+  }
+
+  /* ---------- Runde 32: einheitliche Hover-Umrandung für Haus, Lager, Brutkasten, Briefkasten und Gehege ---------- */
+  const spriteGlowCache = new Map();
+  function spriteGlowFor(key, img) {
+    if (spriteGlowCache.has(key)) return spriteGlowCache.get(key);
+    if (!img) return null;
+    const w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+    if (!w || !h) return null;
+    const S = SCALE, pad = GLOW_PAD;
+    const sil = document.createElement("canvas");
+    sil.width = w; sil.height = h;
+    const sg = sil.getContext("2d");
+    sg.imageSmoothingEnabled = false;
+    sg.drawImage(img, 0, 0, w, h);
+    sg.globalCompositeOperation = "source-in";
+    sg.fillStyle = "#ffffff";
+    sg.fillRect(0, 0, w, h);
+    const c = document.createElement("canvas");
+    c.width = (w + pad * 2) * S;
+    c.height = (h + pad * 2) * S;
+    const g = c.getContext("2d");
+    g.imageSmoothingEnabled = false;
+    const put = (dx, dy, alpha) => {
+      g.globalAlpha = alpha;
+      g.drawImage(sil, Math.round((pad + dx) * S), Math.round((pad + dy) * S), w * S, h * S);
+    };
+    for (const [dx, dy] of [[-3.5, 0], [3.5, 0], [0, -3.5], [0, 3.5], [-2.5, -2.5], [2.5, -2.5], [-2.5, 2.5], [2.5, 2.5]]) put(dx, dy, 0.15);
+    for (const [dx, dy] of [[-2.4, 0], [2.4, 0], [0, -2.4], [0, 2.4], [-1.7, -1.7], [1.7, -1.7], [-1.7, 1.7], [1.7, 1.7]]) put(dx, dy, 0.27);
+    for (let k = 0; k < 12; k++) {
+      const ang = (k / 12) * Math.PI * 2;
+      put(Math.cos(ang) * 1.5, Math.sin(ang) * 1.5, 0.92);
+      put(Math.cos(ang + 0.5) * 1.95, Math.sin(ang + 0.5) * 1.95, 0.5);
+    }
+    spriteGlowCache.set(key, c);
+    return c;
+  }
+  function drawOutlineHover(key, img, x, y, w, h) {
+    const gl = spriteGlowFor(key, img);
+    if (gl) ctx.drawImage(gl, Math.round((x - GLOW_PAD) * SCALE), Math.round((y - GLOW_PAD) * SCALE));
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(img, Math.round(x * SCALE), Math.round(y * SCALE), w * SCALE, h * SCALE);
+  }
+  function overlayQuiet() {
+    return modalOpen || petOpen || houseOpen || debugOpen || workOpen || penOpen || decoOpen || storageOpen || mailOpen || cityOpen;
+  }
+
+  // Dynamische Gehege-Umrandung: Gehege-Silhouette plus nur die Pixel der sichtbaren Gehegetiere,
+  // die über die Gehegegrenze hinausragen (z. B. der Kopf des Pfaus, nicht das Huhn im Gehege).
+  let penHoverScratch = null;
+  function penHoverMask() {
+    if (!penInfo || !penBackImg || !penFrontImg) return null;
+    // oben mehr Platz lassen, damit hohe Gehegetiere (Pferd, Pfau) ueber den Gehegerand hinauspassen
+    const w = penInfo.w, h = penInfo.h, pad = GLOW_PAD, padTop = 28;
+    const W2 = w + pad * 2, H2 = h + padTop + pad;
+    if (!penHoverScratch || penHoverScratch.c.width !== W2 || penHoverScratch.c.height !== H2) {
+      const mk = () => { const c = document.createElement("canvas"); c.width = W2; c.height = H2; return c; };
+      penHoverScratch = { c: mk(), d: mk(), sil: mk() };
+    }
+    const sc = penHoverScratch;
+    const cg = sc.c.getContext("2d", { willReadFrequently: true });
+    cg.imageSmoothingEnabled = false;
+    cg.clearRect(0, 0, W2, H2);
+    cg.drawImage(penBackImg, pad, padTop, w, h);
+    cg.drawImage(penFrontImg, pad, padTop, w, h);
+    const base = cg.getImageData(0, 0, W2, H2).data;
+    const union = new Uint8Array(W2 * H2);
+    for (let i = 0; i < union.length; i++) if (base[i * 4 + 3] > 40) union[i] = 1;
+    let protruding = 0;
+    const dg = sc.d.getContext("2d", { willReadFrequently: true });
+    dg.imageSmoothingEnabled = false;
+    for (const a of animals) {
+      if (!inPen(a.id) || !penShown(a.id)) continue;
+      const m = a.meta;
+      const dir = a.dir < 0 ? -1 : 1;
+      const frame = frameOf(a);
+      const left = pad + (dir > 0 ? a.x - m.axisX : a.x - (m.frameW - m.axisX)) - penInfo.x;
+      const top = padTop + (a.y - m.footY) - penInfo.y;
+      dg.clearRect(0, 0, W2, H2);
+      dg.save();
+      dg.translate(Math.round(left), Math.round(top));
+      if (dir < 0) { dg.translate(m.frameW, 0); dg.scale(-1, 1); }
+      dg.drawImage(animalSheet(a.id), frame * m.frameW, 0, m.frameW, m.frameH, 0, 0, m.frameW, m.frameH);
+      dg.restore();
+      const ad = dg.getImageData(0, 0, W2, H2).data;
+      for (let i = 0; i < union.length; i++) {
+        if (union[i] || ad[i * 4 + 3] <= 60) continue;
+        union[i] = 1;
+        protruding++;
+      }
+    }
+    let staticCount = 0;
+    for (let i = 0; i < union.length; i++) if (union[i]) staticCount++;
+    return { w: W2, h: H2, pad, padTop, union, protruding, staticCount };
+  }
+  function drawPenHoverGlow() {
+    const info = penHoverMask();
+    if (!info) return;
+    const sc = penHoverScratch;
+    const S = SCALE, W2 = info.w, H2 = info.h;
+    const sg = sc.sil.getContext("2d");
+    const img = sg.createImageData(W2, H2);
+    for (let i = 0; i < info.union.length; i++) {
+      if (!info.union[i]) continue;
+      img.data[i * 4] = 255; img.data[i * 4 + 1] = 255; img.data[i * 4 + 2] = 255; img.data[i * 4 + 3] = 255;
+    }
+    sg.putImageData(img, 0, 0);
+    const c = document.createElement("canvas");
+    c.width = W2 * S; c.height = H2 * S;
+    const g = c.getContext("2d");
+    g.imageSmoothingEnabled = false;
+    const put = (dx, dy, alpha) => {
+      g.globalAlpha = alpha;
+      g.drawImage(sc.sil, Math.round(dx * S), Math.round(dy * S), W2 * S, H2 * S);
+    };
+    for (const [dx, dy] of [[-3.5, 0], [3.5, 0], [0, -3.5], [0, 3.5], [-2.5, -2.5], [2.5, -2.5], [-2.5, 2.5], [2.5, 2.5]]) put(dx, dy, 0.15);
+    for (const [dx, dy] of [[-2.4, 0], [2.4, 0], [0, -2.4], [0, 2.4], [-1.7, -1.7], [1.7, -1.7], [-1.7, 1.7], [1.7, 1.7]]) put(dx, dy, 0.27);
+    for (let k = 0; k < 12; k++) {
+      const ang = (k / 12) * Math.PI * 2;
+      put(Math.cos(ang) * 1.5, Math.sin(ang) * 1.5, 0.92);
+      put(Math.cos(ang + 0.5) * 1.95, Math.sin(ang + 0.5) * 1.95, 0.5);
+    }
+    ctx.drawImage(c, Math.round((penInfo.x - info.pad) * SCALE), Math.round((penInfo.y - info.padTop) * SCALE));
+  }
+
+  /* ---------- Runde 32: Ausgangs-Schilder (nur beim Drüberfahren) ---------- */
+  function drawSignBoard(text, cx, y, pointer) {
+    const S = SCALE;
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.font = "bold " + Math.round(7 * S) + "px ui-monospace, Menlo, Consolas, monospace";
+    const tw = ctx.measureText(text).width / S;
+    const w = Math.ceil(tw) + 14, h = 17;
+    const bx = Math.max(8, Math.min(SW - w - 8, Math.round(cx - w / 2)));
+    const by = Math.max(6, y);
+    // Schatten
+    ctx.fillStyle = "rgba(20, 14, 8, 0.32)";
+    ctx.fillRect(Math.round((bx + 1.5) * S), Math.round((by + 2) * S), w * S, h * S);
+    // Pfosten (verbindet das Schild mit dem Ausgang)
+    if (pointer === "down") {
+      ctx.fillStyle = "#3a2a1c";
+      ctx.fillRect(Math.round((bx + w / 2 - 2.5) * S), Math.round((by + h) * S), 5 * S, 7 * S);
+      ctx.fillStyle = "#8b6a4d";
+      ctx.fillRect(Math.round((bx + w / 2 - 1.5) * S), Math.round((by + h) * S), 2 * S, 6 * S);
+    } else if (pointer === "left") {
+      ctx.fillStyle = "#3a2a1c";
+      ctx.fillRect(Math.round((bx + 7) * S), Math.round((by + h) * S), 5 * S, 9 * S);
+      ctx.fillStyle = "#8b6a4d";
+      ctx.fillRect(Math.round((bx + 8) * S), Math.round((by + h) * S), 2 * S, 8 * S);
+    }
+    // Holzbrett
+    ctx.fillStyle = "#3a2a1c";
+    ctx.fillRect(Math.round((bx - 1) * S), Math.round((by - 1) * S), (w + 2) * S, (h + 2) * S);
+    ctx.fillStyle = "#b98f5e";
+    ctx.fillRect(Math.round(bx * S), Math.round(by * S), w * S, h * S);
+    ctx.fillStyle = "#d7b17c";
+    ctx.fillRect(Math.round(bx * S), Math.round(by * S), w * S, S);
+    ctx.fillRect(Math.round(bx * S), Math.round(by * S), S, h * S);
+    ctx.fillStyle = "#8a6540";
+    ctx.fillRect(Math.round(bx * S), Math.round((by + h - 1) * S), w * S, S);
+    ctx.fillRect(Math.round((bx + w - 1) * S), Math.round(by * S), S, h * S);
+    // Schneehaube
+    ctx.fillStyle = "#eef6fb";
+    ctx.fillRect(Math.round((bx + 2) * S), Math.round((by - 2) * S), Math.round((w - 4) * S), 2 * S);
+    ctx.fillStyle = "#ffffff";
+    for (let k = 2; k < w - 4; k += 5) ctx.fillRect(Math.round((bx + 2 + k) * S), Math.round((by - 2) * S), 3 * S, S);
+    // Pfeil zum Ausgang
+    ctx.fillStyle = "#3a2a1c";
+    ctx.beginPath();
+    if (pointer === "left") {
+      ctx.moveTo(Math.round((bx - 8) * S), Math.round((by + h / 2) * S));
+      ctx.lineTo(Math.round((bx - 1) * S), Math.round((by + 3) * S));
+      ctx.lineTo(Math.round((bx - 1) * S), Math.round((by + h - 3) * S));
+    } else {
+      ctx.moveTo(Math.round((bx + w / 2) * S), Math.round((by + h + 8) * S));
+      ctx.lineTo(Math.round((bx + w / 2 - 5) * S), Math.round((by + h + 1) * S));
+      ctx.lineTo(Math.round((bx + w / 2 + 5) * S), Math.round((by + h + 1) * S));
+    }
+    ctx.closePath();
+    ctx.fill();
+    // Text
+    ctx.fillStyle = "#2e2013";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(text, Math.round((bx + w / 2) * S), Math.round((by + h / 2 + 0.5) * S));
+    ctx.textAlign = "left";
+    ctx.textBaseline = "alphabetic";
+    ctx.restore();
+  }
+  function exitSignShown() {
+    if (overlayQuiet()) return null;
+    if (cityGateHovered) return { text: "Zur Stadt", cx: 46, y: 148, pointer: "left" };
+    if (gateHovered) return { text: "Zur Mine", cx: 320, y: 300, pointer: "down" };
+    return null;
+  }
+  function drawExitSigns() {
+    const s = exitSignShown();
+    if (!s) return;
+    drawSignBoard(s.text, s.cx, s.y, s.pointer);
+  }
+
+  /* ---------- Runde 32: bewegter Schornsteinrauch mit dem Wind der Schneeflocken ---------- */
+  function smokeWind() {
+    return Math.sin(elapsed * 0.21) * 14 + Math.sin(elapsed * 0.09 + 1.3) * 6;
+  }
+  function smokeAnchor() {
+    const hp = props.find((p) => p.id === "house");
+    return hp ? { x: hp.x + 107, y: hp.y + 6 } : null;
+  }
+  function newSmokePuff() {
+    const a = smokeAnchor();
+    if (!a) return null;
+    return {
+      age: 0,
+      life: 3.6 + Math.random() * 1.6,
+      x: a.x + (Math.random() - 0.5) * 2,
+      y: a.y + (Math.random() - 0.5) * 1.5,
+      rise: 8 + Math.random() * 5,
+      phase: Math.random() * Math.PI * 2,
+      drift: (Math.random() - 0.5) * 2,
+      size: Math.random(),
+    };
+  }
+  function stepSmokePuff(p, dt) {
+    p.age += dt;
+    const wind = smokeWind();
+    p.x += (wind * 0.42 + Math.sin(elapsed * 0.8 + p.phase) * 4 + p.drift) * dt;
+    p.y -= p.rise * dt;
+  }
+  function seedSmoke() {
+    smokeSeeded = true;
+    smokePuffs.length = 0;
+    for (let i = 0; i < 8; i++) {
+      const p = newSmokePuff();
+      if (!p) continue;
+      const target = i * 0.48;
+      const steps = Math.max(1, Math.round(target / 0.1));
+      for (let k = 0; k < steps && target > 0; k++) stepSmokePuff(p, target / steps);
+      smokePuffs.push(p);
+    }
+    smokeSpawnT = 0.2;
+  }
+  function updateSmoke(dt) {
+    if (!smokeSeeded) seedSmoke();
+    smokeSpawnT -= dt;
+    if (smokeSpawnT <= 0) {
+      const p = newSmokePuff();
+      if (p) smokePuffs.push(p);
+      smokeSpawnT = 0.32 + Math.random() * 0.16;
+    }
+    for (let i = smokePuffs.length - 1; i >= 0; i--) {
+      const p = smokePuffs[i];
+      stepSmokePuff(p, dt);
+      if (p.age >= p.life || p.y < -10 || p.x < -10 || p.x > SW + 10) smokePuffs.splice(i, 1);
+    }
+  }
+  function drawSmoke() {
+    if (!smokeSeeded) return;
+    const S = SCALE;
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    for (const p of smokePuffs) {
+      const fadeIn = Math.min(1, p.age / 0.4);
+      const fadeOut = Math.max(0, 1 - p.age / p.life);
+      const alpha = 0.88 * fadeIn * fadeOut;
+      if (alpha <= 0.01) continue;
+      const sz = Math.max(2, Math.round(1.5 + p.age * 0.75));
+      const x = Math.round(p.x), y = Math.round(p.y);
+      // dunklerer Rand unten/rechts, damit der Rauch auch vor hellem Himmel und Schnee sichtbar ist
+      ctx.globalAlpha = alpha * 0.75;
+      ctx.fillStyle = "#8f8a80";
+      ctx.fillRect(x * S, y * S, sz * S, sz * S);
+      ctx.fillRect((x - 1) * S, (y - 1) * S, sz * S, sz * S);
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = "#e9e2d5";
+      ctx.fillRect((x - 1) * S, (y - 1) * S, (sz - 1) * S, (sz - 1) * S);
+      ctx.fillRect(x * S, y * S, (sz - 1) * S, (sz - 1) * S);
+      ctx.fillStyle = "#fffaf0";
+      const hi = Math.max(1, Math.round(sz * 0.45));
+      ctx.fillRect((x - 1) * S, (y - 1) * S, hi * S, hi * S);
+    }
+    ctx.restore();
   }
 
   /* ---------- Job-Marker, Herzen, Schneeflocken (provisorisch) ---------- */
@@ -1780,7 +2070,8 @@
   }
 
   function gateHitTest(pt) {
-    return pt.x >= 262 && pt.x <= 378 && pt.y >= 314 && pt.y <= 358;
+    // Runde 32: Das untere Tor sitzt jetzt direkt am unteren Bildrand (Latten y 344/351).
+    return pt.x >= 260 && pt.x <= 380 && pt.y >= 326 && pt.y <= 360;
   }
 
   /* ---------- Runde 21/31: Lager (Kisten), Tier-Produkte und separates Außenlager ---------- */
@@ -1967,7 +2258,7 @@
     dragGesture = null;
     hoveredId = null;
     hoveredHare = null;
-    shedHovered = false;
+    shedHovered = false; houseHovered = false;
     gateHovered = false;
     penHovered = false;
     canvas.style.cursor = "default";
@@ -2215,7 +2506,8 @@
   }
 
   function cityGateHitTest(pt) {
-    return pt.x >= 4 && pt.x <= 72 && pt.y >= 158 && pt.y <= 260;
+    // Runde 32: Das linke Stadttor sitzt am linken Bildrand (Pfoesten y 172..268).
+    return pt.x >= 0 && pt.x <= 76 && pt.y >= 160 && pt.y <= 272;
   }
 
   /* ---------- Skins (Fellfarbe) & Sättel ---------- */
@@ -3084,7 +3376,7 @@
     syncMusicArea();
     hoveredId = null;
     hoveredHare = null;
-    shedHovered = false;
+    shedHovered = false; houseHovered = false;
     gateHovered = false;
     cityGateHovered = false;
     cityHoverDoor = null;
@@ -3133,7 +3425,7 @@
     cityFlash = 0.45;
     hoveredId = null;
     hoveredHare = null;
-    shedHovered = false;
+    shedHovered = false; houseHovered = false;
     gateHovered = false;
     cityGateHovered = false;
     cityHoverDoor = null;
@@ -4147,14 +4439,14 @@
     const chosen = [];
     const far = (x, y, d) => chosen.every((sp) => Math.hypot(sp.x - x, sp.y - y) >= d);
     for (let tries = 0; tries < 900 && chosen.length < 2; tries++) {
-      const x = Math.round(64 + Math.random() * 512), y = Math.round(HARE_Y0 + Math.random() * (HARE_Y1 - HARE_Y0));
+      const x = Math.round(HARE_X0 + 2 + Math.random() * (HARE_X1 - HARE_X0 - 4)), y = Math.round(HARE_Y0 + Math.random() * (HARE_Y1 - HARE_Y0));
       if (!hareSpawnFree(x, y, false) || !far(x, y, 90)) continue;
       chosen.push({ x, y });
     }
     // Falls die Wiese gerade vollsteht: Punkt mit dem meisten Abstand zu Tieren und Gras suchen
     if (chosen.length < 2) {
       const cands = [];
-      for (let y = HARE_Y0; y <= HARE_Y1; y += 12) for (let x = 68; x <= 574; x += 16) {
+      for (let y = HARE_Y0; y <= HARE_Y1; y += 12) for (let x = HARE_X0 + 4; x <= HARE_X1 - 4; x += 16) {
         if (!hareSpawnFree(x, y, true)) continue;
         if (chosen.some((sp) => Math.hypot(sp.x - x, sp.y - y) < 60)) continue;
         let m = 999;
@@ -4410,7 +4702,7 @@
   }
 
   function hareRoamFree(x, y, self) {
-    if (x < 60 || x > 580 || y < HARE_Y0 || y > HARE_Y1) return false;
+    if (x < HARE_X0 || x > HARE_X1 || y < HARE_Y0 || y > HARE_Y1) return false;
     if (isBlocked(x, y, 10)) return false;
     for (const z of fixedZones()) if (x > z.x0 - 4 && x < z.x1 + 4 && y > z.y0 - 6 && y < z.y1 + 6) return false;
     for (const h of hares) if (h !== self && Math.hypot(h.x - x, h.y - y) < 26) return false;
@@ -4897,7 +5189,7 @@
     sceneMode = "outside";
     hoveredId = null;
     hoveredHare = null;
-    shedHovered = false;
+    shedHovered = false; houseHovered = false;
     gateHovered = false;
     cityGateHovered = false;
     dragGesture = null;
@@ -4915,7 +5207,7 @@
     sceneMode = "farm";
     hoveredId = null;
     hoveredHare = null;
-    shedHovered = false;
+    shedHovered = false; houseHovered = false;
     gateHovered = false;
     cityGateHovered = false;
     canvas.style.cursor = "default";
@@ -5179,8 +5471,17 @@
     // Runde 21: Lager-Kisten und der Brutkasten (sobald gekauft) blockieren ebenfalls
     if (layout.storage) { const S = layout.storage; list.push({ x0: S.x - 24, y0: S.y - 14, x1: S.x + 24, y1: S.y + 2 }); }
     if (layout.incubator && incubator.owned) { const I = layout.incubator; list.push({ x0: I.x - 15, y0: I.y - 14, x1: I.x + 15, y1: I.y + 2 }); }
-    // Runde 22: aufge-stellte Baeume und Buesche sind kleine Hindernisse (Schneeflecken nicht)
-    for (const it of sceneItems) if (it.id !== "snow") list.push({ cx: it.x, cy: it.y - 2, rx: 8, ry: 4 });
+    // Runde 22/32: aufge-stellte Baeume und Buesche sind kleine Hindernisse (Schneeflecken nicht),
+    // die Groesse des Hindernisses richtet sich nach der Baum- oder Buschgroesse.
+    for (const it of sceneItems) {
+      if (it.id === "snow") continue;
+      const sd = sceneDecoDef(it.id);
+      const rx = sd ? clampNum(sd.w * 0.16, 5, 11) : 8;
+      const ry = sd ? clampNum(sd.h * 0.07, 3, 5) : 4;
+      list.push({ cx: it.x, cy: it.y - 2, rx, ry });
+    }
+    // Runde 32: Der Briefkasten ist frei verschiebbar und blockiert dort, wo er gerade steht.
+    if (layout.mailbox) { const M = layout.mailbox; list.push({ cx: M.x, cy: M.y - 2, rx: 6, ry: 4 }); }
     // Runde 27: Aufgestellte Deko blockiert Tiere, Wege und Gras. Die gerade gezogene Deko
     // erst nach dem Loslassen, damit sie beim Ziehen keine Tiere schiebt.
     for (const d of placedDecos) {
@@ -5190,6 +5491,18 @@
       list.push(decoFoot(d.x, d.y, decoHalfW(def)));
     }
     return list;
+  }
+
+  function syncMailboxDef() {
+    const m = mailboxDef();
+    const M = layout.mailbox;
+    if (!m || !M) return;
+    m.x = M.x - M.w / 2;
+    m.y = M.y - M.h;
+    m.w = M.w;
+    m.h = M.h;
+    m.baseX = M.x;
+    m.baseY = M.y;
   }
 
   function syncStorageProps() {
@@ -5266,6 +5579,9 @@
     if (sd) layout.storage = { x: sd.x, y: sd.y, w: sd.w, h: sd.h, baseY: sd.baseY };
     const ic = manifest.scene.incubator;
     if (ic) layout.incubator = { x: ic.x, y: ic.y, w: ic.w, h: ic.h, baseY: ic.baseY };
+    // Runde 32: Briefkasten steht als eigener, frei verschiebbarer Gegenstand im Layout
+    const mb = manifest.scene.mailbox;
+    if (mb) layout.mailbox = { x: mb.x + mb.w / 2, y: mb.baseY, w: mb.w, h: mb.h };
     layout.extraPaths = []; // Runde 22: in der Layout-Werkstatt gebaute Wege
     staticBlocked.length = 0;
     for (const b of manifest.roam.blocked) {
@@ -5275,6 +5591,7 @@
     syncLanternProps();
     syncStorageProps();
     syncIncubatorProps();
+    syncMailboxDef();
     buildSilhouettes();
     groundDirty = true;
     buildGround();
@@ -5368,7 +5685,7 @@
     const rects = obs.map((r) => inflateRect(r, margin));
     const clear = (ax, ay, bx, by) => !rects.some((r) => segHitsRect(ax, ay, bx, by, r));
     if (clear(sx, sy, tx, ty)) return [{ x: sx, y: sy }, { x: tx, y: ty }];
-    const B = { x0: 50, y0: 94, x1: 590, y1: 336 };
+    const B = { x0: 28, y0: 88, x1: 612, y1: 344 };
     const nodes = [{ x: sx, y: sy }];
     const add = (x, y) => {
       x = Math.max(B.x0, Math.min(B.x1, x));
@@ -5489,8 +5806,8 @@
     const h = layout.house, sh = layout.shed;
     const D = { x: h.ax, y: h.ay - 6 };
     const P = { x: D.x, y: D.y + 14 };
-    // 1) Hauptweg: unteres Hoftor → Haustür
-    const gatePts = [{ x: 322, y: 366 }, { x: 319, y: 342 }, { x: 314, y: 318 }];
+    // 1) Hauptweg: unteres Hoftor → Haustür (Runde 32: das Tor sitzt ganz unten am Bildrand)
+    const gatePts = [{ x: 320, y: 368 }, { x: 320, y: 350 }, { x: 318, y: 332 }, { x: 314, y: 318 }];
     const mainObs = pathObstacles(["house"], ["gate"]);
     const main = gatePts.slice();
     const route = smoothRoute(314, 318, P.x, P.y, mainObs, 17);
@@ -5507,8 +5824,8 @@
     if (jS && jS.d > 12) {
       branch = jS.pts ? jS.pts : smoothRoute(S.x, S.y, jS.pt.x, jS.pt.y, shedObs, 9.5);
     }
-    // 3) Stadtweg: linkes Stadttor → Anschlusspunkt am Hauptweg
-    const G = { x: 44, y: 220 };
+    // 3) Stadtweg: linkes Stadttor → Anschlusspunkt am Hauptweg (Runde 32: Tor ganz links am Rand)
+    const G = { x: 18, y: 220 };
     const townObs = pathObstacles([], ["town-gate"]);
     const candT = [];
     for (let i = 4; i < main.length - 4; i += 2) candT.push(main[i]);
@@ -5540,7 +5857,7 @@
     const g = groundCanvas.getContext("2d");
     const img = g.createImageData(640, 360);
     const d = img.data;
-    const YARD = { x0: 44, x1: 596, y0: 86, y1: 350 };
+    const YARD = { x0: 12, x1: 628, y0: 80, y1: 360 };
     const setPx = (x, y, rgb, a) => {
       x = Math.round(x); y = Math.round(y);
       if (x < YARD.x0 || x >= YARD.x1 || y < YARD.y0 || y >= YARD.y1) return;
@@ -5757,11 +6074,10 @@
   }
   function fixedZones() {
     return [
-      { x0: 288, y0: 320, x1: 356, y1: 360, id: "gate" }, // unteres Hoftor
+      { x0: 262, y0: 326, x1: 378, y1: 360, id: "gate" }, // unteres Hoftor (Runde 32: am unteren Bildrand)
       { x0: 0, y0: 196, x1: 80, y1: 256, id: "town-gate" }, // linkes Stadttor
-      { x0: 40, y0: 238, x1: 116, y1: 288, id: "town-sign" }, // Schild STADT
-      { x0: 360, y0: 254, x1: 404, y1: 308, id: "mailbox" }, // Runde 24: Briefkasten (fest)
-      { x0: 4, y0: 298, x1: 62, y1: 350, id: "crate" }, // Deko-Kiste
+      // Runde 32: Stadtschild entfernt, Briefkasten ist frei verschiebbar (kein festes Hindernis mehr)
+      { x0: 18, y0: 292, x1: 72, y1: 340, id: "crate" }, // Deko-Kiste (Runde 32: neben den neuen linken Zaun gerückt)
     ];
   }
   // Runde 20: Der Platz direkt am unteren Hoftor bleibt für Gebäude frei, damit der Hauptweg immer anfängt
@@ -5771,9 +6087,11 @@
     if (!b) return false;
     const topH = BUILD_TOP[id];
     const x = ax - b.w / 2, yTop = ay - topH;
-    if (x < 46 || x + b.w > 594 || yTop < 40 || ay > 338 || ay < 108) return false;
+    // Runde 32: Der Hof reicht jetzt bis an den neuen Zaun (links x 17, rechts x 622, vorn y 344).
+    if (x < 28 || x + b.w > 612 || yTop < 40 || ay > 344 || ay < 108) return false;
     const solid = solidRect(id, ax, ay, b.w, topH);
     for (const z of fixedZones()) if (rectsOverlap(solid, z)) return false;
+    if (layout.mailbox && rectsOverlap(solid, mailboxFoot(layout.mailbox.x, layout.mailbox.y, 3))) return false;
     if (rectsOverlap(solid, GATE_MOUTH)) return false;
     const ezPad = (z, m) => ({ x0: z.x0 - m, y0: z.y0 - m, x1: z.x1 + m, y1: z.y1 + m });
     const mine = entranceZone(id, ax, ay);
@@ -5830,8 +6148,8 @@
     if (!g || g.kind !== "building") return;
     const b = layout[g.id];
     const topH = BUILD_TOP[g.id];
-    const ax = Math.max(46 + b.w / 2, Math.min(594 - b.w / 2, pt.x + g.offX));
-    const ay = Math.max(40 + topH, Math.min(338, pt.y + g.offY));
+    const ax = Math.max(28 + b.w / 2, Math.min(612 - b.w / 2, pt.x + g.offX));
+    const ay = Math.max(40 + topH, Math.min(344, pt.y + g.offY));
     g.cur = { ax: Math.round(ax), ay: Math.round(ay) };
     g.valid = placementValid(g.id, g.cur.ax, g.cur.ay);
     canvas.style.cursor = g.valid ? "grabbing" : "not-allowed";
@@ -5883,7 +6201,8 @@
   }
   function lampValid(id, x, y) {
     if (!layout.house || !layout.shed) return false;
-    if (x < 54 || x > 586 || y < 104 || y > 336) return false;
+    if (x < 34 || x > 606 || y < 104 || y > 338) return false;
+    if (layout.mailbox && rectsOverlap({ x0: x - 5, y0: y - 8, x1: x + 5, y1: y + 3 }, mailboxFoot(layout.mailbox.x, layout.mailbox.y))) return false;
     if (pointNearPaths(x, y, 2)) return false;
     for (const z of fixedZones()) if (x > z.x0 - 6 && x < z.x1 + 6 && y > z.y0 - 6 && y < z.y1 + 6) return false;
     for (const key of ["house", "shed", "pen"]) {
@@ -5922,8 +6241,8 @@
   function dragLampTo(pt) {
     const g = dragGesture;
     if (!g || g.kind !== "lamp") return;
-    const x = Math.max(54, Math.min(586, pt.x + g.offX));
-    const y = Math.max(104, Math.min(336, pt.y + g.offY));
+    const x = Math.max(34, Math.min(606, pt.x + g.offX));
+    const y = Math.max(104, Math.min(338, pt.y + g.offY));
     g.cur = { x: Math.round(x), y: Math.round(y) };
     g.valid = lampValid(g.id, g.cur.x, g.cur.y);
     canvas.style.cursor = g.valid ? "grabbing" : "not-allowed";
@@ -5967,7 +6286,8 @@
     return false;
   }
   function grassSpotFree(x, y, id) {
-    if (x < 60 || x > 580 || y < 108 || y > 330) return false;
+    if (x < 32 || x > 608 || y < 108 || y > 334) return false;
+    if (layout.mailbox && Math.abs(x - layout.mailbox.x) < 20 && Math.abs(y - layout.mailbox.y) < 12) return false;
     if (isBlocked(x, y, 9)) return false;
     if (pointNearPaths(x, y, 8)) return false;
     for (const z of fixedZones()) if (x > z.x0 - 4 && x < z.x1 + 4 && y > z.y0 - 4 && y < z.y1 + 4) return false;
@@ -5983,7 +6303,7 @@
     return true;
   }
   function randomGrassSpot() {
-    const X0 = 64, X1 = 576, Y0 = 112, Y1 = 328, COLS = 6, ROWS = 3;
+    const X0 = 36, X1 = 604, Y0 = 112, Y1 = 334, COLS = 6, ROWS = 3;
     const CW = (X1 - X0) / COLS, CH = (Y1 - Y0) / ROWS;
     for (let i = 0; i < 140; i++) {
       let x, y;
@@ -5991,8 +6311,8 @@
         // nur noch selten Ecken bevorzugen, damit das Gras überall gleichmäßig steht
         const left = Math.random() < 0.5;
         const top = Math.random() < 0.5;
-        x = left ? 64 + Math.random() * 110 : 466 + Math.random() * 110;
-        y = top ? 112 + Math.random() * 74 : 256 + Math.random() * 70;
+        x = left ? X0 + 2 + Math.random() * 110 : X1 - 122 + Math.random() * 110;
+        y = top ? 112 + Math.random() * 74 : 262 + Math.random() * 70;
       } else {
         // Runde 25: Wiese in 6 × 3 Sektoren teilen; leere Sektoren bekommen mehr Gewicht
         const counts = new Array(COLS * ROWS).fill(0);
@@ -6102,7 +6422,7 @@
     for (const g of cands) {
       for (const dir of [1, -1]) {
         const sx = g.x - dir * reach, sy = g.y;
-        if (sx < 60 || sx > 582 || sy < 104 || sy > 330) continue;
+        if (sx < 34 || sx > 606 || sy < 104 || sy > 336) continue;
         if (isBlocked(sx, sy, 12)) continue;
         // Runde 26: nicht alle Tiere auf dasselbe Grasbüschel drängen
         let closest = Infinity;
@@ -6178,7 +6498,7 @@
     return owned.decos.filter((x) => x === id).length - placedDecos.filter((d) => d.id === id).length;
   }
   function crateRect() {
-    const c = crateInfo || { x: 10, y: 302, w: 46, h: 42 };
+    const c = crateInfo || { x: 22, y: 296, w: 46, h: 42 };
     return { x0: c.x - 2, y0: c.y - 2, x1: c.x + c.w + 2, y1: c.y + c.h + 2 };
   }
   function crateHitTest(pt) {
@@ -6209,9 +6529,8 @@
   // Zaunbaender: hinten y < 84, vorn y 322..345 (dahinter 346..352 ist wieder Wiese vor dem Zaun),
   // links x < 44, rechts x > 596. Das Tor in der vorderen Mitte bleibt frei.
   function fenceBaseOk(x, y) {
-    if (x < 44 || x > 596 || y < 84 || y > 352) return false;
-    if (y >= 322 && y <= 345) return false;
-    if (y > 345 && x > 262 && x < 378) return false;
+    // Runde 32: Der Zaun liegt jetzt ganz außen (links x < 18, rechts x > 622, hinten y < 84, vorn ab y 337).
+    if (x < 24 || x > 616 || y < 84 || y > 336) return false;
     return true;
   }
   // Runde 27: Tiere nach neuer oder verschobener Deko sofort ausrichten und Wege neu planen
@@ -6263,6 +6582,7 @@
       const S = layout.storage;
       if (rectsOverlap(foot, storageFoot(S.x, S.y))) return false;
     }
+    if (layout.mailbox && rectsOverlap(foot, mailboxFoot(layout.mailbox.x, layout.mailbox.y, 2))) return false;
     if (layout.incubator && incubator.owned) {
       const I = layout.incubator;
       if (rectsOverlap(foot, { x0: I.x - 17, y0: I.y - 20, x1: I.x + 17, y1: I.y + 3 })) return false;
@@ -6283,7 +6603,8 @@
     for (const it of sceneItems) {
       const sd = sceneDecoDef(it.id);
       if (!sd || sd.flat) continue;
-      if (rectsOverlap(foot, { x0: it.x - 10, y0: it.y - 7, x1: it.x + 10, y1: it.y + 3 })) return false;
+      const hw = clampNum(sd.w * 0.16, 5, 11);
+      if (rectsOverlap(foot, { x0: it.x - hw, y0: it.y - 7, x1: it.x + hw, y1: it.y + 3 })) return false;
     }
     return true;
   }
@@ -6334,7 +6655,7 @@
         settleDecoObstacles();
       }
     }
-    shedHovered = false;
+    shedHovered = false; houseHovered = false;
     canvas.style.cursor = "default";
     if (ev && typeof ev.clientX === "number" && !modalOpen && !petOpen && !debugOpen && !workOpen && !penOpen && !decoOpen && !mailOpen && sceneMode === "farm") updateHover(scenePoint(ev));
     redrawNow();
@@ -6350,7 +6671,7 @@
     if (penOpen) closePenSilent();
     if (mailOpen) closeMail(true);
     if (storageOpen) closeStorage(true);
-    hoveredId = null; hoveredHare = null; crateHovered = false; decoHover = null; shedHovered = false; penHovered = false; gateHovered = false; cityGateHovered = false;
+    hoveredId = null; hoveredHare = null; crateHovered = false; decoHover = null; shedHovered = false; houseHovered = false; penHovered = false; gateHovered = false; cityGateHovered = false;
     canvas.style.cursor = "default";
     decoOpen = true;
     decoModal.hidden = false;
@@ -6490,8 +6811,9 @@
     return pt.x >= S.x - S.w / 2 - 2 && pt.x <= S.x + S.w / 2 + 2 && pt.y >= S.y - S.baseY && pt.y <= S.y + 4;
   }
   function storageValid(x, y) {
-    if (x < 54 || x > 586 || y < 104 || y > 320) return false;
+    if (x < 36 || x > 604 || y < 104 || y > 334) return false;
     const f = storageFoot(x, y);
+    if (layout.mailbox && rectsOverlap(f, mailboxFoot(layout.mailbox.x, layout.mailbox.y, 3))) return false;
     for (const z of fixedZones()) if (rectsOverlap(f, z)) return false;
     if (rectsOverlap(f, GATE_MOUTH)) return false;
     for (const id of ["house", "shed", "pen"]) {
@@ -6536,8 +6858,8 @@
   function dragStorageTo(pt) {
     const g = dragGesture;
     if (!g || g.kind !== "storage") return;
-    const x = Math.max(54, Math.min(586, pt.x + g.offX));
-    const y = Math.max(104, Math.min(320, pt.y + g.offY));
+    const x = Math.max(36, Math.min(604, pt.x + g.offX));
+    const y = Math.max(104, Math.min(334, pt.y + g.offY));
     g.cur = { x: Math.round(x), y: Math.round(y) };
     g.valid = storageValid(g.cur.x, g.cur.y);
     canvas.style.cursor = g.valid ? "grabbing" : "not-allowed";
@@ -6581,7 +6903,7 @@
     if (cityOpen) closeCityPlace(true);
     if (penOpen) closePenSilent();
     if (decoOpen) { decoOpen = false; decoModal.hidden = true; }
-    hoveredId = null; hoveredHare = null; crateHovered = false; decoHover = null; shedHovered = false; penHovered = false; gateHovered = false; cityGateHovered = false; lampHover = null; hoverStorage = false;
+    hoveredId = null; hoveredHare = null; crateHovered = false; decoHover = null; shedHovered = false; houseHovered = false; penHovered = false; gateHovered = false; cityGateHovered = false; lampHover = null; hoverStorage = false;
     canvas.style.cursor = "default";
     storageOpen = true;
     storageModal.hidden = false;
@@ -6681,6 +7003,99 @@
     if (!m) return false;
     return pt.x >= m.x - 2 && pt.x <= m.x + m.w + 2 && pt.y >= m.y - 2 && pt.y <= m.baseY + 2;
   }
+  // Runde 32: Der Briefkasten lässt sich wie das Lager frei verschieben (Hof + Layout-Werkstatt)
+  function mailboxFoot(x, y, pad = 0) {
+    return { x0: x - 13 - pad, y0: y - 8 - pad, x1: x + 13 + pad, y1: y + 2 + pad };
+  }
+  function mailboxValid(x, y) {
+    if (!layout.house || !layout.shed) return false;
+    if (x < 30 || x > 610 || y < 104 || y > 338) return false;
+    const f = mailboxFoot(x, y);
+    for (const z of fixedZones()) if (rectsOverlap(f, z)) return false;
+    if (rectsOverlap(f, GATE_MOUTH)) return false;
+    for (const id of ["house", "shed", "pen"]) {
+      const o = layout[id];
+      if (!o) continue;
+      const sr = solidRect(id, o.ax, o.ay, o.w, BUILD_TOP[id]);
+      if (rectsOverlap(f, { x0: sr.x0 - 3, y0: sr.y0 - 3, x1: sr.x1 + 3, y1: sr.y1 + 3 })) return false;
+      const ez = entranceZone(id, o.ax, o.ay);
+      if (rectsOverlap(f, { x0: ez.x0 - 2, y0: ez.y0 - 2, x1: ez.x1 + 2, y1: ez.y1 + 2 })) return false;
+    }
+    const tp = props.find((q) => q.id === "trough");
+    if (tp && rectsOverlap(f, { x0: tp.x + 2, y0: tp.y + 8, x1: tp.x + tp.w - 2, y1: tp.baseY + 1 })) return false;
+    for (const L of layout.lanterns) {
+      if (rectsOverlap(f, { x0: L.x - 6, y0: L.y - 9, x1: L.x + 6, y1: L.y + 3 })) return false;
+    }
+    if (layout.storage && rectsOverlap(f, storageFoot(layout.storage.x, layout.storage.y))) return false;
+    if (layout.incubator && incubator.owned) {
+      const I = layout.incubator;
+      if (rectsOverlap(f, { x0: I.x - 17, y0: I.y - 20, x1: I.x + 17, y1: I.y + 3 })) return false;
+    }
+    for (const d of placedDecos) {
+      const def = decoDef(d.id);
+      if (!def) continue;
+      const hw = decoHalfW(def);
+      if (rectsOverlap(f, { x0: d.x - hw + 1, y0: d.y - 4, x1: d.x + hw - 1, y1: d.y + 2 })) return false;
+    }
+    for (const it of sceneItems) {
+      const sd = sceneDecoDef(it.id);
+      if (!sd || sd.flat) continue;
+      const hw = clampNum(sd.w * 0.16, 5, 11);
+      if (rectsOverlap(f, { x0: it.x - hw, y0: it.y - 7, x1: it.x + hw, y1: it.y + 3 })) return false;
+    }
+    if (pointNearPaths(x, y, 4)) return false;
+    return true;
+  }
+  function commitMailbox(x, y) {
+    const M = layout.mailbox;
+    if (!M) return;
+    M.x = Math.round(x);
+    M.y = Math.round(y);
+    syncMailboxDef();
+    for (let i = grass.length - 1; i >= 0; i--) {
+      if (Math.hypot(grass[i].x - M.x, grass[i].y - M.y) < 18) removeGrass(grass[i]);
+    }
+    for (const a of animals) {
+      if (!inPen(a.id) && !stationOfAnimal(a.id) && Math.hypot(a.x - M.x, a.y - M.y) < 26) clampRoam(a);
+    }
+  }
+  function dragMailboxTo(pt) {
+    const g = dragGesture;
+    if (!g || g.kind !== "mailbox") return;
+    const x = Math.max(30, Math.min(610, pt.x + g.offX));
+    const y = Math.max(104, Math.min(338, pt.y + g.offY));
+    g.cur = { x: Math.round(x), y: Math.round(y) };
+    g.valid = mailboxValid(g.cur.x, g.cur.y);
+    canvas.style.cursor = g.valid ? "grabbing" : "not-allowed";
+  }
+  function endMailboxDrag(g, ev, allowAction) {
+    canvas.style.cursor = "default";
+    if (g.moved) {
+      if (g.valid) commitMailbox(g.cur.x, g.cur.y);
+    } else if (allowAction) {
+      mailboxHovered = false;
+      openMail();
+      return;
+    }
+    if (ev && typeof ev.clientX === "number" && !modalOpen && !petOpen && !houseOpen && !debugOpen && !workOpen && !penOpen && !decoOpen && !storageOpen && !mailOpen && !cityOpen && sceneMode === "farm") updateHover(scenePoint(ev));
+    redrawNow();
+  }
+  function drawMailboxGhost() {
+    const g = dragGesture;
+    if (!g || g.kind !== "mailbox" || !g.moved || !layout.mailbox || !mailboxImg) return;
+    const M = layout.mailbox;
+    const x = g.cur.x - M.w / 2, y = g.cur.y - M.h;
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.globalAlpha = 0.78;
+    ctx.drawImage(mailboxImg, Math.round(x * SCALE), Math.round(y * SCALE), M.w * SCALE, M.h * SCALE);
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = g.valid ? "#9be86e" : "#f07a6a";
+    ctx.lineWidth = 2 * SCALE;
+    ctx.setLineDash([4 * SCALE, 3 * SCALE]);
+    ctx.strokeRect(Math.round(x * SCALE) + SCALE, Math.round(y * SCALE) + SCALE, M.w * SCALE - 2 * SCALE, M.h * SCALE - 2 * SCALE);
+    ctx.restore();
+  }
   function updateMailFlagUi() {
     if (mailFlagBtn) {
       mailFlagBtn.classList.toggle("is-up", mailFlagUp);
@@ -6745,7 +7160,7 @@
     if (mailOpen) closeMail(true);
     if (storageOpen) closeStorage(true);
     if (decoOpen) { decoOpen = false; decoModal.hidden = true; }
-    hoveredId = null; hoveredHare = null; crateHovered = false; decoHover = null; shedHovered = false; penHovered = false; gateHovered = false; cityGateHovered = false; lampHover = null; hoverStorage = false; incubatorHover = false; mailboxHovered = false;
+    hoveredId = null; hoveredHare = null; crateHovered = false; decoHover = null; shedHovered = false; houseHovered = false; penHovered = false; gateHovered = false; cityGateHovered = false; lampHover = null; hoverStorage = false; incubatorHover = false; mailboxHovered = false;
     canvas.style.cursor = "default";
     mailOpen = true;
     mailFlagUp = true;
@@ -6781,13 +7196,9 @@
     const quiet = modalOpen || petOpen || houseOpen || debugOpen || workOpen || penOpen || decoOpen || storageOpen || mailOpen || cityOpen;
     ctx.imageSmoothingEnabled = false;
     if (mailboxHovered && !quiet) {
-      ctx.save();
-      ctx.globalAlpha = 0.32 + 0.16 * Math.sin(elapsed * 6);
-      ctx.fillStyle = "#fff3c8";
-      ctx.beginPath();
-      ctx.ellipse((m.x + m.w / 2) * SCALE, (m.baseY - 4) * SCALE, 23 * SCALE, 9 * SCALE, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
+      // Runde 32: dieselbe weiße Umrandung wie bei Scheune, Haus und Lager
+      drawOutlineHover("mailbox", mailboxImg, m.x, m.y, m.w, m.h);
+      return;
     }
     ctx.drawImage(mailboxImg, Math.round(m.x * SCALE), Math.round(m.y * SCALE), m.w * SCALE, m.h * SCALE);
   }
@@ -6893,13 +7304,43 @@
      Runde 22: Layout-Werkstatt (Grafiken aufstellen, Objekte verschieben,
      Wege bauen, Stadt verschieben, Layout speichern und weitergeben)
      ============================================================ */
+  // Runde 32: 12 Bäume (4 Formen × 3 Größen), 10 Büsche und der frei verschiebbare Briefkasten
   const LAYOUT_GROUPS = [
     {
-      group: "Zum Aufstellen – beliebig oft",
+      group: "Bäume – beliebig oft (4 Formen, je 3 Größen)",
       items: [
-        { val: "scene:tree", name: "Schneebaum", hint: "Baum mit Schnee auf den Hof setzen", src: "scene-tree.png" },
-        { val: "scene:pine", name: "Tanne", hint: "verschneite Tanne setzen", src: "scene-pine.png" },
-        { val: "scene:bush", name: "Schneebusch", hint: "kleiner Busch setzen", src: "scene-bush.png" },
+        { val: "scene:tree-s", name: "Schneebaum klein", hint: "kleiner runder Schneebaum", src: "scene-tree-s.png" },
+        { val: "scene:tree", name: "Schneebaum", hint: "runder Schneebaum mit Schnee", src: "scene-tree.png" },
+        { val: "scene:tree-l", name: "Schneebaum groß", hint: "großer runder Schneebaum", src: "scene-tree-l.png" },
+        { val: "scene:pine-s", name: "Tanne klein", hint: "kleine verschneite Tanne", src: "scene-pine-s.png" },
+        { val: "scene:pine", name: "Tanne", hint: "verschneite Tanne", src: "scene-pine.png" },
+        { val: "scene:pine-l", name: "Tanne groß", hint: "große verschneite Tanne", src: "scene-pine-l.png" },
+        { val: "scene:birch-s", name: "Birke klein", hint: "weißer Stamm, helle Krone", src: "scene-birch-s.png" },
+        { val: "scene:birch", name: "Birke", hint: "weißer Stamm, luftige Krone", src: "scene-birch.png" },
+        { val: "scene:birch-l", name: "Birke groß", hint: "hohe Birke mit hellem Stamm", src: "scene-birch-l.png" },
+        { val: "scene:oak-s", name: "Eiche klein", hint: "dicker Stamm, breite Krone", src: "scene-oak-s.png" },
+        { val: "scene:oak", name: "Eiche", hint: "knorriger Stamm, breite Krone", src: "scene-oak.png" },
+        { val: "scene:oak-l", name: "Eiche groß", hint: "große Eiche mit breiter Krone", src: "scene-oak-l.png" },
+      ],
+    },
+    {
+      group: "Büsche – beliebig oft (10 Sorten)",
+      items: [
+        { val: "scene:bush-s", name: "Schneebusch klein", hint: "kleiner Busch", src: "scene-bush-s.png" },
+        { val: "scene:bush", name: "Schneebusch", hint: "kleiner Busch mit Schnee", src: "scene-bush.png" },
+        { val: "scene:bush-l", name: "Schneebusch groß", hint: "großer Busch", src: "scene-bush-l.png" },
+        { val: "scene:berry-s", name: "Beerenbusch klein", hint: "mit roten Beeren", src: "scene-berry-s.png" },
+        { val: "scene:berry", name: "Beerenbusch", hint: "mittlerer Busch mit Beeren", src: "scene-berry.png" },
+        { val: "scene:berry-l", name: "Beerenbusch groß", hint: "großer Busch mit Beeren", src: "scene-berry-l.png" },
+        { val: "scene:holly-s", name: "Ilexbusch klein", hint: "dunkel, stachelig, rote Beeren", src: "scene-holly-s.png" },
+        { val: "scene:holly-l", name: "Ilexbusch groß", hint: "großer dunkler Ilexbusch", src: "scene-holly-l.png" },
+        { val: "scene:heath-s", name: "Heidebusch klein", hint: "niedrige Zweige mit Schneehauben", src: "scene-heath-s.png" },
+        { val: "scene:heath-l", name: "Heidebusch groß", hint: "breiter Zweigbusch mit Schnee", src: "scene-heath-l.png" },
+      ],
+    },
+    {
+      group: "Weg & Schnee – beliebig oft",
+      items: [
         { val: "scene:snow", name: "Schneefleck", hint: "Schneefleck auf die Wiese legen", src: "scene-snow.png" },
         { val: "tool:path", name: "Neuer Weg", hint: "Wegpunkte in den Hof klicken", src: "" },
       ],
@@ -6914,6 +7355,7 @@
         { val: "move:lantern-gate", name: "Laterne Eingang", hint: "leuchtet an der neuen Stelle", src: "lantern.png" },
         { val: "move:storage", name: "Lager (Kisten)", hint: "Kisten verschieben", src: "storage.png" },
         { val: "move:incubator", name: "Brutkasten", hint: "Brutkasten verschieben", src: "incubator.png" },
+        { val: "move:mailbox", name: "Briefkasten", hint: "Briefkasten verschieben – Klick öffnet weiter die Post", src: "mailbox.png" },
       ],
     },
   ];
@@ -6947,8 +7389,9 @@
   }
   function incubatorValid(x, y) {
     if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
-    if (x < 60 || x > 580 || y < 100 || y > 334) return false;
+    if (x < 40 || x > 600 || y < 100 || y > 338) return false;
     const foot = { x0: x - 15, y0: y - 6, x1: x + 15, y1: y + 6 };
+    if (layout.mailbox && rectsOverlap(foot, mailboxFoot(layout.mailbox.x, layout.mailbox.y, 2))) return false;
     if (rectsOverlap(foot, GATE_MOUTH)) return false;
     for (const key of ["house", "shed", "pen"]) {
       const o = layout[key];
@@ -6997,7 +7440,7 @@
   }
 
   function serializeLayout() {
-    const farm = { buildings: {}, lanterns: {}, storage: null, incubator: null, paths: [], scene: [] };
+    const farm = { buildings: {}, lanterns: {}, storage: null, incubator: null, mailbox: null, paths: [], scene: [] };
     for (const key of ["house", "shed", "pen"]) {
       const b = layout[key];
       if (b) farm.buildings[key] = { ax: Math.round(b.ax), ay: Math.round(b.ay) };
@@ -7005,6 +7448,7 @@
     for (const L of layout.lanterns) farm.lanterns[L.id] = { x: Math.round(L.x), y: Math.round(L.y) };
     if (layout.storage) farm.storage = { x: Math.round(layout.storage.x), y: Math.round(layout.storage.y) };
     if (layout.incubator) farm.incubator = { x: Math.round(layout.incubator.x), y: Math.round(layout.incubator.y) };
+    if (layout.mailbox) farm.mailbox = { x: Math.round(layout.mailbox.x), y: Math.round(layout.mailbox.y) };
     farm.paths = (layout.extraPaths || []).map((p) => p.pts.map((q) => ({ x: Math.round(q.x), y: Math.round(q.y) })));
     farm.scene = sceneItems.map((it) => ({ id: it.id, x: Math.round(it.x), y: Math.round(it.y) }));
     return { app: "mooswinkel", version: 1, farm, city: { shiftX: Math.round(cityShiftX) } };
@@ -7022,8 +7466,8 @@
         const ax = Number(s.ax), ay = Number(s.ay);
         if (!Number.isFinite(ax) || !Number.isFinite(ay)) continue;
         const th = BUILD_TOP[key];
-        b.ax = Math.round(clampNum(ax, 46 + b.w / 2, 594 - b.w / 2));
-        b.ay = Math.round(clampNum(ay, 40 + th, 338));
+        b.ax = Math.round(clampNum(ax, 28 + b.w / 2, 612 - b.w / 2));
+        b.ay = Math.round(clampNum(ay, 40 + th, 344));
         touched = true;
       }
       if (touched) syncBuildingProps();
@@ -7035,8 +7479,8 @@
         if (!s) continue;
         const x = Number(s.x), y = Number(s.y);
         if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
-        L.x = Math.round(clampNum(x, 54, 586));
-        L.y = Math.round(clampNum(y, 104, 336));
+        L.x = Math.round(clampNum(x, 34, 606));
+        L.y = Math.round(clampNum(y, 104, 338));
         any = true;
       }
       if (any) { syncLanternProps(); touched = true; }
@@ -7044,17 +7488,26 @@
     if (farm.storage && layout.storage) {
       const x = Number(farm.storage.x), y = Number(farm.storage.y);
       if (Number.isFinite(x) && Number.isFinite(y)) {
-        layout.storage.x = Math.round(clampNum(x, 54, 586));
-        layout.storage.y = Math.round(clampNum(y, 104, 320));
+        layout.storage.x = Math.round(clampNum(x, 36, 604));
+        layout.storage.y = Math.round(clampNum(y, 104, 334));
         syncStorageProps();
+        touched = true;
+      }
+    }
+    if (farm.mailbox && layout.mailbox) {
+      const x = Number(farm.mailbox.x), y = Number(farm.mailbox.y);
+      if (Number.isFinite(x) && Number.isFinite(y)) {
+        layout.mailbox.x = Math.round(clampNum(x, 30, 610));
+        layout.mailbox.y = Math.round(clampNum(y, 104, 338));
+        syncMailboxDef();
         touched = true;
       }
     }
     if (farm.incubator && layout.incubator) {
       const x = Number(farm.incubator.x), y = Number(farm.incubator.y);
       if (Number.isFinite(x) && Number.isFinite(y)) {
-        layout.incubator.x = Math.round(clampNum(x, 60, 580));
-        layout.incubator.y = Math.round(clampNum(y, 100, 334));
+        layout.incubator.x = Math.round(clampNum(x, 40, 600));
+        layout.incubator.y = Math.round(clampNum(y, 100, 338));
         syncIncubatorProps();
         touched = true;
       }
@@ -7289,32 +7742,40 @@
       const b = layout[id];
       if (!b) return false;
       const th = BUILD_TOP[id];
-      const ax = Math.round(clampNum(x, 46 + b.w / 2, 594 - b.w / 2));
-      const ay = Math.round(clampNum(y, 40 + th, 338));
+      const ax = Math.round(clampNum(x, 28 + b.w / 2, 612 - b.w / 2));
+      const ay = Math.round(clampNum(y, 40 + th, 344));
       if (!placementValid(id, ax, ay)) return false;
       commitBuilding(id, ax, ay);
       return true;
     }
     if (id === "lantern-junction" || id === "lantern-gate") {
       if (!lampById(id)) return false;
-      const px = Math.round(clampNum(x, 54, 586));
-      const py = Math.round(clampNum(y, 104, 336));
+      const px = Math.round(clampNum(x, 34, 606));
+      const py = Math.round(clampNum(y, 104, 338));
       if (!lampValid(id, px, py)) return false;
       commitLamp(id, px, py);
       return true;
     }
     if (id === "storage") {
-      const px = Math.round(clampNum(x, 54, 586));
-      const py = Math.round(clampNum(y, 104, 320));
+      const px = Math.round(clampNum(x, 36, 604));
+      const py = Math.round(clampNum(y, 104, 334));
       if (!storageValid(px, py)) return false;
       commitStorage(px, py);
       return true;
     }
     if (id === "incubator") {
-      const px = Math.round(clampNum(x, 60, 580));
-      const py = Math.round(clampNum(y, 100, 334));
+      const px = Math.round(clampNum(x, 40, 600));
+      const py = Math.round(clampNum(y, 100, 338));
       if (!incubatorValid(px, py)) return false;
       return commitIncubatorMove(px, py);
+    }
+    // Runde 32: Briefkasten frei verschieben
+    if (id === "mailbox") {
+      const px = Math.round(clampNum(x, 30, 610));
+      const py = Math.round(clampNum(y, 104, 338));
+      if (!mailboxValid(px, py)) return false;
+      commitMailbox(px, py);
+      return true;
     }
     return false;
   }
@@ -7399,6 +7860,12 @@
       canvas.style.cursor = "grab";
       return true;
     }
+    if (mailboxHitTest(pt) && layout.mailbox) {
+      const M = layout.mailbox;
+      mk({ kind: "mailbox", offX: M.x - pt.x, offY: M.y - pt.y, ox: M.x, oy: M.y, cur: { x: M.x, y: M.y }, valid: true });
+      canvas.style.cursor = "grab";
+      return true;
+    }
     if (incubatorHitTestEditor(pt)) {
       const I = layout.incubator;
       mk({ kind: "incubator", offX: I.x - pt.x, offY: I.y - pt.y, cur: { x: I.x, y: I.y }, valid: true });
@@ -7462,7 +7929,7 @@
     } else if (val === "move:house" || val === "move:shed" || val === "move:pen") {
       const id = val.slice(5), b = layout[id], th = BUILD_TOP[id];
       if (b) {
-        const ax = Math.round(clampNum(x, 46 + b.w / 2, 594 - b.w / 2)), ay = Math.round(clampNum(y, 40 + th, 338));
+        const ax = Math.round(clampNum(x, 28 + b.w / 2, 612 - b.w / 2)), ay = Math.round(clampNum(y, 40 + th, 344));
         const valid = placementValid(id, ax, ay);
         const gx = ax - b.w / 2, gy = ay - th;
         ctx.globalAlpha = 0.72;
@@ -7478,16 +7945,25 @@
     } else if (val === "move:storage") {
       const St = layout.storage;
       if (St) {
-        const px = Math.round(clampNum(x, 54, 586)), py = Math.round(clampNum(y, 104, 320));
+        const px = Math.round(clampNum(x, 36, 604)), py = Math.round(clampNum(y, 104, 334));
         const valid = storageValid(px, py);
         ctx.globalAlpha = 0.78;
         if (propImgs.storage) ctx.drawImage(propImgs.storage, Math.round((px - St.w / 2) * S), Math.round((py - St.baseY) * S), St.w * S, St.h * S);
         box(px - St.w / 2, py - St.baseY, St.w, St.h, valid);
       }
+    } else if (val === "move:mailbox") {
+      const Mb = layout.mailbox;
+      if (Mb) {
+        const px = Math.round(clampNum(x, 30, 610)), py = Math.round(clampNum(y, 104, 338));
+        const valid = mailboxValid(px, py);
+        ctx.globalAlpha = 0.78;
+        if (mailboxImg) ctx.drawImage(mailboxImg, Math.round((px - Mb.w / 2) * S), Math.round((py - Mb.h) * S), Mb.w * S, Mb.h * S);
+        box(px - Mb.w / 2, py - Mb.h, Mb.w, Mb.h, valid);
+      }
     } else if (val === "move:incubator") {
       const I = layout.incubator;
       if (I) {
-        const px = Math.round(clampNum(x, 60, 580)), py = Math.round(clampNum(y, 100, 334));
+        const px = Math.round(clampNum(x, 40, 600)), py = Math.round(clampNum(y, 100, 338));
         const valid = incubatorValid(px, py);
         ctx.globalAlpha = 0.78;
         if (propImgs.incubator) ctx.drawImage(propImgs.incubator, Math.round((px - I.w / 2) * S), Math.round((py - I.baseY) * S), I.w * S, I.h * S);
@@ -7496,7 +7972,7 @@
     } else if (val === "move:lantern-junction" || val === "move:lantern-gate") {
       const id = val.slice(5);
       if (lampById(id)) {
-        const px = Math.round(clampNum(x, 54, 586)), py = Math.round(clampNum(y, 104, 336));
+        const px = Math.round(clampNum(x, 34, 606)), py = Math.round(clampNum(y, 104, 338));
         const valid = lampValid(id, px, py);
         ctx.globalAlpha = 0.78;
         const img = propImgs[id];
@@ -7586,16 +8062,20 @@
       drawShedHover();
       return;
     }
-    // Runde 21: Lager und Brutkasten leuchten beim Drüberfahren warm auf
-    if (!quiet && ((p.id === "storage" && (storageHover || hoverStorage)) || (p.id === "incubator" && incubatorHover))) {
-      const rx = (p.w || img.width) * 0.62;
-      ctx.save();
-      ctx.globalAlpha = 0.3 + 0.16 * Math.sin(elapsed * 6);
-      ctx.fillStyle = "#fff3c8";
-      ctx.beginPath();
-      ctx.ellipse((p.x + (p.w || img.width) / 2) * SCALE, (p.baseY - 4) * SCALE, rx * SCALE, 9 * SCALE, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
+    // Runde 32: Haus, Lager und Brutkasten tragen dieselbe weiße Umrandung wie Scheune und Tiere
+    // (die alten gelben Ellipsen sind ersetzt).
+    if (!quiet && p.id === "house" && houseHovered) {
+      drawOutlineHover("house", img, p.x, p.y, p.w || img.width, p.h || img.height);
+      return;
+    }
+    if (!quiet && p.id === "storage" && (storageHover || hoverStorage)) {
+      drawOutlineHover("storage", img, p.x, p.y, p.w || img.width, p.h || img.height);
+      return;
+    }
+    if (!quiet && p.id === "incubator" && incubatorHover) {
+      drawOutlineHover("incubator", img, p.x, p.y, p.w || img.width, p.h || img.height);
+      drawIncubatorEgg(p);
+      return;
     }
     const w = p.w || img.width, h = p.h || img.height;
     ctx.imageSmoothingEnabled = false;
@@ -7614,6 +8094,8 @@
     drawPuddles(); // Runde 15: Pfützen liegen auf der Wiese und wandern ab und zu
     for (const it of sceneItems) { const sd = sceneDecoDef(it.id); if (sd && sd.flat) drawSceneItem(it); } // Runde 22: Schneeflecken
     drawHareHoles(); // Runde 19: Hasenlöcher im Boden
+    // Runde 32: Die dynamische Gehege-Umrandung liegt hinter Gehege und Tieren, damit nur der Rand außen sichtbar bleibt.
+    if (penHovered && penInfo && !overlayQuiet()) drawPenHoverGlow();
     // depth-sorted world: props and animals share the same ground line, so animals pass
     // in front of or behind houses, shed, trough and lanterns correctly
     const held = draggedAnimal();
@@ -7685,37 +8167,9 @@
         if (gl.length) drawGearAt(ctx, a.id, gl, a.x, a.y, a.dir, SCALE);
       }
     }
+    drawSmoke(); // Runde 32: bewegter Schornsteinrauch (vor dem Zaun, über dem Dach)
     ctx.drawImage(front, 0, 0, CW, CH);
-    if (cityGateHovered) {
-      // warm glow on the left gate opening (way to Moosstadt)
-      ctx.save();
-      ctx.globalAlpha = 0.42 + 0.28 * Math.sin(elapsed * 6);
-      ctx.fillStyle = "#ffe9b0";
-      ctx.beginPath();
-      ctx.ellipse(34 * SCALE, 220 * SCALE, 16 * SCALE, 15 * SCALE, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
-    if (gateHovered) {
-      // soft pulse on the open gate when the pointer is near the entrance
-      ctx.save();
-      ctx.globalAlpha = 0.5 + 0.3 * Math.sin(elapsed * 6);
-      ctx.fillStyle = "#fff0c4";
-      ctx.beginPath();
-      ctx.ellipse(320 * SCALE, 343 * SCALE, 48 * SCALE, 10 * SCALE, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
-    if (penHovered && penInfo && !modalOpen && !petOpen && !workOpen && !penOpen && !decoOpen && !storageOpen && !mailOpen) {
-      // warm glow around the pen while the pointer is over it
-      ctx.save();
-      ctx.globalAlpha = 0.2 + 0.1 * Math.sin(elapsed * 6);
-      ctx.fillStyle = "#fff3d2";
-      ctx.beginPath();
-      ctx.ellipse((penInfo.x + penInfo.w / 2) * SCALE, (penInfo.y + penInfo.h * 0.55) * SCALE, (penInfo.w / 2 + 4) * SCALE, (penInfo.h / 2 + 3) * SCALE, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
+    drawExitSigns(); // Runde 32: „Zur Stadt“ / „Zur Mine“ nur beim Drüberfahren
     drawSplashes();
     drawCloudShadows();
     drawLanternLights();
@@ -7735,6 +8189,7 @@
     drawBuildingGhost();
     drawLampGhost();
     drawStorageGhost();
+    drawMailboxGhost();
     drawEditorOverlay(); // Runde 22: Layout-Werkstatt (Ghost, Wegvorschau, Markierung)
     drawDragHint();
     drawCrate();
@@ -8329,7 +8784,7 @@
     if (settingsOpen) closeSettings(false);
     hoveredId = null;
     hoveredHare = null;
-    shedHovered = false;
+    shedHovered = false; houseHovered = false;
     gateHovered = false;
     penHovered = false;
     crateHovered = false;
@@ -8641,7 +9096,7 @@
     if (storageOpen) closeStorage(true);
     hoveredId = null;
     hoveredHare = null;
-    shedHovered = false;
+    shedHovered = false; houseHovered = false;
     gateHovered = false;
     cityGateHovered = false;
     penHovered = false;
@@ -8676,7 +9131,7 @@
     dragGesture = null;
     hoveredId = null;
     hoveredHare = null;
-    shedHovered = false;
+    shedHovered = false; houseHovered = false;
     gateHovered = false;
     cityGateHovered = false;
     penHovered = false;
@@ -8871,7 +9326,7 @@
     if (storageOpen) closeStorage(true);
     hoveredId = null;
     hoveredHare = null;
-    shedHovered = false;
+    shedHovered = false; houseHovered = false;
     gateHovered = false;
     penHovered = false;
     canvas.style.cursor = "default";
@@ -9175,7 +9630,7 @@
     }
     hoveredId = null;
     hoveredHare = null;
-    shedHovered = false;
+    shedHovered = false; houseHovered = false;
     canvas.style.cursor = "default";
     buildDebugTable();
     refreshDebugTable();
@@ -9221,7 +9676,7 @@
     }
     hoveredId = null;
     hoveredHare = null;
-    shedHovered = false;
+    shedHovered = false; houseHovered = false;
     penHovered = false;
     canvas.style.cursor = "default";
     currentPetId = id;
@@ -9264,7 +9719,7 @@
     }
     hoveredId = null;
     hoveredHare = null;
-    shedHovered = false;
+    shedHovered = false; houseHovered = false;
     penHovered = false;
     canvas.style.cursor = "default";
     bookFlipId++;
@@ -9343,7 +9798,7 @@
     // Runde 26: Ziel zum Einlagern ist das Stallgehege, nicht die Scheune
     g.overPen = penHitTest(pt);
     penHovered = !!g.overPen && !modalOpen && !petOpen && !debugOpen && !workOpen && !penOpen && !decoOpen && !storageOpen && !mailOpen;
-    shedHovered = false;
+    shedHovered = false; houseHovered = false;
   }
 
   function beginAnimalDrag(g) {
@@ -9353,7 +9808,7 @@
     startIdle(a);
     g.overPen = false;
     hoveredId = null;
-    shedHovered = false;
+    shedHovered = false; houseHovered = false;
     gateHovered = false;
     cityGateHovered = false;
     penHovered = false;
@@ -9369,7 +9824,7 @@
   function updateHover(pt) {
     const blocked = modalOpen || petOpen || houseOpen || debugOpen || workOpen || penOpen || decoOpen || storageOpen || mailOpen || cityOpen;
     if (sceneMode !== "farm" || blocked) {
-      hoveredId = null; hoveredHare = null; shedHovered = false; gateHovered = false; cityGateHovered = false; penHovered = false; decoHover = null; crateHovered = false; lampHover = null; hoverStorage = false; incubatorHover = false; mailboxHovered = false;
+      hoveredId = null; hoveredHare = null; shedHovered = false; houseHovered = false; gateHovered = false; cityGateHovered = false; penHovered = false; decoHover = null; crateHovered = false; lampHover = null; hoverStorage = false; incubatorHover = false; mailboxHovered = false;
       canvas.style.cursor = "default";
       return;
     }
@@ -9378,11 +9833,12 @@
     hoverStorage = false;
     incubatorHover = false;
     mailboxHovered = false;
+    houseHovered = false;
     const hit = hitTest(pt);
     if (hit) {
       hoveredId = hit.id;
       hoveredHare = null;
-      shedHovered = false;
+      shedHovered = false; houseHovered = false;
       gateHovered = false;
       cityGateHovered = false;
       penHovered = false;
@@ -9394,7 +9850,7 @@
     const hare = hareHitTest(pt);
     if (hare) {
       hoveredHare = hare.id;
-      shedHovered = false;
+      shedHovered = false; houseHovered = false;
       gateHovered = false;
       cityGateHovered = false;
       penHovered = false;
@@ -9405,7 +9861,7 @@
     hoveredHare = null;
     if (crateHitTest(pt)) {
       crateHovered = true;
-      shedHovered = false;
+      shedHovered = false; houseHovered = false;
       gateHovered = false;
       cityGateHovered = false;
       penHovered = false;
@@ -9416,7 +9872,7 @@
     const dHit = decoHitTest(pt);
     if (dHit) {
       decoHover = dHit;
-      shedHovered = false;
+      shedHovered = false; houseHovered = false;
       gateHovered = false;
       cityGateHovered = false;
       penHovered = false;
@@ -9434,10 +9890,10 @@
     incubatorHover = !mailHov && !lampHover && !hoverStorage && incubatorHitTest(pt);
     penHovered = !mailHov && !lampHover && !hoverStorage && !incubatorHover && penHitTest(pt);
     shedHovered = !mailHov && !lampHover && !hoverStorage && !incubatorHover && !penHovered && shedHitTest(pt);
-    const houseHov = !mailHov && !lampHover && !hoverStorage && !incubatorHover && !penHovered && !shedHovered && houseHitTest(pt);
-    cityGateHovered = !mailHov && !lampHover && !hoverStorage && !incubatorHover && !penHovered && !shedHovered && !houseHov && cityGateHitTest(pt);
-    gateHovered = !mailHov && !lampHover && !hoverStorage && !incubatorHover && !penHovered && !shedHovered && !houseHov && !cityGateHovered && gateHitTest(pt);
-    canvas.style.cursor = mailHov || penHovered || shedHovered || gateHovered || cityGateHovered || incubatorHover ? "pointer" : houseHov || lampHover || hoverStorage ? "grab" : "default";
+    houseHovered = !mailHov && !lampHover && !hoverStorage && !incubatorHover && !penHovered && !shedHovered && houseHitTest(pt);
+    cityGateHovered = !mailHov && !lampHover && !hoverStorage && !incubatorHover && !penHovered && !shedHovered && !houseHovered && cityGateHitTest(pt);
+    gateHovered = !mailHov && !lampHover && !hoverStorage && !incubatorHover && !penHovered && !shedHovered && !houseHovered && !cityGateHovered && gateHitTest(pt);
+    canvas.style.cursor = mailHov || penHovered || shedHovered || gateHovered || cityGateHovered || incubatorHover || houseHovered ? "pointer" : lampHover || hoverStorage ? "grab" : "default";
   }
 
   function dropAnimal(a, ev) {
@@ -9446,7 +9902,7 @@
       const pt = scenePoint(ev);
       // Runde 26: Tier über dem Stallgehege loslassen -> es wohnt jetzt im Stallgehege
       if (penHitTest(pt)) {
-        shedHovered = false;
+        shedHovered = false; houseHovered = false;
         penHovered = false;
         toPen(a.id);
         return;
@@ -9456,7 +9912,7 @@
     startIdle(a);
     hoveredId = null;
     hoveredHare = null;
-    shedHovered = false;
+    shedHovered = false; houseHovered = false;
     gateHovered = false;
     cityGateHovered = false;
     penHovered = false;
@@ -9492,6 +9948,9 @@
       if (g.editor && g.moved && g.valid) markLayoutSaved();
     } else if (g.kind === "storage") {
       endStorageDrag(g, ev, allowAction && !g.editor);
+      if (g.editor && g.moved && g.valid) markLayoutSaved();
+    } else if (g.kind === "mailbox") {
+      endMailboxDrag(g, ev, allowAction && !g.editor);
       if (g.editor && g.moved && g.valid) markLayoutSaved();
     } else if (g.kind === "deco") {
       endDecoDrag(g, ev, allowAction && !g.editor);
@@ -9592,6 +10051,25 @@
       beginCapture();
       ev.preventDefault();
       canvas.style.cursor = "grab";
+    } else if (mailboxHitTest(pt) && layout.mailbox) {
+      // Runde 32: Briefkasten – Klick oeffnet die Post, Ziehen verschiebt ihn
+      const M = layout.mailbox;
+      dragGesture = {
+        kind: "mailbox",
+        pointerId: ev.pointerId,
+        startX: ev.clientX,
+        startY: ev.clientY,
+        offX: M.x - pt.x,
+        offY: M.y - pt.y,
+        ox: M.x,
+        oy: M.y,
+        cur: { x: M.x, y: M.y },
+        valid: true,
+        moved: false,
+      };
+      beginCapture();
+      ev.preventDefault();
+      canvas.style.cursor = "grab";
     } else if (incubatorHitTest(pt)) {
       // Runde 21: Klick auf den Brutkasten sagt, welches Ei gerade dran ist
       const eggId = incubatingEgg();
@@ -9684,6 +10162,7 @@
       else if (g.kind === "building") canvas.style.cursor = "grabbing";
       else if (g.kind === "lamp") canvas.style.cursor = "grabbing";
       else if (g.kind === "storage") canvas.style.cursor = "grabbing";
+      else if (g.kind === "mailbox") canvas.style.cursor = "grabbing";
       else if (g.kind === "deco") canvas.style.cursor = "grabbing";
       else if (g.kind === "incubator") canvas.style.cursor = "grabbing";
       else if (g.kind === "sceneItem") canvas.style.cursor = "grabbing";
@@ -9702,6 +10181,9 @@
       redrawNow();
     } else if (g.kind === "storage") {
       dragStorageTo(pt);
+      redrawNow();
+    } else if (g.kind === "mailbox") {
+      dragMailboxTo(pt);
       redrawNow();
     } else if (g.kind === "deco") {
       dragDecoTo(pt);
@@ -9746,7 +10228,7 @@
       g.d.y = g.oy;
     }
     dragGesture = null;
-    shedHovered = false;
+    shedHovered = false; houseHovered = false;
     canvas.style.cursor = "default";
     redrawNow();
   });
@@ -9754,7 +10236,7 @@
   function clearHoverAll() {
     hoveredId = null;
     hoveredHare = null;
-    shedHovered = false;
+    shedHovered = false; houseHovered = false;
     gateHovered = false;
     cityGateHovered = false;
     penHovered = false;
@@ -9779,7 +10261,7 @@
       if (layoutEdit.armed || layoutEdit.pulled) { editorHover = null; canvas.style.cursor = "crosshair"; redrawNow(); return; }
       const sit = sceneItemHitTest(pt);
       editorHover = sit || null;
-      const hov = sit || incubatorHitTestEditor(pt) || storageHitTest(pt) || lampHitTest(pt) || buildingHitTest(pt) || decoHitTest(pt);
+      const hov = sit || incubatorHitTestEditor(pt) || storageHitTest(pt) || mailboxHitTest(pt) || lampHitTest(pt) || buildingHitTest(pt) || decoHitTest(pt);
       canvas.style.cursor = hov ? "grab" : "default";
       redrawNow();
       return;
@@ -11599,7 +12081,7 @@
       cityFlash = 0.35;
       hoveredId = null;
       hoveredHare = null;
-      shedHovered = false;
+      shedHovered = false; houseHovered = false;
       gateHovered = false;
       cityGateHovered = false;
       cityHoverDoor = null;
@@ -11629,7 +12111,7 @@
       cityFlash = 0.35;
       hoveredId = null;
       hoveredHare = null;
-      shedHovered = false;
+      shedHovered = false; houseHovered = false;
       gateHovered = false;
       cityGateHovered = false;
       cityHoverDoor = null;
@@ -12263,7 +12745,7 @@
         },
         hover(id) {
           hoveredId = animals.some((a) => a.id === id) ? id : null;
-          if (hoveredId) shedHovered = false;
+          if (hoveredId) shedHovered = false; houseHovered = false;
           drawScene();
           return hoveredId;
         },
@@ -12271,6 +12753,21 @@
           shedHovered = !!on && !modalOpen && !petOpen && !debugOpen && !mailOpen;
           drawScene();
           return shedHovered;
+        },
+        houseHover(on) {
+          houseHovered = !!on && !modalOpen && !petOpen && !debugOpen && !mailOpen && !houseOpen;
+          drawScene();
+          return houseHovered;
+        },
+        hoverAt(x, y) {
+          updateHover({ x, y });
+          drawScene();
+          const sign = exitSignShown();
+          return {
+            house: houseHovered, shed: shedHovered, storage: hoverStorage, incubator: incubatorHover,
+            mailbox: mailboxHovered, pen: penHovered, cityGate: cityGateHovered, gate: gateHovered,
+            lamp: lampHover, animal: hoveredId, sign: sign ? sign.text : null,
+          };
         },
         book() {
           return {
@@ -12414,6 +12911,40 @@
         },
         mailboxHit(x, y) {
           return mailboxHitTest({ x, y });
+        },
+        mailboxValid(x, y) {
+          return mailboxValid(x, y);
+        },
+        moveMailbox(x, y) {
+          if (!layout.mailbox) return { ok: false, reason: "unknown" };
+          if (!mailboxValid(Math.round(x), Math.round(y))) return { ok: false, reason: "invalid" };
+          commitMailbox(x, y);
+          redrawNow();
+          return { ok: true, x: layout.mailbox.x, y: layout.mailbox.y, def: { ...mailboxDef() } };
+        },
+        mailboxLayout() {
+          return {
+            layout: layout.mailbox ? { ...layout.mailbox } : null,
+            def: mailboxDef() ? { ...mailboxDef() } : null,
+            validHere: layout.mailbox ? mailboxValid(layout.mailbox.x, layout.mailbox.y) : false,
+            validOnHouse: layout.house ? mailboxValid(layout.house.ax, layout.house.ay - 40) : null,
+            validEdge: mailboxValid(34, 200),
+          };
+        },
+        penGlow() {
+          const info = penHoverMask();
+          if (!info) return null;
+          return { w: info.w, h: info.h, pad: info.pad, padTop: info.padTop, staticCount: info.staticCount, protruding: info.protruding, union: info.union.reduce((n, v) => n + v, 0) };
+        },
+        smoke() {
+          if (!smokeSeeded) seedSmoke();
+          return {
+            anchored: smokeAnchor(),
+            wind: +smokeWind().toFixed(2),
+            count: smokePuffs.length,
+            seeded: smokeSeeded,
+            puffs: smokePuffs.map((p) => ({ age: +p.age.toFixed(2), x: +p.x.toFixed(2), y: +p.y.toFixed(2), rise: +p.rise.toFixed(2) })),
+          };
         },
         mail() {
           const q = (sel) => (mailSheet ? mailSheet.querySelector(sel) : null);
@@ -12869,6 +13400,7 @@
             paths: (layout.extraPaths || []).map((p) => p.pts.map((q) => ({ x: q.x, y: q.y }))),
             incubator: layout.incubator ? { x: layout.incubator.x, y: layout.incubator.y } : null,
             storage: layout.storage ? { x: layout.storage.x, y: layout.storage.y } : null,
+            mailbox: layout.mailbox ? { x: layout.mailbox.x, y: layout.mailbox.y } : null,
             lanterns: layout.lanterns.map((L) => ({ id: L.id, x: L.x, y: L.y })),
             buildings: {
               house: { ax: layout.house.ax, ay: layout.house.ay },
@@ -12923,6 +13455,7 @@
             shed: layout.shed ? { ...layout.shed } : null,
             pen: penInfo ? { x: penInfo.x, y: penInfo.y, baseY: penInfo.baseY, inner: { ...penInfo.inner } } : null,
             storage: layout.storage ? { ...layout.storage } : null,
+            mailbox: layout.mailbox ? { ...layout.mailbox } : null,
             incubator: layout.incubator ? { ...layout.incubator } : null,
             paths: groundPaths.map((p) => ({ n: p.pts.length, start: { x: +p.pts[0].x.toFixed(1), y: +p.pts[0].y.toFixed(1) }, end: { x: +p.pts[p.pts.length - 1].x.toFixed(1), y: +p.pts[p.pts.length - 1].y.toFixed(1) } })),
             sil: Object.keys(groundSil),

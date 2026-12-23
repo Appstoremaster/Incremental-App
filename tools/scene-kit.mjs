@@ -267,11 +267,8 @@ function makeHouse() {
   }
 
   p.outline(OUTLINE);
-
-  // weicher Schornsteinrauch (nach der Umrandung)
-  e(107, 5, 3.0, 2.4, "#efe8db", 200);
-  e(112, 1.8, 2.0, 1.6, "#efe8db", 140);
-  s(106, 4, "#ffffff", 190);
+  // Runde 32: Der Schornsteinrauch wird nicht mehr gebacken, sondern live im Hof gezeichnet
+  // und driftet mit demselben Wind wie die Schneeflocken (pixel-preview.js).
 
   return p;
 }

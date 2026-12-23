@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { Px, C, mulberry32 } from "./pixel-lib.mjs";
 import { makeHouse, grassBlades, flower, flowerPatch, cloverPatch, butterfly } from "./scene-kit.mjs";
 import { ANIMALS, CLIP_INFO, CLIP_LAYOUT, buildAnimations } from "./pixel-animals.mjs";
-import { makeTownSignpost, makeCityBackground, makeTruck, makeCityIcons, buildBirdSheet } from "./pixel-city.mjs";
+import { makeCityBackground, makeTruck, makeCityIcons, buildBirdSheet } from "./pixel-city.mjs";
 import { PEN, makePenBack, makePenFront } from "./pixel-barn.mjs";
 import { GRASS, makeGrassSheet, DECOS, makeDeco, makeDecoCrate, PRODUCTS, makeProductIcon, makeStorageSprite, makeIncubatorSprite, makeLagerIcon, makeSnowPatch, makeMailbox } from "./pixel-deco.mjs";
 import { buildRunArt } from "./pixel-run.mjs";
@@ -112,6 +112,307 @@ function makeSnowBush(radius, seed) {
   const p = new Px(w, h);
   paintSnowCanopy(p, w / 2, 4 + r * 0.9, r, seed, rng);
   p.outline(C("#25372f"));
+  return p;
+}
+
+/* ============================================================
+   Runde 32: more tree and bush shapes for the layout workshop
+   (4 tree forms x 3 sizes = 12 trees, 10 different bushes)
+   ============================================================ */
+
+// snow canopy from arbitrary blobs and a colour palette
+// pal = [high, mid, low, deep, leafDark, leafLight, leafDark2, leafLight2]
+function paintSnowCanopyBlobs(p, blobs, cx, cy, r, seed, rng, pal) {
+  const w = p.w, h = p.h;
+  const mask = p.unionMask(blobs);
+  p.paintMask(mask, (x, y) => {
+    const dx = (x - cx) / r;
+    const dy = (y - cy) / r;
+    const lv = -dx * 0.62 - dy * 0.95;
+    return C(lv > 0.55 ? pal[0] : lv > 0.15 ? pal[1] : lv > -0.35 ? pal[2] : pal[3]);
+  });
+  const isCanopy = (x, y) => x >= 0 && y >= 0 && x < w && y < h && mask[y * w + x] === 1;
+  const isSnow = (x, y) => {
+    if (!isCanopy(x, y)) return false;
+    if (!isCanopy(x, y - 2)) return true;
+    if (!isCanopy(x, y - 3) && (x + seed) % 3 !== 0) return true;
+    if (!isCanopy(x, y - 4) && (x * 3 + seed) % 5 < 2) return true;
+    return false;
+  };
+  const marks = Math.round(r * 0.8);
+  for (let k = 0; k < marks; k++) {
+    const a = rng() * Math.PI * 2;
+    const rad = Math.sqrt(rng()) * r * 0.82;
+    const x = Math.round(cx + Math.cos(a) * rad);
+    const y = Math.round(cy + Math.sin(a) * rad * 0.9);
+    if (!isCanopy(x, y) || isSnow(x, y)) continue;
+    const dark = (x - cx) * 0.5 + (y - cy) > -2;
+    p.set(x, y, C(dark ? pal[4] : pal[5]));
+    if (rng() < 0.45) p.set(x + 1, y, C(dark ? pal[6] : pal[7]));
+  }
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      if (!isSnow(x, y)) continue;
+      const bottom = !isSnow(x, y + 1);
+      const top = !isSnow(x, y - 1);
+      p.set(x, y, C(bottom ? "#c3d7e8" : top ? "#ffffff" : "#e6f1f8"));
+    }
+  }
+  for (let y = 0; y < h - 1; y++) {
+    for (let x = 0; x < w; x++) {
+      if (!isSnow(x, y) || !isCanopy(x, y + 1)) continue;
+      if (isSnow(x, y + 1)) continue;
+      p.set(x, y + 1, C("#3f683a"));
+    }
+  }
+  return mask;
+}
+
+// Birke: schlanker weißer Stamm mit dunklen Rindenstrichen, luftige helle Krone
+function makeBirchTree(h, seed) {
+  const rng = mulberry32(seed);
+  const w = Math.ceil(h * 0.74) + 10;
+  const cx = Math.round(w / 2);
+  const p = new Px(w, h);
+  const topY = Math.round(h * 0.24);
+  const botY = h - 4;
+  const tw = Math.max(3, Math.round(h * 0.065));
+  const tl = cx - Math.floor(tw / 2);
+  // white trunk with dark bark dashes
+  p.rect(tl, topY, tw, botY - topY + 1, C("#e8e2d4"));
+  p.rect(tl, topY, 1, botY - topY + 1, C("#fbf8ef"));
+  p.rect(tl + tw - 1, topY, 1, botY - topY + 1, C("#c4bca9"));
+  for (let y = topY + 3; y < botY - 2; y += 4 + Math.floor(rng() * 4)) {
+    const len = 1 + Math.floor(rng() * (tw - 1));
+    const ox = Math.floor(rng() * (tw - len + 1));
+    p.rect(tl + ox, y, len, 1, C("#3e3a33"));
+    if (rng() < 0.5) p.set(tl + ox, y + 1, C("#6a6458"));
+  }
+  p.set(tl - 1, botY, C("#e8e2d4"));
+  p.set(tl + tw, botY, C("#c4bca9"));
+  p.set(tl - 1, botY - 1, C("#c4bca9"));
+  // thin dark branches reaching up into the crown
+  const by1 = Math.round(h * 0.36), by2 = Math.round(h * 0.46);
+  p.line(cx, by1, Math.round(cx - w * 0.24), Math.round(h * 0.24), C("#4a4238"), 1);
+  p.line(cx, by2, Math.round(cx + w * 0.25), Math.round(h * 0.28), C("#4a4238"), 1);
+  p.line(cx, by1 - 2, Math.round(cx + w * 0.16), Math.round(h * 0.12), C("#4a4238"), 1);
+  p.line(cx, by2 - 3, Math.round(cx - w * 0.14), Math.round(h * 0.14), C("#4a4238"), 1);
+  // airy, light-green crown made of small overlapping snow clusters
+  const pal = ["#a3b98e", "#8da57b", "#76906b", "#617c5d", "#678259", "#93aa81", "#5f7854", "#8da67b"];
+  const ccy = Math.round(h * 0.27);
+  const rr = Math.max(5, h * 0.2);
+  const blobs = [
+    [cx, ccy, rr * 1.25, rr * 1.05],
+    [cx - w * 0.2, ccy + rr * 0.55, rr * 0.95, rr * 0.8],
+    [cx + w * 0.2, ccy + rr * 0.45, rr * 1.0, rr * 0.82],
+    [cx - w * 0.06, ccy + rr * 1.1, rr * 0.95, rr * 0.72],
+    [cx + w * 0.12, ccy + rr * 1.25, rr * 0.75, rr * 0.62],
+  ];
+  paintSnowCanopyBlobs(p, blobs, cx, ccy + rr * 0.5, rr * 1.6, seed + 3, rng, pal);
+  // snow mound at the foot of the trunk
+  p.ellipse(cx, h - 5, Math.max(5, h * 0.14), 2.4, C("#b9cfe0"));
+  p.ellipse(cx, h - 5.6, Math.max(4, h * 0.12), 1.7, C("#eef6fb"));
+  p.ellipse(cx - 1.5, h - 6.2, Math.max(2, h * 0.06), 0.8, C("#ffffff"));
+  p.outline(C("#25372f"));
+  return p;
+}
+
+// Eiche: dicker knorriger Stamm, breite knubbelige Krone, dunkleres Grün
+function makeOakTree(radius, seed) {
+  const r = radius;
+  const rng = mulberry32(seed);
+  const w = Math.ceil(r * 2.45) + 10;
+  const cx = Math.round(w / 2);
+  const cy = 4 + r * 0.95;
+  const p = new Px(w, Math.round(4 + r * 1.75 + r * 0.55 + 8));
+  const h = p.h;
+  const trunkTop = Math.round(cy + r * 0.18);
+  const trunkBot = h - 5;
+  const tw = Math.max(5, Math.round(r * 0.42));
+  const tl = cx - Math.floor(tw / 2);
+  // thick gnarled trunk with roots
+  p.rect(tl, trunkTop, tw, trunkBot - trunkTop + 1, C("#6b4a2f"));
+  p.rect(tl, trunkTop, Math.max(2, Math.round(tw * 0.3)), trunkBot - trunkTop + 1, C("#8a6544"));
+  p.rect(tl + tw - 2, trunkTop, 2, trunkBot - trunkTop + 1, C("#4c3320"));
+  p.rect(tl - 2, trunkBot - 2, 3, 4, C("#5d4029"));
+  p.rect(tl + tw - 1, trunkBot - 2, 3, 4, C("#4c3320"));
+  p.set(tl + Math.round(tw / 2), trunkTop + 5, C("#4c3320"));
+  p.set(tl + Math.round(tw / 2) + 2, trunkTop + 10, C("#9b7650"));
+  p.set(tl + 1, trunkTop + 15, C("#5a3d27"));
+  // two stout branches going up into the crown
+  const bw = Math.max(2, Math.round(tw * 0.45));
+  p.line(cx, trunkTop + 3, Math.round(cx - r * 0.5), Math.round(cy - r * 0.15), C("#624329"), bw);
+  p.line(cx, trunkTop + 6, Math.round(cx + r * 0.52), Math.round(cy - r * 0.1), C("#543921"), bw);
+  // broad, knobby crown
+  const pal = ["#849c74", "#6f8a64", "#5a7555", "#4a634a", "#567150", "#7f986f", "#4f6a4b", "#78916a"];
+  const blobs = [
+    [cx - r * 0.62, cy - r * 0.2, r * 0.56, r * 0.5],
+    [cx + r * 0.62, cy - r * 0.16, r * 0.58, r * 0.52],
+    [cx, cy - r * 0.5, r * 0.62, r * 0.56],
+    [cx - r * 0.28, cy + r * 0.28, r * 0.52, r * 0.45],
+    [cx + r * 0.3, cy + r * 0.26, r * 0.54, r * 0.46],
+    [cx, cy - r * 0.02, r * 0.68, r * 0.56],
+  ];
+  paintSnowCanopyBlobs(p, blobs, cx, cy, r * 1.15, seed + 7, rng, pal);
+  // snow mound at the foot
+  p.ellipse(cx, h - 5, r * 0.56 + 1, 3.2, C("#b9cfe0"));
+  p.ellipse(cx, h - 5.6, r * 0.54, 2.4, C("#eef6fb"));
+  p.ellipse(cx - 1.5, h - 6.2, r * 0.3, 1.1, C("#ffffff"));
+  p.outline(C("#25372f"));
+  return p;
+}
+
+// Beerenbusch: Schneebusch mit roten Beeren zwischen den Zweigen
+function makeBerryBush(radius, seed) {
+  const r = radius;
+  const rng = mulberry32(seed);
+  const w = Math.ceil(r * 2 + 14);
+  const h = Math.round(4 + 1.68 * r + 3);
+  const p = new Px(w, h);
+  const cx = w / 2, cy = 4 + r * 0.9;
+  paintSnowCanopy(p, cx, cy, r, seed, rng);
+  const isSnowPx = (x, y) => {
+    const i = (y * w + x) * 4;
+    return p.d[i] > 190 && p.d[i + 1] > 190 && p.d[i + 2] > 200;
+  };
+  const berrySpots = [];
+  for (let k = 0; k < Math.max(3, Math.round(r * 0.9)) * 4; k++) {
+    const a = rng() * Math.PI * 2;
+    const rad = Math.sqrt(rng()) * r * 0.68;
+    const bx = Math.round(cx + Math.cos(a) * rad * 1.04);
+    const by = Math.round(cy + Math.sin(a) * rad * 0.74 + r * 0.12);
+    if (bx < 2 || by < 2 || bx >= w - 3 || by >= h - 3) continue;
+    const i = (by * w + bx) * 4;
+    if (p.d[i + 3] < 200 || isSnowPx(bx, by)) continue;
+    if (berrySpots.some(([qx, qy]) => Math.abs(qx - bx) < 3 && Math.abs(qy - by) < 3)) continue;
+    berrySpots.push([bx, by]);
+    if (berrySpots.length >= Math.max(3, Math.round(r * 0.8))) break;
+  }
+  for (const [bx, by] of berrySpots) {
+    p.set(bx, by, C("#c7453f"));
+    p.set(bx + 1, by, C("#e26359"));
+    p.set(bx, by + 1, C("#9d2f33"));
+    p.set(bx + 1, by + 1, C("#b53a3a"));
+    p.set(bx, by - 1, C("#f39a86"));
+  }
+  p.outline(C("#25372f"));
+  return p;
+}
+
+// Ilexbusch: kompakter dunkler Busch mit stacheligen Blättern und roten Beeren
+function makeHollyBush(radius, seed) {
+  const r = radius;
+  const rng = mulberry32(seed);
+  const w = Math.ceil(r * 2 + 16);
+  const h = Math.round(4 + 1.66 * r + 5);
+  const p = new Px(w, h);
+  const cx = w / 2, cy = 4 + r * 0.9;
+  const mask = p.unionMask([
+    [cx, cy - r * 0.22, r * 0.68, r * 0.6],
+    [cx - r * 0.45, cy + r * 0.14, r * 0.54, r * 0.52],
+    [cx + r * 0.45, cy + r * 0.12, r * 0.55, r * 0.5],
+  ]);
+  p.paintMask(mask, (x, y) => {
+    const dx = (x - cx) / r, dy = (y - cy) / r;
+    const lv = -dx * 0.62 - dy * 0.95;
+    return C(lv > 0.55 ? "#557a5e" : lv > 0.12 ? "#42664f" : lv > -0.35 ? "#355742" : "#2b4938");
+  });
+  const isIn = (x, y) => x >= 0 && y >= 0 && x < w && y < h && mask[y * w + x] === 1;
+  // stachelige Blattspitzen links und rechts
+  const rowL = [], rowR = [];
+  for (let y = 0; y < h; y++) {
+    let l = -1, rgt = -1;
+    for (let x = 0; x < w; x++) if (mask[y * w + x]) { if (l < 0) l = x; rgt = x; }
+    rowL[y] = l; rowR[y] = rgt;
+  }
+  for (let y = 9; y < h - 9; y += 4) {
+    const off = ((y + seed) % 8) < 4 ? 1 : 2;
+    if (rowL[y] >= 2 && rowL[y] - 2 >= 0) {
+      p.set(rowL[y] - 1, y + 1, C("#31523f"));
+      p.set(rowL[y] - 2, y + off, C("#263f33"));
+    }
+    if (rowR[y] >= 0 && rowR[y] + 2 < w) {
+      p.set(rowR[y] + 1, y + 1, C("#31523f"));
+      p.set(rowR[y] + 2, y + off, C("#263f33"));
+    }
+  }
+  // Schneehauben auf der Oberseite
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      if (!isIn(x, y)) continue;
+      const snow = !isIn(x, y - 2) || (!isIn(x, y - 3) && (x + seed) % 3 !== 0);
+      if (snow) p.set(x, y, C(!isIn(x, y - 1) ? "#ffffff" : "#e6f1f8"));
+    }
+  }
+  // rote Beeren
+  const noSnow = (x, y) => {
+    const i = (y * w + x) * 4;
+    return p.d[i + 3] > 200 && !(p.d[i] > 180 && p.d[i + 1] > 180 && p.d[i + 2] > 185);
+  };
+  let placed = 0;
+  const want = Math.max(4, Math.round(r * 0.75));
+  for (let k = 0; k < 80 && placed < want; k++) {
+    const bx = Math.round(cx + (rng() * 2 - 1) * r * 0.7);
+    const by = Math.round(cy + (rng() * 2 - 1) * r * 0.4 + r * 0.18);
+    if (bx < 1 || by < 1 || bx + 1 >= w - 1 || by + 1 >= h - 1) continue;
+    if (!isIn(bx, by) || !isIn(bx + 1, by + 1)) continue;
+    if (!noSnow(bx, by) || !noSnow(bx + 1, by) || !noSnow(bx, by + 1) || !noSnow(bx + 1, by + 1)) continue;
+    p.set(bx, by, C("#d24a42"));
+    p.set(bx + 1, by, C("#ec6a5c"));
+    p.set(bx, by + 1, C("#a53134"));
+    p.set(bx + 1, by + 1, C("#c13c3b"));
+    placed++;
+  }
+  p.outline(C("#1f2f28"));
+  return p;
+}
+
+// Heidebusch: niedriger, breiter Strauch aus vielen dünnen Zweigen mit Schneehauben
+function makeHeathBush(radius, seed) {
+  const r = radius;
+  const rng = mulberry32(seed);
+  const w = Math.ceil(r * 2.5 + 14);
+  const h = Math.round(4 + 1.15 * r + 5);
+  const p = new Px(w, h);
+  const cx = Math.round(w / 2);
+  const base = h - 4;
+  const twigs = ["#6d5842", "#846b51", "#574433", "#997c5c"];
+  const n = Math.round(r * 2.6);
+  for (let k = 0; k < n; k++) {
+    const a = -Math.PI * (0.12 + 0.76 * (k / Math.max(1, n - 1))) + (rng() - 0.5) * 0.18;
+    const len = r * (0.72 + rng() * 0.55);
+    const ex = Math.round(cx + Math.cos(a) * len * 1.15);
+    const ey = Math.round(base - Math.abs(Math.sin(a)) * len);
+    p.line(cx + Math.round((rng() - 0.5) * r * 0.35), base, ex, ey, C(twigs[(rng() * twigs.length) | 0]), 1);
+    if (rng() < 0.55) {
+      const mx = Math.round((cx + ex) / 2), my = Math.round((base + ey) / 2);
+      p.line(mx, my, Math.round(mx + (rng() - 0.5) * r * 0.6), Math.round(my - r * (0.2 + rng() * 0.25)), C(twigs[1]), 1);
+    }
+  }
+  // Heidekraut: kleine warme Knospen in Rost- und Ockertönen
+  for (let k = 0; k < Math.round(r * 2.2); k++) {
+    const a = -Math.PI * (0.16 + 0.68 * rng());
+    const len = r * (0.45 + rng() * 0.6);
+    const x = Math.round(cx + Math.cos(a) * len * 1.12);
+    const y = Math.round(base - Math.abs(Math.sin(a)) * len) - 1;
+    p.set(x, y, C(rng() < 0.5 ? "#b6885e" : "#9c6f52"));
+    if (rng() < 0.4) p.set(x + 1, y, C("#d3a77a"));
+  }
+  // kleine, getrennte Schneehauben auf einigen oberen Zweigspitzen (nicht zu einer Kuppe verschmolzen)
+  const caps = 3;
+  for (let k = 0; k < caps; k++) {
+    const a = -Math.PI * (0.2 + 0.6 * (k / (caps - 1)));
+    const rad = r * (0.78 + (k % 2) * 0.16);
+    const sx = Math.round(cx + Math.cos(a) * rad * 1.12);
+    const sy = Math.round(base - Math.abs(Math.sin(a)) * rad * 0.9) - 2;
+    p.ellipse(sx, sy, Math.max(1.9, r * 0.2), Math.max(1.1, r * 0.1), C("#c3d7e8"));
+    p.ellipse(sx, sy - 0.5, Math.max(1.5, r * 0.16), Math.max(0.8, r * 0.07), C("#eef6fb"));
+    p.set(sx - 1, sy - 1, C("#ffffff"));
+  }
+  // kleiner Schneehügel am Fuß
+  p.ellipse(cx, h - 4, r * 0.42, 1.5, C("#cfe0eb"));
+  p.ellipse(cx, h - 4.5, r * 0.3, 0.9, C("#eef6fb"));
+  p.outline(C("#3a2f26"));
   return p;
 }
 
@@ -449,11 +750,13 @@ function buildLightHalo() {
    Connected fence: one closed rectangle with corners that meet
    ============================================================ */
 
-const POST_XS = Array.from({ length: 17 }, (_, i) => Math.round(30 + i * 36.25));
+// Runde 32: Der Zaun sitzt jetzt ganz außen an den Bildrändern (links x 1..17, rechts x 622..638,
+// unten Latten y 344/351, Pfosten bis y 357), damit kein leerer Rand übrig bleibt.
+const POST_XS = Array.from({ length: 18 }, (_, i) => Math.round(9 + i * (622 / 17)));
 // hand-built look: posts are not on a perfect grid, heights vary a little, rails sag slightly
-const POST_JITTER = [0, 2, -1, 1, -2, 2, 0, 1, -1, 2, -2, 1, 0, 2, -1, 1, 0];
+const POST_JITTER = [0, 2, -1, 1, -2, 2, 0, 1, -1, 2, -2, 1, 0, 2, -1, 1, 0, 1];
 const FENCE_POSTS = POST_XS.map((x, i) => x + POST_JITTER[i]);
-const POST_TOP_OFF = [0, -1, 1, 0, 2, -1, 0, 1, -2, 0, 1, -1, 2, 0, -1, 1, 0];
+const POST_TOP_OFF = [0, -1, 1, 0, 2, -1, 0, 1, -2, 0, 1, -1, 2, 0, -1, 1, 0, -1];
 const railSag = (x, y) => (Math.sin(x * 0.065 + y * 0.37 + 1.3) > 0.72 ? 1 : 0);
 
 function drawFenceLayer(kind) {
@@ -573,13 +876,13 @@ function drawFenceLayer(kind) {
 
   if (kind === "back") {
     // back rails (run into the corner posts)
-    for (const ry of [66, 73]) railH(24, 615, ry);
+    for (const ry of [66, 73]) railH(2, 634, ry);
     // side rails (from top corner to front corner); the left side has the opening for the town gate
-    for (const rx of [28, 35]) {
+    for (const rx of [4, 11]) {
       railV(rx, 66, 200);
-      railV(rx, 240, 343);
+      railV(rx, 240, 357);
     }
-    for (const rx of [602, 609]) railV(rx, 66, 343);
+    for (const rx of [625, 632]) railV(rx, 66, 357);
     // back posts – skip the three in the middle (they sit behind the house)
     POST_XS.forEach((bx, bi) => {
       const x = FENCE_POSTS[bi];
@@ -591,19 +894,19 @@ function drawFenceLayer(kind) {
     // side posts (cover both rails of their side); the left side leaves room for the gate posts
     for (const y of [100, 130, 160, 190, 220, 250, 280, 310]) {
       if (y !== 190 && y !== 220 && y !== 250) {
-        postBlock(27, y - 4, 13, 9);
-        if (rr() < 0.5) capSnow(27, y - 4, 13, 0.6);
+        postBlock(2, y - 4, 13, 9);
+        if (rr() < 0.5) capSnow(2, y - 4, 13, 0.6);
       }
-      postBlock(600, y - 4, 13, 9);
-      if (rr() < 0.5) capSnow(600, y - 4, 13, 0.6);
+      postBlock(624, y - 4, 13, 9);
+      if (rr() < 0.5) capSnow(624, y - 4, 13, 0.6);
     }
     // Runde 13: two solid gate posts (same weathered wood) flank the opening in the left fence
     for (const gy of [172, 234]) {
-      postBlock(23, gy, 17, 34);
-      capSnow(23, gy, 17, 1);
+      postBlock(0, gy, 17, 34);
+      capSnow(0, gy, 17, 1);
     }
     // top corner posts clamp back and side rails together
-    for (const x0 of [22, 601]) {
+    for (const x0 of [1, 622]) {
       postBlock(x0, 55, 17, 19);
       capSnow(x0, 55, 17, 1);
     }
@@ -612,55 +915,55 @@ function drawFenceLayer(kind) {
     railSnow(386, 598, 66, 0.55);
   } else {
     // front rails, left and right of the gate
-    for (const [xa, xb] of [[22, 264], [374, 618]]) {
-      for (const ry of [331, 338]) railH(xa, xb - 1, ry);
+    for (const [xa, xb] of [[2, 264], [374, 635]]) {
+      for (const ry of [344, 351]) railH(xa, xb - 1, ry);
     }
     // front posts (same spacing as the back fence, a little uneven)
     POST_XS.forEach((bx, bi) => {
       const x = FENCE_POSTS[bi];
       if (bx > 250 && bx < 390) return;
       const off = POST_TOP_OFF[(bi + 5) % POST_TOP_OFF.length];
-      postBlock(x - 4, 324 + off, 8, 24 - off);
-      capSnow(x - 4, 324 + off, 8, 0.65);
+      postBlock(x - 4, 337 + off, 8, 20 - off);
+      capSnow(x - 4, 337 + off, 8, 0.65);
     });
     // front corner posts
-    for (const x0 of [22, 601]) {
-      postBlock(x0, 330, 17, 21);
-      capSnow(x0, 330, 17, 1);
+    for (const x0 of [1, 622]) {
+      postBlock(x0, 337, 17, 21);
+      capSnow(x0, 337, 17, 1);
     }
     // gate posts with caps and snow (the lanterns now stand along the path)
     for (const gx of [262, 378]) {
-      postBlock(gx - 6, 320, 12, 28);
-      r(gx - 5, 317, 10, 3, "#8f6c4c");
-      r(gx - 5, 317, 10, 1, "#b8916c");
-      r(gx - 5, 319, 10, 1, "#5b4331");
+      postBlock(gx - 6, 331, 12, 27);
+      r(gx - 5, 328, 10, 3, "#8f6c4c");
+      r(gx - 5, 328, 10, 1, "#b8916c");
+      r(gx - 5, 330, 10, 1, "#5b4331");
       // snow on the gate post cap
-      s(gx - 5, 316, snowHi);
-      s(gx - 4, 316, snow);
-      s(gx - 4, 315, snow);
-      s(gx + 3, 316, snow);
-      s(gx + 4, 316, snowLo);
-      s(gx + 1, 316, snow);
-      s(gx, 316, snowHi);
+      s(gx - 5, 327, snowHi);
+      s(gx - 4, 327, snow);
+      s(gx - 4, 326, snow);
+      s(gx + 3, 327, snow);
+      s(gx + 4, 327, snowLo);
+      s(gx + 1, 327, snow);
+      s(gx, 327, snowHi);
     }
     // open gate leaves swung inward, same weathered wood
-    l(269, 341, 291, 327, rail, 5);
-    l(269, 339, 291, 325, railHi, 1);
-    l(267, 338, 270, 345, railLo, 2);
-    r(278, 329, 3, 5, railMid);
-    s(278, 330, railHi);
-    r(285, 325, 3, 5, railMid);
-    s(285, 326, railHi);
-    l(371, 341, 349, 327, rail, 5);
-    l(371, 339, 349, 325, railHi, 1);
-    l(373, 338, 370, 345, railLo, 2);
-    r(359, 329, 3, 5, railMid);
-    s(359, 330, railHi);
-    r(352, 325, 3, 5, railMid);
-    s(352, 326, railHi);
+    l(269, 353, 291, 338, rail, 5);
+    l(269, 351, 291, 336, railHi, 1);
+    l(267, 350, 270, 357, railLo, 2);
+    r(278, 340, 3, 5, railMid);
+    s(278, 341, railHi);
+    r(285, 336, 3, 5, railMid);
+    s(285, 337, railHi);
+    l(371, 353, 349, 338, rail, 5);
+    l(371, 351, 349, 336, railHi, 1);
+    l(373, 350, 370, 357, railLo, 2);
+    r(359, 340, 3, 5, railMid);
+    s(359, 341, railHi);
+    r(352, 336, 3, 5, railMid);
+    s(352, 337, railHi);
     // light snow on the front top rails (broken, subtle)
-    railSnow(30, 258, 331, 0.45);
-    railSnow(380, 596, 331, 0.45);
+    railSnow(8, 258, 344, 0.45);
+    railSnow(380, 630, 344, 0.45);
   }
   lay.outline(OUTLINE);
   return lay;
@@ -1092,28 +1395,24 @@ export function buildBackground() {
 export function buildFrontLayer(bg) {
   const rng = mulberry32(77123);
   const p = new Px(W, H);
-  // shadow strip on the grass in front of the fence
-  p.rect(22, 350, 596, 4, C("#1f301a", 52));
+  // Runde 32: Schattenstreifen ganz unten hinter dem Zaun (der Zaun steht jetzt direkt am Bildrand)
+  p.rect(2, 356, 634, 4, C("#1f301a", 46));
   p.blit(drawFenceLayer("front"), 0, 0);
-  // Runde 13: Pfeil-Schild „STADT“ (zeigt nach links) neben dem linken Tor
-  p.blit(makeTownSignpost(), 42, 240);
-  // foreground grass
-  grassBlades(p, rng, 540, 0, 350, W, H, (x, y) => x > 302 && x < 340 && y > 350);
-  for (let i = 0; i < 26; i++) {
+  // Runde 32: Das alte Pfeil-Schild „STADT“ ist entfernt – die Schilder „Zur Stadt“ / „Zur Mine“
+  // erscheinen nur beim Drüberfahren über die Ausgänge (pixel-preview.js).
+  // foreground grass (nur noch der schmale Streifen unter dem Zaun)
+  grassBlades(p, rng, 420, 0, 356, W, H, (x, y) => x > 290 && x < 350);
+  for (let i = 0; i < 20; i++) {
     const x = 14 + rng() * (W - 28);
-    if (x > 296 && x < 346) continue;
-    const y = 354 + rng() * 5;
+    if (x > 290 && x < 350) continue;
+    const y = 357 + rng() * 2;
     p.set(x, y, C("#93ba68"));
     p.set(x, y - 2, C("#a6ca79"));
     p.set(x + 1, y - 1, C("#6f9a4d"));
     p.set(x + 2, y - 3, C("#86b05c"));
-    if (rng() < 0.35) {
-      const col = ["#f6f0e2", "#f2cf5b", "#e79ec1"][(rng() * 3) | 0];
-      p.set(x + 2, y - 4, C(col));
-    }
   }
-  for (const [x, y] of [[296, 356], [342, 357], [288, 351]]) {
-    p.ellipse(x, y, 3, 1.8, C("#9b9585"));
+  for (const [x, y] of [[292, 358], [348, 359]]) {
+    p.ellipse(x, y, 3, 1.6, C("#9b9585"));
     p.set(x - 1, y - 1, C("#c4bcab"));
     p.set(x + 1, y + 1, C("#6f695c"));
   }
@@ -2486,16 +2785,16 @@ function buildPreviewHtml() {
         <li>12 Tiere – jedes einmal, davon ein legendärer Tiger</li>
         <li>Höchstens 10 Tiere auf dem Hof – der Rest wohnt im Stallgehege</li>
         <li>Stallgehege anklicken: Tiere zwischen Hof und Gehege tauschen – im Gehege laufen höchstens 2 Tiere (die stärksten, oder selbst auswählen)</li>
-        <li>Gebäude verschieben: Haus, Scheune oder Gehege anklicken, ziehen, loslassen – die Wege wandern mit; ein Klick ohne Ziehen aufs Haus öffnet das Haus-Menü</li>
+        <li>Gebäude verschieben: Haus, Scheune oder Gehege anklicken, ziehen, loslassen – die Wege wandern mit; ein Klick ohne Ziehen aufs Haus öffnet das Haus-Menü. Lager, Brutkasten, Briefkasten und die zwei Laternen lassen sich genauso verschieben</li>
         <li>Futter geben (Knopf oben rechts): frisches Gras wächst, bis zu 4 Tiere laufen hin und fressen es ab</li>
         <li>Mehr Gras: bis zu 22 Büschel, gleichmäßig über die ganze Wiese verteilt, wächst nach, wird abgefressen und wächst woanders neu</li>
         <li>Hasensymbol neben den Edelsteinen: ein kleiner Hase, der nur zu sehen ist, solange die Hasen nicht auf dem Feld sind – ohne Zeitangabe</li>
         <li>Schlammpfützen: unregelmäßiger Schlammrand, Wasserreflexe und feine Wellen; sie verschwinden nach 20–30 Sekunden sanft und tauchen woanders wieder auf – mindestens eine ist immer da</li>
-        <li>Briefkasten am Weg: anklicken öffnet den alten Kasten mit großer Zeitschrift, Fähnchen und lesbarer Post</li>
+        <li>Briefkasten am Weg: frei verschiebbar wie das Lager – anklicken öffnet den alten Kasten mit großer Zeitschrift, Fähnchen und lesbarer Post, ziehen stellt ihn woanders hin</li>
         <li>Himmel, Wolken und sanfte Hügel</li>
         <li>Schnee auf Dächern, Bäumen und Zaun</li>
         <li>Schatten fallen nach Nordosten; Haus und Scheune werfen dünne, weiche Schatten wie die Tiere</li>
-        <li>Hover: weißer Glanz ums Tier</li>
+        <li>Hover: einheitliche weiße Umrandung mit Schein um Tiere, Scheune, Haus, Lager, Brutkasten, Briefkasten und Gehege; beim Gehege wandert sie mit den Tieren mit, die über den Rand schauen</li>
         <li>Klick aufs Tier: Tier-Fenster mit Werten, Job und vier Ausrüstungsplätzen (Hut, Sattelgeschirr, Gürtel, Schuhe) – Ausrüstung hineinziehen oder antippen; darunter ist das Inventar des Tieres</li>
         <li>Ziehen: Tier gedrückt halten, verschieben &amp; loslassen – in der Luft hängt es und zappelt mit den Beinen</li>
         <li>Tier über dem Stallgehege loslassen: es wohnt jetzt im Stallgehege</li>
@@ -2519,7 +2818,7 @@ function buildPreviewHtml() {
         <li>Eierladen: Seiten „Eier kaufen“ und „Brutkasten“ zum Rüberblättern; der Brutkasten wird einmalig gekauft und steht dann auf dem Hof</li>
         <li>Vögel: mehr Arten (Meise, Spatz, Zeisig, Krähe, Taube, Rotkehlchen), manchmal sitzen sie auf Haus- oder Scheunendach, weit hinten zieht ein schwarzer Schwarm in V-Form</li>
         <li>Deko darf fast überall stehen – auch direkt an der Zaunlinie, nur nicht auf dem Zaun, auf Tieren oder auf Bäumen und Büschen</li>
-        <li>Layout-Werkstatt (Knopf „Layout“ oben rechts): Grafik aus der Liste ziehen oder anklicken und setzen – Schneebaum, Tanne, Schneebusch, Schneefleck, neuer Weg; Häuser, Laternen, Lager und Brutkasten verschieben; im Reiter „Stadt“ die Stadt hin und her schieben</li>
+        <li>Layout-Werkstatt (Knopf „Layout“ oben rechts): Grafik aus der Liste ziehen oder anklicken und setzen – 12 Bäume in vier Formen mit je drei Größen (Schneebaum, Tanne, Birke, Eiche), 10 verschiedene Büsche (Schneebusch, Beerenbusch, Ilexbusch, Heidebusch), Schneefleck, neuer Weg; Häuser, Laternen, Lager, Brutkasten und Briefkasten verschieben; im Reiter „Stadt“ die Stadt hin und her schieben</li>
         <li>Layout speichern: bleibt automatisch in diesem Browser; unter „Zum Weitergeben (JSON)“ kopieren oder als Datei herunterladen und in den Chat schicken</li>
         <li>Klick auf das Tor unten: Außenstellen</li>
         <li>Steinbruch, Holzfällerlager &amp; Erzsteinbruch</li>
@@ -2535,7 +2834,7 @@ function buildPreviewHtml() {
         <li>Beide Hasen antippen: Herzen &amp; Abgang durchs Tor; sobald beide Edelsteine in der Leiste angekommen sind, beginnt der Cooldown für den nächsten Besuch (nicht erst beim Verlassen)</li>
         <li>Edelsteine oben links: eigene Zeile unter Stein, Holz und Erz – Symbol und Anzahl</li>
         <li>Außenstellen: links Steinbruch, in der Mitte Holzfällerlager, rechts Erzsteinbruch</li>
-        <li>Linkes Tor im Zaun: Klick auf das Pfeil-Schild „STADT“ → Truck fährt nach Moosstadt</li>
+        <li>Ausgänge: über den linken Ausgang fahren zeigt „Zur Stadt“, über das untere Tor „Zur Mine“ – das Schild verschwindet sofort, wenn die Maus weg ist; ein Klick führt dorthin (links Truck nach Moosstadt, unten die Außenstellen)</li>
         <li>Stadt Moosstadt: Rathaus (Fortschritt), Arena (Rangliste &amp; Wildpfad-Run), Laden (Skins &amp; Deko), Sattler (Sättel, Geschirr &amp; Schuhe), Eierladen (Eier)</li>
         <li>Wildpfad-Run in der Arena: Tier wählen und für 6 Edelsteine starten. In 4 Minuten geht es durch 4 Gebiete mit 8 Kämpfen und 4 Ereignissen. Die Werte des Tieres (Angriff, Verteidigung, Leben, Geschwindigkeit, Ausdauer), Job, Ausrüstung und Spezialfähigkeit sind entscheidend. Alles, was in den Beutel kommt, wird am Ende – auch bei Tod oder Zeitablauf – ins Lager und zu den Edelsteinen gebucht; Ruhm und Rekord bleiben im Browser gespeichert.</li>
         <li>Türen in der Stadt: Mit der Maus über eine Tür fahren – sie geht auf, dahinter ist es dunkel</li>
@@ -2551,7 +2850,7 @@ function buildPreviewHtml() {
         <li>Sattler: jedes Teil verbessert bestimmte Werte und verschlechtert andere – Hüte (Kopf), Sattelgeschirre (Rücken), Gürtel (Körper) und Schuhe (Füße); das Pferd hat drei eigene Sättel</li>
         <li>Vögel ziehen ab und zu in kleinen Gruppen über den Himmel; beim Losfahren in die Stadt fliegen sie nicht mit</li>
       </ul>
-      <p class="stage-tip">Tipp: Die Szene wird für deinen Bildschirm in scharfer Auflösung gezeichnet. Mit „Vollbild“ oben rechts in der Szene füllt sie den ganzen Monitor (bei 1920 × 1080 exakt 1920 × 1080 Pixel). Auf dem Handy wird im Querformat gespielt. Die Tiere bleiben zwischendurch stehen, fressen, schlafen oder zeigen, was sie können: Das Huhn pickt, die Katze putzt sich, der Hund leckt sich die Pfote, das Schwein sucht eine Pfütze und suhlt sich (die Pfützen verschwinden ab und zu sanft und tauchen woanders wieder auf), das Schaf ruft „mäh“; gefressen wird an echtem Gras, das verstreut auf der Wiese wächst und nach dem Abfressen woanders neu wächst. Tiere, Deko und Scheune leuchten beim Drüberfahren auf. Ein Klick auf ein Tier öffnet sein Tier-Fenster. Ein Tier lässt sich auch gedrückt halten und mit Maus oder Finger quer über den Hof ziehen; beim Loslassen bleibt es an der neuen Stelle stehen und macht dann normal weiter; lässt du es über dem Stallgehege los, wohnt es ab jetzt im Stallgehege; in der Luft hängt es dabei und zappelt mit den Beinen. Zwei Laternen am Weg – an der Weggabelung und am Eingang – leuchten warm auf den Hof; Wolken ziehen über den Himmel und werfen ihre Schatten auf die Wiese. Haus, Scheune und Stallgehege lassen sich mit Maus oder Finger anfassen und an einen anderen Platz schieben – die Wege und Hofflächen wandern mit, und die Tiere weichen ihnen aus. Die Wege bleiben dabei immer verbunden: vom unteren Tor zur Haustür, der Stichweg zur Scheune und der Weg vom Stadttor; steht ein Gebäude im Weg, macht der Weg einen Bogen darum. Sie bleiben dabei immer sichtbar im Hof, versperren keine Eingänge, Tore oder Schilder und dürfen sich nicht überlappen; ein ungültiger Platz wird rot angezeigt und springt zurück. Die zwei Laternen am Weg lassen sich genauso anfassen und verschieben; sie leuchten dann an der neuen Stelle. Zäune und der Trog bleiben fest: Tiere laufen nicht durch sie hindurch. Ein Klick auf die Scheune öffnet das Tier-Buch mit Seiten zum Umblättern, Suche und Steckbriefen. Oben links in der Szene zeigt eine kleine Leiste die freien Plätze im Lager für Tier-Produkte und deine Edelsteine. Ein Klick auf die Öffnung des Zauns unten führt zu den Außenstellen: Steinbruch, Holzfällerlager und Erzsteinbruch. Ein Klick auf eine Station öffnet ein Fenster, in dem du bis zu zwei Tiere zuweist und dabei ihre Werte siehst. Zugewiesene Tiere verlassen den Hof und arbeiten draußen: im Steinbruch und im Erzsteinbruch mit der Spitzhacke, im Holzfällerlager mit der Axt am Hackklotz. Bei jedem Treffer fliegen Brocken; etwa alle 20 Arbeitssekunden pro Tier steigt eine Zahl „+1“ auf, höchstens 300 Rohstoffe pro Tag und Außenstelle. Ab und zu tut sich zufällig auf der Wiese ein kleines Loch auf – nicht auf einem Weg und nicht bei Tieren oder Gras. Ein Erdhügel wächst, das Loch öffnet sich, die Hasen klettern heraus, hüpfen über die Farm und bleiben, bis du sie antippst; nach ihrem Abgang schließen sich die Löcher wieder. Jeder Hase lässt einen Edelstein aufploppen – Rubin, Saphir, Smaragd, Bernstein, Amethyst und Diamant, der Reihe nach, bei jedem Besuch aufs Neue und ohne Obergrenze. Der Edelstein fliegt als reines Sprite zur Leiste oben links und bringt dort +3; gezählt wird erst, wenn er ankommt. Sobald beide Edelsteine angekommen sind, beginnt der Cooldown für den nächsten Besuch. Wenn du beide antippst, suchen sie sich, Herzen steigen auf und gemeinsam hüpfen sie durch das Tor davon. Oben links in der zweiten Zeile zeigt ein Edelstein-Symbol die Zahl aller Edelsteine, auch für Dungeons und andere Belohnungen später. Auf dem Hof leben höchstens zehn Tiere; weitere wohnen im geschlossenen Stallgehege rechts neben dem Schuppen. Ein Klick auf das Gehege öffnet die Liste aller Tiere, und du tauschst sie zwischen Hof und Gehege. Im Gehege laufen höchstens zwei Tiere herum – automatisch die mit dem höchsten Level; mit „Anzeigen“ wählst du selbst aus, welche zwei du siehst. Solange die Hasen nicht da sind, zeigt ein kleiner Hase oben neben den Edelsteinen, dass sie bald wiederkommen – ohne Zeitangabe; sobald sie auf dem Feld sind, verschwindet das Symbol. Der Tiger ist ein legendäres Tier und steht in der Arena ganz oben. Das Alpaka senkt beim Fressen den Kopf. Die dauerhaften Job-Symbole über den Tieren sind weg; nur beim Schlafen erscheint noch „ZZZ“. Im linken Zaun gibt es ein zweites Tor mit einem Schild „STADT“ und einem Pfeil nach links. Ein Klick darauf startet den roten Truck: Er fährt über den Hof, vorbei an verschneiten Hügeln, Wiesen und Bäumen, bis die Stadt Moosstadt auftaucht. Dort sind fünf Orte anklickbar: das Rathaus zeigt deinen ganzen Fortschritt, die Arena eine Rangliste deiner Tiere, der Laden verkauft Skins für Katze, Hund und Pferd, der Sattler Hüte, Sattelgeschirre, Gürtel und Schuhe für alle Tiere (das Pferd hat drei eigene Sättel), und im Eierladen gibt es Eier. Alles wird mit Edelsteinen bezahlt, die du bei den Hasen findest; die Edelstein-Zahl oben links sinkt beim Kauf. Gekaufte Skins färben das Tier auf dem Hof, gekaufte Ausrüstung (Hut, Sattelgeschirr, Gürtel, Schuhe) siehst du am Tier auf dem Hof und im Tier-Fenster. Ein Klick auf den roten Truck unten am Eingang der Stadt bringt dich zurück zum Hof. Vögel ziehen außerdem ab und zu in kleinen Gruppen über den Himmel – auf dem Hof, bei den Außenstellen und in der Stadt. <button class="link-btn" id="open-book-link" type="button" aria-haspopup="dialog" aria-controls="animal-modal">Tier-Buch direkt öffnen</button> Im Sattler gibt es jetzt Hüte, Sattelgeschirre, Gürtel und Schuhe für jedes Tier (55 Teile, das Pferd hat drei eigene Sättel); jedes Teil verbessert bestimmte Werte und verschlechtert andere, angelegte Teile sind direkt am Tier und im Tier-Fenster zu sehen. Im Laden kaufst du zusätzlich Deko für den Hof; sie liegt in der Geschenkkiste unten links. Deko kannst du aufstellen und wie Tiere über den Hof ziehen – über der Scheune losgelassen wandert sie zurück in die Kiste. Mit „Futter geben“ oben rechts wachsen bis zu vier frische Grasbüschel, und bis zu vier Tiere laufen hin und fressen sie ab. Jedes Tier sammelt bei der Arbeit einen eigenen Rohstoff: Kuh Milch, Katze Fundstück, Hund Stock, Huhn Samen, Schaf Wolle, Schwein Trüffel, Alpaka Feinwolle, Pfau Feder, Pferd Mähnenhaar, Moosrind Moos, Tiger Goldhaar, Ziege Ziegenmilch – im Test 1 Stück pro Sekunde. Die Rohstoffe landen im Lager, ein paar Kisten mit Fass und Sack auf dem Hof. Ein Klick auf die Kisten zeigt alles, was gelagert ist; Ziehen verschiebt das Lager. Oben links steht nur, wie viel Lagerkapazität noch frei ist. Im Debug-Menü kannst du Tiere entfernen und zurückholen. Im Eierladen blätterst du zwischen „Eier kaufen“ und „Brutkasten“; gekauft steht der Brutkasten auf dem Hof und zeigt, welches Ei gerade ausbrütet. Vögel setzen sich manchmal aufs Dach, und weit hinten zieht ein schwarzer Schwarm in V-Form; fährst du in die Stadt, fliegen die Vögel nicht mit. Deko darf bis direkt an den Zaun, nur nicht auf den Zaun. Der Knopf „Layout“ oben rechts öffnet die Layout-Werkstatt: In der Liste wählst du Schneebaum, Tanne, Schneebusch, Schneefleck oder „Neuer Weg“ und ziehst die Grafik auf den Hof – oder klickst sie an und dann in den Hof. Häuser, Laternen, Lager und Brutkasten kannst du ebenso verschieben. Im Reiter „Stadt“ schiebst du die Stadt nach links und rechts. Dein Layout wird automatisch in diesem Browser gespeichert; mit „Kopieren“ oder „Als Datei herunterladen“ gibst du es mir weiter, damit ich es in die nächste Version einbaue.</p>
+      <p class="stage-tip">Tipp: Die Szene wird für deinen Bildschirm in scharfer Auflösung gezeichnet. Mit „Vollbild“ oben rechts in der Szene füllt sie den ganzen Monitor (bei 1920 × 1080 exakt 1920 × 1080 Pixel). Auf dem Handy wird im Querformat gespielt. Die Tiere bleiben zwischendurch stehen, fressen, schlafen oder zeigen, was sie können: Das Huhn pickt, die Katze putzt sich, der Hund leckt sich die Pfote, das Schwein sucht eine Pfütze und suhlt sich (die Pfützen verschwinden ab und zu sanft und tauchen woanders wieder auf), das Schaf ruft „mäh“; gefressen wird an echtem Gras, das verstreut auf der Wiese wächst und nach dem Abfressen woanders neu wächst. Tiere, Deko, Scheune, Haus, Lager, Brutkasten, Briefkasten und Gehege leuchten beim Drüberfahren mit derselben weißen Umrandung auf; beim Gehege folgt sie nur den Teilen der Gehegetiere, die über den Rand schauen. Ein Klick auf ein Tier öffnet sein Tier-Fenster. Ein Tier lässt sich auch gedrückt halten und mit Maus oder Finger quer über den Hof ziehen; beim Loslassen bleibt es an der neuen Stelle stehen und macht dann normal weiter; lässt du es über dem Stallgehege los, wohnt es ab jetzt im Stallgehege; in der Luft hängt es dabei und zappelt mit den Beinen. Zwei Laternen am Weg – an der Weggabelung und am Eingang – leuchten warm auf den Hof; Wolken ziehen über den Himmel und werfen ihre Schatten auf die Wiese. Haus, Scheune und Stallgehege lassen sich mit Maus oder Finger anfassen und an einen anderen Platz schieben – die Wege und Hofflächen wandern mit, und die Tiere weichen ihnen aus. Die Wege bleiben dabei immer verbunden: vom unteren Tor zur Haustür, der Stichweg zur Scheune und der Weg vom Stadttor; steht ein Gebäude im Weg, macht der Weg einen Bogen darum. Sie bleiben dabei immer sichtbar im Hof, versperren keine Eingänge, Tore oder Schilder und dürfen sich nicht überlappen; ein ungültiger Platz wird rot angezeigt und springt zurück. Die zwei Laternen, das Lager, der Brutkasten und der Briefkasten lassen sich genauso anfassen und verschieben; der Briefkasten öffnet sich weiter per Klick. Zäune und der Trog bleiben fest: Tiere laufen nicht durch sie hindurch. Ein Klick auf die Scheune öffnet das Tier-Buch mit Seiten zum Umblättern, Suche und Steckbriefen. Oben links in der Szene zeigt eine kleine Leiste die freien Plätze im Lager für Tier-Produkte und deine Edelsteine. Ein Klick auf die Öffnung des Zauns unten führt zu den Außenstellen: Steinbruch, Holzfällerlager und Erzsteinbruch. Ein Klick auf eine Station öffnet ein Fenster, in dem du bis zu zwei Tiere zuweist und dabei ihre Werte siehst. Zugewiesene Tiere verlassen den Hof und arbeiten draußen: im Steinbruch und im Erzsteinbruch mit der Spitzhacke, im Holzfällerlager mit der Axt am Hackklotz. Bei jedem Treffer fliegen Brocken; etwa alle 20 Arbeitssekunden pro Tier steigt eine Zahl „+1“ auf, höchstens 300 Rohstoffe pro Tag und Außenstelle. Ab und zu tut sich zufällig auf der Wiese ein kleines Loch auf – nicht auf einem Weg und nicht bei Tieren oder Gras. Ein Erdhügel wächst, das Loch öffnet sich, die Hasen klettern heraus, hüpfen über die Farm und bleiben, bis du sie antippst; nach ihrem Abgang schließen sich die Löcher wieder. Jeder Hase lässt einen Edelstein aufploppen – Rubin, Saphir, Smaragd, Bernstein, Amethyst und Diamant, der Reihe nach, bei jedem Besuch aufs Neue und ohne Obergrenze. Der Edelstein fliegt als reines Sprite zur Leiste oben links und bringt dort +3; gezählt wird erst, wenn er ankommt. Sobald beide Edelsteine angekommen sind, beginnt der Cooldown für den nächsten Besuch. Wenn du beide antippst, suchen sie sich, Herzen steigen auf und gemeinsam hüpfen sie durch das Tor davon. Oben links in der zweiten Zeile zeigt ein Edelstein-Symbol die Zahl aller Edelsteine, auch für Dungeons und andere Belohnungen später. Auf dem Hof leben höchstens zehn Tiere; weitere wohnen im geschlossenen Stallgehege rechts neben dem Schuppen. Ein Klick auf das Gehege öffnet die Liste aller Tiere, und du tauschst sie zwischen Hof und Gehege. Im Gehege laufen höchstens zwei Tiere herum – automatisch die mit dem höchsten Level; mit „Anzeigen“ wählst du selbst aus, welche zwei du siehst. Solange die Hasen nicht da sind, zeigt ein kleiner Hase oben neben den Edelsteinen, dass sie bald wiederkommen – ohne Zeitangabe; sobald sie auf dem Feld sind, verschwindet das Symbol. Der Tiger ist ein legendäres Tier und steht in der Arena ganz oben. Das Alpaka senkt beim Fressen den Kopf. Die dauerhaften Job-Symbole über den Tieren sind weg; nur beim Schlafen erscheint noch „ZZZ“. Im linken Zaun gibt es ein zweites Tor mit einem Schild „STADT“ und einem Pfeil nach links. Ein Klick darauf startet den roten Truck: Er fährt über den Hof, vorbei an verschneiten Hügeln, Wiesen und Bäumen, bis die Stadt Moosstadt auftaucht. Dort sind fünf Orte anklickbar: das Rathaus zeigt deinen ganzen Fortschritt, die Arena eine Rangliste deiner Tiere, der Laden verkauft Skins für Katze, Hund und Pferd, der Sattler Hüte, Sattelgeschirre, Gürtel und Schuhe für alle Tiere (das Pferd hat drei eigene Sättel), und im Eierladen gibt es Eier. Alles wird mit Edelsteinen bezahlt, die du bei den Hasen findest; die Edelstein-Zahl oben links sinkt beim Kauf. Gekaufte Skins färben das Tier auf dem Hof, gekaufte Ausrüstung (Hut, Sattelgeschirr, Gürtel, Schuhe) siehst du am Tier auf dem Hof und im Tier-Fenster. Ein Klick auf den roten Truck unten am Eingang der Stadt bringt dich zurück zum Hof. Vögel ziehen außerdem ab und zu in kleinen Gruppen über den Himmel – auf dem Hof, bei den Außenstellen und in der Stadt. <button class="link-btn" id="open-book-link" type="button" aria-haspopup="dialog" aria-controls="animal-modal">Tier-Buch direkt öffnen</button> Im Sattler gibt es jetzt Hüte, Sattelgeschirre, Gürtel und Schuhe für jedes Tier (55 Teile, das Pferd hat drei eigene Sättel); jedes Teil verbessert bestimmte Werte und verschlechtert andere, angelegte Teile sind direkt am Tier und im Tier-Fenster zu sehen. Im Laden kaufst du zusätzlich Deko für den Hof; sie liegt in der Geschenkkiste unten links. Deko kannst du aufstellen und wie Tiere über den Hof ziehen – über der Scheune losgelassen wandert sie zurück in die Kiste. Mit „Futter geben“ oben rechts wachsen bis zu vier frische Grasbüschel, und bis zu vier Tiere laufen hin und fressen sie ab. Jedes Tier sammelt bei der Arbeit einen eigenen Rohstoff: Kuh Milch, Katze Fundstück, Hund Stock, Huhn Samen, Schaf Wolle, Schwein Trüffel, Alpaka Feinwolle, Pfau Feder, Pferd Mähnenhaar, Moosrind Moos, Tiger Goldhaar, Ziege Ziegenmilch – im Test 1 Stück pro Sekunde. Die Rohstoffe landen im Lager, ein paar Kisten mit Fass und Sack auf dem Hof. Ein Klick auf die Kisten zeigt alles, was gelagert ist; Ziehen verschiebt das Lager. Oben links steht nur, wie viel Lagerkapazität noch frei ist. Im Debug-Menü kannst du Tiere entfernen und zurückholen. Im Eierladen blätterst du zwischen „Eier kaufen“ und „Brutkasten“; gekauft steht der Brutkasten auf dem Hof und zeigt, welches Ei gerade ausbrütet. Vögel setzen sich manchmal aufs Dach, und weit hinten zieht ein schwarzer Schwarm in V-Form; fährst du in die Stadt, fliegen die Vögel nicht mit. Deko darf bis direkt an den Zaun, nur nicht auf den Zaun. Der Knopf „Layout“ oben rechts öffnet die Layout-Werkstatt: In der Liste wählst du Schneebaum, Tanne, Schneebusch, Schneefleck oder „Neuer Weg“ und ziehst die Grafik auf den Hof – oder klickst sie an und dann in den Hof. Häuser, Laternen, Lager und Brutkasten kannst du ebenso verschieben. Im Reiter „Stadt“ schiebst du die Stadt nach links und rechts. Dein Layout wird automatisch in diesem Browser gespeichert; mit „Kopieren“ oder „Als Datei herunterladen“ gibst du es mir weiter, damit ich es in die nächste Version einbaue.</p>
       <div class="debug-bar">
         <button class="debug-open" id="debug-open" type="button">Debug: Werte bearbeiten</button>
         <span>Nur Vorschau – hier kannst du die Werte der Tiere im Browser anpassen.</span>
@@ -2561,9 +2860,10 @@ function buildPreviewHtml() {
     <section class="panel" aria-labelledby="new-title">
       <div class="panel-head">
         <h2 id="new-title">Was sich geändert hat</h2>
-        <p>Runde 31: Ruhigeres Lager, schlankes Hasensymbol, neue Haus- &amp; Scheunen-Grafiken, gemütlichere Farben, Haus-Menü, vier Ausrüstungsplätze &amp; Inventar · Runde 30: Wildpfad-Run mit 4 Gebieten, 6 Gegnern + Boss, Beute und Ruhm · Runde 29: Marktplatz-Thema als Themesong in allen 6 Stücken, weiche Fahrstuhl-Klänge · Runde 28: Einstellungen mit Lautstärkereglern (Sprechblasen in Runde 31 entfernt) · Runde 27: Deko blockiert Tiere, Kollisionsprüfung · Runde 26: ruhigere Tiere, Wegfindung, Einlagern im Stallgehege, zappelnde Beine, neue Pfützen · Runde 25: Hasenlöcher sofort zu, mehr Gras, dünnere Schatten · Runde 24: Wanted-Schild weg, Hasensymbol &amp; neuer Hasen-Takt, Briefkasten, Ziege statt Wolkenkamel, Tiger, Wege &amp; Pfützen · Runde 23: Start mit 1000 Edelsteinen · Runde 22: Layout-Werkstatt · Runde 21: Lager &amp; Tier-Rohstoffe, Brutkasten, Vögel · Runde 20: Laternen verschiebbar</p>
+        <p>Runde 32: Zaun ganz außen, 12 Bäume &amp; 10 Büsche, Briefkasten frei, einheitlicher Hover, Ausgangs-Schilder, Schornsteinrauch · Runde 31: Ruhigeres Lager, schlankes Hasensymbol, neue Haus- &amp; Scheunen-Grafiken, gemütlichere Farben, Haus-Menü, vier Ausrüstungsplätze &amp; Inventar · Runde 30: Wildpfad-Run mit 4 Gebieten, 6 Gegnern + Boss, Beute und Ruhm · Runde 29: Marktplatz-Thema als Themesong in allen 6 Stücken, weiche Fahrstuhl-Klänge · Runde 28: Einstellungen mit Lautstärkereglern (Sprechblasen in Runde 31 entfernt) · Runde 27: Deko blockiert Tiere, Kollisionsprüfung · Runde 26: ruhigere Tiere, Wegfindung, Einlagern im Stallgehege, zappelnde Beine, neue Pfützen · Runde 25: Hasenlöcher sofort zu, mehr Gras, dünnere Schatten · Runde 24: Wanted-Schild weg, Hasensymbol &amp; neuer Hasen-Takt, Briefkasten, Ziege statt Wolkenkamel, Tiger, Wege &amp; Pfützen · Runde 23: Start mit 1000 Edelsteinen · Runde 22: Layout-Werkstatt · Runde 21: Lager &amp; Tier-Rohstoffe, Brutkasten, Vögel · Runde 20: Laternen verschiebbar</p>
       </div>
       <ul class="changes">
+        <li><strong>Runde 32 – Hofränder, Bäume &amp; Hover:</strong> Der Zaun steht jetzt ganz außen an den Bildrändern – links, rechts und unten –, sodass der Hof die ganze Fläche ausfüllt; Tiere, Gras, Hasen, Deko und Wege nutzen den neuen Platz. In der Layout-Werkstatt gibt es 12 Bäume in vier Formen mit je drei Größen (Schneebaum, Tanne, Birke, Eiche) und 10 verschiedene Büsche (Schneebusch, Beerenbusch, Ilexbusch, Heidebusch, teils in mehreren Größen); Kollisionen richten sich nach der Größe. Der Briefkasten lässt sich wie das Lager mit Maus oder Finger verschieben (auch in der Layout-Werkstatt und im gespeicherten Layout) und öffnet per Klick weiter die Post. Hover ist einheitlich: Tiere, Scheune, Haus, Lager, Brutkasten, Briefkasten und Gehege tragen dieselbe weiße Umrandung mit Schein; beim Gehege ist sie dynamisch und folgt nur den Teilen der Gehegetiere, die über den Gehegerand schauen – die alten Ellipsen sind weg. Das feste Stadtschild ist entfernt; fährt man über den linken Ausgang, erscheint kurz ein Schild „Zur Stadt“, über dem unteren Tor „Zur Mine“, und beides verschwindet sofort beim Wegfahren. Aus dem Schornstein des Hauses steigt bewegter Rauch, der mit demselben Wind wie die Schneeflocken mal nach links, mal nach rechts zieht.<span class="tentative">provisorisch</span></li>
         <li><strong>Runde 31 – Hof, Lager &amp; Ausrüstung:</strong> Das Hasensymbol neben den Edelsteinen ist jetzt ein schlichter kleiner Hase ohne Sanduhr und ohne Zeitangabe im Tooltip; es verschwindet, sobald die Hasen auf dem Feld sind, und ist nur da, solange sie weg sind. Die zufälligen Sprechblasen über den Tieren (Runde 28) sind komplett entfernt. Das Lager für Tier-Produkte fasst jetzt 1440 Teile, und jedes arbeitende Tier liefert nur noch 1 Produkt pro Minute (statt pro Sekunde) – mit zwei Tieren reicht das für 12 Stunden, mit zehn Tieren ist es nach rund 2,5 Stunden voll. Stein, Holz und Erz liegen separat an den Außenstellen (je bis 999.999, kein Ausbau); jede Station sammelt höchstens 300 Rohstoffe pro Tag, ein Rohstoff kommt etwa alle 20 Arbeitssekunden pro Tier, und oben links steht kein „Lager voll“ mehr. Alle Fress-Animationen sind überarbeitet: Gesichter, Augen, Nasen und Münder wandern jetzt als Ganzes mit dem Kopf mit, nichts bleibt mehr hängen oder wird abgeschnitten (Tiger, Schaf, Schwein, Kuh, Hund, Ziege, Moosrind, Pfau, Pferd, Katze, Huhn). Haupthaus und Scheune sind neu gezeichnet (gemütliches Wohnhaus mit warmen Fenstern und Schornstein, rote Gambrel-Scheune mit großen Toren und Heuluke), die Hoftöne sind weicher und winterlicher. Ein Klick aufs Haupthaus öffnet das Haus-Menü: Spielername ändern, Einstellungen öffnen, Platzhalter für den eigenen Charakter und das Inventar aller Tier-Ausrüstung. Im Tier-Fenster sitzen unter der Idle-Animation vier Ausrüstungsplätze nebeneinander (Kopf/Hut, Rücken/Sattelgeschirr, Körper/Gürtel, Füße/Schuhe) mit grauen Platzhalter-Symbolen; Ausrüstung lässt sich hineinziehen oder antippen, darunter steht das scrollbare Inventar für dieses Tier. Der Sattler hat jetzt 55 Teile: 12 Hüte, 11 neue Rückenstücke, die bisherigen Geschirre als Gürtel und Schuhe für alle.<span class="tentative">provisorisch</span></li>
         <li><strong>Wildpfad-Run (Runde 30):</strong> In der Arena in Moosstadt startet der erste Run: Wähle eines deiner Tiere und zahle 6 Edelsteine Eintritt. Dann erkundest du in höchstens 4 Minuten vier Gebiete – Brombeerhain, Steinbruch-Klamm, Moosforst und Frostlichtung – mit 8 Kämpfen gegen 6 Gegnertypen (darunter zwei Elite-Gegner) und dem Boss Frostriese. Die fünf Tierwerte treiben alles an: Leben wird zu Lebenspunkten, Angriff zu Schaden, Verteidigung zu Schutz, Geschwindigkeit zu Angriffstempo und Reisezeit, Ausdauer zu Spezialangriffen. Job, Ausrüstung, Skins und eine Spezialfähigkeit pro Tier (mit kleinen Passiven) wirken mit. Nach Kämpfen gibt es Beute: Rohstoffe, Tier-Produkte und Edelsteine; Ereigniskarten und die Wunsch-Blase nutzen sechs Symbole (Futter, Schlaf, Arbeit, Geschenk, Herz, Spielen). Der Beutel wird bei Sieg, Tod, Zeitablauf oder Aufgabe immer gesichert: Stein, Holz und Erz wandern ins separate Außenlager, Tier-Produkte ins Lager (Überlauf wird zu Edelsteinen), übrige Rationen zu Edelsteinen. Ruhm, Touren, Siege und Bestzeit bleiben im Browser gespeichert; das Tier selbst bleibt unverletzt und Ausrüstung geht nicht verloren.<span class="tentative">provisorisch</span></li>
         <li><strong>Marktplatz-Thema als Themesong:</strong> Alle sechs Musikstücke sind jetzt Variationen desselben Marktplatz-Themas: ein achttaktiges, singbares Motiv in D-Dur mit der Akkordfolge I6/9–vi–IV–V | I6/9–vi–ii–V und weichen Jazz-Akkorden (6/9, maj7, m9, 13). Jedes Gebiet hat seinen eigenen Klang: Morgenwiese (C-Dur, 80 BPM, Nylon-Gitarre), Stalllaterne (G-Dur, 78 BPM, Rhodes), Abendrot (F-Dur, 68 BPM, Musikdose), Marktplatz (D-Dur, 102 BPM, Bossa mit Vibrafon), Glockenstraße (A-Dur, 110 BPM, Swing mit Flöte) und Wintermarkt (Bb-Dur, 92 BPM, Glockenspiel). Die Marktplatz-Musik wurde neu instrumentiert: statt Akkordeon und Holzblock nun Rhodes, Vibrafon, Nylon-Gitarre, Kontrabass, weiche Bürsten und Shaker. Alles wird weiterhin ohne Dateien direkt im Browser erzeugt; die Auswahl unter der Szene bleibt gleich.<span class="tentative">provisorisch</span></li>
@@ -3084,6 +3384,36 @@ writeFileSync(resolve(root, "assets/pixel/scene-tree.png"), sceneTreePx.toPNG())
 writeFileSync(resolve(root, "assets/pixel/scene-pine.png"), scenePinePx.toPNG());
 writeFileSync(resolve(root, "assets/pixel/scene-bush.png"), sceneBushPx.toPNG());
 writeFileSync(resolve(root, "assets/pixel/scene-snow.png"), sceneSnowPx.toPNG());
+// Runde 32: 12 Baeume (4 Formen x 3 Groessen) und 10 Buesche fuer die Layout-Werkstatt
+const sceneTreeS = makeSnowTree(10, 31);
+const sceneTreeL = makeSnowTree(22, 43);
+const scenePineS = makePineSnow(35, 4);
+const scenePineL = makePineSnow(70, 14);
+const sceneBirchS = makeBirchTree(42, 11);
+const sceneBirchM = makeBirchTree(56, 17);
+const sceneBirchL = makeBirchTree(72, 23);
+const sceneOakS = makeOakTree(12, 5);
+const sceneOakM = makeOakTree(17, 9);
+const sceneOakL = makeOakTree(23, 13);
+const sceneBushS = makeSnowBush(7, 11);
+const sceneBushL = makeSnowBush(13, 15);
+const sceneBerryS = makeBerryBush(7, 21);
+const sceneBerryM = makeBerryBush(10, 27);
+const sceneBerryL = makeBerryBush(13, 33);
+const sceneHollyS = makeHollyBush(8, 41);
+const sceneHollyL = makeHollyBush(11, 47);
+const sceneHeathS = makeHeathBush(8, 51);
+const sceneHeathL = makeHeathBush(11, 57);
+for (const [name, px] of [
+  ["scene-tree-s.png", sceneTreeS], ["scene-tree-l.png", sceneTreeL],
+  ["scene-pine-s.png", scenePineS], ["scene-pine-l.png", scenePineL],
+  ["scene-birch-s.png", sceneBirchS], ["scene-birch.png", sceneBirchM], ["scene-birch-l.png", sceneBirchL],
+  ["scene-oak-s.png", sceneOakS], ["scene-oak.png", sceneOakM], ["scene-oak-l.png", sceneOakL],
+  ["scene-bush-s.png", sceneBushS], ["scene-bush-l.png", sceneBushL],
+  ["scene-berry-s.png", sceneBerryS], ["scene-berry.png", sceneBerryM], ["scene-berry-l.png", sceneBerryL],
+  ["scene-holly-s.png", sceneHollyS], ["scene-holly-l.png", sceneHollyL],
+  ["scene-heath-s.png", sceneHeathS], ["scene-heath-l.png", sceneHeathL],
+]) writeFileSync(resolve(root, "assets/pixel", name), px.toPNG());
 for (const e of CITY_EGGS) {
   writeFileSync(resolve(root, `assets/pixel/${e.icon}`), makeEggIcon(e).toPNG());
 }
@@ -3168,7 +3498,7 @@ const manifest = {
     pen: { back: "pen-back.png", front: "pen-front.png", x: PEN.x, y: PEN.y, w: PEN.w, h: PEN.h, baseY: PEN.baseY, backY: PEN.backY, inner: PEN.inner },
     grass: { src: "grass.png", fw: GRASS.fw, fh: GRASS.fh, variants: GRASS.variants, stages: GRASS.stages },
     decos: DECOS.map((d) => ({ ...d, src: `deco-${d.id}.png` })),
-    crate: { src: "deco-crate.png", w: 46, h: 42, x: 10, y: 302 },
+    crate: { src: "deco-crate.png", w: 46, h: 42, x: 22, y: 296 },
     // Runde 31: Tiere sammeln Tier-Produkte (1 pro Minute, Lager fasst 1440). Stein, Holz und Erz liegen separat an den Außenstellen.
     products: PRODUCTS.map((pr) => ({ ...pr, icon: `icon-prod-${pr.id}.png` })),
     storage: { src: "storage.png", w: 54, h: 42, baseY: 40, capacity: 1440, rate: 1 / 60, x: 100, y: 148 },
@@ -3176,11 +3506,30 @@ const manifest = {
     puddle: { src: "puddle.png", w: 38, h: 15 },
     // Runde 24: kleiner Briefkasten am Hof (fest, anklickbar) – ersetzt das Wanted-Schild
     mailbox: { src: "mailbox.png", x: 364, y: 260, w: 36, h: 42, baseX: 382, baseY: 302 },
-    // Runde 22: frei aufstellbare Szene-Grafiken (Layout-Werkstatt)
+    // Runde 22/32: frei aufstellbare Szene-Grafiken (Layout-Werkstatt): 12 Baeume, 10 Buesche, Schneefleck
     sceneDecos: [
+      { id: "tree-s", name: "Schneebaum klein", src: "scene-tree-s.png", w: sceneTreeS.w, h: sceneTreeS.h, baseY: sceneTreeS.h - 4 },
       { id: "tree", name: "Schneebaum", src: "scene-tree.png", w: sceneTreePx.w, h: sceneTreePx.h, baseY: sceneTreePx.h - 4 },
+      { id: "tree-l", name: "Schneebaum groß", src: "scene-tree-l.png", w: sceneTreeL.w, h: sceneTreeL.h, baseY: sceneTreeL.h - 4 },
+      { id: "pine-s", name: "Tanne klein", src: "scene-pine-s.png", w: scenePineS.w, h: scenePineS.h, baseY: scenePineS.h - 2 },
       { id: "pine", name: "Tanne", src: "scene-pine.png", w: scenePinePx.w, h: scenePinePx.h, baseY: scenePinePx.h - 2 },
+      { id: "pine-l", name: "Tanne groß", src: "scene-pine-l.png", w: scenePineL.w, h: scenePineL.h, baseY: scenePineL.h - 2 },
+      { id: "birch-s", name: "Birke klein", src: "scene-birch-s.png", w: sceneBirchS.w, h: sceneBirchS.h, baseY: sceneBirchS.h - 4 },
+      { id: "birch", name: "Birke", src: "scene-birch.png", w: sceneBirchM.w, h: sceneBirchM.h, baseY: sceneBirchM.h - 4 },
+      { id: "birch-l", name: "Birke groß", src: "scene-birch-l.png", w: sceneBirchL.w, h: sceneBirchL.h, baseY: sceneBirchL.h - 4 },
+      { id: "oak-s", name: "Eiche klein", src: "scene-oak-s.png", w: sceneOakS.w, h: sceneOakS.h, baseY: sceneOakS.h - 4 },
+      { id: "oak", name: "Eiche", src: "scene-oak.png", w: sceneOakM.w, h: sceneOakM.h, baseY: sceneOakM.h - 4 },
+      { id: "oak-l", name: "Eiche groß", src: "scene-oak-l.png", w: sceneOakL.w, h: sceneOakL.h, baseY: sceneOakL.h - 4 },
+      { id: "bush-s", name: "Schneebusch klein", src: "scene-bush-s.png", w: sceneBushS.w, h: sceneBushS.h, baseY: sceneBushS.h - 1 },
       { id: "bush", name: "Schneebusch", src: "scene-bush.png", w: sceneBushPx.w, h: sceneBushPx.h, baseY: sceneBushPx.h - 1 },
+      { id: "bush-l", name: "Schneebusch groß", src: "scene-bush-l.png", w: sceneBushL.w, h: sceneBushL.h, baseY: sceneBushL.h - 1 },
+      { id: "berry-s", name: "Beerenbusch klein", src: "scene-berry-s.png", w: sceneBerryS.w, h: sceneBerryS.h, baseY: sceneBerryS.h - 1 },
+      { id: "berry", name: "Beerenbusch", src: "scene-berry.png", w: sceneBerryM.w, h: sceneBerryM.h, baseY: sceneBerryM.h - 1 },
+      { id: "berry-l", name: "Beerenbusch groß", src: "scene-berry-l.png", w: sceneBerryL.w, h: sceneBerryL.h, baseY: sceneBerryL.h - 1 },
+      { id: "holly-s", name: "Ilexbusch klein", src: "scene-holly-s.png", w: sceneHollyS.w, h: sceneHollyS.h, baseY: sceneHollyS.h - 1 },
+      { id: "holly-l", name: "Ilexbusch groß", src: "scene-holly-l.png", w: sceneHollyL.w, h: sceneHollyL.h, baseY: sceneHollyL.h - 1 },
+      { id: "heath-s", name: "Heidebusch klein", src: "scene-heath-s.png", w: sceneHeathS.w, h: sceneHeathS.h, baseY: sceneHeathS.h - 2 },
+      { id: "heath-l", name: "Heidebusch groß", src: "scene-heath-l.png", w: sceneHeathL.w, h: sceneHeathL.h, baseY: sceneHeathL.h - 2 },
       { id: "snow", name: "Schneefleck", src: "scene-snow.png", w: sceneSnowPx.w, h: sceneSnowPx.h, baseY: sceneSnowPx.h - 5, flat: true },
     ],
     city: {
@@ -3197,8 +3546,9 @@ const manifest = {
   },
   puddles: PUDDLES,
   roam: {
-    xMin: 56, xMax: 584, yMin: 88, yMax: 328,
-    fenceLeft: 42, fenceRight: 600,
+    // Runde 32: Der Zaun steht direkt am Bildrand, darum duerfen die Tiere viel weiter nach aussen laufen.
+    xMin: 26, xMax: 614, yMin: 88, yMax: 342,
+    fenceLeft: 16, fenceRight: 624,
     blocked: [
       // house: whole visible footprint incl. roof overhang and porch steps
       { x0: 250, y0: 88, x1: 394, y1: 166 },
@@ -3206,9 +3556,8 @@ const manifest = {
       { x0: 410, y0: 96, x1: 490, y1: 182 },
       // pen: closed paddock on the right of the shed (incl. gate and fence), Runde 15 kleiner
       { x0: 502, y0: 126, x1: 596, y1: 183 },
-      // Runde 24: fester Briefkasten am Weg
-      { x0: 364, y0: 260, x1: 400, y1: 304 },
       // Runde 20: Laternenpfosten sind nicht mehr fest – sie blockieren dynamisch dort, wo die Laterne gerade steht
+      // Runde 32: Briefkasten ist frei verschiebbar und blockiert dynamisch an seinem neuen Platz
     ],
   },
   animals: manifestAnimals,

@@ -408,8 +408,8 @@
       "src": "deco-crate.png",
       "w": 46,
       "h": 42,
-      "x": 10,
-      "y": 302
+      "x": 22,
+      "y": 296
     },
     "products": [
       {
@@ -533,12 +533,36 @@
     },
     "sceneDecos": [
       {
+        "id": "tree-s",
+        "name": "Schneebaum klein",
+        "src": "scene-tree-s.png",
+        "w": 36,
+        "h": 40,
+        "baseY": 36
+      },
+      {
         "id": "tree",
         "name": "Schneebaum",
         "src": "scene-tree.png",
         "w": 48,
         "h": 53,
         "baseY": 49
+      },
+      {
+        "id": "tree-l",
+        "name": "Schneebaum groß",
+        "src": "scene-tree-l.png",
+        "w": 60,
+        "h": 65,
+        "baseY": 61
+      },
+      {
+        "id": "pine-s",
+        "name": "Tanne klein",
+        "src": "scene-pine-s.png",
+        "w": 33,
+        "h": 43,
+        "baseY": 41
       },
       {
         "id": "pine",
@@ -549,12 +573,140 @@
         "baseY": 63
       },
       {
+        "id": "pine-l",
+        "name": "Tanne groß",
+        "src": "scene-pine-l.png",
+        "w": 57,
+        "h": 83,
+        "baseY": 81
+      },
+      {
+        "id": "birch-s",
+        "name": "Birke klein",
+        "src": "scene-birch-s.png",
+        "w": 42,
+        "h": 42,
+        "baseY": 38
+      },
+      {
+        "id": "birch",
+        "name": "Birke",
+        "src": "scene-birch.png",
+        "w": 52,
+        "h": 56,
+        "baseY": 52
+      },
+      {
+        "id": "birch-l",
+        "name": "Birke groß",
+        "src": "scene-birch-l.png",
+        "w": 64,
+        "h": 72,
+        "baseY": 68
+      },
+      {
+        "id": "oak-s",
+        "name": "Eiche klein",
+        "src": "scene-oak-s.png",
+        "w": 40,
+        "h": 40,
+        "baseY": 36
+      },
+      {
+        "id": "oak",
+        "name": "Eiche",
+        "src": "scene-oak.png",
+        "w": 52,
+        "h": 51,
+        "baseY": 47
+      },
+      {
+        "id": "oak-l",
+        "name": "Eiche groß",
+        "src": "scene-oak-l.png",
+        "w": 67,
+        "h": 65,
+        "baseY": 61
+      },
+      {
+        "id": "bush-s",
+        "name": "Schneebusch klein",
+        "src": "scene-bush-s.png",
+        "w": 28,
+        "h": 19,
+        "baseY": 18
+      },
+      {
         "id": "bush",
         "name": "Schneebusch",
         "src": "scene-bush.png",
         "w": 34,
         "h": 24,
         "baseY": 23
+      },
+      {
+        "id": "bush-l",
+        "name": "Schneebusch groß",
+        "src": "scene-bush-l.png",
+        "w": 40,
+        "h": 29,
+        "baseY": 28
+      },
+      {
+        "id": "berry-s",
+        "name": "Beerenbusch klein",
+        "src": "scene-berry-s.png",
+        "w": 28,
+        "h": 19,
+        "baseY": 18
+      },
+      {
+        "id": "berry",
+        "name": "Beerenbusch",
+        "src": "scene-berry.png",
+        "w": 34,
+        "h": 24,
+        "baseY": 23
+      },
+      {
+        "id": "berry-l",
+        "name": "Beerenbusch groß",
+        "src": "scene-berry-l.png",
+        "w": 40,
+        "h": 29,
+        "baseY": 28
+      },
+      {
+        "id": "holly-s",
+        "name": "Ilexbusch klein",
+        "src": "scene-holly-s.png",
+        "w": 32,
+        "h": 22,
+        "baseY": 21
+      },
+      {
+        "id": "holly-l",
+        "name": "Ilexbusch groß",
+        "src": "scene-holly-l.png",
+        "w": 38,
+        "h": 27,
+        "baseY": 26
+      },
+      {
+        "id": "heath-s",
+        "name": "Heidebusch klein",
+        "src": "scene-heath-s.png",
+        "w": 34,
+        "h": 18,
+        "baseY": 16
+      },
+      {
+        "id": "heath-l",
+        "name": "Heidebusch groß",
+        "src": "scene-heath-l.png",
+        "w": 42,
+        "h": 22,
+        "baseY": 20
       },
       {
         "id": "snow",
@@ -1850,12 +2002,12 @@
     }
   ],
   "roam": {
-    "xMin": 56,
-    "xMax": 584,
+    "xMin": 26,
+    "xMax": 614,
     "yMin": 88,
-    "yMax": 328,
-    "fenceLeft": 42,
-    "fenceRight": 600,
+    "yMax": 342,
+    "fenceLeft": 16,
+    "fenceRight": 624,
     "blocked": [
       {
         "x0": 250,
@@ -1874,12 +2026,6 @@
         "y0": 126,
         "x1": 596,
         "y1": 183
-      },
-      {
-        "x0": 364,
-        "y0": 260,
-        "x1": 400,
-        "y1": 304
       }
     ]
   },

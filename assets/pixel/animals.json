@@ -1932,6 +1932,12 @@
         "hatchSec": 25
       }
     },
+    "meadow": {
+      "bg": "meadow-bg.png"
+    },
+    "wild": {
+      "bg": "wild-bg.png"
+    },
     "run": {
       "sheet": "run-enemies.png",
       "cellW": 112,

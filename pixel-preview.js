@@ -275,6 +275,12 @@
   // Runde 9: Außenstellen, Ressourcen und Arbeits-Animationen
   let sceneMode = "farm";
   let gateHovered = false;
+  let wildGateHovered = false; // Runde 41: rechtes Hoftor zum Wildpfad
+  // Runde 41: Brunnenwiese (Y-Kreuzung) – Fische zeigen sich nach einer Weile
+  let meadowClock = 0;
+  let meadowHint = "";
+  let meadowHintT = 0;
+  const MEADOW_FISH_DELAY = 20;
   let outsideBgImg = null, blockImg = null, logImg = null;
   let outsideInfo = null;
   let workStations = [];
@@ -407,6 +413,9 @@
   let cityGateHovered = false;
   const drive = { active: false, to: "city", t: 0, dur: 4.2 };
   let cityBgImg = null, truckImg = null, birdSheet = null;
+  // Runde 41: Wildpfad-Lager als eigene 2,5D-Szene
+  let wildBgImg = null;
+  let meadowBgImg = null;
   let cityDepthImg = null, cityDepthMap = null; // Runde 34: Tiefenkarte der Stadt (Verdeckung)
   let cityInfo = null, birdInfo = null;
   const birds = [];
@@ -1129,6 +1138,7 @@
   }
 
   function update(dt) {
+    if (sceneMode === "meadow") updateMeadow(dt);
     updateSky(dt);
     updateCityLife(dt); // Runde 14: Stadtleben (Zeit, Schlittschuhläufer, Streuner)
     if (cityFlash > 0) cityFlash = Math.max(0, cityFlash - dt);
@@ -1543,6 +1553,11 @@
       ctx.fillRect(Math.round((bx + 7) * S), Math.round((by + h) * S), 5 * S, 9 * S);
       ctx.fillStyle = "#8b6a4d";
       ctx.fillRect(Math.round((bx + 8) * S), Math.round((by + h) * S), 2 * S, 8 * S);
+    } else if (pointer === "right") {
+      ctx.fillStyle = "#3a2a1c";
+      ctx.fillRect(Math.round((bx + w - 12) * S), Math.round((by + h) * S), 5 * S, 9 * S);
+      ctx.fillStyle = "#8b6a4d";
+      ctx.fillRect(Math.round((bx + w - 11) * S), Math.round((by + h) * S), 2 * S, 8 * S);
     }
     // Holzbrett
     ctx.fillStyle = "#3a2a1c";
@@ -1567,6 +1582,10 @@
       ctx.moveTo(Math.round((bx - 8) * S), Math.round((by + h / 2) * S));
       ctx.lineTo(Math.round((bx - 1) * S), Math.round((by + 3) * S));
       ctx.lineTo(Math.round((bx - 1) * S), Math.round((by + h - 3) * S));
+    } else if (pointer === "right") {
+      ctx.moveTo(Math.round((bx + w + 8) * S), Math.round((by + h / 2) * S));
+      ctx.lineTo(Math.round((bx + w + 1) * S), Math.round((by + 3) * S));
+      ctx.lineTo(Math.round((bx + w + 1) * S), Math.round((by + h - 3) * S));
     } else {
       ctx.moveTo(Math.round((bx + w / 2) * S), Math.round((by + h + 8) * S));
       ctx.lineTo(Math.round((bx + w / 2 - 5) * S), Math.round((by + h + 1) * S));
@@ -1586,6 +1605,7 @@
   function exitSignShown() {
     if (overlayQuiet()) return null;
     if (cityGateHovered) return { text: "Zur Stadt", cx: 46, y: 148, pointer: "left" };
+    if (wildGateHovered) return { text: "Zum Wildpfad", cx: 544, y: 142, pointer: "right" };
     if (gateHovered) return { text: "Zur Mine", cx: 320, y: 300, pointer: "down" };
     return null;
   }
@@ -2769,6 +2789,11 @@
     return pt.x >= 0 && pt.x <= 76 && pt.y >= 160 && pt.y <= 272;
   }
 
+  function wildGateHitTest(pt) {
+    // Runde 41: Das rechte Tor führt hinaus zum Wildpfad (Zaunöffnung y 206..234, Weg davor).
+    return pt.x >= 564 && pt.x <= 640 && pt.y >= 178 && pt.y <= 274;
+  }
+
   /* ---------- Skins (Fellfarbe) & Sättel ---------- */
   const skinCache = new Map();
 
@@ -3216,7 +3241,9 @@
   function renderArena() {
     if (cityHint) cityHint.textContent = "Arena-Kämpfe geben Ruhm und Erfahrung und werden über deine Spielerstufe freigeschaltet. Gold gibt es in der Arena nicht. Goldmünzen findest du nur im Wildpfad-Run; sie wandern auf dein Goldkonto in der Stadt. Bezahlt wird nicht mit Edelsteinen.";
     renderArenaPanel(cityBody);
-    renderRunHub(cityBody);
+    const wildNote = el("p", "lt-hint", "Wildpfad-Runs startest du draußen am Waldrand: Nimm den Truck zurück zum Hof, geh rechts durch das Tor („Zum Wildpfad“) und folge der Brunnenwiese rechts bis zur Wildfahrtlichtung. Dort wählst du am Anschlagbrett dein Tier und startest den Run.");
+    wildNote.id = "arena-wild-note";
+    cityBody.append(wildNote);
     cityBody.append(el("h3", "city-sec", "Rangliste der Tiere"));
     const rows = manifest.animals
       .map((m) => {
@@ -4222,11 +4249,14 @@
     shedHovered = false; houseHovered = false;
     gateHovered = false;
     cityGateHovered = false;
+    wildGateHovered = false;
     cityHoverDoor = null;
     dragGesture = null;
     canvas.style.cursor = "pointer";
     if (areaUi) areaUi.hidden = true;
     if (cityUi) cityUi.hidden = true;
+    if (wildUi) wildUi.hidden = true;
+    if (meadowUi) meadowUi.hidden = true;
     if (travelEl) {
       travelEl.hidden = false;
       travelEl.classList.toggle("travel--back", to === "farm");
@@ -4277,9 +4307,13 @@
     shedHovered = false; houseHovered = false;
     gateHovered = false;
     cityGateHovered = false;
+    wildGateHovered = false;
     cityHoverDoor = null;
     canvas.style.cursor = "default";
     if (cityUi) cityUi.hidden = false;
+    if (areaUi) areaUi.hidden = true;
+    if (wildUi) wildUi.hidden = true;
+    if (meadowUi) meadowUi.hidden = true;
     if (hubTitle) hubTitle.textContent = "Moosstadt – die Stadt";
     updatePurse(false);
     syncBodyLock();
@@ -4291,7 +4325,10 @@
     syncMusicArea();
     cityFlash = 0.35;
     cityHoverDoor = null;
+    wildGateHovered = false;
     if (cityUi) cityUi.hidden = true;
+    if (wildUi) wildUi.hidden = true;
+    if (meadowUi) meadowUi.hidden = true;
     if (hubTitle) hubTitle.textContent = "Der Hof – animiert";
     canvas.style.cursor = "default";
     updatePurse(false);
@@ -6330,9 +6367,13 @@
     shedHovered = false; houseHovered = false;
     gateHovered = false;
     cityGateHovered = false;
+    wildGateHovered = false;
     dragGesture = null;
     canvas.style.cursor = "default";
     if (areaUi) areaUi.hidden = false;
+    if (cityUi) cityUi.hidden = true;
+    if (wildUi) wildUi.hidden = true;
+    if (meadowUi) meadowUi.hidden = true;
     if (hubTitle) hubTitle.textContent = "Außenstellen – Übersicht";
     updateSiteTags();
     syncBodyLock();
@@ -6348,8 +6389,11 @@
     shedHovered = false; houseHovered = false;
     gateHovered = false;
     cityGateHovered = false;
+    wildGateHovered = false;
     canvas.style.cursor = "default";
     if (areaUi) areaUi.hidden = true;
+    if (wildUi) wildUi.hidden = true;
+    if (meadowUi) meadowUi.hidden = true;
     if (hubTitle) hubTitle.textContent = "Der Hof – animiert";
     syncBodyLock();
     redrawNow();
@@ -6972,9 +7016,18 @@
     if (jT && jT.d > 20) {
       trail = jT.pts ? jT.pts : smoothRoute(G.x, G.y, jT.pt.x, jT.pt.y, townObs, 9.5);
     }
+    // 3b) Runde 41: Wildpfad-Weg: rechtes Tor → Anschlusspunkt am Hauptweg
+    const WG = { x: 622, y: 220 };
+    const wildObs = pathObstacles([], ["wild-gate"]);
+    let wildTrail = [];
+    const jW = candT.length ? pickJoin(candT, WG.x, WG.y, wildObs, 9.5) : null;
+    if (jW && jW.d > 20) {
+      wildTrail = jW.pts ? jW.pts : smoothRoute(WG.x, WG.y, jW.pt.x, jW.pt.y, wildObs, 9.5);
+    }
     const out = [{ pts: main, widths: [17, 14.5, 9], pebbles: 150 }];
     if (branch.length > 1) out.push({ pts: branch, widths: [9.5, 7.5, 4.6], pebbles: 36 });
     if (trail.length > 1) out.push({ pts: trail, widths: [9.5, 7.4, 4.8], pebbles: 60 });
+    if (wildTrail.length > 1) out.push({ pts: wildTrail, widths: [9.5, 7.4, 4.8], pebbles: 60 });
     // Runde 22: in der Layout-Werkstatt gebaute Wege (Punkte werden weich verbunden)
     for (const ep of layout.extraPaths || []) {
       if (!ep || !Array.isArray(ep.pts) || ep.pts.length < 2) continue;
@@ -7214,6 +7267,7 @@
     return [
       { x0: 262, y0: 326, x1: 378, y1: 360, id: "gate" }, // unteres Hoftor (Runde 32: am unteren Bildrand)
       { x0: 0, y0: 196, x1: 80, y1: 256, id: "town-gate" }, // linkes Stadttor
+      { x0: 562, y0: 192, x1: 640, y1: 258, id: "wild-gate" }, // Runde 41: rechtes Tor zum Wildpfad
       // Runde 32: Stadtschild entfernt, Briefkasten ist frei verschiebbar (kein festes Hindernis mehr)
       { x0: 18, y0: 292, x1: 72, y1: 340, id: "crate" }, // Deko-Kiste (Runde 32: neben den neuen linken Zaun gerückt)
     ];
@@ -9221,6 +9275,224 @@
     if (p.id === "incubator") drawIncubatorEgg(p);
   }
 
+  /* ---------- Runde 41: Brunnenwiese – Leben auf der Y-Kreuzung ---------- */
+  function meadowStreamPoint(t) {
+    const pts = [[634, 112], [612, 128], [590, 146], [570, 166], [552, 186], [534, 204], [514, 218], [494, 228], [474, 236]];
+    const f = Math.max(0, Math.min(1, t)) * (pts.length - 1);
+    const i = Math.min(pts.length - 2, Math.floor(f));
+    const k = f - i;
+    return [pts[i][0] + (pts[i + 1][0] - pts[i][0]) * k, pts[i][1] + (pts[i + 1][1] - pts[i][1]) * k];
+  }
+  function drawMeadowWater() {
+    const S = SCALE, t = elapsed;
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.globalAlpha = 0.7;
+    for (let i = 0; i < 7; i++) {
+      const wx = 362 + ((i * 13 + t * (5 + (i % 3) * 2)) % 76);
+      const wy = 233 + (i % 4) * 3.2 + Math.sin(t * 1.3 + i) * 0.8;
+      ctx.fillStyle = i % 2 ? "#c4ebf4" : "#a9dceb";
+      ctx.fillRect(Math.round(wx * S), Math.round(wy * S), Math.round((4 + (i % 3) * 2) * S), Math.round(1 * S));
+    }
+    for (let i = 0; i < 10; i++) {
+      const t0 = (t * 0.11 + i / 10) % 1;
+      const a = meadowStreamPoint(t0);
+      const b = meadowStreamPoint(Math.min(1, t0 + 0.035));
+      ctx.strokeStyle = i % 2 ? "#e6f7fb" : "#b9e6f2";
+      ctx.lineWidth = Math.max(1, S * 0.55);
+      ctx.beginPath();
+      ctx.moveTo(a[0] * S, (a[1] - 1) * S);
+      ctx.lineTo(b[0] * S, (b[1] - 1) * S);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+  function drawMeadowFish() {
+    if (meadowClock < MEADOW_FISH_DELAY) return;
+    const S = SCALE, t = elapsed;
+    const fishies = [
+      { rx: 28, ry: 7, sp: 0.65, ph: 0.3, col: "#f08a3a", col2: "#c45f24", len: 9 },
+      { rx: 34, ry: 5.5, sp: 0.52, ph: 2.1, col: "#f6e6cf", col2: "#d9573a", len: 8 },
+      { rx: 22, ry: 8.5, sp: 0.8, ph: 4.0, col: "#e8b84a", col2: "#b07a28", len: 7 },
+      { rx: 38, ry: 4.5, sp: 0.44, ph: 5.2, col: "#f2a45a", col2: "#d06a2e", len: 8.5 },
+    ];
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    for (const f of fishies) {
+      const a = t * f.sp + f.ph;
+      const fx = 400 + Math.cos(a) * f.rx;
+      const fy = 240 + Math.sin(a) * f.ry * 0.9;
+      const dir = -Math.sin(a) >= 0 ? 1 : -1;
+      const depth = Math.sin(a);
+      ctx.globalAlpha = depth > 0.1 ? 0.92 : 0.55;
+      const R2 = (dx, dy, w, h, col) => { ctx.fillStyle = col; ctx.fillRect(Math.round((fx + dx * dir) * S), Math.round((fy + dy) * S), Math.max(1, Math.round(w * S)), Math.max(1, Math.round(h * S))); };
+      R2(-f.len * 0.5 - 3, -1.5, 3, 3, f.col2);
+      R2(-f.len * 0.5 - 4, -2.5, 2, 1.4, f.col2);
+      R2(-f.len * 0.5 - 4, 1.1, 2, 1.4, f.col2);
+      R2(-f.len * 0.5, -2, f.len, 4, f.col);
+      R2(-f.len * 0.5 + 1, -2, f.len - 2, 1.2, "#ffe2b0");
+      R2(f.len * 0.5 - 2, -1, 2, 2, f.col2);
+      R2(f.len * 0.5 - 1.4, -1.2, 1, 1, "#1f1a14");
+    }
+    ctx.globalAlpha = 1;
+    for (let i = 0; i < 3; i++) {
+      const a = t * 0.6 + i * 2.3;
+      const rx = 400 + Math.cos(a) * 30, ry = 241 + Math.sin(a) * 6;
+      const k = (t * 0.5 + i * 0.37) % 1;
+      ctx.globalAlpha = (1 - k) * 0.55;
+      ctx.strokeStyle = "#c4ebf4";
+      ctx.lineWidth = Math.max(1, S * 0.5);
+      ctx.beginPath();
+      ctx.ellipse(rx * S, ry * S, (3 + k * 7) * S, (1 + k * 2.4) * S, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+  function drawMeadowFrog(x, y, squash, air, facing, croak) {
+    const S = SCALE;
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    const R2 = (dx, dy, w, h, col) => {
+      ctx.fillStyle = col;
+      ctx.fillRect(Math.round((x + dx) * S), Math.round((y + dy) * S), Math.max(1, Math.round(w * S)), Math.max(1, Math.round(h * S)));
+    };
+    const body = "#58a844", bodyD = "#3a7a37", belly = "#c6df86";
+    if (!air) R2(-8, 0, 16, 2, "rgba(30, 50, 20, 0.28)");
+    if (air) { R2(-9, -2, 4, 3, bodyD); R2(5, -2, 4, 3, bodyD); R2(-11, -1, 3, 2, body); R2(8, -1, 3, 2, body); }
+    else if (squash > 0.2) { R2(-10, -2, 5, 3, bodyD); R2(5, -2, 5, 3, bodyD); }
+    else { R2(-8, -3, 3, 4, bodyD); R2(5, -3, 3, 4, bodyD); }
+    const bh = air ? 5 : Math.round(5 + squash * 2);
+    R2(-6, -bh - 1, 12, bh + 1, body);
+    R2(-6, -bh - 1, 12, 2, "#78c25c");
+    R2(-4, -3, 8, 2, belly);
+    R2(-2, -bh, 2, 2, "#2f6a31");
+    const hx = facing >= 0 ? 4 : -10;
+    R2(hx, -bh - 4, 6, 4, body);
+    R2(hx + 1, -bh - 6, 2, 2, body);
+    R2(hx + 4, -bh - 6, 2, 2, body);
+    R2(hx + 1, -bh - 6, 1, 1, "#f6f4dc");
+    R2(hx + 4, -bh - 6, 1, 1, "#f6f4dc");
+    R2(hx + 1, -bh - 5, 1, 1, "#1f2a18");
+    R2(hx + 4, -bh - 5, 1, 1, "#1f2a18");
+    if (croak > 0.05) R2(hx + 2, -bh - 1, 4, Math.round(1 + croak * 3), "#d9e8a0");
+    else R2(hx + 2, -bh - 1, 3, 1, "#2f5a2f");
+    R2(-5, -2, 2, 3, bodyD);
+    R2(3, -2, 2, 3, bodyD);
+    ctx.restore();
+  }
+  function drawMeadowButterflies() {
+    const S = SCALE, t = elapsed;
+    const spots = [[148, 286], [330, 338], [566, 246]];
+    const cols = [["#fff0f4", "#f6a8c2"], ["#ffe27a", "#f0b046"], ["#dfeaff", "#9fc4ee"]];
+    for (let i = 0; i < 3; i++) {
+      const bx = spots[i][0] + Math.sin(t * 0.7 + i * 2.1) * 14 + Math.sin(t * 1.9 + i) * 4;
+      const by = spots[i][1] - 12 + Math.cos(t * 0.9 + i * 1.3) * 7 + Math.sin(t * 2.6 + i) * 2;
+      const flap = Math.sin(t * 16 + i * 2) > 0;
+      const fw = Math.max(1, Math.round((flap ? 2.6 : 1.4) * S));
+      ctx.fillStyle = cols[i][0];
+      ctx.fillRect(Math.round((bx - (flap ? 3 : 1.6)) * S), Math.round(by * S), fw, Math.max(1, Math.round(2.2 * S)));
+      ctx.fillRect(Math.round((bx + 0.6) * S), Math.round(by * S), fw, Math.max(1, Math.round(2.2 * S)));
+      ctx.fillStyle = "#3a2a1c";
+      ctx.fillRect(Math.round(bx * S), Math.round(by * S), Math.max(1, Math.round(S * 0.5)), Math.max(1, Math.round(2.4 * S)));
+    }
+  }
+  function drawMeadow() {
+    if (!meadowBgImg) return;
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(meadowBgImg, 0, 0, CW, CH);
+    drawMeadowWater();
+    drawMeadowFish();
+    // Frösche: zwei sitzen am Beckenrand, einer hüpft um den Steinkreis
+    const t = elapsed;
+    drawMeadowFrog(367, 240, 0, false, 1, Math.pow(Math.max(0, Math.sin(t * 1.7)), 8));
+    drawMeadowFrog(440, 256, 0, false, -1, Math.pow(Math.max(0, Math.sin(t * 1.3 + 2.2)), 8));
+    const cycle = 3.2, hopT = 0.85;
+    const spots = [[330, 272], [352, 278], [338, 262]];
+    const p = t % cycle;
+    const idx = Math.floor(t / cycle) % spots.length;
+    const next = (idx + 1) % spots.length;
+    let fx = spots[idx][0], fy = spots[idx][1], air = false, sq = 0;
+    if (p > cycle - hopT) {
+      const k = (p - (cycle - hopT)) / hopT;
+      fx = spots[idx][0] + (spots[next][0] - spots[idx][0]) * k;
+      fy = spots[idx][1] + (spots[next][1] - spots[idx][1]) * k - Math.sin(k * Math.PI) * 15;
+      air = true;
+    } else if (p < 0.16) {
+      sq = 1 - p / 0.16;
+    }
+    drawMeadowFrog(fx, fy, sq, air, spots[next][0] >= spots[idx][0] ? 1 : -1, 0);
+    drawMeadowButterflies();
+  }
+  function updateMeadow(dt) {
+    meadowClock += Math.max(0, Number(dt) || 0);
+    if (meadowHintT > 0) {
+      meadowHintT = Math.max(0, meadowHintT - dt);
+      if (meadowHintT <= 0) { meadowHint = ""; updateMeadowUi(); }
+    }
+  }
+
+  // Runde 41: Wildfahrtlichtung – 2,5D-Welt mit Feuer, Tier und Pfadeingang
+  function drawWildFire() {
+    const S = SCALE;
+    const fx = 236, fy = 297;
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    const g = ctx.createRadialGradient(fx * S, (fy - 8) * S, 4 * S, fx * S, (fy - 8) * S, 58 * S);
+    g.addColorStop(0, "rgba(255, 190, 100, 0.4)");
+    g.addColorStop(0.5, "rgba(255, 160, 70, 0.16)");
+    g.addColorStop(1, "rgba(255, 150, 60, 0)");
+    ctx.fillStyle = g;
+    ctx.fillRect((fx - 62) * S, (fy - 64) * S, 124 * S, 112 * S);
+    const t = elapsed;
+    const flames = [
+      { dx: 0, w: 13, h: 17, col: "#d95728", ph: 0 },
+      { dx: -5, w: 8, h: 12, col: "#ef7f2c", ph: 1.7 },
+      { dx: 5, w: 8, h: 13, col: "#ef7f2c", ph: 3.1 },
+      { dx: 0, w: 8, h: 11, col: "#ffd052", ph: 0.8 },
+      { dx: -1, w: 4, h: 7, col: "#fff2b0", ph: 2.4 },
+    ];
+    for (const f of flames) {
+      const bounce = Math.sin(t * 7.4 + f.ph) * 2;
+      const sway = Math.round(Math.sin(t * 5.2 + f.ph) * 1.6);
+      const h = Math.max(3, Math.round(f.h + bounce));
+      const w = Math.round(f.w * S);
+      const px = Math.round((fx + f.dx + sway) * S), py = Math.round((fy - h) * S);
+      ctx.fillStyle = f.col;
+      ctx.fillRect(px - Math.round(w / 2), py, w, Math.round(h * S));
+      ctx.fillRect(px - Math.round(w / 4), py - Math.round(3 * S), Math.round(w / 2), Math.round(3 * S));
+    }
+    for (let i = 0; i < 7; i++) {
+      const k = (t * (0.35 + i * 0.035) + i * 0.37) % 1;
+      const ex = fx + Math.sin(t * 1.3 + i * 2.1) * 8 + (i - 3) * 1.9;
+      const ey = fy - 11 - k * 40;
+      ctx.globalAlpha = (1 - k) * 0.9;
+      ctx.fillStyle = i % 2 ? "#ffb347" : "#ffe07a";
+      const sz = (i % 3 === 0 ? 2 : 1.5) * S;
+      ctx.fillRect(Math.round(ex * S), Math.round(ey * S), sz, sz);
+    }
+    ctx.restore();
+  }
+
+  function drawWild() {
+    if (!wildBgImg) return;
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(wildBgImg, 0, 0, CW, CH);
+    drawWildFire();
+    const pick = runEnsurePick();
+    if (pick && manifest) {
+      const meta = metaOf(pick);
+      if (meta) {
+        const x = 306, y = 304;
+        const idle = meta.idle || { start: 0, count: 1, ms: 200 };
+        const frame = idle.start + (Math.floor((elapsed * 1000) / Math.max(1, idle.ms)) % Math.max(1, idle.count));
+        drawShadow(ctx, x + 2, y, meta.shadowW, SCALE);
+        drawFrame(ctx, animalSheet(pick), meta, frame, x, y, -1, SCALE);
+        const gl = equippedGear(pick);
+        if (gl.length) drawGearAt(ctx, pick, gl, x, y, -1, SCALE);
+      }
+    }
+  }
+
   function drawFarm() {
     ctx.imageSmoothingEnabled = false;
     ctx.globalCompositeOperation = "source-over";
@@ -9370,12 +9642,14 @@
     ctx.clearRect(0, 0, CW, CH);
     if (sceneMode === "outside" && outsideBgImg) drawOutside();
     else if (sceneMode === "city" && cityBgImg) drawCity();
+    else if (sceneMode === "meadow" && meadowBgImg) drawMeadow();
+    else if (sceneMode === "wild" && wildBgImg) drawWild();
     else if (sceneMode === "run" && run.active) drawRun();
     else if (sceneMode === "drive") drawTravel();
     else if (bg) drawFarm();
     if (sceneMode !== "run") {
-      drawBirds();
-      if (TENTATIVE.snow) drawSnow();
+      if (sceneMode !== "wild") drawBirds();
+      if (TENTATIVE.snow && sceneMode !== "meadow") drawSnow();
     }
   }
 
@@ -11218,11 +11492,12 @@
   function updateHover(pt) {
     const blocked = modalOpen || petOpen || houseOpen || debugOpen || workOpen || penOpen || decoOpen || storageOpen || mailOpen || cityOpen;
     if (sceneMode !== "farm" || blocked) {
-      hoveredId = null; hoveredHare = null; shedHovered = false; houseHovered = false; gateHovered = false; cityGateHovered = false; penHovered = false; decoHover = null; crateHovered = false; lampHover = null; hoverStorage = false; incubatorHover = false; mailboxHovered = false;
+      hoveredId = null; hoveredHare = null; shedHovered = false; houseHovered = false; gateHovered = false; cityGateHovered = false; wildGateHovered = false; penHovered = false; decoHover = null; crateHovered = false; lampHover = null; hoverStorage = false; incubatorHover = false; mailboxHovered = false;
       canvas.style.cursor = "default";
       return;
     }
     crateHovered = false;
+    wildGateHovered = false;
     lampHover = null;
     hoverStorage = false;
     incubatorHover = false;
@@ -11287,7 +11562,8 @@
     houseHovered = !mailHov && !lampHover && !hoverStorage && !incubatorHover && !penHovered && !shedHovered && houseHitTest(pt);
     cityGateHovered = !mailHov && !lampHover && !hoverStorage && !incubatorHover && !penHovered && !shedHovered && !houseHovered && cityGateHitTest(pt);
     gateHovered = !mailHov && !lampHover && !hoverStorage && !incubatorHover && !penHovered && !shedHovered && !houseHovered && !cityGateHovered && gateHitTest(pt);
-    canvas.style.cursor = mailHov || penHovered || shedHovered || gateHovered || cityGateHovered || incubatorHover || houseHovered ? "pointer" : lampHover || hoverStorage ? "grab" : "default";
+    wildGateHovered = !mailHov && !lampHover && !hoverStorage && !incubatorHover && !penHovered && !shedHovered && !houseHovered && !cityGateHovered && !gateHovered && wildGateHitTest(pt);
+    canvas.style.cursor = mailHov || penHovered || shedHovered || gateHovered || cityGateHovered || wildGateHovered || incubatorHover || houseHovered ? "pointer" : lampHover || hoverStorage ? "grab" : "default";
   }
 
   // Runde 35: Nach dem sanften Ablegen schwebt eine halbe Sekunde lang ein kleines Herzchen nach oben
@@ -11415,7 +11691,13 @@
       } else if (sceneMode === "farm" && cityGateHitTest(pt)) {
         gateHovered = false;
         cityGateHovered = false;
+        wildGateHovered = false;
         startDrive("city");
+      } else if (sceneMode === "farm" && wildGateHitTest(pt)) {
+        gateHovered = false;
+        cityGateHovered = false;
+        wildGateHovered = false;
+        enterMeadow();
       } else if (sceneMode === "farm" && gateHitTest(pt)) openArea();
       canvas.style.cursor = "default";
     }
@@ -11904,6 +12186,7 @@
   }
   function musicAreaForScene() {
     if (sceneMode === "run") return "city";
+    if (sceneMode === "meadow" || sceneMode === "wild") return "farm";
     if (sceneMode === "city") return "city";
     // Runde 34: Auf der Fahrt läuft schon die Musik des Zielorts – beim Ankommen
     // wechselt nichts mehr, der Track läuft nahtlos weiter.
@@ -12401,10 +12684,12 @@
     eggReward: null,
     particles: [],
     fx: [],
-    returnScene: "farm",
-    returnCityPlace: "arena",
+    popups: [],
+    bt: null,
+    returnScene: "wild",
+    returnCityPlace: "",
   };
-  let runReturn = { scene: "farm", place: "arena" };
+  let runReturn = { scene: "wild", place: "" };
   let runToastT = 0;
   let runAnnounceT = 0;
 
@@ -12432,6 +12717,7 @@
   const runEnemyFillEl = document.getElementById("run-enemy-fill");
   const runEnemyTextEl = document.getElementById("run-enemy-text");
   const runEnemyNoteEl = document.getElementById("run-enemy-note");
+  const runTurnEl = document.getElementById("run-turn");
   const runAnnounceEl = document.getElementById("run-announce");
   const runAnnounceTitleEl = document.getElementById("run-announce-title");
   const runAnnounceSubEl = document.getElementById("run-announce-sub");
@@ -12578,46 +12864,135 @@
     }
   }
 
-  /* ---------- Arena-Hub ---------- */
-  function renderRunHub(parent) {
-    if (!parent || !manifest) return;
-    const pick = runEnsurePick();
-    const hub = el("section", "run-hub");
-    hub.id = "run-hub";
-    const head = el("div", "run-hub__head");
-    const headText = el("div");
-    headText.append(el("p", "run-hub__kicker", "Wildpfad"));
-    headText.append(el("h3", "run-hub__title", "Run in die Wildnis"));
-    headText.append(el("p", "run-hub__intro", "Wähle ein Tier und erkunde in höchstens 4 Minuten vier Gebiete: 8 Kämpfe, 4 Ereignisse, Beute für den Beutel. Die Werte des Tieres treiben alles an – und was du einsammelst, behältst du auch, wenn du vorher fällst. Goldmünzen und Waren findest du nur hier; die Münzen wandern am Ende auf dein Goldkonto in der Stadt."));
-    head.append(headText);
-    const cost = el("span", "run-hub__cost");
-    const gemIcon = document.createElement("img");
-    gemIcon.src = BASE + "icon-gold.png";
-    gemIcon.alt = "";
-    gemIcon.width = 16;
-    gemIcon.height = 16;
-    cost.append(gemIcon, document.createTextNode(RUN_ENTRY_COST > 0 ? "Eintritt " + RUN_ENTRY_COST + " Gold" : "Eintritt frei · Goldmünzen liegen im Run"));
-    head.append(cost);
-    hub.append(head);
+  /* ---------- Runde 41: Brunnenwiese (Y-Kreuzung) als 2,5D-Hub ---------- */
+  const meadowUi = document.getElementById("meadow-ui");
+  const meadowHomeTopBtn = document.getElementById("meadow-home-top");
+  const meadowWestBtn = document.getElementById("meadow-west");
+  const meadowEastBtn = document.getElementById("meadow-east");
+  const meadowNorthBtn = document.getElementById("meadow-north");
+  const meadowSouthBtn = document.getElementById("meadow-south");
+  const meadowFishEl = document.getElementById("meadow-fish");
+  const meadowFishNoteEl = document.getElementById("meadow-fish-note");
+  const meadowTipEl = document.getElementById("meadow-tip");
 
-    const meta = el("div", "run-meta");
-    const cells = [
-      ["Ruhm", String(runRecord.renown)],
-      ["Touren", String(runRecord.runs)],
-      ["Siege", String(runRecord.victories)],
-      ["Bestzeit", runRecord.bestTime > 0 ? runFormatDur(runRecord.bestTime) : "–"],
-    ];
-    for (const [label, value] of cells) {
-      const c = el("div", "run-meta__cell");
-      c.append(el("span", null, label), el("b", null, value));
-      meta.append(c);
+  function meadowFishVisible() { return meadowClock >= MEADOW_FISH_DELAY; }
+  function updateMeadowUi() {
+    if (!meadowUi) return;
+    const fish = meadowFishVisible();
+    if (meadowFishEl) meadowFishEl.textContent = fish ? "4 Fische" : "still";
+    if (meadowFishNoteEl) meadowFishNoteEl.textContent = fish
+      ? "Fische schwimmen im Brunnen! Der Bach bringt immer wieder neue – Angeln ist hier später geplant."
+      : "Nach einer Weile zeigen sich Fische im Brunnen – Angeln ist hier später geplant.";
+    if (meadowTipEl) {
+      meadowTipEl.textContent = meadowHint || (fish
+        ? "Fische zeigen sich im Brunnen! Geangelt wird hier später."
+        : "Ein stiller Ort zum Durchatmen. Nach etwa " + MEADOW_FISH_DELAY + " Sekunden zeigen sich Fische im Brunnen.");
     }
-    hub.append(meta);
+    if (meadowNorthBtn) meadowNorthBtn.classList.add("is-locked");
+    if (meadowSouthBtn) meadowSouthBtn.classList.add("is-locked");
+  }
+  function meadowFutureHint() {
+    meadowHint = "Dieser Weg ist noch gesperrt – hier entsteht später ein neues Gebiet.";
+    meadowHintT = 3.2;
+    updateMeadowUi();
+    redrawNow();
+  }
+  function closeSceneOverlays() {
+    if (houseOpen) closeHouseMenu(true);
+    if (modalOpen) closeBookSilent();
+    if (petOpen) { petOpen = false; petModal.hidden = true; currentPetId = null; }
+    if (debugOpen) { debugOpen = false; debugModal.hidden = true; }
+    if (workOpen) closeWorkSilent();
+    if (mailOpen) closeMail(true);
+    if (storageOpen) closeStorage(true);
+    if (penOpen) closePenSilent();
+    if (decoOpen) { decoOpen = false; if (decoModal) decoModal.hidden = true; }
+    closeWildPicker();
+  }
+  function activateOutdoorScene(mode) {
+    closeWildPicker();
+    sceneMode = mode;
+    syncMusicArea();
+    hoveredId = null; hoveredHare = null; shedHovered = false; houseHovered = false;
+    gateHovered = false; cityGateHovered = false; wildGateHovered = false;
+    dragGesture = null;
+    canvas.style.cursor = "default";
+    if (areaUi) areaUi.hidden = true;
+    if (cityUi) cityUi.hidden = true;
+    if (travelEl) travelEl.hidden = true;
+    if (wildUi) wildUi.hidden = mode !== "wild";
+    if (meadowUi) meadowUi.hidden = mode !== "meadow";
+    if (hubTitle) hubTitle.textContent = mode === "wild" ? "Wildfahrtlichtung – Lager am Waldrand" : "Brunnenwiese – die Y-Kreuzung";
+    updatePurse(false);
+    if (mode === "wild") updateWildUi(); else updateMeadowUi();
+    syncBodyLock();
+    redrawNow();
+  }
+  function enterMeadow() {
+    if (!ready) return false;
+    meadowHint = ""; meadowHintT = 0;
+    closeSceneOverlays();
+    activateOutdoorScene("meadow");
+    return true;
+  }
+  function leaveMeadow() {
+    if (sceneMode !== "meadow") return false;
+    meadowHint = ""; meadowHintT = 0;
+    sceneMode = "farm";
+    hoveredId = null; hoveredHare = null; shedHovered = false; houseHovered = false;
+    gateHovered = false; cityGateHovered = false; wildGateHovered = false; dragGesture = null;
+    canvas.style.cursor = "default";
+    if (meadowUi) meadowUi.hidden = true;
+    if (wildUi) wildUi.hidden = true;
+    if (meadowUi) meadowUi.hidden = true;
+    if (hubTitle) hubTitle.textContent = "Der Hof – animiert";
+    syncMusicArea();
+    updatePurse(false);
+    syncBodyLock();
+    redrawNow();
+    return true;
+  }
+  if (meadowHomeTopBtn) meadowHomeTopBtn.addEventListener("click", leaveMeadow);
+  if (meadowWestBtn) meadowWestBtn.addEventListener("click", leaveMeadow);
+  if (meadowEastBtn) meadowEastBtn.addEventListener("click", () => enterWild());
+  if (meadowNorthBtn) meadowNorthBtn.addEventListener("click", meadowFutureHint);
+  if (meadowSouthBtn) meadowSouthBtn.addEventListener("click", meadowFutureHint);
 
-    const body = el("div", "run-hub__body");
-    const picker = el("div", "run-picker");
-    picker.setAttribute("role", "listbox");
-    picker.setAttribute("aria-label", "Tier für den Wildpfad wählen");
+  function meadowSnapshot() {
+    return {
+      mode: sceneMode, uiHidden: !meadowUi || meadowUi.hidden,
+      fishVisible: meadowFishVisible(), fishClock: Math.round(meadowClock * 10) / 10,
+      fishDelay: MEADOW_FISH_DELAY, fishChip: meadowFishEl ? meadowFishEl.textContent : "",
+      tip: meadowTipEl ? meadowTipEl.textContent : "", fishNote: meadowFishNoteEl ? meadowFishNoteEl.textContent : "",
+      northLocked: !!meadowNorthBtn && meadowNorthBtn.classList.contains("is-locked"),
+      southLocked: !!meadowSouthBtn && meadowSouthBtn.classList.contains("is-locked"),
+    };
+  }
+
+  /* ---------- Runde 41: Wildfahrtlichtung als 2,5D-Hub ---------- */
+  const wildUi = document.getElementById("wild-ui");
+  const wildHomeTopBtn = document.getElementById("wild-home-top");
+  const wildHomeSite = document.getElementById("wild-home");
+  const wildPickBtn = document.getElementById("wild-pick");
+  const wildStartBtn = document.getElementById("wild-start");
+  const wildPickSub = document.getElementById("wild-pick-sub");
+  const wildStartSub = document.getElementById("wild-start-sub");
+  const wildRenownEl = document.getElementById("wild-renown");
+  const wildToursEl = document.getElementById("wild-tours");
+  const wildWinsEl = document.getElementById("wild-wins");
+  const wildBestEl = document.getElementById("wild-best");
+  const wildTipEl = document.getElementById("wild-tip");
+  const wildPetbar = document.getElementById("wild-petbar");
+  const wildPickerEl = document.getElementById("wild-picker");
+  const wildPickerGrid = document.getElementById("wild-picker-grid");
+  const wildPickerClose = document.getElementById("wild-picker-close");
+  const wildPickerNote = document.getElementById("wild-picker-note");
+  let wildPickerOpen = false;
+
+  function renderWildPicker() {
+    if (!wildPickerGrid || !manifest) return;
+    const pick = runEnsurePick();
+    wildPickerGrid.textContent = "";
     for (const m of manifest.animals) {
       const state = runPickState(m.id);
       const b = runBuild(m.id);
@@ -12638,57 +13013,94 @@
       btn.addEventListener("click", () => {
         if (!state.ok) return;
         runPick = m.id;
-        if (cityOpen && cityPlace === "arena") renderCityPlace();
+        closeWildPicker();
+        updateWildUi();
+        redrawNow();
       });
-      picker.append(btn);
+      wildPickerGrid.append(btn);
     }
-    body.append(picker);
+  }
 
-    const detail = el("div", "run-detail");
+  function openWildPicker() {
+    wildPickerOpen = true;
+    if (wildPickerEl) wildPickerEl.hidden = false;
+    renderWildPicker();
+  }
+
+  function closeWildPicker() {
+    wildPickerOpen = false;
+    if (wildPickerEl) wildPickerEl.hidden = true;
+  }
+
+  function updateWildUi() {
+    if (!wildUi) return;
+    const pick = runEnsurePick();
     const b = pick ? runBuild(pick) : null;
-    if (b) {
-      const nameRow = el("div", "run-detail__name");
-      nameRow.append(el("b", null, b.name + " – " + b.jobLabel), el("span", null, "Rang " + b.level));
-      detail.append(nameRow);
-      const stats = el("div", "run-detail__stats");
-      stats.append(
-        el("span", null, "Leben " + b.maxHp),
-        el("span", null, "Schaden " + b.dmg),
-        el("span", null, "Tempo " + b.interval.toFixed(2).replace(".", ",") + " s"),
-        el("span", null, "Ausdauer " + b.maxStamina),
-        el("span", null, "Rationen " + b.rations)
-      );
-      detail.append(stats);
-      const sp = el("p", "run-detail__special");
-      sp.append(el("b", null, "Spezial: " + b.special.special), document.createTextNode(" – " + b.special.specialDesc + " (kostet 2 Ausdauer, 5 s Abklingzeit)."));
-      detail.append(sp);
-      const ps = el("p", "run-detail__special");
-      ps.append(el("b", null, "Passiv: "), document.createTextNode(b.special.passive));
-      detail.append(ps);
-    } else {
-      detail.append(el("p", "run-hub__note", "Gerade ist kein Tier für den Wildpfad frei. Tiere, die einer Außenstelle zugeteilt sind, müssen erst zurück auf den Hof."));
+    if (wildRenownEl) wildRenownEl.textContent = String(runRecord.renown);
+    if (wildToursEl) wildToursEl.textContent = String(runRecord.runs);
+    if (wildWinsEl) wildWinsEl.textContent = String(runRecord.victories);
+    if (wildBestEl) wildBestEl.textContent = runRecord.bestTime > 0 ? runFormatDur(runRecord.bestTime) : "–";
+    if (wildPickSub) wildPickSub.textContent = b ? b.name + " · Rang " + b.level : "kein Tier frei";
+    if (wildStartSub) wildStartSub.textContent = b ? "Eintritt frei · " + b.special.special : "kein Tier frei";
+    if (wildPickBtn) wildPickBtn.classList.toggle("is-locked", !b);
+    if (wildStartBtn) wildStartBtn.classList.toggle("is-locked", !b);
+    if (wildTipEl) wildTipEl.textContent = b
+      ? "Eintritt frei · max. 4 Minuten · Jeder Schlag läuft als eigene Animation. Goldmünzen und Waren findest du nur im Run; die Beute wird immer gesichert."
+      : "Kein Tier frei – kaufe ein Tier im Tierladen in Moosstadt oder hole es von einer Außenstelle zurück.";
+    if (wildPetbar) {
+      wildPetbar.textContent = "";
+      if (b) {
+        wildPetbar.append(el("b", null, "Gewählt: " + b.name), el("span", null, "Rang " + b.level + " · " + b.jobLabel));
+        wildPetbar.append(el("span", null, "Leben " + b.maxHp + " · Schaden " + b.dmg + " · Ausdauer " + b.maxStamina + " · Rationen " + b.rations));
+        wildPetbar.append(el("span", "wild-petbar__special", "Spezial: " + b.special.special + " – " + b.special.specialDesc + " · Passiv: " + b.special.passive));
+      } else {
+        wildPetbar.append(el("b", null, "Wildfahrtlichtung"), el("span", null, "Hier wählst du dein Tier und startest den Run in die Wildnis."));
+      }
     }
-    const start = el("div", "run-start");
-    const poor = gold < RUN_ENTRY_COST;
-    let hint;
-    if (!pick) hint = "Kein Tier verfügbar – kaufe zuerst eines im Tierladen.";
-    else if (poor) hint = "Zu wenig Gold auf dem Goldkonto.";
-    else hint = (RUN_ENTRY_COST > 0 ? "Eintritt " + RUN_ENTRY_COST + " Gold" : "Eintritt frei") + " · max. 4:00 Minuten · Beute wird bei Sieg, Tod, Zeit oder Aufgabe immer gesichert. Das Tier selbst bleibt unverletzt. Der Run gibt Goldmünzen (aufs Goldkonto), Waren, Ruhm und XP.";
-    start.append(el("p", "run-start__hint", hint));
-    const go = el("button", "run-start__btn", !pick ? "Kein Tier frei" : poor ? "Zu wenig Gold" : "Wildpfad starten · " + (RUN_ENTRY_COST > 0 ? RUN_ENTRY_COST + " Gold" : "Eintritt frei"));
-    go.type = "button";
-    go.id = "run-start-btn";
-    go.disabled = !pick || poor;
-    go.addEventListener("click", () => startRun(pick));
-    start.append(go);
-    detail.append(start);
-    body.append(detail);
-    hub.append(body);
-    hub.append(el("p", "run-hub__note", "Steuerung im Run: Spezial mit Leertaste oder Knopf, Ration mit F oder Knopf (unter 35 % Leben füttert das Tier automatisch). Ereigniskarten haben 10 Sekunden Zeit. Aufgeben sichert die Beute."));
-    parent.append(hub);
+    if (wildPickerNote) wildPickerNote.textContent = "Alle eigenen Tiere, die nicht gerade an einer Außenstelle arbeiten. Der Eintritt ist frei; das Tier bleibt unverletzt.";
+    if (wildPickerOpen) renderWildPicker();
+  }
+
+  function enterWild() {
+    if (!ready) return false;
+    closeSceneOverlays();
+    activateOutdoorScene("wild");
+    return true;
+  }
+
+  function leaveWild() {
+    if (sceneMode !== "wild") return false;
+    enterMeadow();
+    return true;
+  }
+
+  if (wildHomeTopBtn) wildHomeTopBtn.addEventListener("click", leaveWild);
+  if (wildHomeSite) wildHomeSite.addEventListener("click", leaveWild);
+  if (wildPickBtn) wildPickBtn.addEventListener("click", () => {
+    if (wildPickerOpen) closeWildPicker(); else openWildPicker();
+  });
+  if (wildStartBtn) wildStartBtn.addEventListener("click", () => {
+    const pick = runEnsurePick();
+    if (!pick) { updateWildUi(); return; }
+    startRun(pick);
+  });
+  if (wildPickerClose) wildPickerClose.addEventListener("click", closeWildPicker);
+
+  function wildSnapshot() {
+    return {
+      mode: sceneMode, uiHidden: !!wildUi && wildUi.hidden, pickerOpen: wildPickerOpen,
+      pick: runEnsurePick(), pickSub: wildPickSub ? wildPickSub.textContent : "",
+      startSub: wildStartSub ? wildStartSub.textContent : "",
+      renown: wildRenownEl ? wildRenownEl.textContent : "", tours: wildToursEl ? wildToursEl.textContent : "",
+      wins: wildWinsEl ? wildWinsEl.textContent : "", best: wildBestEl ? wildBestEl.textContent : "",
+      tip: wildTipEl ? wildTipEl.textContent : "", petbar: wildPetbar ? wildPetbar.textContent : "",
+      cards: wildPickerGrid ? wildPickerGrid.children.length : 0,
+      hoverGate: wildGateHovered,
+    };
   }
 
   function runCloseOtherModals() {
+    closeWildPicker();
     if (houseOpen) closeHouseMenu(true);
     if (modalOpen) closeBookSilent();
     if (petOpen) closePet();
@@ -12711,12 +13123,18 @@
     if (!b) return { ok: false, reason: "unknown" };
     // Rückkehrziel nur beim ersten Start merken; „Nochmal“ bleibt im Run.
     if (sceneMode !== "run") {
-      runReturn = { scene: sceneMode === "city" || sceneMode === "outside" ? sceneMode : "farm", place: cityOpen && cityPlace ? cityPlace : "arena" };
+      runReturn = {
+        scene: sceneMode === "wild" ? "wild" : sceneMode === "city" || sceneMode === "outside" ? sceneMode : "farm",
+        place: cityOpen && cityPlace ? cityPlace : "arena",
+      };
     }
     runCloseOtherModals();
     if (cityOpen) closeCityPlace(true);
     if (cityUi) cityUi.hidden = true;
+    if (wildUi) wildUi.hidden = true;
+    if (meadowUi) meadowUi.hidden = true;
     if (areaUi) areaUi.hidden = true;
+    if (travelEl) travelEl.hidden = true;
     if (travelEl) travelEl.hidden = true;
     if (layoutPanel) layoutPanel.hidden = true;
     if (layoutOpenBtn) layoutOpenBtn.classList.remove("is-on");
@@ -12772,6 +13190,8 @@
     run.eggReward = null;
     run.particles = [];
     run.fx = [];
+    run.popups = [];
+    run.bt = null;
     run.returnScene = runReturn.scene;
     run.returnCityPlace = runReturn.place;
     sceneMode = "run";
@@ -12807,6 +13227,7 @@
       run.travelDur = runTravelDuration();
       run.playerX = 32;
       run.enemy = null;
+      run.bt = null;
       if (runCardsEl) runCardsEl.hidden = true;
       if (runEnemyEl) runEnemyEl.hidden = true;
       initRunParticles(node.area);
@@ -12882,6 +13303,11 @@
     }
     if (run.fx.length > 160) run.fx.splice(0, run.fx.length - 160);
   }
+  function pushRunPopup(text, x, y, col, big) {
+    if (!run.popups) run.popups = [];
+    run.popups.push({ text: String(text), x, y, col: col || "#ffe07a", t: 0, life: 1.0, big: !!big });
+    if (run.popups.length > 10) run.popups.splice(0, run.popups.length - 10);
+  }
   function updateRunFx(dt) {
     for (const f of run.fx) {
       f.t += dt;
@@ -12890,6 +13316,8 @@
       f.vy += f.grav * dt;
     }
     for (let i = run.fx.length - 1; i >= 0; i--) if (run.fx[i].t >= run.fx[i].life) run.fx.splice(i, 1);
+    for (const p of run.popups) p.t += dt;
+    for (let i = run.popups.length - 1; i >= 0; i--) if (run.popups[i].t >= run.popups[i].life) run.popups.splice(i, 1);
   }
 
   function runBaseDamage() {
@@ -12935,6 +13363,9 @@
     run.specialAnim = 0;
     run.eventT = 0;
     run.choices = [];
+    // Runde 41: Shakes-&-Fidget-Kampf – jeder Schlag läuft als eigene Sequenz
+    run.popups = [];
+    run.bt = { stage: "intro", t: 0, dur: RUN_BT.intro, hitDone: false, killed: false, special: false, hitAt: RUN_BT.pHit, shake: 0, round: 0 };
     if (runCardsEl) runCardsEl.hidden = true;
     if (runEnemyEl) runEnemyEl.hidden = false;
     if (run.animalId === "sheep") run.shield = Math.max(run.shield || 0, 4);
@@ -12992,8 +13423,9 @@
       dmg = Math.max(1, Math.round(dmg * 12 / (12 + run.st.defense)));
     }
     let shield = run.shield || 0;
+    let absorbed = 0;
     if (shield > 0 && dmg > 0) {
-      const absorbed = Math.min(shield, dmg);
+      absorbed = Math.min(shield, dmg);
       shield -= absorbed;
       dmg -= absorbed;
       run.shield = shield;
@@ -13003,6 +13435,9 @@
       run.hp = Math.max(0, run.hp - dmg);
       run.hurtT = 0.26;
       spawnRunFx(RUN_PLAYER_X + 6, RUN_STAND_Y - 34, "#ff9a8a", 6, { speed: 55 });
+      pushRunPopup("-" + dmg, RUN_PLAYER_X + 2, RUN_STAND_Y - 62, "#ffb0a0", dmg >= Math.max(8, run.maxHp * 0.2));
+    } else if (absorbed > 0) {
+      pushRunPopup("Block " + absorbed, RUN_PLAYER_X, RUN_STAND_Y - 62, "#a9dcff");
     }
     if (run.hp <= 0) finishRun("dead");
     return dmg;
@@ -13018,6 +13453,7 @@
       if (e.hitsSeen % e.def.dodgeEvery === 0) {
         runToast(e.name + " weicht aus!");
         spawnRunFx(RUN_ENEMY_X - 10, RUN_STAND_Y - 42, "#d7e2f2", 4, { speed: 35 });
+        pushRunPopup("ausgewichen", RUN_ENEMY_X, RUN_STAND_Y - 62, "#d7e2f2");
         return -1;
       }
     }
@@ -13027,16 +13463,32 @@
     e.hp = Math.max(0, e.hp - dmg);
     e.hurtT = 0.24;
     spawnRunFx(RUN_ENEMY_X - 6, RUN_STAND_Y - 40, opts.col || "#ffe07a", opts.hits || 6, { speed: opts.speed || 62 });
+    pushRunPopup("-" + dmg, RUN_ENEMY_X + (Math.random() * 8 - 4), RUN_STAND_Y - 60, opts.col || "#ffe07a", dmg >= 15);
     if (e.def.thorns && !opts.noThorns) {
       runDamagePlayer(e.def.thorns, { ignoreDefense: true });
       if (run.phase !== "battle") return dmg;
     }
     runCheckEnemyPhase(e);
-    if (e.hp <= 0) runEnemyDefeated();
+    if (e.hp <= 0) {
+      // Runde 41: Der Sieg wird erst nach der Schlag-Animation gebucht (bt.killed).
+      if (run.bt) run.bt.killed = true;
+      else runEnemyDefeated();
+    }
     return dmg;
   }
 
   function useRunSpecial() {
+    // Runde 41: Der Spezialknopf merkt den Schlag für den nächsten eigenen Zug vor.
+    if (!run.active || run.phase !== "battle" || !run.enemy || run.enemy.hp <= 0) return false;
+    if (!runCanSpecial() || !run.bt) return false;
+    if (run.bt.special) return true;
+    run.bt.special = true;
+    const sp = run.build && run.build.special ? run.build.special.special : "Spezial";
+    runToast(sp + " vorgemerkt – setzt beim nächsten Schlag ein.");
+    updateRunHud(true);
+    return true;
+  }
+  function executeRunSpecial() {
     if (!runCanSpecial()) return false;
     const e = run.enemy;
     const id = run.animalId;
@@ -13136,7 +13588,9 @@
     if (amount <= 0) return 0;
     const before = run.hp;
     run.hp = Math.min(run.maxHp, run.hp + amount);
-    return run.hp - before;
+    const healed = run.hp - before;
+    if (healed > 0 && run.phase === "battle") pushRunPopup("+" + healed, RUN_PLAYER_X, RUN_STAND_Y - 56, "#9fe08a");
+    return healed;
   }
 
   /* ---------- Ereignisse ---------- */
@@ -13169,6 +13623,7 @@
     run.phaseT = 0;
     run.eventT = 0;
     run.enemy = null;
+    run.bt = null;
     run.playerX = RUN_PLAYER_X;
     if (runEnemyEl) runEnemyEl.hidden = true;
     if (runCardsEl) runCardsEl.hidden = false;
@@ -13267,7 +13722,32 @@
     return true;
   }
 
-  /* ---------- Kampf ---------- */
+  /* ---------- Kampf (Runde 41: Shakes-&-Fidget-Ablauf – ein Schlag nach dem anderen) ---------- */
+  const RUN_BT = {
+    intro: 0.55, pWind: 0.30, pStrike: 0.36, pStrikeSpecial: 0.46, pHit: 0.14, pHitSpecial: 0.20, pRecover: 0.26,
+    eWind: 0.32, eStrike: 0.36, eHit: 0.15, eRecover: 0.28, skip: 0.62, win: 1.0,
+  };
+  function runBtSet(stage, dur) {
+    const bt = run.bt;
+    if (!bt) return;
+    bt.stage = stage; bt.t = 0; bt.dur = dur; bt.hitDone = false;
+  }
+  function runBattleNextPlayer() {
+    if (!run.bt) return;
+    runBtSet("p_windup", RUN_BT.pWind);
+  }
+  function runBattleNextEnemy() {
+    const e = run.enemy, bt = run.bt;
+    if (!e || !bt) return;
+    if (e.stun) {
+      e.stun = false;
+      runBtSet("e_skip", RUN_BT.skip);
+      runToast(e.name + " ist eingeschüchtert und setzt aus!");
+      pushRunPopup("setzt aus", RUN_ENEMY_X, RUN_STAND_Y - 64, "#d7e2f2");
+      return;
+    }
+    runBtSet("e_windup", RUN_BT.eWind);
+  }
   function runPlayerNormalAttack() {
     const e = run.enemy;
     if (!e || run.phase !== "battle") return;
@@ -13275,10 +13755,27 @@
     const base = runBaseDamage() * (run.stamina <= 0 ? 0.75 : 1);
     runDamageEnemy(base, { col: "#ffe07a" });
   }
+  function runBattleResolvePlayerHit() {
+    const bt = run.bt, e = run.enemy;
+    if (!bt || !e || e.hp <= 0) return;
+    if (bt.special) {
+      bt.special = false;
+      if (!executeRunSpecial()) runPlayerNormalAttack();
+    } else {
+      runPlayerNormalAttack();
+    }
+    updateRunHud(true);
+    if (run.phase !== "battle") return;
+    if (run.enemy && run.enemy.hp <= 0) bt.killed = true;
+    else if (run.enemy) bt.shake = 0.2;
+  }
   function updateRunBattle(dt, silent) {
     const e = run.enemy;
-    if (!e || run.phase !== "battle") return;
+    const bt = run.bt;
+    if (!e || run.phase !== "battle" || !bt) return;
     run.phaseT += dt;
+    bt.t += dt;
+    bt.shake = Math.max(0, bt.shake - dt);
     e.attackAnim = Math.max(0, e.attackAnim - dt);
     e.hurtT = Math.max(0, e.hurtT - dt);
     e.weakenT = Math.max(0, e.weakenT - dt);
@@ -13286,33 +13783,79 @@
       e.healUsed = true;
       e.hp = Math.min(e.maxHp, e.hp + 6);
       runToast(e.name + " labt sich mit Moos (+6 Leben)");
+      pushRunPopup("+6", RUN_ENEMY_X, RUN_STAND_Y - 56, "#8fdc8a");
       spawnRunFx(RUN_ENEMY_X, RUN_STAND_Y - 40, "#8fdc8a", 7, { speed: 34, grav: -18 });
+      updateRunHud(true);
     }
-    // Spieler greift an
-    e.pAtk -= dt;
-    let guard = 0;
-    while (e.pAtk <= 0 && run.phase === "battle" && run.enemy === e && guard++ < 10) {
-      runPlayerNormalAttack();
-      if (run.phase !== "battle" || run.enemy !== e) return;
-      e.pAtk += runAtkInterval();
+    switch (bt.stage) {
+      case "intro":
+        if (bt.t >= bt.dur) runBattleNextPlayer();
+        break;
+      case "p_windup":
+        if (bt.t >= bt.dur) {
+          const special = !!bt.special && runCanSpecial();
+          runBtSet("p_strike", special ? RUN_BT.pStrikeSpecial : RUN_BT.pStrike);
+          bt.hitAt = special ? RUN_BT.pHitSpecial : RUN_BT.pHit;
+        }
+        break;
+      case "p_strike":
+        if (!bt.hitDone && bt.t >= bt.hitAt) {
+          bt.hitDone = true;
+          runBattleResolvePlayerHit();
+          if (run.phase !== "battle") return;
+        }
+        if (bt.t >= bt.dur) {
+          const killed = bt.killed || !run.enemy || run.enemy.hp <= 0;
+          if (killed) { bt.killed = true; runBtSet("win", RUN_BT.win); }
+          else runBtSet("p_recover", RUN_BT.pRecover);
+        }
+        break;
+      case "p_recover":
+        if (bt.t >= bt.dur) runBattleNextEnemy();
+        break;
+      case "e_windup":
+        if (bt.t >= bt.dur) { runBtSet("e_strike", RUN_BT.eStrike); bt.hitAt = RUN_BT.eHit; }
+        break;
+      case "e_strike":
+        if (!bt.hitDone && bt.t >= bt.hitAt) {
+          bt.hitDone = true;
+          e.attacks += 1;
+          e.attackAnim = 0.35;
+          runDamagePlayer(e.atk, { enemyAttack: true });
+          if (run.phase !== "battle") return;
+          bt.shake = 0.18;
+        }
+        if (bt.t >= bt.dur) runBtSet("e_recover", RUN_BT.eRecover);
+        break;
+      case "e_recover":
+        if (bt.t >= bt.dur) {
+          if (!run.enemy || run.enemy.hp <= 0) runBtSet("win", RUN_BT.win);
+          else runBattleNextPlayer();
+        }
+        break;
+      case "e_skip":
+        if (bt.t >= bt.dur) runBattleNextPlayer();
+        break;
+      case "win":
+        if (bt.t >= bt.dur) {
+          if (run.enemy) runEnemyDefeated();
+        }
+        break;
+      default:
+        break;
     }
-    if (run.phase !== "battle" || run.enemy !== e) return;
-    // Gegner greift an
-    e.eAtk -= dt;
-    guard = 0;
-    while (e.eAtk <= 0 && run.phase === "battle" && run.enemy === e && guard++ < 10) {
-      if (e.stun) {
-        e.stun = false;
-        e.attackAnim = 0.3;
-        runToast(e.name + " setzt aus!");
-      } else {
-        e.attacks += 1;
-        e.attackAnim = 0.35;
-        runDamagePlayer(e.atk, { enemyAttack: true });
-      }
-      if (run.phase !== "battle" || run.enemy !== e) return;
-      e.eAtk += runEnemyEvery(e);
+  }
+  function runTurnInfo() {
+    const bt = run.bt;
+    if (!bt || run.phase !== "battle") return null;
+    if (bt.stage === "intro") return { text: "Kampf beginnt!", enemy: false };
+    if (bt.stage === "p_windup" || bt.stage === "p_strike" || bt.stage === "p_recover") {
+      return { text: bt.special && bt.stage !== "p_recover" ? "Spezialschlag!" : "Du bist am Zug", enemy: false };
     }
+    if (bt.stage === "e_skip") return { text: "Gegner setzt aus", enemy: true };
+    if (bt.stage === "e_windup" || bt.stage === "e_strike" || bt.stage === "e_recover") return { text: "Gegner greift an", enemy: true };
+    if (bt.stage === "win") return { text: "Sieg!", enemy: false };
+    return null;
   }
   function runGrantBossEgg() {
     if (run.eggReward) return;
@@ -13371,6 +13914,8 @@
     }
     runToast("Sieg über " + e.name + "! " + parts.join(" · "));
     spawnRunFx(RUN_ENEMY_X, RUN_STAND_Y - 44, "#ffe07a", 14, { speed: 85 });
+    pushRunPopup("Sieg!", RUN_PLAYER_X + 12, RUN_STAND_Y - 68, "#ffe08a", true);
+    run.bt = null;
     run.enemy = null;
     if (runEnemyEl) runEnemyEl.hidden = true;
     if (run.node + 1 >= RUN_NODES.length) { finishRun("victory"); updateRunHud(true); return; }
@@ -13450,6 +13995,7 @@
     run.phase = "result";
     run.outcome = outcome;
     run.phaseT = 0;
+    run.bt = null;
     run.enemy = null;
     if (runCardsEl) runCardsEl.hidden = true;
     if (runEnemyEl) runEnemyEl.hidden = true;
@@ -13534,7 +14080,7 @@
       runAgainBtn.disabled = gold < RUN_ENTRY_COST;
       runAgainBtn.textContent = RUN_ENTRY_COST > 0 ? "Nochmal (" + RUN_ENTRY_COST + " Gold)" : "Nochmal starten (Eintritt frei)";
     }
-    if (runLeaveBtn) runLeaveBtn.textContent = run.returnScene === "city" ? "Zurück zur Arena" : run.returnScene === "outside" ? "Zurück zu den Außenstellen" : "Zurück zum Hof";
+    if (runLeaveBtn) runLeaveBtn.textContent = run.returnScene === "wild" ? "Zurück zum Wildpfad" : run.returnScene === "city" ? "Zurück zur Arena" : run.returnScene === "outside" ? "Zurück zu den Außenstellen" : "Zurück zum Hof";
     runResultEl.hidden = false;
   }
   function leaveRun() {
@@ -13543,6 +14089,8 @@
     run.active = false;
     run.phase = "idle";
     run.outcome = "";
+    run.bt = null;
+    run.popups = [];
     run.enemy = null;
     run.choices = [];
     if (runUiEl) runUiEl.hidden = true;
@@ -13572,9 +14120,36 @@
       syncBodyLock();
       redrawNow();
       openCityPlace(run.returnCityPlace || "arena");
+    } else if (back === "wild") {
+      // Runde 41: Zurück ins Wildpfad-Lager am Waldrand
+      sceneMode = "wild";
+      cityHoverDoor = null;
+      hoveredId = null;
+      hoveredHare = null;
+      shedHovered = false; houseHovered = false;
+      gateHovered = false;
+      cityGateHovered = false;
+      wildGateHovered = false;
+      dragGesture = null;
+      canvas.style.cursor = "default";
+      if (cityUi) cityUi.hidden = true;
+      if (areaUi) areaUi.hidden = true;
+      if (travelEl) travelEl.hidden = true;
+      if (wildUi) wildUi.hidden = false;
+      if (meadowUi) meadowUi.hidden = true;
+      if (hubTitle) hubTitle.textContent = "Wildfahrtlichtung – Lager am Waldrand";
+      syncMusicArea();
+      updatePurse(false);
+      updateHud();
+      updateWildUi();
+      syncBodyLock();
+      redrawNow();
     } else if (back === "outside") {
       sceneMode = "outside";
       if (cityUi) cityUi.hidden = true;
+      if (wildUi) wildUi.hidden = true;
+      if (meadowUi) meadowUi.hidden = true;
+    if (meadowUi) meadowUi.hidden = true;
       if (areaUi) areaUi.hidden = false;
       if (hubTitle) hubTitle.textContent = "Außenstellen – Übersicht";
       canvas.style.cursor = "default";
@@ -13592,7 +14167,11 @@
       gateHovered = false;
       cityGateHovered = false;
       cityHoverDoor = null;
+      wildGateHovered = false;
       if (cityUi) cityUi.hidden = true;
+      if (wildUi) wildUi.hidden = true;
+      if (meadowUi) meadowUi.hidden = true;
+    if (meadowUi) meadowUi.hidden = true;
       if (areaUi) areaUi.hidden = true;
       if (hubTitle) hubTitle.textContent = "Der Hof – animiert";
       canvas.style.cursor = "default";
@@ -13694,10 +14273,13 @@
     if (runRationsEl) runRationsEl.textContent = String(run.rations || 0);
     if (runSpecialBtn) {
       const can = runCanSpecial();
+      const queued = !!(run.bt && run.bt.special && run.phase === "battle");
       runSpecialBtn.disabled = !can;
       const sp = run.build && run.build.special ? run.build.special.special : "Spezial";
-      if (run.specialCd > 0) runSpecialBtn.textContent = sp + " " + Math.ceil(run.specialCd) + " s";
+      if (queued) runSpecialBtn.textContent = sp + " kommt …";
+      else if (run.specialCd > 0) runSpecialBtn.textContent = sp + " " + Math.ceil(run.specialCd) + " s";
       else runSpecialBtn.textContent = sp + " (2)";
+      runSpecialBtn.classList.toggle("is-queued", queued);
       runSpecialBtn.title = (run.build && run.build.special ? run.build.special.specialDesc : "") + " – Leertaste";
     }
     if (runRationBtn) {
@@ -13727,6 +14309,17 @@
         }
       }
     }
+    // Runde 41: Zug-Anzeige und Hervorhebung der Lebensleiste, wer gerade angreift
+    const turn = runTurnInfo();
+    if (runTurnEl) {
+      runTurnEl.hidden = !turn;
+      if (turn) {
+        if (runTurnEl.textContent !== turn.text) runTurnEl.textContent = turn.text;
+        runTurnEl.classList.toggle("is-enemy", !!turn.enemy);
+      }
+    }
+    if (runPlayerEl) runPlayerEl.classList.toggle("is-turn", !!turn && !turn.enemy && run.phase === "battle");
+    if (runEnemyEl) runEnemyEl.classList.toggle("is-turn", !!turn && !!turn.enemy && run.phase === "battle");
     if (runCardsEl && run.phase === "event" && runEventHintEl) {
       const left = Math.max(0, Math.ceil(RUN_EVENT_TIME - run.eventT));
       runEventHintEl.textContent = "Wähle eine Karte – noch " + left + " s. Die Wunschkarte bringt +2 Edelsteine und +1 Ration.";
@@ -13809,6 +14402,61 @@
     }
     ctx.globalAlpha = 1;
   }
+  function runPlayerLunge() {
+    const bt = run.bt;
+    if (run.phase === "battle" && bt) {
+      if (bt.stage === "p_windup") return -12 * Math.min(1, bt.t / Math.max(0.01, bt.dur));
+      if (bt.stage === "p_strike") {
+        const hitAt = bt.hitAt || 0.14;
+        if (bt.t < hitAt) return 110 * (bt.t / hitAt);
+        return 110 * (1 - Math.pow(Math.min(1, (bt.t - hitAt) / Math.max(0.01, bt.dur - hitAt)), 2));
+      }
+      return 0;
+    }
+    return run.attackAnim > 0 ? Math.sin((1 - run.attackAnim / 0.3) * Math.PI) * 16 : 0;
+  }
+  function runEnemyLunge() {
+    const bt = run.bt;
+    if (run.phase === "battle" && bt) {
+      if (bt.stage === "e_windup") return -10 * Math.min(1, bt.t / Math.max(0.01, bt.dur));
+      if (bt.stage === "e_strike") {
+        const hitAt = bt.hitAt || 0.15;
+        if (bt.t < hitAt) return -110 * (bt.t / hitAt);
+        return -110 * (1 - Math.pow(Math.min(1, (bt.t - hitAt) / Math.max(0.01, bt.dur - hitAt)), 2));
+      }
+      return 0;
+    }
+    return e_attackLunge();
+  }
+  function e_attackLunge() {
+    const e = run.enemy;
+    return e && e.attackAnim > 0 ? -Math.sin((1 - e.attackAnim / 0.35) * Math.PI) * 20 : 0;
+  }
+  function drawRunPopups() {
+    if (!run.popups || !run.popups.length) return;
+    const S = SCALE;
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    for (const p of run.popups) {
+      const k = Math.max(0, Math.min(1, p.t / p.life));
+      const alpha = k < 0.62 ? 1 : Math.max(0, 1 - (k - 0.62) / 0.38);
+      if (alpha <= 0) continue;
+      const pop = k < 0.14 ? 0.72 + (k / 0.14) * 0.36 : 1;
+      const size = Math.round((p.big ? 10.5 : 8.5) * S * pop);
+      const x = Math.round(p.x * S);
+      const y = Math.round((p.y - 28 * (1 - Math.pow(1 - k, 2))) * S);
+      ctx.font = "bold " + size + "px ui-monospace, Menlo, Consolas, monospace";
+      ctx.globalAlpha = alpha;
+      ctx.lineWidth = Math.max(2, Math.round(2 * S * 0.8));
+      ctx.strokeStyle = "#2a1a10";
+      ctx.strokeText(p.text, x, y);
+      ctx.fillStyle = p.col || "#ffe07a";
+      ctx.fillText(p.text, x, y);
+    }
+    ctx.restore();
+  }
   function drawRunEnemy() {
     const e = run.enemy;
     if (!e || !runInfo || !runInfo.enemies) return;
@@ -13818,37 +14466,59 @@
     const infoE = runInfo.enemies[e.def.visual || e.key] || runInfo.enemies[e.key];
     if (!infoE) return;
     const frames = infoE.frames || 8;
+    const bt = run.bt;
     let ef = Math.floor(run.animT * 5.5) % 4;
     if (e.hurtT > 0) ef = 7;
-    else if (e.attackAnim > 0) {
+    else if (run.phase === "battle" && bt && (bt.stage === "e_windup" || bt.stage === "e_strike")) {
+      const k = bt.stage === "e_windup"
+        ? Math.min(1, bt.t / Math.max(0.01, bt.dur)) * 0.33
+        : 0.34 + Math.min(1, bt.t / Math.max(0.01, bt.dur)) * 0.66;
+      ef = 4 + Math.min(2, Math.floor(k * 3));
+    } else if (run.phase === "battle" && bt && bt.stage === "win") {
+      ef = 7;
+    } else if (e.attackAnim > 0) {
       const p = 1 - Math.max(0, Math.min(1, e.attackAnim / 0.35));
       ef = 4 + Math.min(2, Math.floor(p * 3));
     }
     const frameIdx = (infoE.index || 0) * frames + ef;
     const extra = e.def.scale || 1;
     const sc = S * extra;
-    let ex = RUN_ENEMY_X;
-    if (e.attackAnim > 0) ex -= Math.sin((1 - e.attackAnim / 0.35) * Math.PI) * 20;
-    if (e.hurtT > 0) ex += Math.sin(e.hurtT * 55) * 2.5;
+    let ex = RUN_ENEMY_X + runEnemyLunge();
+    if (run.phase === "battle" && bt && bt.shake > 0 && bt.stage === "p_strike" && bt.hitDone) ex += Math.sin(bt.t * 85) * 3.5;
+    if (e.hurtT > 0) ex += Math.sin(e.hurtT * 55) * 3.5;
+    const winning = run.phase === "battle" && bt && bt.stage === "win";
+    const winK = winning ? Math.min(1, bt.t / Math.max(0.01, bt.dur)) : 0;
     drawShadow(ctx, ex, RUN_STAND_Y + 1, 34 * extra, S);
+    if (winning) ctx.globalAlpha = Math.max(0.12, 1 - winK * winK);
     if (runEnemySheet) {
       const dx = Math.round(ex * S - (cellW / 2) * sc);
-      const dy = Math.round((RUN_STAND_Y + 1) * S - 101 * sc);
+      const dy = Math.round((RUN_STAND_Y + 1 - winK * 3) * S - 101 * sc);
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(runEnemySheet, frameIdx * cellW, 0, cellW, cellH, dx, dy, Math.round(cellW * sc), Math.round(cellH * sc));
     }
-    // kleiner Lebensbalken über dem Gegner
-    const bw = Math.round(44 * extra * S), bh = Math.round(4 * S);
-    const bx = Math.round(ex * S - bw / 2), by = Math.round((RUN_STAND_Y - 76 * extra) * S);
+    ctx.globalAlpha = 1;
+    // Lebensbalken über dem Gegner (Shakes-&-Fidget-Stil)
+    const bw = Math.round(58 * extra * S), bh = Math.round(5 * S);
+    const bx = Math.round(ex * S - bw / 2), by = Math.round((RUN_STAND_Y - 80 * extra) * S);
     const pct = e.maxHp > 0 ? Math.max(0, Math.min(1, e.hp / e.maxHp)) : 0;
-    ctx.fillStyle = "rgba(20, 14, 10, 0.88)";
-    ctx.fillRect(bx - 2, by - 2, bw + 4, bh + 4);
+    ctx.fillStyle = "rgba(20, 14, 10, 0.9)";
+    ctx.fillRect(bx - 3, by - 3, bw + 6, bh + 6);
     ctx.fillStyle = "#3a2418";
     ctx.fillRect(bx, by, bw, bh);
     ctx.fillStyle = e.phase2 || e.enraged ? "#ff9a5a" : "#d9574a";
     ctx.fillRect(bx, by, Math.round(bw * pct), bh);
     ctx.fillStyle = "rgba(255, 255, 255, 0.32)";
     ctx.fillRect(bx, by, Math.round(bw * pct), Math.round(bh / 3));
+    if (winning) {
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      ctx.globalAlpha = Math.max(0, 1 - winK * 0.9);
+      ctx.fillStyle = "#ffe07a";
+      ctx.font = "bold " + Math.round(8 * S) + "px ui-monospace, Menlo, Consolas, monospace";
+      ctx.textAlign = "center";
+      ctx.fillText("BESIEGT!", Math.round(ex * S), Math.round((RUN_STAND_Y - 92 * extra) * S));
+      ctx.restore();
+    }
   }
   function drawRun() {
     const S = SCALE;
@@ -13865,9 +14535,21 @@
     // Spieler
     const meta = run.meta || (run.animalId ? metaOf(run.animalId) : null);
     if (meta && run.animalId && images[run.animalId]) {
-      const lunge = run.attackAnim > 0 ? Math.sin((1 - run.attackAnim / 0.3) * Math.PI) * 16 : 0;
-      const shake = run.hurtT > 0 ? Math.sin(run.hurtT * 60) * 2 : 0;
+      const lunge = runPlayerLunge();
+      const shake = run.hurtT > 0 ? Math.sin(run.hurtT * 60) * 2.6 : 0;
       const px = Math.round(run.playerX + lunge + shake);
+      // Lebensbalken über dem eigenen Tier
+      const pct = run.maxHp > 0 ? Math.max(0, Math.min(1, run.hp / run.maxHp)) : 0;
+      const pbw = Math.round(58 * S), pbh = Math.round(5 * S);
+      const pbx = Math.round(px * S - pbw / 2), pby = Math.round((RUN_STAND_Y - meta.footY - 24) * S);
+      ctx.fillStyle = "rgba(20, 14, 10, 0.9)";
+      ctx.fillRect(pbx - 3, pby - 3, pbw + 6, pbh + 6);
+      ctx.fillStyle = "#3a2418";
+      ctx.fillRect(pbx, pby, pbw, pbh);
+      ctx.fillStyle = pct <= 0.35 ? "#d9574a" : "#6fbf5a";
+      ctx.fillRect(pbx, pby, Math.round(pbw * pct), pbh);
+      ctx.fillStyle = "rgba(255, 255, 255, 0.32)";
+      ctx.fillRect(pbx, pby, Math.round(pbw * pct), Math.round(pbh / 3));
       drawShadow(ctx, px, RUN_STAND_Y + 1, meta.shadowW, S);
       const clip = runPlayerClip(meta);
       const count = Math.max(1, clip.count || 1);
@@ -13878,6 +14560,7 @@
       if (run.phase !== "result") drawRunWishBubble(px, RUN_STAND_Y, meta);
     }
     drawRunEnemy();
+    drawRunPopups();
     drawRunFx();
   }
 
@@ -13935,6 +14618,13 @@
       cardsVisible: !!runCardsEl && !runCardsEl.hidden,
       returnScene: run.returnScene,
       returnCityPlace: run.returnCityPlace,
+      // Runde 41: Shakes-&-Fidget-Kampf
+      bt: run.bt ? { stage: run.bt.stage, t: Math.round(run.bt.t * 100) / 100, dur: run.bt.dur, hitDone: !!run.bt.hitDone, special: !!run.bt.special, killed: !!run.bt.killed } : null,
+      turn: runTurnInfo(),
+      popups: run.popups ? run.popups.length : 0,
+      turnText: runTurnEl && !runTurnEl.hidden ? runTurnEl.textContent : "",
+      playerTurn: !!(runPlayerEl && runPlayerEl.classList.contains("is-turn")),
+      enemyTurn: !!(runEnemyEl && runEnemyEl.classList.contains("is-turn")),
     };
   }
   function runFast(seconds) {
@@ -14005,7 +14695,7 @@
       const propDefs = Array.isArray(data.scene.props) ? data.scene.props : [];
       const extraProps = propDefs.filter((p) => p.id !== "shed");
       const out = data.scene.outside || {};
-      const [bgImg, frontImg, shadowSprite, shedSprite, skyMask, cloudsImg, cloudShadowsImg, lightPool, lightHalo, outsideBg, blockSprite, logSprite, hareSprite, cityBg, cityDepth, cityTruck, cityBirds, penBackSprite, penFrontSprite, mailboxSprite, puddleSprite, grassSprite, crateSprite, decoSpriteList, sceneSpriteList, ...rest] = await Promise.all([
+      const [bgImg, frontImg, shadowSprite, shedSprite, skyMask, cloudsImg, cloudShadowsImg, lightPool, lightHalo, outsideBg, blockSprite, logSprite, hareSprite, cityBg, cityDepth, cityTruck, cityBirds, meadowBg, wildBg, penBackSprite, penFrontSprite, mailboxSprite, puddleSprite, grassSprite, crateSprite, decoSpriteList, sceneSpriteList, ...rest] = await Promise.all([
         loadImage(BASE + data.scene.bg),
         loadImage(BASE + data.scene.front),
         loadImage(BASE + data.scene.shadow),
@@ -14023,6 +14713,8 @@
         data.scene.city && data.scene.city.depth ? loadImage(BASE + data.scene.city.depth) : Promise.resolve(null),
         data.scene.city && data.scene.city.truck ? loadImage(BASE + data.scene.city.truck.src) : Promise.resolve(null),
         data.scene.city && data.scene.city.birds ? loadImage(BASE + data.scene.city.birds.src) : Promise.resolve(null),
+        data.scene.meadow && data.scene.meadow.bg ? loadImage(BASE + data.scene.meadow.bg) : Promise.resolve(null),
+        data.scene.wild && data.scene.wild.bg ? loadImage(BASE + data.scene.wild.bg) : Promise.resolve(null),
         data.scene.pen ? loadImage(BASE + data.scene.pen.back) : Promise.resolve(null),
         data.scene.pen ? loadImage(BASE + data.scene.pen.front) : Promise.resolve(null),
         data.scene.mailbox ? loadImage(BASE + data.scene.mailbox.src) : Promise.resolve(null),
@@ -14062,6 +14754,8 @@
       hareSheet = hareSprite;
       hareInfo = data.scene.hares || null;
       cityBgImg = cityBg;
+      meadowBgImg = meadowBg;
+      wildBgImg = wildBg;
       cityDepthImg = cityDepth;
       setupCityDepth();
       truckImg = cityTruck;
@@ -14269,7 +14963,7 @@
           const sign = exitSignShown();
           return {
             house: houseHovered, shed: shedHovered, storage: hoverStorage, incubator: incubatorHover,
-            mailbox: mailboxHovered, pen: penHovered, cityGate: cityGateHovered, gate: gateHovered,
+            mailbox: mailboxHovered, pen: penHovered, cityGate: cityGateHovered, wildGate: wildGateHovered, gate: gateHovered,
             lamp: lampHover, animal: hoveredId, sign: sign ? sign.text : null,
           };
         },
@@ -14774,6 +15468,31 @@
             } : null,
           };
         },
+        goMeadow() {
+          enterMeadow();
+          return sceneMode;
+        },
+        meadowLeave() {
+          leaveMeadow();
+          return sceneMode;
+        },
+        meadow: meadowSnapshot,
+        meadowWait(sec) {
+          meadowClock += Math.max(0, Number(sec) || 0);
+          updateMeadowUi();
+          drawScene();
+          redrawNow();
+          return meadowSnapshot();
+        },
+        goWild() {
+          enterWild();
+          return sceneMode;
+        },
+        wildLeave() {
+          leaveWild();
+          return sceneMode;
+        },
+        wild: wildSnapshot,
         goCity() {
           return startDrive("city");
         },

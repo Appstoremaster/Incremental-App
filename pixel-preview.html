@@ -21,7 +21,7 @@
     <header class="hero">
       <p class="kicker">Animierte Pixel-Art Vorschau</p>
       <h1>Mooswinkel · Ranch-Hub</h1>
-      <p class="lead">Hinter dem Hof liegen Himmel und sanfte Hügel, Schnee fällt dicht. Oben links siehst du, wie viel Platz im Lager noch frei ist, und darunter die Edelsteine. Neben den Edelsteinen zeigt ein kleiner Hase nur dann, wenn die Hasen gerade nicht auf dem Feld sind – ohne Zeitangabe. Durch das Tor unten kommst du zu Steinbruch, Holzfällerlager und Erzsteinbruch. Die zwei kleinen Hasen kommen aus einem Loch in der Wiese: Antippen lässt einen Edelstein zur Leiste fliegen, +3 pro Hase, zusammen +6. Beim Neuladen sind sie sofort da; danach gilt ein 15-Minuten-Takt mit zwei kurzen Test-Besuchen nach je einer Minute. Auf dem Hof leben höchstens zehn Tiere; die übrigen wohnen im geschlossenen Stallgehege rechts neben dem Schuppen. Das neueste Tier ist der Tiger – ein legendäres Tier; das Wolkenkamel ist durch eine gewöhnliche Ziege ersetzt. Am Weg steht ein kleiner Briefkasten, den du anklicken und mit Fahne und Post öffnen kannst. Links im Zaun steht ein zweites Tor: Ein Klick und der rote Truck fährt mit dir in die Stadt Moosstadt – mit Rathaus, Arena, Laden, Ausstatter und Eierladen. Bezahlt wird mit Gold vom Goldkonto (Stadtbank), das nur durch Roguelite-Runs (Wildpfad) gefüllt wird; am Tauschstand tauschst du Tier-Produkte gegen andere Waren, nie gegen Gold. Edelsteine gibt es nur für Skins und Deko. Dazu kommen Tauschstand, Tierladen und die Dungeon-Luke. Im Testzustand startest du ohne Tiere und mit 999.000 von allem. Auf dem Hof lassen sich Haus, Scheune und Gehege frei verschieben – die Wege wandern mit. Gras wächst verstreut auf der Wiese und wird von den Tieren abgefressen, der Knopf „Futter geben“ hilft nach. Im Laden gibt es Deko, die in der Geschenkkiste unten links liegt. Jedes Tier sammelt bei der Arbeit einen eigenen Rohstoff; ein paar Kisten auf dem Hof sind das Lager. Im Eierladen gibt es den Brutkasten und Seiten zum Rüberblättern. Und ab und zu ziehen Vögel über den Himmel.</p>
+      <p class="lead">Hinter dem Hof liegen Himmel und sanfte Hügel, Schnee fällt dicht. Oben links siehst du, wie viel Platz im Lager noch frei ist, und darunter die Edelsteine. Neben den Edelsteinen zeigt ein kleiner Hase nur dann, wenn die Hasen gerade nicht auf dem Feld sind – ohne Zeitangabe. Durch das Tor unten kommst du zu Steinbruch, Holzfällerlager und Erzsteinbruch. Die zwei kleinen Hasen kommen aus einem Loch in der Wiese: Antippen lässt einen Edelstein zur Leiste fliegen, +3 pro Hase, zusammen +6. Beim Neuladen sind sie sofort da; danach gilt ein 15-Minuten-Takt mit zwei kurzen Test-Besuchen nach je einer Minute. Auf dem Hof leben höchstens zehn Tiere; die übrigen wohnen im geschlossenen Stallgehege rechts neben dem Schuppen. Das neueste Tier ist der Tiger – ein legendäres Tier; das Wolkenkamel ist durch eine gewöhnliche Ziege ersetzt. Am Weg steht ein kleiner Briefkasten, den du anklicken und mit Fahne und Post öffnen kannst. Links im Zaun steht ein zweites Tor: Ein Klick und der rote Truck fährt mit dir in die Stadt Moosstadt – mit Rathaus, Arena, Laden, Ausstatter und Eierladen. Bezahlt wird mit Gold vom Goldkonto (Stadtbank), das nur durch Roguelite-Runs (Wildpfad) gefüllt wird; am Tauschstand tauschst du Tier-Produkte gegen andere Waren, nie gegen Gold. Edelsteine gibt es nur für Skins und Deko. Dazu kommen Tauschstand, Tierladen und die Dungeon-Luke. Rechts am Hof führt ein Tor auf einen Erdweg: Er bringt dich zur Brunnenwiese, einer großen Y-Kreuzung mit Brunnen, Steinkreis, Bänken, Apfelbaum ohne Früchte und hüpfenden Fröschen – hier fließt ein kleiner Bach in den Brunnen, und nach einer Weile zeigen sich Fische (Angeln folgt später). Oben und unten bleiben Wege für künftige Gebiete offen; rechts geht es weiter zur Wildfahrtlichtung. Dort wählst du am Anschlagbrett dein Tier, läufst durch das Tor in die Wildnis und startest den Run – alles als 2,5D-Szene wie Hof und Stadt. Die Kämpfe im Wildpfad laufen jetzt wie bei Shakes & Fidget ab: Das Tier greift vorn links an, der Gegner steht rechts, beide haben eine Lebensleiste, und jeder einzelne Schlag ist als Animation mit Schadenszahl zu sehen. Im Testzustand startest du ohne Tiere und mit 999.000 von allem. Auf dem Hof lassen sich Haus, Scheune und Gehege frei verschieben – die Wege wandern mit. Gras wächst verstreut auf der Wiese und wird von den Tieren abgefressen, der Knopf „Futter geben“ hilft nach. Im Laden gibt es Deko, die in der Geschenkkiste unten links liegt. Jedes Tier sammelt bei der Arbeit einen eigenen Rohstoff; ein paar Kisten auf dem Hof sind das Lager. Im Eierladen gibt es den Brutkasten und Seiten zum Rüberblättern. Und ab und zu ziehen Vögel über den Himmel.</p>
       <p class="warn">Vorschau – noch nicht im Spiel eingebaut</p>
     </header>
 
@@ -88,6 +88,57 @@
               <span class="site__tag"><span class="site__title"><img src="assets/pixel/icon-city-dungeon.png" alt="" width="20" height="20">Dungeon-Luke</span><span class="site__sub">Bosse & besondere Items</span></span>
             </button>
           </div>
+          <div class="wild-ui meadow-ui" id="meadow-ui" hidden>
+            <button class="area-back wild-back" id="meadow-home-top" type="button">‹ Zurück zum Hof</button>
+            <div class="wild-chips" aria-label="Brunnenwiese">
+              <div class="wild-chip"><span>Brunnen</span><b id="meadow-fish">still</b></div>
+              <div class="wild-chip"><span>Weg</span><b>Y-Kreuzung</b></div>
+            </div>
+            <button class="site wild-site" id="meadow-north" type="button" style="--x:21%;--w:20%;--y:25%;--h:28%" aria-label="Weg nach oben – noch gesperrt, das Gebiet kommt später">
+              <span class="site__tag"><span class="site__title">Weg nach oben</span><span class="site__sub">noch gesperrt · kommt später</span></span>
+            </button>
+            <button class="site wild-site" id="meadow-south" type="button" style="--x:20%;--w:18%;--y:72%;--h:26%" aria-label="Weg nach unten – noch gesperrt, das Gebiet kommt später">
+              <span class="site__tag"><span class="site__title">Weg nach unten</span><span class="site__sub">noch gesperrt · kommt später</span></span>
+            </button>
+            <button class="site wild-site" id="meadow-west" type="button" style="--x:1%;--w:13%;--y:63%;--h:19%" aria-label="Zum Hof – zurück durch das Tor links">
+              <span class="site__tag"><span class="site__title">Zum Hof</span><span class="site__sub">Weg links</span></span>
+            </button>
+            <button class="site wild-site" id="meadow-east" type="button" style="--x:78.5%;--w:20.5%;--y:70%;--h:26%" aria-label="Zur Wildfahrtlichtung – weiter rechts auf dem Weg">
+              <span class="site__tag"><span class="site__title">Zur Wildfahrtlichtung</span><span class="site__sub">Run-Menü · Wildpfad</span></span>
+            </button>
+            <p class="wild-tip" id="meadow-tip" role="status"></p>
+            <div class="wild-petbar" id="meadow-info">
+              <b>Brunnenwiese</b><span>Y-Kreuzung · links Hof, rechts Wildfahrtlichtung · oben und unten entstehen später neue Gebiete.</span>
+              <span class="wild-petbar__special" id="meadow-fish-note">Nach einer Weile zeigen sich Fische im Brunnen – Angeln ist hier später geplant.</span>
+            </div>
+          </div>
+          <div class="wild-ui" id="wild-ui" hidden>
+            <button class="area-back wild-back" id="wild-home-top" type="button">‹ Zur Brunnenwiese</button>
+            <div class="wild-chips" aria-label="Wildfahrtlichtung-Rekorde">
+              <div class="wild-chip"><span>Ruhm</span><b id="wild-renown">0</b></div>
+              <div class="wild-chip"><span>Touren</span><b id="wild-tours">0</b></div>
+              <div class="wild-chip"><span>Siege</span><b id="wild-wins">0</b></div>
+              <div class="wild-chip"><span>Bestzeit</span><b id="wild-best">–</b></div>
+            </div>
+            <button class="site wild-site" id="wild-pick" type="button" style="--x:4%;--w:22.5%;--y:59%;--h:30%" aria-label="Tier wählen – welches Tier geht auf den Wildpfad?">
+              <span class="site__tag"><span class="site__title"><img src="assets/pixel/icon-city-tiere.png" alt="" width="20" height="20">Tier wählen</span><span class="site__sub" id="wild-pick-sub">kein Tier frei</span></span>
+            </button>
+            <button class="site wild-site" id="wild-start" type="button" style="--x:59%;--w:23.5%;--y:52%;--h:34%" aria-label="Wildfahrtlichtung starten – Run in die Wildnis">
+              <span class="site__tag"><span class="site__title"><img src="assets/pixel/icon-city-arena.png" alt="" width="20" height="20">Run starten</span><span class="site__sub" id="wild-start-sub">Eintritt frei</span></span>
+            </button>
+            <button class="site wild-site" id="wild-home" type="button" style="--x:85%;--w:14.5%;--y:69%;--h:24%" aria-label="Zur Brunnenwiese – zurück durch das Tor links">
+              <span class="site__tag"><span class="site__title">Zur Brunnenwiese</span><span class="site__sub">Weg links</span></span>
+            </button>
+            <p class="wild-tip" id="wild-tip" role="status"></p>
+            <div class="wild-petbar" id="wild-petbar"></div>
+            <div class="wild-picker" id="wild-picker" hidden>
+              <div class="wild-picker__head">
+                <div><b>Welches Tier geht auf den Wildpfad?</b><span id="wild-picker-note"></span></div>
+                <button type="button" class="wild-picker__close" id="wild-picker-close" aria-label="Tierauswahl schließen">×</button>
+              </div>
+              <div class="wild-picker__grid" id="wild-picker-grid"></div>
+            </div>
+          </div>
           <div class="travel" id="travel" hidden aria-live="polite">
             <p class="travel__kicker">Mit dem Truck</p>
             <p class="travel__title" id="travel-title">Unterwegs nach Moosstadt …</p>
@@ -100,6 +151,7 @@
               <div class="run-chip run-chip--wish"><span>Wunsch</span><canvas id="run-wish" width="22" height="22" aria-hidden="true"></canvas></div>
               <button class="run-quit" id="run-quit" type="button" title="Run aufgeben – die Beute im Beutel wird gesichert">Aufgeben</button>
             </div>
+            <div class="run-turn" id="run-turn" hidden aria-live="polite"></div>
             <div class="run-hud-left" id="run-player">
               <div class="run-name-row"><b id="run-pet-name"></b><span id="run-pet-job"></span><span id="run-pet-rank"></span></div>
               <div class="run-bar run-bar--hp"><i id="run-hp-fill"></i><span id="run-hp-text"></span></div>
@@ -255,6 +307,8 @@
         <li>Tiere sammeln beim Arbeiten ihr Produkt: Kuh Milch, Schwein Trüffel, Katze Fundstück, Hund Stock, Huhn Eier, Schaf Wolle, Alpaka Feinwolle, Pfau Feder, Pferd Mähnenhaar, Moosrind Moos, Tiger Goldhaar, Ziege Ziegenmilch – jetzt 1 pro Minute pro Tier; im Testzustand fasst das Lager 999.000 Plätze je Produkt</li>
         <li><strong>Runde 39 – Langzeitspielwert:</strong> Spielerstufe mit XP, Arena-Kämpfe mit Freischaltung nach Stufe (nur Ruhm, kein Gold, keine Edelsteine), Ruhm-Umtausch im Rathaus, Gold am Marktstand (freier Verkauf + Kundenaufträge, Eier als Ersatzware für ein Fünftel), Tierladen mit festen Goldpreisen für alle 12 Tiere, Dungeon-Luke mit 4 Bossen und 6 starken Beute-Items, 10 besondere Items insgesamt (4 im Laden ab Stufe, 6 nur im Dungeon), 12 Skins und 6 Deko-Stücke nur für Edelsteine, Hasen lassen ab Stufe 10 Dungeonschlüssel fallen (spätestens nach 20 Edelstein-Abgaben), Wildpfad-Run für 200 Gold, Start ohne Tiere mit 999.000 von allem, Debug-Knöpfe für Stufe und Schlüssel</li>
         <li><strong>Runde 40 – Gold nur aus Runs, Tauschstand ohne Gold:</strong> Der Marktstand ist jetzt ein Tauschstand: Tier-Produkte werden nur gegen andere Waren getauscht (Kundenaufträge und feste Tauschbörse), Ersatzware gibt ein Fünftel, Gold gibt es dort nicht. Auch Ruhm-Umtausch im Rathaus und Dungeon-Wiederholungssiege geben Waren statt Gold. Goldmünzen findest du nur in den Roguelite-Runs (Kämpfe, Elite, Boss, Ereignisse); der Eintritt ist frei. Die Münzen werden am Run-Ende auf das Goldkonto (Stadtbank) eingezahlt; Kontostand, alle Einzahlungen aus Runs und die letzten Einzahlungen stehen im Rathaus.</li>
+        <li><strong>Runde 41 – Brunnenwiese, Wildfahrtlichtung und Schlag-für-Schlag-Kämpfe:</strong> Rechts am Hof ist der Zaun geöffnet: Ein Erdweg mit Holztor und Schild („Zum Wildpfad“) führt zur <strong>Brunnenwiese</strong>, einer großen Y-Kreuzung. In der Mitte liegt ein großer Brunnen mit Steinkreis, Bänken, Schilf und Seerosen; ein kleiner Bach fließt von rechts oben hinein. Ein Apfelbaum trägt gerade keine Früchte. Drei Frösche hüpfen umher, und nach etwa 20 Sekunden zeigen sich Fische im Brunnen (Angeln ist hier später geplant). Die Wege nach oben und unten bleiben gesperrt und offen für künftige Gebiete; der Weg nach rechts führt zur <strong>Wildfahrtlichtung</strong> als eigener 2,5D-Szene: Anschlagbrett (Tier wählen mit allen 12 Tieren), Tor in die Wildnis (Run starten), Lagerfeuer mit dem gewählten Tier (in voller Größe, mit Ausrüstung), Ruhm/Touren/Siege/Bestzeit als Anzeigen und der Weg zurück zur Brunnenwiese. Die Arena in der Stadt zeigt nur noch die Arena-Kämpfe. Die Kämpfe im Wildpfad laufen jetzt wie bei Shakes &amp; Fidget: Das Tier greift von links an, der Gegner steht rechts, beide haben eine Lebensleiste, und jeder Schlag läuft als eigene Animation mit Ausholen, Zuschlagen, Treffer, Schadenszahl und Lebensleisten-Verlust nacheinander ab. Dungeons bleiben vorerst beim alten Ablauf.</li>
+        <li><strong>Runde 41 – Wildpfad-Lager als 2,5D-Welt:</strong> Das Run-Menü ist jetzt eine eigene 2,5D-Szene am Waldrand („Wildpfad-Lager“). Rechts am Hof ist der Zaun geöffnet: Ein Erdweg führt durch ein Holztor mit Schild hinaus; beim Drüberfahren erscheint „Zum Wildpfad“, ein Klick bringt dich zur Lichtung. Dort stehen ein Anschlagbrett (Tier wählen mit allen 12 Tieren), das Tor in die Wildnis (Run starten), ein Lagerfeuer mit dem gewählten Tier (in voller Größe, mit Ausrüstung) und der Weg zurück zum Hof. Ruhm, Touren, Siege und Bestzeit stehen als kleine Anzeigen oben rechts. Die Arena in der Stadt zeigt nur noch die Arena-Kämpfe; nach einem Run kehrst du ins Wildpfad-Lager zurück.</li>
         <li>Debug-Menü: „Tiere entfernen“ nimmt Tiere aus der Farm, „Zurückholen“ setzt sie wieder ein</li>
         <li>Eierladen: Seiten „Eier kaufen“ und „Brutkasten“ zum Rüberblättern; der Brutkasten wird einmalig gekauft und steht dann auf dem Hof</li>
         <li>Vögel: mehr Arten (Meise, Spatz, Zeisig, Krähe, Taube, Rotkehlchen), manchmal sitzen sie auf Haus- oder Scheunendach, weit hinten zieht ein schwarzer Schwarm in V-Form</li>

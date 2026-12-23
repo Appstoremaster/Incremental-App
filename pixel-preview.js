@@ -42,6 +42,19 @@
   const petHeart = document.getElementById("pet-heart");
   const petCloseBtn = petModal.querySelector(".modal__close");
   const petPets = document.getElementById("pet-pets");
+  // Runde 31: vier Ausrüstungsplätze + Inventar im Tier-Fenster
+  const petGearSlotsEl = document.getElementById("pet-gear-slots");
+  const petGearInvEl = document.getElementById("pet-gear-inv");
+  const petGearCountEl = document.getElementById("pet-gear-count");
+  // Runde 31: Haus-Menü
+  const houseModal = document.getElementById("house-modal");
+  const housePlayerInput = document.getElementById("house-player-name");
+  const houseNameSave = document.getElementById("house-name-save");
+  const houseNameNote = document.getElementById("house-name-note");
+  const houseCharacterBtn = document.getElementById("house-character-btn");
+  const houseOpenSettings = document.getElementById("house-open-settings");
+  const houseInventoryEl = document.getElementById("house-inventory");
+  const houseInvCountEl = document.getElementById("house-inv-count");
 
   const debugModal = document.getElementById("debug-modal");
   const debugOpenBtn = document.getElementById("debug-open");
@@ -164,7 +177,6 @@
   const settingsOpenBtn = document.getElementById("settings-open");
   const settingsPanel = document.getElementById("settings-panel");
   const settingsCloseBtn = document.getElementById("settings-close");
-  const settingsBubblesBtn = document.getElementById("settings-bubbles");
   const settingsMusicRange = document.getElementById("settings-music");
   const settingsSfxRange = document.getElementById("settings-sfx");
   const settingsMusicVal = document.getElementById("settings-music-val");
@@ -265,7 +277,8 @@
   let hareDelivered = 0; // wie viele Hasen-Edelsteine im aktuellen Besuch schon angekommen sind
   const owned = { skins: [], gear: [], decos: [], eggs: [] };
   // Runde 16: Ausrüstung (Sattel/Geschirr/Schuhe), bewegliche Gebäude, Gras, Deko
-  const gearEquipped = {}; // animalId -> { saddle: id, harness: id, shoes: id }
+  const gearEquipped = {}; // Runde 31: animalId -> { hat: id, saddle: id, belt: id, shoes: id }
+  let dragGearId = null;
   const layout = { house: null, shed: null, pen: null, lanterns: [], storage: null, incubator: null }; // Runde 20: Laternen; Runde 21: Lager & Brutkasten
   const staticBlocked = [];
   let groundCanvas = null;
@@ -360,11 +373,9 @@
   const workTimers = { quarry: [], ore: [], wood: { t: 0, hit: false } };
   const chips = [];
   const floaters = [];
-  // Runde 28: Sprechblasen & Einstellungen (Bubbles, Musik- und Soundeffekt-Lautstärke)
+  // Runde 28/31: Einstellungen (Musik- und Soundeffekt-Lautstärke; Sprechblasen sind entfernt)
   const UI_SETTINGS_KEY = "mooswinkel-preview-settings-v1";
-  const DEFAULT_UI_SETTINGS = { bubbles: true, music: 0.8, sfx: 0.8 };
-  const SPEECH_INTERVAL = 30;
-  const SPEECH_LIFE = 4.6;
+  const DEFAULT_UI_SETTINGS = { music: 0.8, sfx: 0.8 };
   function clamp01(v, fallback) {
     const n = Number(v);
     return Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : fallback;
@@ -376,7 +387,6 @@
       if (!raw) return d;
       const p = JSON.parse(raw);
       return {
-        bubbles: p && p.bubbles === false ? false : true,
         music: p && p.music != null ? clamp01(p.music, d.music) : d.music,
         sfx: p && p.sfx != null ? clamp01(p.sfx, d.sfx) : d.sfx,
       };
@@ -386,15 +396,15 @@
   }
   function saveUiSettings() {
     try {
-      localStorage.setItem(UI_SETTINGS_KEY, JSON.stringify(uiSettings));
+      localStorage.setItem(UI_SETTINGS_KEY, JSON.stringify({ music: uiSettings.music, sfx: uiSettings.sfx }));
     } catch (err) { /* still */ }
   }
   let uiSettings = loadUiSettings();
   let settingsOpen = false;
-  let speechTimer = SPEECH_INTERVAL;
-  let speech = null;
-  let speechLastId = null;
-  let speechLastSym = -1;
+  // Runde 31: Spielername und Haus-Menü
+  const PLAYER_NAME_KEY = "mooswinkel-preview-player-v1";
+  let playerName = "";
+  let houseOpen = false;
   const WORK_MS = { mine: 165, chop: 165, place: 170 };
   const WOOD_REST = 0.35;
   let snowSeeded = false;
@@ -1136,7 +1146,6 @@
     updateHares(dt);
     updateGemFlies(dt);
     updateBirds(dt);
-    updateSpeech(dt); // Runde 28: alle 30 Sekunden eine Sprechblase
     if (TENTATIVE.snow) updateSnow(dt);
     for (let i = splashes.length - 1; i >= 0; i--) {
       const sp = splashes[i];
@@ -1463,7 +1472,7 @@
   const GLYPH_H = ["101", "101", "111", "101", "101"];
   const topCache = {};
 
-  // topmost opaque row of a clip in sprite coordinates (for placing ZZZ and speech bubbles)
+  // topmost opaque row of a clip in sprite coordinates (for placing ZZZ)
   function clipTop(a, name) {
     const key = a.id + ":" + name;
     if (topCache[key] != null) return topCache[key];
@@ -1595,8 +1604,8 @@
     ctx.globalAlpha = 1;
   }
 
-  /* ---------- Runde 28: kleine Sprechblasen mit Bedürfnis-Symbolen ---------- */
-  const SPEECH_SYMBOLS = [
+  /* ---------- Run-Symbole (Runde 28, seit Runde 31 nur noch für Run-Karten und Wunsch-Blase) ---------- */
+  const RUN_SYMBOLS = [
     {
       id: "feed", label: "Futter",
       pal: { D: "#8a4519", O: "#e57a26", o: "#ffae52", G: "#3f7f3a", g: "#7fbf5c" },
@@ -1701,107 +1710,6 @@
     },
   ];
 
-  function speechEligible() {
-    const held = draggedAnimal();
-    return animals.filter((a) => a !== held && !stationOfAnimal(a.id) && (!inPen(a.id) || penShown(a.id)));
-  }
-
-  function triggerSpeechBubble() {
-    if (!uiSettings.bubbles || sceneMode !== "farm") return null;
-    const all = speechEligible();
-    if (!all.length) return null;
-    let pool = all.filter((a) => a.id !== speechLastId);
-    if (!pool.length) pool = all;
-    const a = pool[Math.floor(Math.random() * pool.length)];
-    let syms = SPEECH_SYMBOLS.map((_, i) => i);
-    if (syms.length > 1) syms = syms.filter((i) => i !== speechLastSym);
-    const sym = syms[Math.floor(Math.random() * syms.length)];
-    speech = { id: a.id, sym, t: 0, life: SPEECH_LIFE };
-    speechLastId = a.id;
-    speechLastSym = sym;
-    return speech;
-  }
-
-  function updateSpeech(dt) {
-    if (speech) {
-      speech.t += dt;
-      if (speech.t >= speech.life) speech = null;
-      else {
-        const a = animals.find((x) => x.id === speech.id);
-        if (!a || stationOfAnimal(a.id) || (inPen(a.id) && !penShown(a.id))) speech = null;
-      }
-    }
-    if (sceneMode !== "farm") {
-      speech = null;
-      return;
-    }
-    if (!uiSettings.bubbles) return;
-    speechTimer -= dt;
-    if (speechTimer <= 0) {
-      speechTimer = SPEECH_INTERVAL;
-      triggerSpeechBubble();
-    }
-  }
-
-  function drawSpeechBubble() {
-    if (!speech || !uiSettings.bubbles) return;
-    const a = animals.find((x) => x.id === speech.id);
-    if (!a || stationOfAnimal(a.id) || (inPen(a.id) && !penShown(a.id))) return;
-    const cone = clipOf(a).name;
-    const held = draggedAnimal();
-    const baseY = a.y - (a === held ? 9 : 0);
-    const top = Math.round(baseY - a.meta.footY + clipTop(a, cone));
-    const sleeping = a.mode === "act" && a.act === "sleep";
-    const t = speech.t, life = speech.life;
-    const pin = Math.min(1, t / 0.26);
-    const pop = Math.round((1 - pin) * 4 - Math.sin(pin * Math.PI) * 2);
-    const bob = Math.round(Math.sin(elapsed * 3.1 + a.x * 0.07) * 0.8);
-    const out = t > life - 0.42 ? (t - (life - 0.42)) / 0.42 : 0;
-    const by = Math.max(5, top - 24 - (sleeping ? 9 : 0) + pop + bob - Math.round(out * 3));
-    const bx = Math.min(SW - 25, Math.max(4, Math.round(a.x - 10)));
-    const alpha = Math.min(1, t / 0.08) * Math.max(0, 1 - out);
-    if (alpha <= 0) return;
-    const B = (dx, dy, w, h, col) => {
-      ctx.fillStyle = col;
-      ctx.fillRect((bx + dx) * SCALE, (by + dy) * SCALE, w * SCALE, h * SCALE);
-    };
-    const rim = "#4a3622", cream = "#fbf4e2";
-    ctx.save();
-    ctx.globalAlpha = alpha;
-    B(2, 0, 17, 15, rim);
-    B(1, 1, 19, 13, rim);
-    B(0, 2, 21, 11, rim);
-    B(2, 2, 17, 11, cream);
-    B(10, 14, 1, 1, cream);
-    B(9, 15, 3, 1, rim);
-    B(10, 15, 1, 1, cream);
-    B(10, 16, 1, 1, rim);
-    const sym = SPEECH_SYMBOLS[speech.sym];
-    if (sym) {
-      for (let ry = 0; ry < sym.rows.length; ry++) {
-        const row = sym.rows[ry];
-        for (let cx = 0; cx < row.length; cx++) {
-          const col = sym.pal[row[cx]];
-          if (!col) continue;
-          ctx.fillStyle = col;
-          ctx.fillRect((bx + 5 + cx) * SCALE, (by + 2 + ry) * SCALE, SCALE, SCALE);
-        }
-      }
-    }
-    if (t < 0.32) {
-      const k = t / 0.32;
-      const sp = 2 + Math.round(k * 4);
-      ctx.globalAlpha = alpha * (1 - k);
-      ctx.fillStyle = "#ffe9a8";
-      const dot = (dx, dy) => ctx.fillRect((bx + dx) * SCALE, (by + dy) * SCALE, SCALE, SCALE);
-      dot(-sp, 5);
-      dot(21 + sp, 4);
-      dot(2 - Math.round(k * 2), -sp);
-      dot(18 + Math.round(k * 2), -sp + 1);
-    }
-    ctx.restore();
-  }
-
   function drawSplashes() {
     if (!splashes.length) return;
     for (const s of splashes) {
@@ -1875,36 +1783,61 @@
     return pt.x >= 262 && pt.x <= 378 && pt.y >= 314 && pt.y <= 358;
   }
 
-  /* ---------- Runde 21: Lager (Kisten) und Tier-Produkte ---------- */
-  function storageCapacity() {
-    return (storageDef && storageDef.capacity) || 60;
+  /* ---------- Runde 21/31: Lager (Kisten), Tier-Produkte und separates Außenlager ---------- */
+  const RAW_KEYS = ["stein", "holz", "erz"];
+  const RAW_MAX = 999999;
+  const RAW_DAILY_LIMIT = 300;
+  const RAW_YIELD_SEC = 20;
+  let rawDayKey = "";
+  let rawLimitNoteT = 0;
+  const rawDaily = { stein: 0, holz: 0, erz: 0 };
+  const rawYield = { quarry: 0, ore: 0, wood: 0 };
+  function rawDayStamp() {
+    const d = new Date();
+    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
   }
+  function ensureRawDay() {
+    const k = rawDayStamp();
+    if (k === rawDayKey) return;
+    rawDayKey = k;
+    for (const key of RAW_KEYS) rawDaily[key] = 0;
+    for (const key of Object.keys(rawYield)) rawYield[key] = 0;
+  }
+  function rawLeftToday(key) {
+    ensureRawDay();
+    return Math.max(0, RAW_DAILY_LIMIT - (rawDaily[key] || 0));
+  }
+  function storageCapacity() {
+    return (storageDef && storageDef.capacity) || 1440;
+  }
+  // Runde 31: Ins Lager zählen nur Tier-Produkte; Stein, Holz und Erz liegen separat.
   function storageTotal() {
     let n = 0;
-    for (const k of Object.keys(resources)) n += resources[k] || 0;
+    for (const pr of prodDefs) n += resources[pr.id] || 0;
     return n;
   }
   function storageFree() {
     return Math.max(0, storageCapacity() - storageTotal());
   }
 
-  // Oben links steht nur, wie viel Lagerkapazität noch frei ist.
+  // Oben links steht nur, wie viele Plätze für Tier-Produkte frei sind – nie „Lager voll“.
   function updateHud() {
     const cap = storageCapacity();
     const used = storageTotal();
     const free = Math.max(0, cap - used);
-    if (resLagerEl) resLagerEl.textContent = free <= 0 ? "voll" : free + " frei";
+    if (resLagerEl) resLagerEl.textContent = free + " frei";
     if (hudStorageEl) {
-      hudStorageEl.classList.toggle("is-full", free <= 0);
-      hudStorageEl.title = "Lager: " + used + " von " + cap + " belegt – " + free + " frei";
-      hudStorageEl.setAttribute("aria-label", "Lager: " + used + " von " + cap + " belegt, " + free + " frei");
+      hudStorageEl.classList.remove("is-full");
+      hudStorageEl.title = "Lager (Tier-Produkte): " + used + " von " + cap + " belegt – " + free + " frei";
+      hudStorageEl.setAttribute("aria-label", "Lager (Tier-Produkte): " + used + " von " + cap + " belegt, " + free + " frei");
     }
   }
 
   function updateSiteTags() {
+    ensureRawDay();
     for (const st of workStations) {
       const n = siteSubEls[st.id];
-      if (n) n.textContent = st.resName + " · " + ((assignments[st.id] || []).length) + "/2 Tiere";
+      if (n) n.textContent = st.resName + " · " + ((assignments[st.id] || []).length) + "/2 Tiere · heute " + (rawDaily[st.res] || 0) + "/" + RAW_DAILY_LIMIT;
     }
   }
 
@@ -1913,7 +1846,8 @@
   }
 
   function addResource(key, x, y) {
-    // Runde 21: Alles landet im Lager. Ist es voll, geht nichts mehr rein.
+    if (RAW_KEYS.includes(key)) return addRaw(key, x, y);
+    // Runde 21/31: Tier-Produkte landen im Lager. Ist es voll, geht nichts mehr rein.
     if (storageFree() <= 0) {
       if (fullWarnT <= 0) {
         fullWarnT = 2.4;
@@ -1923,6 +1857,35 @@
     }
     resources[key] = (resources[key] || 0) + 1;
     updateHud();
+    floaters.push({ text: RES_FLOAT[key] || "+1", x, y, t: 0, life: 1.2 });
+    if (storageOpen) renderStorageModal();
+    return true;
+  }
+
+  // Runde 31: Stein, Holz und Erz liegen separat an den Außenstellen (bis 999.999),
+  // jede Station sammelt höchstens 300 Rohstoffe pro Tag.
+  function addRaw(key, x, y) {
+    if (!RAW_KEYS.includes(key)) return false;
+    ensureRawDay();
+    if ((resources[key] || 0) >= RAW_MAX) {
+      if (rawLimitNoteT <= 0) {
+        rawLimitNoteT = 2.4;
+        floaters.push({ text: "MAX", x, y, t: 0, life: 1.1 });
+      }
+      return false;
+    }
+    if (rawDaily[key] >= RAW_DAILY_LIMIT) {
+      if (rawLimitNoteT <= 0) {
+        rawLimitNoteT = 2.4;
+        floaters.push({ text: "TAGESLIMIT", x, y, t: 0, life: 1.2 });
+      }
+      updateSiteTags();
+      return false;
+    }
+    resources[key] = (resources[key] || 0) + 1;
+    rawDaily[key] += 1;
+    updateHud();
+    updateSiteTags();
     floaters.push({ text: RES_FLOAT[key] || "+1", x, y, t: 0, life: 1.2 });
     if (storageOpen) renderStorageModal();
     return true;
@@ -1939,7 +1902,8 @@
   function updateProduction(dt) {
     if (!ready || !manifest) return;
     fullWarnT = Math.max(0, fullWarnT - dt);
-    const rate = (storageDef && storageDef.rate) || 1;
+    rawLimitNoteT = Math.max(0, rawLimitNoteT - dt);
+    const rate = (storageDef && storageDef.rate) || 1 / 60;
     for (const a of animals) {
       const prod = productOf(a.id);
       if (!prod) continue;
@@ -2045,7 +2009,24 @@
       const list = assignments[st.id] || [];
       if (!list.length) {
         if (st.kind === "wood") workTimers.wood.t = 0;
+        rawYield[st.id] = 0;
         continue;
+      }
+      // Runde 31: 1 Rohstoff pro 20 Arbeitssekunden pro Tier (zeitbasiert, nicht pro Hieb)
+      rawYield[st.id] = (rawYield[st.id] || 0) + dt * list.length;
+      let yieldGuard = 0;
+      while (rawYield[st.id] >= RAW_YIELD_SEC && yieldGuard++ < 100000) {
+        if (rawLeftToday(st.res) <= 0) { rawYield[st.id] = 0; break; }
+        let fx, fy;
+        if (st.kind === "wood") {
+          const im = st.blockImpact || { x: 322, y: 254 };
+          fx = im.x + 2; fy = im.y - 40;
+        } else {
+          const slot = st.slots[0] || { x: 130, y: 240 };
+          fx = slot.x + 10; fy = slot.y - 52;
+        }
+        if (!addRaw(st.res, fx, fy)) { rawYield[st.id] = 0; break; }
+        rawYield[st.id] -= RAW_YIELD_SEC;
       }
       if (st.kind === "wood") {
         const wt = workTimers.wood;
@@ -2057,7 +2038,6 @@
         wt.t += dt;
         if (prev < tImpact && wt.t >= tImpact) {
           const im = st.blockImpact || { x: 322, y: 254 };
-          addResource(st.res, im.x, im.y - 34);
           spawnChips(st.res, im.x, im.y, 7);
           // a couple of split log pieces jump off the block
           for (const off of [-10, 9]) {
@@ -2080,7 +2060,6 @@
             w.hit = true;
             const slot = st.slots[i];
             const im = slot.impact || { x: slot.x + slot.dir * 22, y: slot.y - 6 };
-            addResource(st.res, slot.x + (i === 0 ? -4 : 16), slot.y - (i === 0 ? 48 : 54));
             spawnChips(st.res, im.x, im.y, 6);
           }
           if (w.t < tImpact * 0.5) w.hit = false;
@@ -2258,13 +2237,14 @@
 
   function gearInSlot(animalId, slot) {
     const eq = gearEquipped[animalId];
-    const def = eq && eq[slot] ? gearDef(eq[slot]) : null;
+    const id = eq ? eq[slot] || (slot === "belt" ? eq.harness : null) : null;
+    const def = id ? gearDef(id) : null;
     return def && def.animal === animalId ? def : null;
   }
 
   function equippedGear(animalId) {
     const out = [];
-    for (const slot of ["saddle", "harness", "shoes"]) {
+    for (const slot of ["belt", "saddle", "shoes", "hat"]) {
       const def = gearInSlot(animalId, slot);
       if (def) out.push(def);
     }
@@ -2278,6 +2258,7 @@
   function equipGear(id, on) {
     const def = gearDef(id);
     if (!def || !owned.gear.includes(id)) return false;
+    if (!["hat", "saddle", "belt", "shoes"].includes(def.slot)) return false;
     const animalId = def.animal;
     gearEquipped[animalId] = gearEquipped[animalId] || {};
     const cur = gearEquipped[animalId][def.slot];
@@ -2297,20 +2278,81 @@
     return parts.join(", ");
   }
 
-  // Positionen relativ zur Standachse: h = Geschirr, s = Schuhe, saddle = Sattel
+  // Runde 31: Positionen relativ zur Standachse – hat = Hut (Kopf), saddle = Sattelgeschirr (Rücken),
+  // b = Gürtel (Körper, früher h), s = Schuhe (Füße)
   const GEAR_POS = {
-    cow: { h: { x: -12, y: -29, w: 24, h: 4, drop: 9 }, s: { xs: [-12, 1], y: -2, w: 5 } },
-    cat: { h: { x: -6, y: -22, w: 16, h: 3, drop: 6 }, s: { xs: [-6, 11], y: -1, w: 4 } },
-    dog: { h: { x: -11, y: -24, w: 20, h: 3, drop: 7 }, s: { xs: [-14, 2], y: -1, w: 5 } },
-    chicken: { s: { xs: [-4, 2], y: -1, w: 4 } },
-    sheep: { s: { xs: [-11, 7], y: -2, w: 5 } },
-    pig: { s: { xs: [-13, 3], y: -2, w: 5 } },
-    alpaca: { h: { x: -14, y: -25, w: 17, h: 3, drop: 8 }, s: { xs: [-8, 1], y: -2, w: 5 } },
-    peacock: { s: { xs: [-3, 3], y: -1, w: 4 } },
-    horse: { saddle: { x: -13, y: -35, w: 17, h: 5 }, h: { x: -16, y: -28, w: 24, h: 4, drop: 9 }, s: { xs: [-19, 2], y: -2, w: 6 } },
-    mosscow: { h: { x: -15, y: -31, w: 25, h: 4, drop: 9 }, s: { xs: [-19, 3], y: -2, w: 6 } },
-    tiger: { h: { x: -12, y: -29, w: 22, h: 4, drop: 9 }, s: { xs: [-18, 1], y: -2, w: 6 } },
-    goat: { h: { x: -12, y: -27, w: 20, h: 4, drop: 8 }, s: { xs: [-13, 2], y: -2, w: 5 } },
+    cow: {
+      hat: { x: 6, y: -38, w: 14, h: 5 },
+      saddle: { x: -10, y: -33, w: 18, h: 6 },
+      b: { x: -12, y: -29, w: 24, h: 4, drop: 9 },
+      s: { xs: [-12, 1], y: -2, w: 5 },
+    },
+    cat: {
+      hat: { x: -1, y: -31, w: 9, h: 4 },
+      saddle: { x: -4, y: -26, w: 12, h: 5 },
+      b: { x: -6, y: -22, w: 16, h: 3, drop: 6 },
+      s: { xs: [-6, 11], y: -1, w: 4 },
+    },
+    dog: {
+      hat: { x: 1, y: -33, w: 10, h: 4 },
+      saddle: { x: -8, y: -28, w: 15, h: 5 },
+      b: { x: -11, y: -24, w: 20, h: 3, drop: 7 },
+      s: { xs: [-14, 2], y: -1, w: 5 },
+    },
+    chicken: {
+      hat: { x: -1, y: -27, w: 8, h: 3 },
+      saddle: { x: -4, y: -20, w: 9, h: 4 },
+      b: { x: -6, y: -16, w: 12, h: 2, drop: 4 },
+      s: { xs: [-4, 2], y: -1, w: 4 },
+    },
+    sheep: {
+      hat: { x: 3, y: -32, w: 10, h: 4 },
+      saddle: { x: -7, y: -25, w: 13, h: 4 },
+      b: { x: -9, y: -21, w: 16, h: 3, drop: 5 },
+      s: { xs: [-11, 7], y: -2, w: 5 },
+    },
+    pig: {
+      hat: { x: 4, y: -30, w: 10, h: 4 },
+      saddle: { x: -8, y: -23, w: 14, h: 4 },
+      b: { x: -11, y: -19, w: 18, h: 3, drop: 5 },
+      s: { xs: [-13, 3], y: -2, w: 5 },
+    },
+    alpaca: {
+      hat: { x: 3, y: -43, w: 9, h: 4 },
+      saddle: { x: -12, y: -29, w: 13, h: 6 },
+      b: { x: -14, y: -25, w: 17, h: 3, drop: 8 },
+      s: { xs: [-8, 1], y: -2, w: 5 },
+    },
+    peacock: {
+      hat: { x: 2, y: -45, w: 8, h: 4 },
+      saddle: { x: -7, y: -30, w: 12, h: 5 },
+      b: { x: -9, y: -26, w: 16, h: 3, drop: 6 },
+      s: { xs: [-3, 3], y: -1, w: 4 },
+    },
+    horse: {
+      hat: { x: 9, y: -47, w: 11, h: 5 },
+      saddle: { x: -13, y: -35, w: 17, h: 5 },
+      b: { x: -16, y: -28, w: 24, h: 4, drop: 9 },
+      s: { xs: [-19, 2], y: -2, w: 6 },
+    },
+    mosscow: {
+      hat: { x: 8, y: -44, w: 14, h: 5 },
+      saddle: { x: -12, y: -36, w: 20, h: 6 },
+      b: { x: -15, y: -31, w: 25, h: 4, drop: 9 },
+      s: { xs: [-19, 3], y: -2, w: 6 },
+    },
+    tiger: {
+      hat: { x: 11, y: -39, w: 12, h: 5 },
+      saddle: { x: -9, y: -34, w: 17, h: 6 },
+      b: { x: -12, y: -29, w: 22, h: 4, drop: 9 },
+      s: { xs: [-18, 1], y: -2, w: 6 },
+    },
+    goat: {
+      hat: { x: 4, y: -36, w: 10, h: 4 },
+      saddle: { x: -9, y: -31, w: 15, h: 5 },
+      b: { x: -12, y: -27, w: 20, h: 4, drop: 8 },
+      s: { xs: [-13, 2], y: -2, w: 5 },
+    },
   };
 
   // malt die ausgerüsteten Teile eines Tieres; (ax, ay) ist die Standachse, dir spiegelt wie drawFrame
@@ -2344,8 +2386,21 @@
         px(p.x + 2, p.y - 3, 2, 1, col.b);
         px(p.x + 4, p.y + p.h + 2, 1, 3, col.c);
         px(p.x + 3, p.y + p.h + 4, 3, 1, col.b);
-      } else if (g.slot === "harness") {
-        const h = pos.h || { x: -8, y: -24, w: 16, h: 3, drop: 6 };
+      } else if (g.slot === "hat") {
+        // Hut: Krone auf dem Kopf, Krempe sitzt auf
+        const h = pos.hat || { x: -1, y: -30, w: 10, h: 4 };
+        const cw = Math.max(4, Math.round(h.w * 0.66));
+        const cx0 = h.x + Math.round((h.w - cw) / 2);
+        px(cx0, h.y, cw, h.h, col.a);
+        px(cx0, h.y, cw, 1, col.b);
+        px(cx0 + cw - 1, h.y, 1, h.h, "rgba(0,0,0,0.24)");
+        px(cx0 + 1, h.y + 1, cw - 2, 1, "rgba(255,255,255,0.20)");
+        px(cx0 + Math.round(cw / 2) - 1, h.y, 2, 1, col.b);
+        px(h.x, h.y + h.h - 1, h.w, 2, col.c);
+        px(h.x, h.y + h.h + 1, h.w - 2, 1, "rgba(0,0,0,0.20)");
+        px(h.x + 1, h.y + h.h, h.w - 2, 1, "rgba(255,255,255,0.16)");
+      } else if (g.slot === "belt" || g.slot === "harness") {
+        const h = pos.b || pos.h || { x: -8, y: -24, w: 16, h: 3, drop: 6 };
         px(h.x, h.y, h.w, h.h, col.a);
         px(h.x, h.y, h.w, 1, col.b);
         px(h.x, h.y + h.h - 1, h.w, 1, "rgba(0,0,0,0.28)");
@@ -2452,6 +2507,7 @@
   }
 
   function renderTownhall() {
+    ensureRawDay();
     if (cityHint) cityHint.textContent = "Dein ganzer Fortschritt auf einen Blick.";
     const cat = cityCatalogue();
     const total = manifest.animals.length;
@@ -2474,10 +2530,10 @@
       ["Tier-Produkte", prodDefs.reduce((n, pr) => n + (resources[pr.id] || 0), 0)],
       ["Lager belegt", storageTotal() + " von " + storageCapacity() + " (" + storageFree() + " frei)"],
     ]);
-    cityFacts(cityBody, "Außenstellen (separat)", [
-      ["Stein", resources.stein || 0],
-      ["Holz", resources.holz || 0],
-      ["Erz", resources.erz || 0],
+    cityFacts(cityBody, "Außenlager (separat, je bis 999.999)", [
+      ["Stein", (resources.stein || 0) + " · heute +" + (rawDaily.stein || 0) + "/" + RAW_DAILY_LIMIT],
+      ["Holz", (resources.holz || 0) + " · heute +" + (rawDaily.holz || 0) + "/" + RAW_DAILY_LIMIT],
+      ["Erz", (resources.erz || 0) + " · heute +" + (rawDaily.erz || 0) + "/" + RAW_DAILY_LIMIT],
     ]);
     cityFacts(cityBody, "Edelsteine", [
       ["Gefunden", gemsCollected],
@@ -2547,12 +2603,12 @@
 
   const CITY_SHOP_TEXT = {
     shop: "Skins für deine Tiere und Deko für den Hof – bezahlt wird mit Edelsteinen.",
-    saddler: "Sättel, Geschirr und Schuhe für deine Tiere. Jedes Teil verbessert etwas und hat einen Haken – bezahlt wird mit Edelsteinen.",
+    saddler: "Hüte, Sattelgeschirre, Gürtel und Schuhe für deine Tiere. Jedes Teil verbessert etwas und hat einen Haken – bezahlt wird mit Edelsteinen.",
     eggs: "Eier für deinen Korb und den Brutkasten – bezahlt wird mit Edelsteinen.",
   };
 
   const GEAR_STAT_WORD = { attack: "Angriff", defense: "Verteidigung", health: "Leben", speed: "Tempo", stamina: "Ausdauer" };
-  const GEAR_SLOT_WORD = { saddle: "Sattel", harness: "Geschirr", shoes: "Schuhe" };
+  const GEAR_SLOT_WORD = { hat: "Hut", saddle: "Sattelgeschirr", belt: "Gürtel", shoes: "Schuhe" };
 
   function renderShop(kind, place) {
     if (cityHint) cityHint.textContent = CITY_SHOP_TEXT[place] || "";
@@ -2912,6 +2968,7 @@
 
   function openCityPlace(id) {
     if (!ready || sceneMode !== "city" || !cityModal) return false;
+    if (houseOpen) closeHouseMenu(true);
     const spot = cityHotspot(id);
     if (!spot) return false;
     if (cityPlace !== id) cityPage = 0;
@@ -2998,6 +3055,7 @@
 
   function startDrive(to) {
     if (!ready || drive.active) return false;
+    if (houseOpen) closeHouseMenu(true);
     if (to === "city" && sceneMode !== "farm") return false;
     if (to === "farm" && sceneMode !== "city") return false;
     if (cityOpen) closeCityPlace(true);
@@ -4181,29 +4239,20 @@
     }
   }
 
-  function hareCountdownText() {
-    if (hareState !== "away") return "Hasen sind da";
-    const sec = Math.max(0, Math.ceil(Number.isFinite(hareTimer) ? hareTimer : 0));
-    const m = Math.floor(sec / 60), s = sec % 60;
-    return "Nächste Hasen in " + String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0");
-  }
-
-  function updateHareHint(dt) {
-    hareHintT -= dt;
-    if (hareHintT > 0) return;
-    hareHintT = 0.25;
+  // Runde 31: schlichtes Hasensymbol – sichtbar nur, solange die Hasen weg sind, ohne Zeitangabe
+  function updateHareHint() {
     if (!hudHaresEl) return;
-    const txt = hareCountdownText();
-    if (hudHaresEl.title !== txt) {
-      hudHaresEl.title = txt;
-      hudHaresEl.setAttribute("aria-label", txt);
-    }
-    hudHaresEl.classList.toggle("is-here", hareState !== "away");
+    const away = hareState === "away";
+    if (hudHaresEl.hidden === away) hudHaresEl.hidden = !away;
+    if (hudHaresEl.hasAttribute("title")) hudHaresEl.removeAttribute("title");
+    const label = away ? "Hasen kommen bald" : "Hasen sind da";
+    if (hudHaresEl.getAttribute("aria-label") !== label) hudHaresEl.setAttribute("aria-label", label);
+    hudHaresEl.classList.toggle("is-here", !away);
   }
 
   function hareHitTest(pt) {
     if (sceneMode !== "farm" || hareState !== "here" || !hares.length) return null;
-    if (modalOpen || petOpen || debugOpen || workOpen || penOpen || mailOpen) return null;
+    if (modalOpen || petOpen || houseOpen || debugOpen || workOpen || penOpen || mailOpen) return null;
     for (const h of hares) {
       if (h.tapped || h.emerging) continue;
       if (Math.abs(pt.x - h.x) <= 11 && pt.y >= h.y - 21 && pt.y <= h.y + 4) return h;
@@ -5824,6 +5873,7 @@
     if (allowAction) {
       if (g.id === "shed") openModal(0);
       else if (g.id === "pen") openPen();
+      else if (g.id === "house") openHouseMenu();
     }
   }
 
@@ -6098,7 +6148,7 @@
   }
   function feedAnimals() {
     if (!ready || sceneMode !== "farm" || feedCooldown > 0) return { ok: false, added: 0, called: 0 };
-    if (modalOpen || petOpen || workOpen || penOpen || decoOpen || storageOpen || mailOpen || cityOpen || debugOpen) return { ok: false, added: 0, called: 0 };
+    if (modalOpen || petOpen || houseOpen || workOpen || penOpen || decoOpen || storageOpen || mailOpen || cityOpen || debugOpen) return { ok: false, added: 0, called: 0 };
     feedCooldown = 0.8;
     feedCount++;
     let added = 0;
@@ -6132,7 +6182,7 @@
     return { x0: c.x - 2, y0: c.y - 2, x1: c.x + c.w + 2, y1: c.y + c.h + 2 };
   }
   function crateHitTest(pt) {
-    if (sceneMode !== "farm" || modalOpen || petOpen || debugOpen || workOpen || cityOpen || penOpen || decoOpen || storageOpen || mailOpen) return false;
+    if (sceneMode !== "farm" || modalOpen || petOpen || houseOpen || debugOpen || workOpen || cityOpen || penOpen || decoOpen || storageOpen || mailOpen) return false;
     const r = crateRect();
     return pt.x >= r.x0 && pt.x <= r.x1 && pt.y >= r.y0 && pt.y <= r.y1;
   }
@@ -6290,6 +6340,7 @@
     redrawNow();
   }
   function openDeco() {
+    if (houseOpen) closeHouseMenu(true);
     if (!ready || !decoModal) return false;
     if (modalOpen) closeBookSilent();
     if (petOpen) { petOpen = false; petModal.hidden = true; currentPetId = null; }
@@ -6550,42 +6601,41 @@
   }
   function renderStorageModal() {
     if (!storageList) return;
+    ensureRawDay();
     const cap = storageCapacity();
     const used = storageTotal();
     const free = Math.max(0, cap - used);
-    if (storageHint) storageHint.textContent = "Hier landen alle Rohstoffe: was die Tiere bei der Arbeit sammeln, und was draußen in Steinbruch, Holzfällerlager und Erzsteinbruch abgebaut wird. Das Lager ist " + used + " von " + cap + " Plätzen belegt, " + free + " sind noch frei.";
+    const rawNames = { stein: "Stein", holz: "Holz", erz: "Erz" };
+    const rawText = RAW_KEYS.map((k) => rawNames[k] + " " + (resources[k] || 0) + " (heute +" + (rawDaily[k] || 0) + "/" + RAW_DAILY_LIMIT + ")").join(" · ");
+    if (storageHint) storageHint.textContent = "Hier landen die Tier-Produkte: Milch, Wolle, Fundstücke und alles, was die Tiere bei der Arbeit sammeln. Das Lager ist " + used + " von " + cap + " Plätzen belegt, " + free + " sind noch frei. Stein, Holz und Erz werden separat an den Außenstellen gelagert (bis 999.999, je höchstens " + RAW_DAILY_LIMIT + " pro Tag) – aktuell: " + rawText + ".";
     if (storageMeter) {
       storageMeter.textContent = "";
       const bar = el("div", "storage-meter__bar");
       const fill = el("span", "storage-meter__fill" + (free <= 0 ? " is-full" : ""));
       fill.style.width = Math.round((used / Math.max(1, cap)) * 100) + "%";
       bar.append(fill);
-      storageMeter.append(bar, el("span", "storage-meter__text", used + " / " + cap + " belegt · " + (free <= 0 ? "Lager voll" : free + " frei")));
+      storageMeter.append(bar, el("span", "storage-meter__text", used + " / " + cap + " belegt · " + free + " frei"));
     }
     storageList.textContent = "";
-    const rows = [
-      { id: "stein", name: "Stein", icon: "icon-stein.png", from: "Arbeit im Steinbruch" },
-      { id: "holz", name: "Holz", icon: "icon-holz.png", from: "Arbeit im Holzfällerlager" },
-      { id: "erz", name: "Erz", icon: "icon-erz.png", from: "Arbeit im Erzsteinbruch" },
-    ];
+    if (!prodDefs.length) {
+      storageList.append(el("p", "storage-empty", "Noch keine Tier-Produkte."));
+      return;
+    }
     for (const pr of prodDefs) {
       const meta = metaOf(pr.animal);
-      rows.push({ id: pr.id, name: pr.name, icon: pr.icon, from: "von " + (meta ? meta.name : pr.animal), desc: pr.desc || "" });
-    }
-    for (const r of rows) {
-      const n = resources[r.id] || 0;
+      const n = resources[pr.id] || 0;
       const row = el("div", "work-row storage-row" + (n > 0 ? " has-item" : ""));
-      row.dataset.item = r.id;
+      row.dataset.item = pr.id;
       const thumb = el("div", "work-row__thumb storage-row__thumb");
       const im = document.createElement("img");
-      im.src = BASE + r.icon;
+      im.src = BASE + pr.icon;
       im.alt = "";
       im.width = 32;
       im.height = 32;
       thumb.append(im);
       const who = el("div", "work-row__who");
-      who.append(el("span", "work-row__name", r.name), el("span", "work-row__meta", r.from));
-      if (r.desc) who.title = r.desc;
+      who.append(el("span", "work-row__name", pr.name), el("span", "work-row__meta", "von " + (meta ? meta.name : pr.animal)));
+      if (pr.desc) who.title = pr.desc;
       const count = el("b", "storage-row__count", String(n));
       row.append(thumb, who, count);
       storageList.append(row);
@@ -6685,6 +6735,7 @@
   }
   function openMail() {
     if (!ready || !mailModal) return false;
+    if (houseOpen) closeHouseMenu(true);
     if (modalOpen) closeBookSilent();
     if (petOpen) { petOpen = false; petModal.hidden = true; currentPetId = null; }
     if (debugOpen) { debugOpen = false; debugModal.hidden = true; }
@@ -6727,7 +6778,7 @@
   function drawMailbox() {
     const m = mailboxDef();
     if (!mailboxImg || !m) return;
-    const quiet = modalOpen || petOpen || debugOpen || workOpen || penOpen || decoOpen || storageOpen || mailOpen || cityOpen;
+    const quiet = modalOpen || petOpen || houseOpen || debugOpen || workOpen || penOpen || decoOpen || storageOpen || mailOpen || cityOpen;
     ctx.imageSmoothingEnabled = false;
     if (mailboxHovered && !quiet) {
       ctx.save();
@@ -7305,7 +7356,7 @@
   }
   function editorPointerDown(ev) {
     if (!layoutEdit.open || !ready) return false;
-    if (modalOpen || petOpen || debugOpen || workOpen || cityOpen || penOpen || decoOpen || storageOpen || mailOpen) return false;
+    if (modalOpen || petOpen || houseOpen || debugOpen || workOpen || cityOpen || penOpen || decoOpen || storageOpen || mailOpen) return false;
     const beginCapture = () => { try { canvas.setPointerCapture(ev.pointerId); } catch (err) { /* synthetic */ } };
     if (sceneMode === "city") {
       dragGesture = { kind: "cityShift", pointerId: ev.pointerId, startX: ev.clientX, startY: ev.clientY, originX: cityShiftX, moved: false, editor: true };
@@ -7530,7 +7581,7 @@
   function drawProp(p) {
     const img = p.id === "shed" ? shedImg || propImgs[p.id] : propImgs[p.id];
     if (!img || (p.hidden && !(layoutEdit.open && p.id === "incubator"))) return;
-    const quiet = modalOpen || petOpen || debugOpen || workOpen || penOpen || decoOpen || storageOpen || mailOpen || cityOpen;
+    const quiet = modalOpen || petOpen || houseOpen || debugOpen || workOpen || penOpen || decoOpen || storageOpen || mailOpen || cityOpen;
     if (p.id === "shed" && shedHovered && !quiet) {
       drawShedHover();
       return;
@@ -7677,7 +7728,6 @@
       if (a.act === "sleep") drawSleepZ(a);
       else if (a.act === "special" && a.id === "sheep") drawBleat(a);
     }
-    drawSpeechBubble(); // Runde 28: Sprechblasen über den Tieren
     drawGemFlies();
     drawHearts();
     drawChips();
@@ -8035,6 +8085,122 @@
     petPets.textContent = n === 0 ? "Noch nicht gestreichelt." : n === 1 ? "1× gestreichelt." : n + "× gestreichelt.";
   }
 
+  // Runde 31: vier Ausrüstungsplätze (Kopf, Rücken, Körper, Füße) + scrollbares Inventar im Tier-Fenster
+  function renderPetGear() {
+    if (!currentPetId || !petGearSlotsEl) return;
+    const order = { hat: 0, saddle: 1, belt: 2, shoes: 3 };
+    const slots = ["hat", "saddle", "belt", "shoes"];
+    petGearSlotsEl.textContent = "";
+    for (const slot of slots) {
+      const def = gearInSlot(currentPetId, slot);
+      const cell = el("div", "gear-slot" + (def ? " is-filled" : ""));
+      cell.dataset.slot = slot;
+      cell.tabIndex = 0;
+      cell.setAttribute("role", "button");
+      cell.setAttribute("aria-label", (GEAR_SLOT_WORD[slot] || slot) + " (" + (slot === "hat" ? "Kopf" : slot === "saddle" ? "Rücken" : slot === "belt" ? "Körper" : "Füße") + "): " + (def ? def.name + " – antippen zum Ablegen" : "leer – Ausrüstung hierher ziehen"));
+      if (def) {
+        const dot = el("span", "gear-dot");
+        dot.style.background = (def.col && def.col.a) || "#c9b38a";
+        dot.style.borderColor = (def.col && def.col.c) || "#3a2a2c";
+        const nm = el("b", "gear-slot__name", def.name);
+        cell.append(dot, nm, el("span", "gear-slot__kind", (GEAR_SLOT_WORD[slot] || "") + " · " + (slot === "hat" ? "Kopf" : slot === "saddle" ? "Rücken" : slot === "belt" ? "Körper" : "Füße")));
+      } else {
+        const im = document.createElement("img");
+        im.src = BASE + "icon-gear-" + slot + ".png";
+        im.alt = "";
+        im.width = 30;
+        im.height = 30;
+        im.draggable = false;
+        cell.append(im, el("span", "gear-slot__kind", (GEAR_SLOT_WORD[slot] || "") + " · " + (slot === "hat" ? "Kopf" : slot === "saddle" ? "Rücken" : slot === "belt" ? "Körper" : "Füße")));
+      }
+      cell.addEventListener("click", () => {
+        if (!def) return;
+        equipGear(def.id, false);
+        refreshGearUi();
+      });
+      cell.addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); cell.click(); }
+      });
+      cell.addEventListener("dragover", (ev) => {
+        if (!dragGearId) return;
+        ev.preventDefault();
+        if (ev.dataTransfer) ev.dataTransfer.dropEffect = "move";
+        cell.classList.add("is-over");
+      });
+      cell.addEventListener("dragleave", () => cell.classList.remove("is-over"));
+      cell.addEventListener("drop", (ev) => {
+        ev.preventDefault();
+        cell.classList.remove("is-over");
+        let id = dragGearId;
+        if (!id && ev.dataTransfer) { try { id = ev.dataTransfer.getData("text/plain"); } catch (err) { id = ""; } }
+        dragGearId = null;
+        const d = gearDef(id);
+        if (d && d.animal === currentPetId && d.slot === slot) {
+          equipGear(id, true);
+          refreshGearUi();
+        }
+      });
+      petGearSlotsEl.append(cell);
+    }
+    if (!petGearInvEl) return;
+    petGearInvEl.textContent = "";
+    const items = owned.gear.map(gearDef).filter((d) => d && d.animal === currentPetId);
+    items.sort((a, b) => order[a.slot] - order[b.slot] || a.name.localeCompare(b.name, "de"));
+    if (petGearCountEl) petGearCountEl.textContent = items.length ? items.length + (items.length === 1 ? " Teil" : " Teile") : "leer";
+    if (!items.length) {
+      petGearInvEl.append(el("p", "gear-empty", "Noch keine Ausrüstung für dieses Tier. Beim Sattler in Moosstadt bekommst du Hüte, Sattelgeschirre, Gürtel und Schuhe."));
+      return;
+    }
+    for (const item of items) {
+      const cur = gearInSlot(currentPetId, item.slot);
+      const equipped = !!cur && cur.id === item.id;
+      const row = el("div", "gear-item" + (equipped ? " is-equipped" : ""));
+      row.draggable = true;
+      row.dataset.gear = item.id;
+      row.dataset.slot = item.slot;
+      row.tabIndex = 0;
+      row.setAttribute("role", "button");
+      row.setAttribute("aria-label", item.name + " (" + (GEAR_SLOT_WORD[item.slot] || item.slot) + ") – " + (equipped ? "ausgerüstet, antippen zum Ablegen" : "antippen zum Anlegen oder in den Platz ziehen"));
+      const dot = el("span", "gear-dot");
+      dot.style.background = (item.col && item.col.a) || "#c9b38a";
+      dot.style.borderColor = (item.col && item.col.c) || "#3a2a2c";
+      const txt = el("span", "gear-item__text");
+      txt.append(el("b", "gear-item__name", item.name), el("span", "gear-item__meta", (GEAR_SLOT_WORD[item.slot] || item.slot) + " · " + gearFxText(item.fx)));
+      row.append(dot, txt, el("span", "gear-item__state", equipped ? "dran" : "anlegen"));
+      const activate = () => {
+        if (equipped) equipGear(item.id, false);
+        else equipGear(item.id, true);
+        refreshGearUi();
+      };
+      row.addEventListener("click", activate);
+      row.addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); activate(); }
+      });
+      row.addEventListener("dragstart", (ev) => {
+        dragGearId = item.id;
+        row.classList.add("is-dragging");
+        if (ev.dataTransfer) {
+          ev.dataTransfer.effectAllowed = "move";
+          try { ev.dataTransfer.setData("text/plain", item.id); } catch (err) { /* still */ }
+        }
+      });
+      row.addEventListener("dragend", () => {
+        dragGearId = null;
+        row.classList.remove("is-dragging");
+        for (const n of petGearSlotsEl.querySelectorAll(".is-over")) n.classList.remove("is-over");
+      });
+      petGearInvEl.append(row);
+    }
+  }
+
+  function refreshGearUi() {
+    if (petOpen) renderPetGear();
+    if (petOpen) drawPetCanvas();
+    if (houseOpen) renderHouseMenu();
+    if (cityOpen) renderCityPlace();
+    redrawNow();
+  }
+
   function renderPet() {
     if (!currentPetId) return;
     const meta = metaOf(currentPetId);
@@ -8076,6 +8242,7 @@
     }
     const jd = JOBS.find((j) => j.id === cur);
     petJobHint.textContent = "Aktuell: " + jd.label + " – " + jd.hint;
+    renderPetGear();
   }
 
   function petAnimal() {
@@ -8097,8 +8264,127 @@
     renderStats();
   }
 
+  /* ---------- Runde 31: Haus-Menü (Spielername, Einstellungen, Charakter-Platzhalter, Inventar) ---------- */
+  function loadPlayerName() {
+    try {
+      const raw = localStorage.getItem(PLAYER_NAME_KEY);
+      if (!raw) { playerName = ""; return playerName; }
+      const p = JSON.parse(raw);
+      playerName = p && typeof p.name === "string" ? p.name.slice(0, 20) : "";
+    } catch (err) {
+      playerName = "";
+    }
+    return playerName;
+  }
+  function savePlayerName(name) {
+    playerName = String(name == null ? "" : name).trim().slice(0, 20);
+    try {
+      localStorage.setItem(PLAYER_NAME_KEY, JSON.stringify({ name: playerName }));
+    } catch (err) { /* still */ }
+    return playerName;
+  }
+  function renderHouseInventory() {
+    if (!houseInventoryEl) return;
+    houseInventoryEl.textContent = "";
+    const all = cityCatalogue().gear;
+    const items = owned.gear.map(gearDef).filter(Boolean);
+    if (houseInvCountEl) houseInvCountEl.textContent = items.length + " von " + all.length + " Teilen";
+    if (!items.length) {
+      houseInventoryEl.append(el("p", "house-empty", "Noch keine Tier-Ausrüstung. Beim Sattler in Moosstadt gibt es Hüte, Sattelgeschirre, Gürtel und Schuhe für deine Tiere."));
+      return;
+    }
+    const slotOrder = { hat: 0, saddle: 1, belt: 2, shoes: 3 };
+    items.sort((a, b) => a.animal.localeCompare(b.animal) || (slotOrder[a.slot] - slotOrder[b.slot]) || a.name.localeCompare(b.name, "de"));
+    for (const item of items) {
+      const meta = metaOf(item.animal);
+      const eq = gearInSlot(item.animal, item.slot);
+      const on = !!eq && eq.id === item.id;
+      const row = el("div", "house-inv__row" + (on ? " is-equipped" : ""));
+      row.dataset.gear = item.id;
+      const dot = el("span", "gear-dot");
+      dot.style.background = (item.col && item.col.a) || "#c9b38a";
+      dot.style.borderColor = (item.col && item.col.c) || "#3a2a2c";
+      const txt = el("span", "house-inv__text");
+      txt.append(el("b", "house-inv__name", item.name), el("span", "house-inv__meta", (meta ? meta.name : item.animal) + " · " + (GEAR_SLOT_WORD[item.slot] || item.slot)));
+      row.append(dot, txt, el("span", "house-inv__state" + (on ? " is-on" : ""), on ? "angelegt" : "im Inventar"));
+      houseInventoryEl.append(row);
+    }
+  }
+  function renderHouseMenu() {
+    if (housePlayerInput && document.activeElement !== housePlayerInput) housePlayerInput.value = playerName;
+    if (houseNameNote && !houseNameNote.dataset.keep) houseNameNote.textContent = playerName ? "Dein Name: " + playerName : "Noch kein Name gespeichert.";
+    renderHouseInventory();
+  }
+  function openHouseMenu() {
+    if (!houseModal || !ready) return false;
+    if (modalOpen) closeBookSilent();
+    if (petOpen) { petOpen = false; petModal.hidden = true; currentPetId = null; }
+    if (debugOpen) { debugOpen = false; debugModal.hidden = true; }
+    if (workOpen) closeWorkSilent();
+    if (mailOpen) closeMail(true);
+    if (storageOpen) closeStorage(true);
+    if (decoOpen) { decoOpen = false; if (decoModal) decoModal.hidden = true; }
+    if (penOpen) closePenSilent();
+    if (cityOpen) closeCityPlace(true);
+    if (settingsOpen) closeSettings(false);
+    hoveredId = null;
+    hoveredHare = null;
+    shedHovered = false;
+    gateHovered = false;
+    penHovered = false;
+    crateHovered = false;
+    storageHover = false;
+    canvas.style.cursor = "default";
+    loadPlayerName();
+    if (houseNameNote) delete houseNameNote.dataset.keep;
+    houseOpen = true;
+    houseModal.hidden = false;
+    syncBodyLock();
+    renderHouseMenu();
+    const closeBtn = houseModal.querySelector(".modal__close");
+    if (closeBtn) closeBtn.focus({ preventScroll: true });
+    return true;
+  }
+  function closeHouseMenu(silent) {
+    if (!houseOpen) return;
+    houseOpen = false;
+    if (houseModal) houseModal.hidden = true;
+    if (!silent) {
+      syncBodyLock();
+      redrawNow();
+    }
+  }
+  function doSavePlayerName() {
+    if (!housePlayerInput) return;
+    const nm = savePlayerName(housePlayerInput.value);
+    if (housePlayerInput) housePlayerInput.value = nm;
+    if (houseNameNote) {
+      houseNameNote.textContent = nm ? "Gespeichert: " + nm : "Name gelöscht.";
+      houseNameNote.dataset.keep = "1";
+    }
+    renderHouseInventory();
+  }
+  function hookHouseUi() {
+    if (!houseModal) return;
+    houseModal.querySelectorAll("[data-close-house]").forEach((n) => n.addEventListener("click", () => closeHouseMenu(false)));
+    if (houseNameSave) houseNameSave.addEventListener("click", doSavePlayerName);
+    if (housePlayerInput) {
+      housePlayerInput.addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter") { ev.preventDefault(); doSavePlayerName(); }
+      });
+      housePlayerInput.addEventListener("input", () => {
+        if (houseNameNote) delete houseNameNote.dataset.keep;
+      });
+    }
+    if (houseOpenSettings) houseOpenSettings.addEventListener("click", () => {
+      if (houseOpen) { closeHouseMenu(true); syncBodyLock(); }
+      openSettings();
+    });
+  }
+  hookHouseUi();
+
   function syncBodyLock() {
-    document.body.classList.toggle("modal-open", modalOpen || petOpen || debugOpen || workOpen || cityOpen || penOpen || decoOpen || storageOpen || mailOpen || run.active);
+    document.body.classList.toggle("modal-open", modalOpen || petOpen || houseOpen || debugOpen || workOpen || cityOpen || penOpen || decoOpen || storageOpen || mailOpen || run.active);
   }
 
   /* ============================================================
@@ -8338,6 +8624,7 @@
 
   function openPen() {
     if (!ready || !penModal) return false;
+    if (houseOpen) closeHouseMenu(true);
     if (modalOpen) closeBookSilent();
     if (petOpen) {
       petOpen = false;
@@ -8458,9 +8745,12 @@
     if (!st) return;
     if (workTitle) workTitle.textContent = st.name;
     if (workHint) {
+      ensureRawDay();
+      const todayN = rawDaily[st.res] || 0;
+      const rawTail = " Etwa alle " + RAW_YIELD_SEC + " Arbeitssekunden pro Tier gibt es +1 " + st.resName + ". Jede Außenstelle sammelt höchstens " + RAW_DAILY_LIMIT + " Rohstoffe pro Tag (heute " + todayN + "/" + RAW_DAILY_LIMIT + "). Der Rohstoff liegt separat von den Tier-Produkten und kann bis 999.999 wachsen. Maximal 2 Tiere pro Station.";
       workHint.textContent = st.kind === "wood"
-        ? "Mit der Axt wird auf dem Hackklotz Holz gespalten. Sind zwei Tiere hier, legt das linke Tier den Stamm auf und das rechte Tier spaltet ihn. Ein einzelnes Tier macht beides nacheinander. Bei jedem Hieb gibt es +1 Holz. Maximal 2 Tiere pro Station."
-        : "Die Tiere schlagen mit einer Spitzhacke " + (st.id === "ore" ? "Erz" : "Steine") + " aus dem Fels. Bei jedem Treffer gibt es +1 " + st.resName + ", Brocken fliegen und eine Zahl steigt auf. Maximal 2 Tiere pro Station.";
+        ? "Mit der Axt wird auf dem Hackklotz Holz gespalten. Sind zwei Tiere hier, legt das linke Tier den Stamm auf und das rechte Tier spaltet ihn. Ein einzelnes Tier macht beides nacheinander. Bei jedem Hieb fliegen Späne." + rawTail
+        : "Die Tiere schlagen mit einer Spitzhacke " + (st.id === "ore" ? "Erz" : "Steine") + " aus dem Fels. Bei jedem Treffer fliegen Brocken." + rawTail;
     }
     workCards = [];
     const list = assignments[st.id] || [];
@@ -8565,6 +8855,7 @@
 
   function openWork(stId) {
     if (!ready || !stationById(stId) || !workModal) return;
+    if (houseOpen) closeHouseMenu(true);
     if (modalOpen) closeBookSilent();
     if (petOpen) {
       petOpen = false;
@@ -8918,6 +9209,7 @@
 
   function openPet(id) {
     if (!ready || !TENTATIVE.pet || !metaOf(id)) return;
+    if (houseOpen) closeHouseMenu(true);
     if (workOpen) closeWorkSilent();
     if (penOpen) closePenSilent();
     if (mailOpen) closeMail(true);
@@ -8956,6 +9248,7 @@
   // startPage: 0 = Einband mit Inhalt, 1..11 = Tier-Seite
   function openModal(startPage) {
     if (!ready) return;
+    if (houseOpen) closeHouseMenu(true);
     if (workOpen) closeWorkSilent();
     if (penOpen) closePenSilent();
     if (mailOpen) closeMail(true);
@@ -9074,7 +9367,7 @@
 
   // pointer feedback on the farm: animal glow, Deko, Kiste, Gebäude, Laternen, hare hover or the two open gates
   function updateHover(pt) {
-    const blocked = modalOpen || petOpen || debugOpen || workOpen || penOpen || decoOpen || storageOpen || mailOpen || cityOpen;
+    const blocked = modalOpen || petOpen || houseOpen || debugOpen || workOpen || penOpen || decoOpen || storageOpen || mailOpen || cityOpen;
     if (sceneMode !== "farm" || blocked) {
       hoveredId = null; hoveredHare = null; shedHovered = false; gateHovered = false; cityGateHovered = false; penHovered = false; decoHover = null; crateHovered = false; lampHover = null; hoverStorage = false; incubatorHover = false; mailboxHovered = false;
       canvas.style.cursor = "default";
@@ -9248,7 +9541,7 @@
       skipDrive();
       return;
     }
-    if (modalOpen || petOpen || debugOpen || workOpen || cityOpen || penOpen || decoOpen || storageOpen || mailOpen) return;
+    if (modalOpen || petOpen || houseOpen || debugOpen || workOpen || cityOpen || penOpen || decoOpen || storageOpen || mailOpen) return;
     if (ev.pointerType === "mouse" && ev.button !== 0) return;
     // Runde 22: In der Layout-Werkstatt gehen Klicks an den Editor (Objekte ziehen, Stadt schieben, setzen)
     if (layoutEdit.open && editorPointerDown(ev)) return;
@@ -9474,7 +9767,7 @@
   }
 
   canvas.addEventListener("mousemove", (ev) => {
-    if (modalOpen || petOpen || debugOpen || workOpen || penOpen || decoOpen || storageOpen || mailOpen || cityOpen) return;
+    if (modalOpen || petOpen || houseOpen || debugOpen || workOpen || penOpen || decoOpen || storageOpen || mailOpen || cityOpen) return;
     if (layoutEdit.open) {
       // Runde 22: In der Layout-Werkstatt kein Tier-Hover, sondern Editor-Zeiger
       clearHoverAll();
@@ -9750,15 +10043,10 @@
     syncMusicUi();
   }
 
-  /* ---------- Runde 28: Einstellungsmenü (Sprechblasen, Musik, Soundeffekte) ---------- */
+  /* ---------- Runde 28/31: Einstellungsmenü (Musik, Soundeffekte) ---------- */
   function syncSettingsUi() {
     const M = musicApi();
     const ms = M && M.state ? M.state() : null;
-    if (settingsBubblesBtn) {
-      settingsBubblesBtn.textContent = uiSettings.bubbles ? "An" : "Aus";
-      settingsBubblesBtn.setAttribute("aria-checked", uiSettings.bubbles ? "true" : "false");
-      settingsBubblesBtn.classList.toggle("is-on", uiSettings.bubbles);
-    }
     if (settingsMusicRange) settingsMusicRange.value = String(Math.round(uiSettings.music * 100));
     if (settingsSfxRange) settingsSfxRange.value = String(Math.round(uiSettings.sfx * 100));
     if (settingsMusicVal) settingsMusicVal.textContent = Math.round(uiSettings.music * 100) + " %" + (ms && ms.enabled === false ? " · aus" : "");
@@ -9775,6 +10063,10 @@
   function openSettings() {
     if (!settingsPanel || !settingsOpenBtn) return false;
     if (layoutEdit.open) closeLayoutEdit();
+    if (houseOpen) {
+      closeHouseMenu(true);
+      syncBodyLock();
+    }
     settingsOpen = true;
     updateSettingsPanel();
     return true;
@@ -9790,15 +10082,6 @@
     if (!settingsOpen) return false;
     closeSettings(true);
     return true;
-  }
-  function setBubblesEnabled(on) {
-    uiSettings.bubbles = !!on;
-    if (!uiSettings.bubbles) speech = null;
-    speechTimer = SPEECH_INTERVAL;
-    saveUiSettings();
-    syncSettingsUi();
-    redrawNow();
-    return uiSettings.bubbles;
   }
   function setMusicVolume(v) {
     uiSettings.music = clamp01(v, DEFAULT_UI_SETTINGS.music);
@@ -9822,7 +10105,6 @@
       else openSettings();
     });
     if (settingsCloseBtn) settingsCloseBtn.addEventListener("click", () => closeSettings(true));
-    if (settingsBubblesBtn) settingsBubblesBtn.addEventListener("click", () => setBubblesEnabled(!uiSettings.bubbles));
     if (settingsMusicRange) settingsMusicRange.addEventListener("input", () => setMusicVolume(Number(settingsMusicRange.value) / 100));
     if (settingsSfxRange) settingsSfxRange.addEventListener("input", () => setSfxVolume(Number(settingsSfxRange.value) / 100));
     document.addEventListener("pointerdown", (ev) => {
@@ -9976,7 +10258,8 @@
   }
   document.addEventListener("keydown", (ev) => {
     if (ev.key === "Escape") {
-      if (mailOpen) closeMail(false);
+      if (houseOpen) closeHouseMenu(false);
+      else if (mailOpen) closeMail(false);
       else if (storageOpen) closeStorage(false);
       else if (decoOpen) closeDeco();
       else if (cityOpen) closeCityPlace(false);
@@ -10344,7 +10627,7 @@
   // Die sechs Sprechblasen-Symbole aus Runde 28 als Wunsch- und Ereignisbilder
   function drawRunSymbol(canvas, symIdx) {
     if (!canvas) return;
-    const sym = SPEECH_SYMBOLS[symIdx] || SPEECH_SYMBOLS[0];
+    const sym = RUN_SYMBOLS[symIdx] || RUN_SYMBOLS[0];
     if (canvas.width !== 22) canvas.width = 22;
     if (canvas.height !== 22) canvas.height = 22;
     const g = canvas.getContext("2d");
@@ -10474,6 +10757,7 @@
   }
 
   function runCloseOtherModals() {
+    if (houseOpen) closeHouseMenu(true);
     if (modalOpen) closeBookSilent();
     if (petOpen) closePet();
     if (debugOpen) closeDebug();
@@ -10540,7 +10824,7 @@
     run.pendingNext = 0;
     run.nextNode = 0;
     run.playerX = RUN_PLAYER_X;
-    run.wishSym = Math.floor(Math.random() * SPEECH_SYMBOLS.length) % SPEECH_SYMBOLS.length;
+    run.wishSym = Math.floor(Math.random() * RUN_SYMBOLS.length) % RUN_SYMBOLS.length;
     run.choices = [];
     run.eventT = 0;
     run.specialCd = 0;
@@ -10937,10 +11221,10 @@
     return RUN_EVENT_DEFS.find((d) => d.sym === sym) || RUN_EVENT_DEFS[0];
   }
   function rollRunWish() {
-    run.wishSym = Math.floor(Math.random() * SPEECH_SYMBOLS.length) % SPEECH_SYMBOLS.length;
+    run.wishSym = Math.floor(Math.random() * RUN_SYMBOLS.length) % RUN_SYMBOLS.length;
   }
   function runMakeEventChoices() {
-    const all = SPEECH_SYMBOLS.map((_, i) => i);
+    const all = RUN_SYMBOLS.map((_, i) => i);
     const wish = run.wishSym;
     const others = all.filter((i) => i !== wish);
     const other = others[Math.floor(Math.random() * others.length) % others.length];
@@ -11165,21 +11449,40 @@
     let gems = gemsFromBag;
     let overflow = 0;
     const stored = {};
+    const storedRaw = {};
     let storedTotal = 0;
+    ensureRawDay();
     for (const key of Object.keys(bag.res)) {
       let n = bag.res[key] || 0;
       if (n <= 0) continue;
-      stored[key] = 0;
-      while (n > 0) {
-        if (storageFree() > 0) {
-          resources[key] = (resources[key] || 0) + 1;
-          stored[key] += 1;
-          storedTotal += 1;
-          n -= 1;
-        } else {
-          overflow += n;
-          gems += n;
-          n = 0;
+      if (RAW_KEYS.includes(key)) {
+        // Runde 31: Stein, Holz und Erz wandern ins separate Außenlager (bis 999.999)
+        const room = Math.max(0, RAW_MAX - (resources[key] || 0));
+        const take = Math.min(room, n);
+        if (take > 0) {
+          resources[key] = (resources[key] || 0) + take;
+          storedRaw[key] = take;
+          storedTotal += take;
+        }
+        const over = n - take;
+        if (over > 0) {
+          overflow += over;
+          gems += over;
+        }
+      } else {
+        // Tier-Produkte landen im Lager; Überlauf wird zu Edelsteinen
+        stored[key] = 0;
+        while (n > 0) {
+          if (storageFree() > 0) {
+            resources[key] = (resources[key] || 0) + 1;
+            stored[key] += 1;
+            storedTotal += 1;
+            n -= 1;
+          } else {
+            overflow += n;
+            gems += n;
+            n = 0;
+          }
         }
       }
       bag.res[key] = 0;
@@ -11192,7 +11495,8 @@
     gemsWallet += gems;
     updatePurse(gems > 0);
     updateHud();
-    return { gems, gemsFromBag, fromRations, overflow, stored, storedTotal, rationsAtEnd, eggReward: run.eggReward || null };
+    updateSiteTags();
+    return { gems, gemsFromBag, fromRations, overflow, stored, storedRaw, storedTotal, rationsAtEnd, eggReward: run.eggReward || null };
   }
   function finishRun(outcome) {
     if (!run.active || run.phase === "result") return false;
@@ -11222,7 +11526,7 @@
     const banked = run.banked || { gems: 0, storedTotal: 0, stored: {}, gemsFromBag: 0, fromRations: 0, overflow: 0 };
     const infos = {
       victory: { title: "Frostriese besiegt!", sub: "Der Wildpfad ist gemeistert. Alle acht Kämpfe und vier Begegnungen liegen hinter dir – die Beute ist gebucht." },
-      dead: { title: "Besiegt – Beute gesichert!", sub: "Dein Tier ruht sich aus. Alles aus dem Beutel ist trotzdem im Lager und in deinen Edelsteinen gelandet." },
+      dead: { title: "Besiegt – Beute gesichert!", sub: "Dein Tier ruht sich aus. Alles aus dem Beutel ist trotzdem im Lager bzw. Außenlager und in deinen Edelsteinen gelandet." },
       time: { title: "Die Abendglocke läutet", sub: "Die 4 Minuten sind um. Du kehrst mit dem zurück, was du eingesammelt hast." },
       quit: { title: "Run aufgegeben – Beute gesichert!", sub: "Du hast umgedreht. Der Beutel wird trotzdem komplett ausgezahlt." },
     };
@@ -11233,7 +11537,7 @@
       runResultGridEl.textContent = "";
       const cells = [
         ["Ruhm", "+" + run.renownEarned],
-        ["Beute im Lager", banked.storedTotal + " Teile"],
+        ["Beute gesamt", banked.storedTotal + " Teile"],
         ["Edelsteine", "+" + banked.gems],
         ["Dauer", runFormatDur(run.elapsed)],
         ["Gegner besiegt", run.defeated + "/" + RUN_FIGHT_TOTAL],
@@ -11252,7 +11556,12 @@
         const s = el("span", null, runResName(k) + " +" + banked.stored[k] + " (Lager)");
         runResultLootEl.append(s);
       }
-      if (banked.overflow > 0) runResultLootEl.append(el("span", null, "Lager voll: " + banked.overflow + " Teile → +" + banked.overflow + " Edelsteine"));
+      const rawKeys = Object.keys(banked.storedRaw || {}).filter((k) => banked.storedRaw[k] > 0);
+      for (const k of rawKeys) {
+        const s = el("span", null, runResName(k) + " +" + banked.storedRaw[k] + " (Außenlager)");
+        runResultLootEl.append(s);
+      }
+      if (banked.overflow > 0) runResultLootEl.append(el("span", null, "Überlauf (Lager voll oder Außenlager am Maximum): " + banked.overflow + " Teile → +" + banked.overflow + " Edelsteine"));
       if (banked.gemsFromBag > 0) runResultLootEl.append(el("span", null, "Beutel-Edelsteine +" + banked.gemsFromBag));
       if (banked.fromRations > 0) runResultLootEl.append(el("span", null, "Übrige Rationen: " + banked.fromRations + " → +" + banked.fromRations + " Edelsteine"));
       if (run.eggReward) runResultLootEl.append(el("span", null, "Boss-Bonus: " + run.eggReward));
@@ -11478,7 +11787,7 @@
     return runClipOf(meta, "idle");
   }
   function drawRunWishBubble(px, py, meta) {
-    const sym = SPEECH_SYMBOLS[run.wishSym];
+    const sym = RUN_SYMBOLS[run.wishSym];
     if (!sym || !meta) return;
     const S = SCALE;
     const bx = Math.round(px - 8 + Math.sin(run.animT * 2.6) * 1);
@@ -11647,7 +11956,7 @@
       bagCount: runBagCount(),
       renownEarned: run.renownEarned,
       wishSym: run.wishSym,
-      wishId: SPEECH_SYMBOLS[run.wishSym] ? SPEECH_SYMBOLS[run.wishSym].id : null,
+      wishId: RUN_SYMBOLS[run.wishSym] ? RUN_SYMBOLS[run.wishSym].id : null,
       choices: run.phase === "event" ? run.choices.slice() : [],
       eventT: Math.round(run.eventT * 10) / 10,
       eventTime: RUN_EVENT_TIME,
@@ -12049,6 +12358,7 @@
           return { ...resources };
         },
         storage() {
+          ensureRawDay();
           const p = props.find((q) => q.id === "storage");
           const inc = props.find((q) => q.id === "incubator");
           return {
@@ -12063,7 +12373,13 @@
             hover: hoverStorage,
             hud: resLagerEl ? resLagerEl.textContent : null,
             hudTitle: hudStorageEl ? hudStorageEl.title : null,
-            hudFull: !!(hudStorageEl && hudStorageEl.classList.contains("is-full")),
+            hudFull: false,
+            raw: { stein: resources.stein || 0, holz: resources.holz || 0, erz: resources.erz || 0 },
+            rawDaily: { ...rawDaily },
+            rawDailyLimit: RAW_DAILY_LIMIT,
+            rawYieldSec: RAW_YIELD_SEC,
+            rawMax: RAW_MAX,
+            rawYield: { ...rawYield },
             rows: storageList ? [...storageList.querySelectorAll(".storage-row")].map((r) => ({ id: r.dataset.item, count: (r.querySelector(".storage-row__count") || {}).textContent || "0" })) : [],
             meter: storageMeter ? storageMeter.textContent : "",
             hint: storageHint ? storageHint.textContent : "",
@@ -12241,12 +12557,16 @@
           return {
             state: hareState,
             timer: Number.isFinite(hareTimer) ? +hareTimer.toFixed(1) : null,
-            hint: hudHaresEl ? hudHaresEl.title : "",
+            hint: hudHaresEl ? hudHaresEl.getAttribute("aria-label") || "" : "",
+            hintTitle: hudHaresEl ? hudHaresEl.getAttribute("title") : null,
+            hintLabel: hudHaresEl ? hudHaresEl.getAttribute("aria-label") || "" : "",
+            hintVisible: hudHaresEl ? !hudHaresEl.hidden : false,
+            hintClassHere: !!(hudHaresEl && hudHaresEl.classList.contains("is-here")),
             quickLeft: hareQuickLeft,
             scheduled: hareScheduled,
             nominalIn: +Math.max(0, hareNominalAt - elapsed).toFixed(1),
             visits: hareVisits,
-            here: !!(hudHaresEl && hudHaresEl.classList.contains("is-here")),
+            here: hareState !== "away",
             gemsCollected,
             wallet: gemsWallet,
             gemValue: GEM_VALUE,
@@ -12413,13 +12733,11 @@
           const M = musicApi();
           return {
             open: settingsOpen,
-            bubbles: uiSettings.bubbles,
             music: uiSettings.music,
             sfx: uiSettings.sfx,
             musicPct: Math.round(uiSettings.music * 100),
             sfxPct: Math.round(uiSettings.sfx * 100),
             panelHidden: settingsPanel ? settingsPanel.hidden : null,
-            toggleText: settingsBubblesBtn ? settingsBubblesBtn.textContent : "",
             musicLabel: settingsMusicVal ? settingsMusicVal.textContent : "",
             sfxLabel: settingsSfxVal ? settingsSfxVal.textContent : "",
             musicState: M && M.state ? M.state() : null,
@@ -12433,30 +12751,8 @@
           closeSettings(false);
           return settingsOpen;
         },
-        bubbles() {
-          return {
-            enabled: uiSettings.bubbles,
-            timer: +speechTimer.toFixed(2),
-            lastId: speechLastId,
-            lastSym: speechLastSym,
-            lastLabel: speechLastSym >= 0 && SPEECH_SYMBOLS[speechLastSym] ? SPEECH_SYMBOLS[speechLastSym].label : null,
-            symbols: SPEECH_SYMBOLS.map((s) => s.id),
-            active: speech ? {
-              id: speech.id,
-              symbol: SPEECH_SYMBOLS[speech.sym].id,
-              label: SPEECH_SYMBOLS[speech.sym].label,
-              t: +speech.t.toFixed(2),
-              life: speech.life,
-            } : null,
-          };
-        },
-        bubbleNow() {
-          const b = triggerSpeechBubble();
-          redrawNow();
-          return b ? { id: b.id, symbol: SPEECH_SYMBOLS[b.sym].id, label: SPEECH_SYMBOLS[b.sym].label } : null;
-        },
-        setBubbles(v) {
-          return setBubblesEnabled(!!v);
+        runSymbols() {
+          return RUN_SYMBOLS.map((sym) => sym.id);
         },
         openCity(id) {
           return openCityPlace(id);
@@ -12773,9 +13069,73 @@
         },
         equip(id, on) {
           const ok = equipGear(id, on);
-          if (cityOpen) renderCityPlace();
-          redrawNow();
+          refreshGearUi();
           return ok;
+        },
+        house() {
+          return {
+            open: houseOpen,
+            hidden: houseModal ? houseModal.hidden : null,
+            playerName,
+            input: housePlayerInput ? housePlayerInput.value : "",
+            note: houseNameNote ? houseNameNote.textContent : "",
+            characterDisabled: !!(houseCharacterBtn && houseCharacterBtn.disabled),
+            invCount: houseInvCountEl ? houseInvCountEl.textContent : "",
+            invRows: houseInventoryEl ? [...houseInventoryEl.querySelectorAll(".house-inv__row")].map((r) => r.textContent) : [],
+            settingsOpen,
+          };
+        },
+        openHouse() {
+          return openHouseMenu();
+        },
+        closeHouse() {
+          closeHouseMenu(false);
+          return houseOpen;
+        },
+        setPlayerName(name) {
+          const n = savePlayerName(name);
+          if (houseNameNote) { houseNameNote.textContent = n ? "Gespeichert: " + n : "Name gelöscht."; houseNameNote.dataset.keep = "1"; }
+          loadPlayerName();
+          renderHouseMenu();
+          return n;
+        },
+        petGear() {
+          if (!currentPetId) return null;
+          const slots = ["hat", "saddle", "belt", "shoes"].map((slot) => {
+            const d = gearInSlot(currentPetId, slot);
+            return { slot, id: d ? d.id : null, name: d ? d.name : null, placeholder: BASE + "icon-gear-" + slot + ".png" };
+          });
+          const inv = petGearInvEl ? [...petGearInvEl.querySelectorAll(".gear-item")].map((r) => ({ id: r.dataset.gear, slot: r.dataset.slot, equipped: r.classList.contains("is-equipped") })) : [];
+          const self = {
+            id: currentPetId,
+            slots,
+            inventory: inv,
+            count: petGearCountEl ? petGearCountEl.textContent : "",
+            drop(gearId, slot) {
+              const d = gearDef(gearId);
+              if (!d || d.animal !== currentPetId || d.slot !== slot) return false;
+              if (!equipGear(gearId, true)) return false;
+              refreshGearUi();
+              return true;
+            },
+            click(gearId) {
+              if (!petGearInvEl) return false;
+              const row = petGearInvEl.querySelector('.gear-item[data-gear="' + gearId + '"]');
+              if (!row) return false;
+              row.click();
+              return true;
+            },
+            clickSlot(slot) {
+              if (!petGearSlotsEl) return false;
+              const cell = petGearSlotsEl.querySelector('.gear-slot[data-slot="' + slot + '"]');
+              if (!cell) return false;
+              cell.click();
+              return true;
+            },
+            placeholderIcons: petGearSlotsEl ? [...petGearSlotsEl.querySelectorAll(".gear-slot:not(.is-filled) img")].map((im) => im.getAttribute("src")) : [],
+            slotLabels: petGearSlotsEl ? [...petGearSlotsEl.querySelectorAll(".gear-slot")].map((c) => c.getAttribute("aria-label")) : [],
+          };
+          return self;
         },
         penShow(id) {
           togglePenShow(id);

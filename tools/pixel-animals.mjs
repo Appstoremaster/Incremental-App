@@ -59,7 +59,7 @@ function make(w, h, draw, outline = K, pose = { mode: "idle", f: 0 }) {
   const e = (cx, cy, rx, ry, hex, clip) => p.ellipse(cx, cy, rx, ry, C(hex), clip);
   const r = (x, y, ww, hh, hex) => p.rect(x, y, ww, hh, C(hex));
   const l = (x0, y0, x1, y1, hex, th = 1) => p.line(x0, y0, x1, y1, C(hex), th);
-  const s = (x, y, hex) => p.set(x, y, C(hex));
+  const s = (x, y, hex) => p.set(x + p.ox, y + p.oy, C(hex));
   draw({ p, e, r, l, s, A, after });
   p.outline(outline);
   for (const fn of post) fn({ p, e, r, l, s });
@@ -172,14 +172,14 @@ function eye(p, x, y, hex, blink, hl = "#ffffff") {
     return;
   }
   p.rect(Math.round(x), Math.round(y), 2, 2, C(hex));
-  p.set(Math.round(x), Math.round(y), C(hl));
+  p.rect(Math.round(x), Math.round(y), 1, 1, C(hl));
 }
 
 /* ============================================================
    1. Kuh – Starttier. Ruhige Beine, weicher Schwanz, Glocke.
    ============================================================ */
 function cow(pose) {
-  return make(60, 44, ({ p, e, r, l, s, A }) => {
+  return make(62, 44, ({ p, e, r, l, s, A }) => {
     const by = A.bob;
     const white = "#f3ecdb", whiteLight = "#fffaf0", whiteShade = "#d9ceb6";
     const brown = "#9c6a3d", brownLight = "#b88455", brownDark = "#7c512e";
@@ -455,7 +455,7 @@ function dog(pose) {
    4. Huhn – weißes Hofhuhn. Gute Beine bleiben, Kopf pickt im Idle.
    ============================================================ */
 function chicken(pose) {
-  return make(32, 30, ({ p, e, r, l, s, A }) => {
+  return make(34, 30, ({ p, e, r, l, s, A }) => {
     const by = A.bob;
     const f = A.f;
     const peck = A.mode === "idle" ? [0, 0, 1, 0][f] : 0; // little head dip in normal idle
@@ -523,7 +523,7 @@ function chicken(pose) {
    5. Schaf – flauschig, gleiche Beinlängen, runder Puschelschwanz.
    ============================================================ */
 function sheep(pose) {
-  return make(42, 36, ({ p, e, r, l, s, A }) => {
+  return make(45, 36, ({ p, e, r, l, s, A }) => {
     const by = A.bob;
     // Suffolk: white fleece, clean dark face and dark legs (no wool cap on the head)
     const wool = "#f6f0e2", light = "#fffaf0", shade = "#d8cfba", deep = "#c2b8a2";
@@ -619,7 +619,7 @@ function sheep(pose) {
    6. Schwein – Ringelschwanz aus einer weichen Kurve, gleiche Beine.
    ============================================================ */
 function pig(pose) {
-  return make(44, 34, ({ p, e, r, l, s, A }) => {
+  return make(47, 34, ({ p, e, r, l, s, A }) => {
     const by = A.bob;
     // Runde 15: schlanker Körper, klare Beine mit Hufen, weiche Schlappohren, kleine Ringelung am Schwanz.
     const pink = "#f4b8b4", light = "#fbd7d1", shade = "#e2a09c", deep = "#cd8a8d";
@@ -732,7 +732,7 @@ function pig(pose) {
    7. Alpaka – rarer Langhals mit weichem Vlies und blauem Band.
    ============================================================ */
 function alpaca(pose) {
-  return make(36, 46, ({ p, e, r, l, s, A }) => {
+  return make(38, 46, ({ p, e, r, l, s, A }) => {
     const by = A.bob;
     const wool = "#f3e6ca", light = "#fff7e3", shade = "#dccba8", deepWool = "#c7b48f";
     const face = "#ead7b3", faceShade = "#d4bd93", muzzle = "#f7ecd6", eyeC = "#3a2a1f";
@@ -937,7 +937,7 @@ function peacock(pose) {
    9. Moosrind – episch. Waldrind mit Moos, Pilzen, Klee und Geweih.
    ============================================================ */
 function mosscow(pose) {
-  return make(66, 48, ({ p, e, r, l, s, A }) => {
+  return make(70, 50, ({ p, e, r, l, s, A }) => {
     const by = A.bob;
     const moss = "#617b46", mossDark = "#475f35", mossLight = "#86a35a", mossHi = "#b2cd72";
     const underfur = "#6f5d3f", bark = "#d8c193", barkDark = "#a98a5d", hooves = "#3b3428", hoovesFar = "#2c271e";
@@ -1084,7 +1084,7 @@ function mosscow(pose) {
        Ziegenbart, Schlappohren und einem Glöckchen am Hals.
    ============================================================ */
 function goat(pose) {
-  return make(50, 38, ({ p, e, r, l, s, A }) => {
+  return make(54, 38, ({ p, e, r, l, s, A }) => {
     const by = A.bob;
     const coat = "#ece1cc", coatLight = "#fbf6e8", coatShade = "#d2c2a5", coatDeep = "#b7a586";
     const patch = "#a57c55", patchDark = "#86603e", patchLight = "#c39a70";
@@ -1315,7 +1315,7 @@ function horse(pose) {
    Streifen, weißem Bauch und weißer Schnauze, langer Ringelschwanz.
    ============================================================ */
 function tiger(pose) {
-  return make(64, 46, ({ p, e, r, l, s, A, after }) => {
+  return make(68, 46, ({ p, e, r, l, s, A, after }) => {
     const by = A.bob;
     // Runde 15: Tigermerkmale statt Katzengesicht – langer tiefer Körper, massive Schulter,
     // runder Kopf mit kurzer Schnauze, runde Ohren mit hellem Fleck, weiße Backenbart-Beule,
@@ -1488,12 +1488,12 @@ function tiger(pose) {
         const yy = y - by;
         const mx = (x - (hx + 5.0)) / 4.3, my = (yy - (hy + 3.4)) / 2.8;
         if (mx * mx + my * my <= 1) {
-          p.set(x, y, C(mx + my < -0.55 ? cream : mx + my > 0.55 ? creamShade : creamMid));
+          s(x, y, mx + my < -0.55 ? cream : mx + my > 0.55 ? creamShade : creamMid);
           continue;
         }
         const bx = (x - (hx - 1.0)) / 1.9, byy = (yy - (hy - 2.7)) / 0.75;
         const bx2 = (x - (hx + 4.4)) / 1.7, byy2 = (yy - (hy - 2.8)) / 0.7;
-        if (bx * bx + byy * byy <= 1 || bx2 * bx2 + byy2 * byy2 <= 1) p.set(x, y, C(cream));
+        if (bx * bx + byy * byy <= 1 || bx2 * bx2 + byy2 * byy2 <= 1) s(x, y, cream);
       }
     }
     const headStripe = (xTop, yTop, len, drift, w) => {
@@ -1501,7 +1501,7 @@ function tiger(pose) {
         const ww = k < len * 0.5 ? w : Math.max(1, w - 1);
         for (let dx = 0; dx < ww; dx++) {
           const px = Math.round(hx + xTop + drift * k + dx), py = Math.round(hy + yTop + k);
-          if (p.maskHas(headMask, px, py)) p.set(px, py, C(dark));
+          if (p.maskHas(headMask, px, py)) s(px, py, dark);
         }
       }
     };
@@ -1511,7 +1511,7 @@ function tiger(pose) {
     // dark cheek mark running back from the eye
     for (const [dx, dy, col] of [[-1.7, 1.4, dark], [-2.5, 1.0, dark], [-3.3, 0.8, dark], [-4.1, 0.9, dark], [-2.1, 3.4, dark], [-2.9, 3.2, dark], [-3.7, 3.3, dark]]) {
       const px = Math.round(hx + dx), py = Math.round(hy + dy + by);
-      if (p.maskHas(headMask, px, py)) p.set(px, py, C(col));
+      if (p.maskHas(headMask, px, py)) s(px, py, col);
     }
     // broad white cheek ruff sweeping back from the jaw, crossed by dark bars (Tigress cheeks)
     e(hx - 6.2, hy + 2.4 + by, 3.2, 2.8, cream);
@@ -1591,7 +1591,7 @@ const ACTIONS = {
   alpaca: { eat: { graze: true }, sleep: 8 },
   peacock: { eat: { peak: 10, dx: 4, waves: [0.45, 0.95, 1, 0.7], ms: 230 }, sleep: 6 },
   horse: { eat: { peak: 12, dx: 5 }, sleep: 9 },
-  mosscow: { eat: { peak: 9, dx: 3 }, sleep: 9 },
+  mosscow: { eat: { peak: 5, dx: 3 }, sleep: 9 },
   goat: { eat: { peak: 7, dx: 3 }, sleep: 7 },
   tiger: { eat: { peak: 10, dx: 3 }, sleep: 8 },
 };

@@ -502,8 +502,8 @@
       "w": 54,
       "h": 42,
       "baseY": 40,
-      "capacity": 60,
-      "rate": 1,
+      "capacity": 1440,
+      "rate": 0.016666666666666666,
       "x": 100,
       "y": 148
     },
@@ -713,7 +713,7 @@
         {
           "id": "zuggeschirr",
           "animal": "horse",
-          "slot": "harness",
+          "slot": "belt",
           "name": "Zuggeschirr",
           "desc": "Lederriemen mit rotem Zugband: mehr Ausdauer und Halt, etwas langsamer.",
           "price": 1,
@@ -766,7 +766,7 @@
         {
           "id": "kuhgeschirr",
           "animal": "cow",
-          "slot": "harness",
+          "slot": "belt",
           "name": "Kuhgeschirr",
           "desc": "Solides Zuggeschirr: mehr Ausdauer und Halt, ein wenig langsamer.",
           "price": 1,
@@ -784,7 +784,7 @@
         {
           "id": "lastenjoch",
           "animal": "cow",
-          "slot": "harness",
+          "slot": "belt",
           "name": "Lastenjoch",
           "desc": "Schweres Joch: viel Ausdauer und Leben, aber die Kuh kommt kaum vom Fleck.",
           "price": 2,
@@ -820,7 +820,7 @@
         {
           "id": "moosgeschirr",
           "animal": "mosscow",
-          "slot": "harness",
+          "slot": "belt",
           "name": "Moosgeschirr",
           "desc": "Geschirr mit Moosfell-Futter: sehr zäh und gesund, dafür schwerfällig.",
           "price": 1,
@@ -838,7 +838,7 @@
         {
           "id": "moosjoch",
           "animal": "mosscow",
-          "slot": "harness",
+          "slot": "belt",
           "name": "Moosjoch",
           "desc": "Wuchtiges Joch: Ausdauer und Leben satt, Angriff und Tempo leiden.",
           "price": 2,
@@ -875,7 +875,7 @@
         {
           "id": "tragegeschirr",
           "animal": "alpaca",
-          "slot": "harness",
+          "slot": "belt",
           "name": "Tragegeschirr",
           "desc": "Leichtes Tragegeschirr: hilft bei Ausdauer und Haltung, bremst etwas.",
           "price": 1,
@@ -893,7 +893,7 @@
         {
           "id": "lastengeschirr",
           "animal": "alpaca",
-          "slot": "harness",
+          "slot": "belt",
           "name": "Lastengeschirr",
           "desc": "Großes Lastengeschirr: viel Ausdauer und Leben, aber langsam.",
           "price": 2,
@@ -1000,7 +1000,7 @@
         {
           "id": "ziegengeschirr",
           "animal": "goat",
-          "slot": "harness",
+          "slot": "belt",
           "name": "Ziegengeschirr",
           "desc": "Lederriemen mit Glöckchen: ausdauernd und trittsicher, ein wenig langsamer.",
           "price": 1,
@@ -1035,7 +1035,7 @@
         {
           "id": "zughundgeschirr",
           "animal": "dog",
-          "slot": "harness",
+          "slot": "belt",
           "name": "Zughund-Geschirr",
           "desc": "Zuggeschirr mit Bauchriemen: ausdauernd und kampfstark, etwas langsamer.",
           "price": 1,
@@ -1053,7 +1053,7 @@
         {
           "id": "wachhundgeschirr",
           "animal": "dog",
-          "slot": "harness",
+          "slot": "belt",
           "name": "Wachhund-Geschirr",
           "desc": "Gepanzertes Geschirr: stark und zäh, aber unbeweglich.",
           "price": 2,
@@ -1089,7 +1089,7 @@
         {
           "id": "samtgeschirr",
           "animal": "cat",
-          "slot": "harness",
+          "slot": "belt",
           "name": "Samtgeschirr",
           "desc": "Schmales Samtgeschirr: flink und geschmeidig, aber schnell müde.",
           "price": 1,
@@ -1195,7 +1195,7 @@
         {
           "id": "jagdgeschirr",
           "animal": "tiger",
-          "slot": "harness",
+          "slot": "belt",
           "name": "Jagdgeschirr",
           "desc": "Wildes Jagdgeschirr: mehr Angriff und Tempo, aber kaum Schutz.",
           "price": 2,
@@ -1226,6 +1226,421 @@
             "speed": 2,
             "attack": 1,
             "defense": -1
+          }
+        },
+        {
+          "id": "hut-cow",
+          "animal": "cow",
+          "slot": "hat",
+          "name": "Strohhut",
+          "desc": "Breiter Strohhut: schützt Kopf und Nacken, drückt aber den Angriff.",
+          "price": 1,
+          "col": {
+            "a": "#d9b879",
+            "b": "#f0dca8",
+            "c": "#8a5f3c"
+          },
+          "fx": {
+            "defense": 1,
+            "health": 3,
+            "attack": -1
+          }
+        },
+        {
+          "id": "hut-cat",
+          "animal": "cat",
+          "slot": "hat",
+          "name": "Samtmütze",
+          "desc": "Weiche Samtmütze: flink und ausdauernd, aber kaum Schutz.",
+          "price": 1,
+          "col": {
+            "a": "#6e4b8e",
+            "b": "#c9a3e0",
+            "c": "#3f2a52"
+          },
+          "fx": {
+            "speed": 1,
+            "stamina": 1,
+            "defense": -1
+          }
+        },
+        {
+          "id": "hut-dog",
+          "animal": "dog",
+          "slot": "hat",
+          "name": "Wachmütze",
+          "desc": "Robuste Wachmütze: zäh und aufmerksam, etwas langsamer.",
+          "price": 1,
+          "col": {
+            "a": "#3f5a7a",
+            "b": "#c9483d",
+            "c": "#22354a"
+          },
+          "fx": {
+            "defense": 2,
+            "health": 2,
+            "speed": -1
+          }
+        },
+        {
+          "id": "hut-chicken",
+          "animal": "chicken",
+          "slot": "hat",
+          "name": "Federkrone",
+          "desc": "Leuchtende Federkrone: stärker und flinker, aber ungeschützt.",
+          "price": 1,
+          "col": {
+            "a": "#d9a13a",
+            "b": "#f6d56a",
+            "c": "#b0492f"
+          },
+          "fx": {
+            "attack": 1,
+            "speed": 1,
+            "defense": -1
+          }
+        },
+        {
+          "id": "hut-sheep",
+          "animal": "sheep",
+          "slot": "hat",
+          "name": "Wollmütze",
+          "desc": "Dicke Wollmütze: warm und gesund, dafür gemächlich.",
+          "price": 1,
+          "col": {
+            "a": "#ece1cc",
+            "b": "#fff7e3",
+            "c": "#8a6a4a"
+          },
+          "fx": {
+            "health": 4,
+            "defense": 1,
+            "speed": -2
+          }
+        },
+        {
+          "id": "hut-pig",
+          "animal": "pig",
+          "slot": "hat",
+          "name": "Matschhut",
+          "desc": "Wetterfester Matschhut: schützt vor Dreck, bremst den Angriff.",
+          "price": 1,
+          "col": {
+            "a": "#c99a4e",
+            "b": "#e8c268",
+            "c": "#6b4a30"
+          },
+          "fx": {
+            "defense": 2,
+            "stamina": 1,
+            "attack": -1
+          }
+        },
+        {
+          "id": "hut-alpaca",
+          "animal": "alpaca",
+          "slot": "hat",
+          "name": "Andenmütze",
+          "desc": "Bunte Andenmütze mit Bommel: ausdauernd und zäh, etwas langsam.",
+          "price": 1,
+          "col": {
+            "a": "#b0493d",
+            "b": "#3f8a7a",
+            "c": "#e8c268"
+          },
+          "fx": {
+            "stamina": 2,
+            "defense": 1,
+            "speed": -1
+          }
+        },
+        {
+          "id": "hut-peacock",
+          "animal": "peacock",
+          "slot": "hat",
+          "name": "Federdiadem",
+          "desc": "Schillerndes Federdiadem: angriffslustig und gesund, bremst etwas.",
+          "price": 2,
+          "col": {
+            "a": "#2f7f8a",
+            "b": "#9ad8d0",
+            "c": "#e8c268"
+          },
+          "fx": {
+            "attack": 2,
+            "health": 2,
+            "speed": -1
+          }
+        },
+        {
+          "id": "hut-horse",
+          "animal": "horse",
+          "slot": "hat",
+          "name": "Reitkappe",
+          "desc": "Schlanke Reitkappe: schnell und ausdauernd, aber wenig Schutz.",
+          "price": 1,
+          "col": {
+            "a": "#6b3a24",
+            "b": "#d89a3a",
+            "c": "#3a2418"
+          },
+          "fx": {
+            "speed": 2,
+            "stamina": 1,
+            "defense": -1
+          }
+        },
+        {
+          "id": "hut-mosscow",
+          "animal": "mosscow",
+          "slot": "hat",
+          "name": "Mooskrone",
+          "desc": "Schwere Mooskrone: sehr zäh und gesund, aber schwerfällig.",
+          "price": 2,
+          "col": {
+            "a": "#4f6a3a",
+            "b": "#9cc76a",
+            "c": "#c9a24a"
+          },
+          "fx": {
+            "defense": 2,
+            "health": 4,
+            "speed": -2
+          }
+        },
+        {
+          "id": "hut-tiger",
+          "animal": "tiger",
+          "slot": "hat",
+          "name": "Jagdhut",
+          "desc": "Wildlederner Jagdhut: Angriff und Tempo, dafür weniger Abwehr.",
+          "price": 2,
+          "col": {
+            "a": "#7a4a2a",
+            "b": "#e0a84a",
+            "c": "#3a2418"
+          },
+          "fx": {
+            "attack": 2,
+            "speed": 1,
+            "defense": -1
+          }
+        },
+        {
+          "id": "hut-goat",
+          "animal": "goat",
+          "slot": "hat",
+          "name": "Bergmütze",
+          "desc": "Trittsichere Bergmütze: flink und ausdauernd, etwas empfindlich.",
+          "price": 1,
+          "col": {
+            "a": "#7d8790",
+            "b": "#c9483d",
+            "c": "#3f474e"
+          },
+          "fx": {
+            "speed": 2,
+            "stamina": 1,
+            "health": -1
+          }
+        },
+        {
+          "id": "ruecken-cow",
+          "animal": "cow",
+          "slot": "saddle",
+          "name": "Rückendecke",
+          "desc": "Warme Rückendecke: zäh und gesund, ein wenig langsamer.",
+          "price": 1,
+          "col": {
+            "a": "#7a4a3a",
+            "b": "#d8b98a",
+            "c": "#4f2e22"
+          },
+          "fx": {
+            "defense": 1,
+            "health": 4,
+            "speed": -1
+          }
+        },
+        {
+          "id": "ruecken-cat",
+          "animal": "cat",
+          "slot": "saddle",
+          "name": "Rückentasche",
+          "desc": "Kleine Rückentasche: flink und angriffslustig, aber ungeschützt.",
+          "price": 1,
+          "col": {
+            "a": "#7a4a8a",
+            "b": "#e8c268",
+            "c": "#3f2a52"
+          },
+          "fx": {
+            "speed": 1,
+            "attack": 1,
+            "defense": -1
+          }
+        },
+        {
+          "id": "ruecken-dog",
+          "animal": "dog",
+          "slot": "saddle",
+          "name": "Packtaschen",
+          "desc": "Lederne Packtaschen: ausdauernd und zäh, dafür langsamer.",
+          "price": 1,
+          "col": {
+            "a": "#6b4a30",
+            "b": "#c9483d",
+            "c": "#3a2418"
+          },
+          "fx": {
+            "stamina": 2,
+            "defense": 1,
+            "speed": -1
+          }
+        },
+        {
+          "id": "ruecken-chicken",
+          "animal": "chicken",
+          "slot": "saddle",
+          "name": "Federrucksack",
+          "desc": "Leichter Federrucksack: gesund und zäh, aber schwerfällig.",
+          "price": 1,
+          "col": {
+            "a": "#5f7f96",
+            "b": "#e8f1f6",
+            "c": "#2f3f4a"
+          },
+          "fx": {
+            "health": 2,
+            "defense": 2,
+            "speed": -1
+          }
+        },
+        {
+          "id": "ruecken-sheep",
+          "animal": "sheep",
+          "slot": "saddle",
+          "name": "Wolltrage",
+          "desc": "Weiche Wolltrage: viel Leben und Schutz, bremst aber.",
+          "price": 1,
+          "col": {
+            "a": "#ece1cc",
+            "b": "#b0492f",
+            "c": "#8a6a4a"
+          },
+          "fx": {
+            "health": 4,
+            "defense": 1,
+            "speed": -2
+          }
+        },
+        {
+          "id": "ruecken-pig",
+          "animal": "pig",
+          "slot": "saddle",
+          "name": "Wühlsattel",
+          "desc": "Kräftiger Wühlsattel: stark und ausdauernd, etwas langsam.",
+          "price": 2,
+          "col": {
+            "a": "#8a4a3c",
+            "b": "#e8b89a",
+            "c": "#4a2a20"
+          },
+          "fx": {
+            "attack": 2,
+            "stamina": 2,
+            "speed": -1
+          }
+        },
+        {
+          "id": "ruecken-alpaca",
+          "animal": "alpaca",
+          "slot": "saddle",
+          "name": "Lastdecke",
+          "desc": "Schwere Lastdecke: viel Ausdauer und Leben, aber langsam.",
+          "price": 2,
+          "col": {
+            "a": "#3f6f8c",
+            "b": "#e8c268",
+            "c": "#24465a"
+          },
+          "fx": {
+            "stamina": 3,
+            "health": 3,
+            "speed": -2
+          }
+        },
+        {
+          "id": "ruecken-peacock",
+          "animal": "peacock",
+          "slot": "saddle",
+          "name": "Federbaldachin",
+          "desc": "Leuchtender Federbaldachin: wehrhaft und stark, bremst etwas.",
+          "price": 2,
+          "col": {
+            "a": "#2f7f8a",
+            "b": "#e8c268",
+            "c": "#1f4a50"
+          },
+          "fx": {
+            "attack": 1,
+            "defense": 2,
+            "speed": -1
+          }
+        },
+        {
+          "id": "ruecken-mosscow",
+          "animal": "mosscow",
+          "slot": "saddle",
+          "name": "Moossattel",
+          "desc": "Moosbewachsener Sattel: sehr zäh und gesund, schwerfällig.",
+          "price": 2,
+          "col": {
+            "a": "#4f6a3a",
+            "b": "#b7cf8a",
+            "c": "#2e3f24"
+          },
+          "fx": {
+            "defense": 2,
+            "health": 5,
+            "speed": -2
+          }
+        },
+        {
+          "id": "ruecken-tiger",
+          "animal": "tiger",
+          "slot": "saddle",
+          "name": "Kampfdecke",
+          "desc": "Strapazierfähige Kampfdecke: schnell und stark, kostet Ausdauer.",
+          "price": 2,
+          "col": {
+            "a": "#7a3a2a",
+            "b": "#e0a84a",
+            "c": "#3a2418"
+          },
+          "fx": {
+            "attack": 1,
+            "speed": 2,
+            "defense": 1,
+            "stamina": -1
+          }
+        },
+        {
+          "id": "ruecken-goat",
+          "animal": "goat",
+          "slot": "saddle",
+          "name": "Saumsattel",
+          "desc": "Leichter Saumsattel: ausdauernd und gesund, etwas langsamer.",
+          "price": 1,
+          "col": {
+            "a": "#6b4a30",
+            "b": "#d8b04a",
+            "c": "#3a2a1c"
+          },
+          "fx": {
+            "stamina": 2,
+            "health": 2,
+            "speed": -1
           }
         }
       ],
@@ -1490,7 +1905,7 @@
       },
       "defaultJob": "rest",
       "sheet": "animals/cow.png",
-      "frameW": 60,
+      "frameW": 62,
       "frameH": 44,
       "idle": {
         "start": 0,
@@ -1723,7 +2138,7 @@
       },
       "defaultJob": "work",
       "sheet": "animals/chicken.png",
-      "frameW": 32,
+      "frameW": 34,
       "frameH": 30,
       "idle": {
         "start": 0,
@@ -1798,7 +2213,7 @@
       },
       "defaultJob": "rest",
       "sheet": "animals/sheep.png",
-      "frameW": 42,
+      "frameW": 45,
       "frameH": 36,
       "idle": {
         "start": 0,
@@ -1877,7 +2292,7 @@
       },
       "defaultJob": "work",
       "sheet": "animals/pig.png",
-      "frameW": 44,
+      "frameW": 47,
       "frameH": 34,
       "idle": {
         "start": 0,
@@ -1924,7 +2339,7 @@
       "shadowW": 33,
       "ext": {
         "left": 18,
-        "right": 24
+        "right": 26
       },
       "radius": 13,
       "start": {
@@ -1956,7 +2371,7 @@
       },
       "defaultJob": "rest",
       "sheet": "animals/alpaca.png",
-      "frameW": 36,
+      "frameW": 38,
       "frameH": 46,
       "idle": {
         "start": 0,
@@ -1999,7 +2414,7 @@
       "shadowW": 27,
       "ext": {
         "left": 17,
-        "right": 16
+        "right": 17
       },
       "radius": 10,
       "start": {
@@ -2074,7 +2489,7 @@
       "shadowW": 28,
       "ext": {
         "left": 24,
-        "right": 24
+        "right": 25
       },
       "radius": 12,
       "start": {
@@ -2149,7 +2564,7 @@
       "shadowW": 34,
       "ext": {
         "left": 26,
-        "right": 41
+        "right": 42
       },
       "radius": 16,
       "start": {
@@ -2181,8 +2596,8 @@
       },
       "defaultJob": "rest",
       "sheet": "animals/mosscow.png",
-      "frameW": 66,
-      "frameH": 48,
+      "frameW": 70,
+      "frameH": 50,
       "idle": {
         "start": 0,
         "count": 4,
@@ -2219,12 +2634,12 @@
         "count": 6,
         "ms": 170
       },
-      "axisX": 0.5,
-      "footY": 46,
-      "shadowW": 14,
+      "axisX": 29.5,
+      "footY": 43,
+      "shadowW": 34,
       "ext": {
-        "left": 4,
-        "right": 66
+        "left": 26,
+        "right": 40
       },
       "radius": 16,
       "start": {
@@ -2256,7 +2671,7 @@
       },
       "defaultJob": "work",
       "sheet": "animals/tiger.png",
-      "frameW": 64,
+      "frameW": 68,
       "frameH": 46,
       "idle": {
         "start": 0,
@@ -2299,7 +2714,7 @@
       "shadowW": 47,
       "ext": {
         "left": 28,
-        "right": 36
+        "right": 39
       },
       "radius": 17,
       "start": {
@@ -2331,7 +2746,7 @@
       },
       "defaultJob": "rest",
       "sheet": "animals/goat.png",
-      "frameW": 50,
+      "frameW": 54,
       "frameH": 38,
       "idle": {
         "start": 0,
@@ -2374,7 +2789,7 @@
       "shadowW": 29,
       "ext": {
         "left": 22,
-        "right": 25
+        "right": 27
       },
       "radius": 11,
       "start": {

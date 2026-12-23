@@ -5712,3 +5712,342 @@ body.game-mode .stage__settings-btn { right: calc(6px + env(safe-area-inset-righ
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+/* ============================================================
+   Runde 31: schlichtes Hasensymbol, Lager ohne „voll“,
+   vier Ausrüstungsplätze + Inventar, Haus-Menü
+   ============================================================ */
+.hud__hares {
+  padding: 1px 2px;
+  background: transparent;
+  box-shadow: none;
+  cursor: default;
+}
+.hud__hares[hidden] { display: none !important; }
+.hud__hares img {
+  width: 24px;
+  height: auto;
+  filter: none;
+}
+.hud__hares.is-here img { filter: none; }
+.hud__item--storage.is-full {
+  background: inherit;
+  box-shadow: none;
+}
+.hud__item--storage.is-full b { color: inherit; }
+
+/* Tier-Fenster: linke Spalte mit Idle-Bild, vier Slots und Inventar */
+.pet__left {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  max-width: 360px;
+}
+.pet__gear {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid #e0d2b6;
+  border-radius: 14px;
+  background: #fbf5e6;
+}
+.pet__gear .pet__sub { margin-top: 0; }
+.pet__gear-hint {
+  margin-left: 6px;
+  font-size: 0.58rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  color: #6b5a44;
+}
+.pet__gear-count {
+  margin-left: 6px;
+  font-size: 0.6rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  color: #6b5a44;
+}
+.gear-slots {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 7px;
+}
+.gear-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 3px;
+  min-height: 82px;
+  padding: 7px 3px 5px;
+  border: 2px dashed #bdae92;
+  border-radius: 12px;
+  background: #f4ecda;
+  color: #4a3622;
+  cursor: pointer;
+  text-align: center;
+  transition: border-color 0.12s, background 0.12s, transform 0.12s;
+}
+.gear-slot img {
+  display: block;
+  width: 30px;
+  height: 30px;
+  image-rendering: pixelated;
+  filter: grayscale(1);
+  opacity: 0.55;
+  pointer-events: none;
+}
+.gear-slot .gear-dot { margin-top: 3px; }
+.gear-slot__name {
+  font-size: 0.64rem;
+  line-height: 1.1;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.gear-slot__kind {
+  font-size: 0.56rem;
+  line-height: 1.15;
+  color: #6b5a44;
+  font-weight: 600;
+}
+.gear-slot.is-filled {
+  border-style: solid;
+  border-color: #86a273;
+  background: #e8f0dc;
+}
+.gear-slot.is-over {
+  border-color: #4f7a42;
+  background: #dcebc9;
+  transform: translateY(-1px);
+  box-shadow: inset 0 0 0 2px rgba(79, 122, 66, 0.22);
+}
+.gear-slot:focus-visible,
+.gear-item:focus-visible {
+  outline: 3px solid #5f8c4c;
+  outline-offset: 1px;
+}
+.gear-dot {
+  display: inline-block;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 3px solid #3a2a2c;
+  box-sizing: border-box;
+  box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.16);
+}
+.gear-inv {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 148px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 2px 4px 2px 1px;
+  scrollbar-width: thin;
+}
+.gear-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  padding: 6px 8px;
+  border: 1px solid #d8c9ae;
+  border-radius: 10px;
+  background: #fffaf0;
+  color: #4a3622;
+  cursor: grab;
+  user-select: none;
+}
+.gear-item.is-equipped {
+  border-color: #86a273;
+  background: #e8f0dc;
+  box-shadow: inset 3px 0 0 #5f8c4c;
+  cursor: pointer;
+}
+.gear-item.is-dragging { opacity: 0.45; }
+.gear-item__text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  flex: 1;
+}
+.gear-item__name {
+  font-size: 0.72rem;
+  line-height: 1.15;
+}
+.gear-item__meta {
+  font-size: 0.6rem;
+  line-height: 1.25;
+  color: #6b5a44;
+}
+.gear-item__state {
+  flex: none;
+  font-size: 0.55rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #6b5a44;
+}
+.gear-item.is-equipped .gear-item__state { color: #4f7a42; }
+.gear-empty,
+.house-empty {
+  margin: 0;
+  padding: 6px 2px;
+  font-size: 0.72rem;
+  line-height: 1.35;
+  color: #6b5a44;
+}
+
+/* Haus-Menü */
+.modal__dialog--house { width: min(840px, 100%); }
+.house-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr);
+  gap: 14px;
+  margin-top: 10px;
+}
+.house-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid #e0d2b6;
+  border-radius: 14px;
+  background: linear-gradient(180deg, #fbf5e6 0%, #f1e7d0 100%);
+}
+.house-sec {
+  margin: 8px 0 0;
+  font-size: 0.82rem;
+  color: #4a3622;
+}
+.house-card > .house-sec:first-child { margin-top: 0; }
+.house-name-row {
+  display: flex;
+  gap: 8px;
+}
+.house-name-row input {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 10px;
+  border: 2px solid #b9a98e;
+  border-radius: 9px;
+  background: #fffaf0;
+  font: inherit;
+  font-size: 0.82rem;
+  color: #3a2a1c;
+}
+.house-name-row input:focus {
+  outline: none;
+  border-color: #5f8c4c;
+  box-shadow: 0 0 0 3px rgba(95, 140, 76, 0.18);
+}
+.house-name-row button,
+.house-btn {
+  padding: 7px 12px;
+  border: 2px solid #5c4a32;
+  border-radius: 9px;
+  background: linear-gradient(180deg, #f6e6bf, #e4cb96);
+  box-shadow: 0 2px 0 #5c4a32;
+  font: inherit;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: #3a2a1c;
+  cursor: pointer;
+}
+.house-name-row button:hover,
+.house-btn:hover { transform: translateY(-1px); }
+.house-name-row button:active,
+.house-btn:active { transform: translateY(1px); box-shadow: 0 1px 0 #5c4a32; }
+.house-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: 0 2px 0 #5c4a32;
+}
+.house-btn { align-self: flex-start; }
+.house-note {
+  margin: 0;
+  min-height: 1em;
+  font-size: 0.72rem;
+  line-height: 1.35;
+  color: #6b5a44;
+}
+.house-count {
+  margin-left: 6px;
+  font-size: 0.62rem;
+  font-weight: 600;
+  color: #6b5a44;
+}
+.house-inv {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 262px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 2px 4px 2px 1px;
+  scrollbar-width: thin;
+}
+.house-inv__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  padding: 6px 8px;
+  border: 1px solid #ddd0b6;
+  border-radius: 10px;
+  background: #fffaf0;
+}
+.house-inv__row.is-equipped {
+  border-color: #86a273;
+  background: #e8f0dc;
+}
+.house-inv__text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  flex: 1;
+}
+.house-inv__name {
+  font-size: 0.72rem;
+  line-height: 1.15;
+  color: #4a3622;
+}
+.house-inv__meta {
+  font-size: 0.6rem;
+  line-height: 1.25;
+  color: #6b5a44;
+}
+.house-inv__state {
+  flex: none;
+  font-size: 0.55rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #7a6a52;
+}
+.house-inv__state.is-on { color: #4f7a42; }
+
+@media (max-width: 760px) {
+  .pet__left { max-width: none; }
+  .house-grid { grid-template-columns: 1fr; }
+}
+@media (max-height: 540px) {
+  .pet__gear { gap: 4px; padding: 6px; }
+  .gear-slots { gap: 4px; }
+  .gear-slot { min-height: 58px; padding: 4px 2px; gap: 1px; }
+  .gear-slot img { width: 22px; height: 22px; }
+  .gear-slot .gear-dot { width: 16px; height: 16px; border-width: 2px; margin-top: 1px; }
+  .gear-slot__kind { font-size: 0.5rem; }
+  .gear-inv { max-height: 84px; }
+  .house-inv { max-height: 150px; }
+}
+@media (max-width: 600px) {
+  .hud__hares img { width: 22px; }
+}

@@ -212,8 +212,9 @@
   const flakes = [];
   const splashes = [];
   // extra idle actions: how often, how long and what a species can do
-  const ACT_ODDS = 0.55;
-  const ACT_TIME = { eat: [3.4, 6], sleep: [5.5, 9], special: [3.2, 5.2] };
+  // Runde 26: Tiere ruhen öfter, schlafen länger und laufen weniger weit umher
+  const ACT_ODDS = 0.72;
+  const ACT_TIME = { eat: [3.4, 6], sleep: [9, 15], special: [3.2, 5.2] };
   // Runde 9: Außenstellen, Ressourcen und Arbeits-Animationen
   let sceneMode = "farm";
   let gateHovered = false;
@@ -523,21 +524,180 @@
     return false;
   }
 
+  /* ---------- Runde 26: Wegfindung auf einem kleinen Raster (A*) ---------- */
+  const NAV_X0 = 56, NAV_Y0 = 88, NAV_CELL = 8, NAV_COLS = 66, NAV_ROWS = 30;
+  let navCache = { sig: "", blocked: null };
+  function navGrid() {
+    let sig = "";
+    for (const b of roamBlocked()) sig += b.x0 != null ? `r${b.x0},${b.y0},${b.x1},${b.y1};` : `c${b.cx},${b.cy},${b.rx},${b.ry};`;
+    if (navCache.sig === sig) return navCache.blocked;
+    const blocked = new Uint8Array(NAV_COLS * NAV_ROWS);
+    for (let r = 0; r < NAV_ROWS; r++) for (let c = 0; c < NAV_COLS; c++) {
+      const x = NAV_X0 + c * NAV_CELL + NAV_CELL / 2;
+      const y = NAV_Y0 + r * NAV_CELL + NAV_CELL / 2;
+      if (isBlocked(x, y, 10)) blocked[r * NAV_COLS + c] = 1;
+    }
+    navCache = { sig, blocked };
+    return blocked;
+  }
+  function lineClear(x0, y0, x1, y1) {
+    const dist = Math.hypot(x1 - x0, y1 - y0);
+    const steps = Math.max(1, Math.ceil(dist / 6));
+    for (let i = 1; i <= steps; i++) {
+      const t = i / steps;
+      if (isBlocked(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, 10)) return false;
+    }
+    return true;
+  }
+  function nearestFreeCell(x, y, blocked) {
+    const c0 = Math.max(0, Math.min(NAV_COLS - 1, Math.floor((x - NAV_X0) / NAV_CELL)));
+    const r0 = Math.max(0, Math.min(NAV_ROWS - 1, Math.floor((y - NAV_Y0) / NAV_CELL)));
+    const idx0 = r0 * NAV_COLS + c0;
+    if (!blocked[idx0]) return idx0;
+    for (let rad = 1; rad <= 4; rad++) {
+      let best = -1, bestD = Infinity;
+      for (let dr = -rad; dr <= rad; dr++) for (let dc = -rad; dc <= rad; dc++) {
+        if (Math.max(Math.abs(dr), Math.abs(dc)) !== rad) continue;
+        const r = r0 + dr, c = c0 + dc;
+        if (r < 0 || r >= NAV_ROWS || c < 0 || c >= NAV_COLS) continue;
+        const idx = r * NAV_COLS + c;
+        if (blocked[idx]) continue;
+        const d = Math.hypot(NAV_X0 + c * NAV_CELL + 4 - x, NAV_Y0 + r * NAV_CELL + 4 - y);
+        if (d < bestD) { bestD = d; best = idx; }
+      }
+      if (best >= 0) return best;
+    }
+    return -1;
+  }
+  function findPath(sx, sy, tx, ty) {
+    if (Math.hypot(tx - sx, ty - sy) < 1) return [];
+    if (lineClear(sx, sy, tx, ty)) return [{ x: tx, y: ty }];
+    const blocked = navGrid();
+    const start = nearestFreeCell(sx, sy, blocked);
+    const goal = nearestFreeCell(tx, ty, blocked);
+    if (start < 0 || goal < 0 || start === goal) return null;
+    const n = NAV_COLS * NAV_ROWS;
+    const gScore = new Float32Array(n).fill(Infinity);
+    const came = new Int32Array(n).fill(-1);
+    const closed = new Uint8Array(n);
+    const heap = [];
+    const push = (f, idx) => {
+      heap.push([f, idx]);
+      let i = heap.length - 1;
+      while (i > 0) {
+        const p = (i - 1) >> 1;
+        if (heap[p][0] <= heap[i][0]) break;
+        const tmp = heap[p]; heap[p] = heap[i]; heap[i] = tmp; i = p;
+      }
+    };
+    const pop = () => {
+      const top = heap[0], last = heap.pop();
+      if (heap.length) {
+        heap[0] = last;
+        let i = 0;
+        for (;;) {
+          const l = i * 2 + 1, r = l + 1;
+          let m = i;
+          if (l < heap.length && heap[l][0] < heap[m][0]) m = l;
+          if (r < heap.length && heap[r][0] < heap[m][0]) m = r;
+          if (m === i) break;
+          const tmp = heap[m]; heap[m] = heap[i]; heap[i] = tmp; i = m;
+        }
+      }
+      return top;
+    };
+    const gc = goal % NAV_COLS, gr = (goal / NAV_COLS) | 0;
+    const heur = (idx) => {
+      const dc = Math.abs((idx % NAV_COLS) - gc), dr = Math.abs(((idx / NAV_COLS) | 0) - gr);
+      return (Math.max(dc, dr) + 0.4142 * Math.min(dc, dr)) * NAV_CELL;
+    };
+    gScore[start] = 0;
+    push(heur(start), start);
+    let found = false;
+    while (heap.length) {
+      const [, cur] = pop();
+      if (closed[cur]) continue;
+      if (cur === goal) { found = true; break; }
+      closed[cur] = 1;
+      const cc = cur % NAV_COLS, cr = (cur / NAV_COLS) | 0;
+      for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+        if (!dc && !dr) continue;
+        const nr = cr + dr, nc = cc + dc;
+        if (nr < 0 || nr >= NAV_ROWS || nc < 0 || nc >= NAV_COLS) continue;
+        const ni = nr * NAV_COLS + nc;
+        if (blocked[ni] || closed[ni]) continue;
+        if (dc && dr && (blocked[cr * NAV_COLS + nc] || blocked[nr * NAV_COLS + cc])) continue;
+        const ng = gScore[cur] + (dc && dr ? 1.4142 : 1);
+        if (ng < gScore[ni]) {
+          gScore[ni] = ng;
+          came[ni] = cur;
+          push(ng + heur(ni), ni);
+        }
+      }
+    }
+    if (!found) return null;
+    const cells = [];
+    for (let c = goal; c >= 0; c = came[c]) { cells.push(c); if (c === start) break; }
+    if (cells[cells.length - 1] !== start) return null;
+    cells.reverse();
+    const chain = [{ x: sx, y: sy }];
+    for (const idx of cells) {
+      const px = NAV_X0 + (idx % NAV_COLS) * NAV_CELL + NAV_CELL / 2;
+      const py = NAV_Y0 + ((idx / NAV_COLS) | 0) * NAV_CELL + NAV_CELL / 2;
+      if (Math.hypot(px - chain[chain.length - 1].x, py - chain[chain.length - 1].y) > 1) chain.push({ x: px, y: py });
+    }
+    chain.push({ x: tx, y: ty });
+    const out = [];
+    let i = 0, guard = 0;
+    while (i < chain.length - 1 && guard++ < 400) {
+      let j = chain.length - 1;
+      while (j > i + 1 && !lineClear(chain[i].x, chain[i].y, chain[j].x, chain[j].y)) j--;
+      out.push({ x: chain[j].x, y: chain[j].y });
+      i = j;
+    }
+    const last = out[out.length - 1];
+    return last && Math.hypot(last.x - tx, last.y - ty) < 0.01 ? out : null;
+  }
+  function pathLen(a, path) {
+    let len = 0, px = a.x, py = a.y;
+    for (const p of path) { len += Math.hypot(p.x - px, p.y - py); px = p.x; py = p.y; }
+    return len;
+  }
+  function setAnimalPath(a, path) {
+    a.path = path && path.length ? path : null;
+    a.pathIdx = 0;
+    const len = a.path ? pathLen(a, a.path) : Math.hypot(a.tx - a.x, a.ty - a.y);
+    a.maxWalk = len / Math.max(1, a.speed) + 3;
+  }
+
   function pickTarget(a) {
     const r = manifest.roam;
     const left = Math.max(r.xMin, r.fenceLeft || r.xMin);
     const right = Math.min(r.xMax, r.fenceRight || r.xMax);
-    for (let i = 0; i < 120; i++) {
+    const others = animals.filter((o) => o !== a && !stationOfAnimal(o.id) && !inPen(o.id));
+    const cands = [];
+    for (let i = 0; i < 56; i++) {
       const x = left + 36 + Math.random() * Math.max(20, right - left - 72);
       const y = r.yMin + 12 + Math.random() * (r.yMax - r.yMin - 24);
       if (isBlocked(x, y, 14)) continue;
       const d = Math.hypot(x - a.x, y - a.y);
-      if (d < 45 || d > 190) continue;
-      if (pathBlocked(a.x, a.y, x, y)) continue;
-      if (animals.some((o) => o !== a && !stationOfAnimal(o.id) && !inPen(o.id) && Math.hypot(o.x - x, o.y - y) < a.r + o.r + 12)) continue;
-      // do not walk onto visiting hares
-      if (hares.some((h) => Math.hypot(h.x - x, (h.y - y) * 1.5) < 24)) continue;
-      return { x, y };
+      if (d < 24 || d > 115) continue;
+      let nearest = 180, bad = false;
+      for (const o of others) {
+        const dd = Math.hypot(o.x - x, o.y - y);
+        if (dd < a.r + o.r + 26) { bad = true; break; }
+        if (dd < nearest) nearest = dd;
+        if (o.mode === "walk" && o.tx != null && Math.hypot(o.tx - x, o.ty - y) < 36) { bad = true; break; }
+      }
+      if (bad) continue;
+      // Runde 26: nahe, freie Plätze mit viel Abstand zu den anderen Tieren bevorzugen
+      cands.push({ x, y, score: Math.min(nearest, 150) + Math.random() * 24 - d * 0.24 });
+    }
+    cands.sort((u, v) => v.score - u.score);
+    for (let i = 0; i < Math.min(cands.length, 8); i++) {
+      const c = cands[i];
+      const path = findPath(a.x, a.y, c.x, c.y);
+      if (path && path.length) return { x: c.x, y: c.y, path };
     }
     return null;
   }
@@ -653,6 +813,18 @@
           const nx = dx / d;
           const ny = dy / d;
           const overlap = minD - d;
+          // Runde 26: Wer schläft und angestupst wird, wacht auf
+          const aSleep = a.mode === "act" && a.act === "sleep";
+          const bSleep = b.mode === "act" && b.act === "sleep";
+          if (aSleep !== bSleep) {
+            const sleeper = aSleep ? a : b;
+            const other = aSleep ? b : a;
+            if (other.mode === "walk") {
+              startIdle(sleeper);
+              sleeper.idleFor = 0.7 + Math.random() * 0.9;
+              sleeper.dir = other.x >= sleeper.x ? 1 : -1;
+            }
+          }
           // a dragged animal stays under the pointer; an animal in the middle of an action stays planted; a walking animal steps aside
           let wa;
           if (a === held) wa = 0;
@@ -667,28 +839,8 @@
           b.y += ny * overlap * wb * Y;
         }
       }
-      // animals politely step aside for the visiting hares so they stay visible and tappable
-      if (hares.length) {
-        for (const a of animals) {
-          if (stationOfAnimal(a.id) || inPen(a.id) || a === held) continue;
-          for (const h of hares) {
-            let dx = a.x - h.x;
-            let dy = (a.y - h.y) / Y;
-            let d = Math.hypot(dx, dy);
-            const minD = Math.min(a.r, 18) * 0.85 + 8;
-            if (d >= minD) continue;
-            if (d < 0.001) {
-              dx = a.x >= h.x ? 1 : -1;
-              dy = 0;
-              d = 1;
-            }
-            const push = minD - d;
-            a.x += (dx / d) * push;
-            a.y += (dy / d) * push * Y;
-          }
-        }
-      }
-      for (const a of animals) if (!stationOfAnimal(a.id) && !inPen(a.id)) clampRoam(a);
+      // Runde 26: Das hochgehobene Tier bleibt frei unter dem Finger und wird nicht aus dem Gehege geschoben
+      for (const a of animals) if (!stationOfAnimal(a.id) && !inPen(a.id) && a !== held) clampRoam(a);
     }
   }
 
@@ -698,8 +850,10 @@
     a.act = null;
     a.goal = null;
     a.puddle = -1;
+    a.path = null;
+    a.pathIdx = 0;
     a.t = 0;
-    a.idleFor = first ? 1.2 + Math.random() * 2.2 : 1.4 + Math.random() * 2.6;
+    a.idleFor = first ? 1.6 + Math.random() * 2 : 2.2 + Math.random() * 2.6;
   }
 
   function startWalk(a) {
@@ -715,7 +869,7 @@
     a.goal = null;
     a.dir = a.tx >= a.x ? 1 : -1;
     a.t = 0;
-    a.maxWalk = Math.hypot(a.tx - a.x, a.ty - a.y) / a.speed + 2;
+    setAnimalPath(a, target.path);
   }
 
   // which clip is on screen right now (walk, eat, sleep, special or normal idle)
@@ -740,6 +894,8 @@
     a.mode = "act";
     a.act = act;
     a.goal = null;
+    a.path = null;
+    a.pathIdx = 0;
     a.t = 0;
     a.actFor = dur;
     if (act !== "special") a.puddle = -1;
@@ -776,13 +932,17 @@
       if (!startGraze(a)) startIdle(a, true);
       return;
     }
-    let target = Math.random() < 0.7 ? sorted[0] : sorted[sorted.length - 1];
-    if (pathBlocked(a.x, a.y, target.p.x, target.p.y)) {
-      target = sorted.find((s) => s !== target && !pathBlocked(a.x, a.y, s.p.x, s.p.y));
-      if (!target) {
-        if (!startGraze(a)) startIdle(a, true);
-        return;
-      }
+    // Runde 26: mit Wegfindung um Hindernisse herum zur Pfütze laufen
+    const order = sorted.slice();
+    if (Math.random() >= 0.7) order.reverse();
+    let target = null, targetPath = null;
+    for (const s of order) {
+      const path = findPath(a.x, a.y, s.p.x, s.p.y);
+      if (path) { target = s; targetPath = path; break; }
+    }
+    if (!target) {
+      if (!startGraze(a)) startIdle(a, true);
+      return;
     }
     if (target.d < 5) {
       a.x = target.p.x;
@@ -800,11 +960,12 @@
     a.act = null;
     a.dir = a.tx >= a.x ? 1 : -1;
     a.t = 0;
-    a.maxWalk = target.d / a.speed + 3;
+    setAnimalPath(a, targetPath);
   }
 
   function pickActivity(a) {
-    const table = a.meta.special ? [["eat", 0.48], ["sleep", 0.18], ["special", 0.34]] : [["eat", 0.8], ["sleep", 0.2]];
+    // Runde 26: mehr Schlaf statt ständigem Umherlaufen
+    const table = a.meta.special ? [["eat", 0.42], ["sleep", 0.26], ["special", 0.32]] : [["eat", 0.68], ["sleep", 0.32]];
     let r = Math.random() * table.reduce((s, t) => s + t[1], 0);
     for (const [name, w] of table) {
       r -= w;
@@ -847,16 +1008,22 @@
       a.t += dt;
       if (a.jobFlash > 0) a.jobFlash = Math.max(0, a.jobFlash - dt);
       if (a.mode === "walk") {
-        const dx = a.tx - a.x;
-        const dy = a.ty - a.y;
+        // Runde 26: Wegpunkten folgen, statt gerade durch Hindernisse zu laufen
+        const lastWp = !a.path || a.pathIdx >= a.path.length - 1;
+        const wp = a.path && a.pathIdx < a.path.length ? a.path[a.pathIdx] : null;
+        const gx = wp ? wp.x : a.tx;
+        const gy = wp ? wp.y : a.ty;
+        const dx = gx - a.x;
+        const dy = gy - a.y;
         const dist = Math.hypot(dx, dy);
         const step = a.speed * dt;
-        if (dist <= step || a.t > a.maxWalk + 6) {
-          if (dist <= step) {
-            a.x = a.tx;
-            a.y = a.ty;
+        if ((dist <= step && lastWp) || a.t > a.maxWalk + 6) {
+          if (dist <= step && lastWp) {
+            a.x = gx;
+            a.y = gy;
           }
-          if (a.goal === "graze" && dist <= Math.max(step, 3)) {
+          const endDist = Math.hypot(a.tx - a.x, a.ty - a.y);
+          if (a.goal === "graze" && endDist <= Math.max(step, 3)) {
             const g = grassByUid(a.grassUid);
             if (g && g.stage >= 1) {
               a.dir = g.x >= a.x ? 1 : -1;
@@ -867,7 +1034,7 @@
             } else {
               startIdle(a);
             }
-          } else if (a.goal === "wallow" && dist <= Math.max(step, 3)) {
+          } else if (a.goal === "wallow" && endDist <= Math.max(step, 3)) {
             const pd = a.puddle;
             a.dir = 1;
             beginAct(a, "special", 5 + Math.random() * 3);
@@ -875,6 +1042,11 @@
           } else {
             startIdle(a);
           }
+        } else if (dist <= step) {
+          a.x = gx;
+          a.y = gy;
+          a.pathIdx++;
+          if (Math.abs(dx) > 0.6) a.dir = dx > 0 ? 1 : -1;
         } else {
           a.x += (dx / dist) * step;
           a.y += (dy / dist) * step;
@@ -4690,7 +4862,8 @@
   function drawPuddles() {
     if (!puddleImg) return;
     const S = SCALE;
-    for (const p of puddleState.list) {
+    for (let i = 0; i < puddleState.list.length; i++) {
+      const p = puddleState.list[i];
       if (p.phase === "hidden") continue;
       let alpha = 1, sc = 1;
       if (p.phase === "out") {
@@ -4707,7 +4880,8 @@
       ctx.imageSmoothingEnabled = false;
       ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
       ctx.translate(Math.round(p.x * S), Math.round(p.y * S));
-      ctx.scale(sc, sc);
+      // Runde 26: die zweite Pfütze ist gespiegelt, damit sie nicht gleich aussieht
+      ctx.scale(i % 2 ? -sc : sc, sc);
       ctx.drawImage(puddleImg, -19 * S, -7.5 * S, 38 * S, 15 * S);
       ctx.restore();
     }
@@ -5638,33 +5812,46 @@
     const cands = grass.filter((g) => g.stage >= 2 && (!g.by || g.by === a.id));
     if (!cands.length) return false;
     const reach = grazeReach(a);
+    const others = animals.filter((o) => o !== a && !stationOfAnimal(o.id) && !inPen(o.id));
     const scored = [];
     for (const g of cands) {
       for (const dir of [1, -1]) {
         const sx = g.x - dir * reach, sy = g.y;
         if (sx < 60 || sx > 582 || sy < 104 || sy > 330) continue;
         if (isBlocked(sx, sy, 12)) continue;
-        if (pathBlocked(a.x, a.y, sx, sy)) continue;
-        scored.push({ g, dir, sx, sy, d: Math.hypot(sx - a.x, sy - a.y) + Math.random() * 26 });
+        // Runde 26: nicht alle Tiere auf dasselbe Grasbüschel drängen
+        let closest = Infinity;
+        for (const o of others) {
+          const gap = Math.hypot(o.x - sx, o.y - sy) - (a.r + o.r);
+          if (gap < closest) closest = gap;
+        }
+        if (closest < 10) continue;
+        const crowd = closest < 42 ? (42 - closest) * 1.1 : 0;
+        scored.push({ g, dir, sx, sy, d: Math.hypot(sx - a.x, sy - a.y) + Math.random() * 26 + crowd });
       }
     }
     if (!scored.length) return false;
     scored.sort((u, v) => u.d - v.d);
-    const pick = scored[0];
-    const g = pick.g;
-    if (g.by && g.by !== a.id) return false;
-    if (a.grassUid != null && a.grassUid >= 0) { const old = grassByUid(a.grassUid); if (old && old.by === a.id) old.by = null; }
-    g.by = a.id;
-    a.grassUid = g.uid;
-    a.tx = pick.sx;
-    a.ty = pick.sy;
-    a.goal = "graze";
-    a.mode = "walk";
-    a.act = null;
-    a.dir = pick.dir;
-    a.t = 0;
-    a.maxWalk = Math.hypot(a.tx - a.x, a.ty - a.y) / a.speed + 3;
-    return true;
+    for (let k = 0; k < Math.min(scored.length, 18); k++) {
+      const pick = scored[k];
+      const g = pick.g;
+      if (g.by && g.by !== a.id) continue;
+      const path = findPath(a.x, a.y, pick.sx, pick.sy);
+      if (!path) continue;
+      if (a.grassUid != null && a.grassUid >= 0) { const old = grassByUid(a.grassUid); if (old && old.by === a.id) old.by = null; }
+      g.by = a.id;
+      a.grassUid = g.uid;
+      a.tx = pick.sx;
+      a.ty = pick.sy;
+      a.goal = "graze";
+      a.mode = "walk";
+      a.act = null;
+      a.dir = pick.dir;
+      a.t = 0;
+      setAnimalPath(a, path);
+      return true;
+    }
+    return false;
   }
   function releaseGrass(a) {
     if (a.grassUid != null && a.grassUid >= 0) {
@@ -5947,17 +6134,22 @@
   function drawDragHint() {
     const g = dragGesture;
     if (!g || !g.moved) return;
-    let overShed = false;
-    if (g.kind === "animal") overShed = shedHovered;
-    else if (g.kind === "deco") overShed = !!g.overShed;
-    if (!overShed) return;
-    const s = mainShed();
-    const label = "In der Scheune lagern";
+    // Runde 26: Tiere werden über dem Stallgehege eingelagert, Deko weiter über der Scheune
+    let label = "", ax = 0, ay = 0, aw = 0;
+    if (g.kind === "animal" && penHovered && penInfo) {
+      label = "Im Stallgehege lagern";
+      ax = penInfo.x; ay = penInfo.y; aw = penInfo.w;
+    } else if (g.kind === "deco" && g.overShed) {
+      const s = mainShed();
+      label = "In der Scheune lagern";
+      ax = s.x; ay = s.y; aw = s.w;
+    }
+    if (!label) return;
     ctx.save();
     ctx.font = "bold " + Math.round(6 * SCALE) + "px system-ui, sans-serif";
     const tw = ctx.measureText(label).width;
-    const bx = Math.max(4, Math.min(SW - 8 - tw / SCALE, s.x + s.w / 2 - tw / (2 * SCALE)));
-    const by = Math.max(6, s.y - 12);
+    const bx = Math.max(4, Math.min(SW - 8 - tw / SCALE, ax + aw / 2 - tw / (2 * SCALE)));
+    const by = Math.max(6, ay - 12);
     ctx.fillStyle = "rgba(46, 36, 26, 0.88)";
     ctx.fillRect(Math.round(bx * SCALE) - 3, Math.round(by * SCALE) - 3, Math.round(tw) + 6, 11 * SCALE);
     ctx.fillStyle = "#fff3d0";
@@ -7098,6 +7290,7 @@
     drawHareHoles(); // Runde 19: Hasenlöcher im Boden
     // depth-sorted world: props and animals share the same ground line, so animals pass
     // in front of or behind houses, shed, trough and lanterns correctly
+    const held = draggedAnimal();
     const items = [];
     for (const a of animals) if (!stationOfAnimal(a.id) && !inPen(a.id)) items.push({ y: a.y, kind: "animal", a });
     for (const p of props) items.push({ y: p.baseY - 0.01, kind: "prop", p });
@@ -7144,12 +7337,27 @@
         continue;
       }
       const a = it.a;
-      drawShadow(ctx, a.x + 2, a.y, a.meta.shadowW, SCALE);
-      const frame = frameOf(a);
-      if (hoveredId === a.id && !modalOpen && !petOpen && !workOpen && !penOpen && !decoOpen && !storageOpen && !mailOpen) drawGlow(a, frame);
-      drawFrame(ctx, animalSheet(a.id), a.meta, frame, a.x, a.y, a.dir, SCALE);
-      const gl = equippedGear(a.id);
-      if (gl.length) drawGearAt(ctx, a.id, gl, a.x, a.y, a.dir, SCALE);
+      const isHeld = a === held;
+      if (isHeld) {
+        // Runde 26: Das Tier hängt in der Luft, der Schatten bleibt unten, die Beine zappeln
+        ctx.save();
+        ctx.globalAlpha = 0.62;
+        drawShadow(ctx, a.x + 2, a.y, Math.round(a.meta.shadowW * 0.8), SCALE);
+        ctx.restore();
+        const wc = a.meta.walk || a.meta.idle;
+        const kick = wc.start + (Math.floor((elapsed * 1000) / 65) % wc.count);
+        const drawY = a.y - 9 + Math.round(Math.sin(elapsed * 22) * 0.9);
+        drawFrame(ctx, animalSheet(a.id), a.meta, kick, a.x, drawY, a.dir, SCALE);
+        const gl = equippedGear(a.id);
+        if (gl.length) drawGearAt(ctx, a.id, gl, a.x, drawY, a.dir, SCALE);
+      } else {
+        drawShadow(ctx, a.x + 2, a.y, a.meta.shadowW, SCALE);
+        const frame = frameOf(a);
+        if (hoveredId === a.id && !modalOpen && !petOpen && !workOpen && !penOpen && !decoOpen && !storageOpen && !mailOpen) drawGlow(a, frame);
+        drawFrame(ctx, animalSheet(a.id), a.meta, frame, a.x, a.y, a.dir, SCALE);
+        const gl = equippedGear(a.id);
+        if (gl.length) drawGearAt(ctx, a.id, gl, a.x, a.y, a.dir, SCALE);
+      }
     }
     ctx.drawImage(front, 0, 0, CW, CH);
     if (cityGateHovered) {
@@ -8555,11 +8763,14 @@
   function dragAnimalTo(pt) {
     const g = dragGesture;
     if (!g || g.kind !== "animal" || !g.moved) return;
-    g.a.x = pt.x + g.offX;
-    g.a.y = pt.y + g.offY;
-    clampRoam(g.a);
-    g.overShed = shedHitTest(pt);
-    shedHovered = !!g.overShed && !modalOpen && !petOpen && !debugOpen && !workOpen && !penOpen && !decoOpen && !storageOpen && !mailOpen;
+    // Runde 26: In der Luft folgt das Tier dem Finger frei über die Wiese – auch über das Gehege
+    const r = manifest.roam;
+    g.a.x = Math.min(r.xMax - 4, Math.max(r.xMin, pt.x + g.offX));
+    g.a.y = Math.min(r.yMax, Math.max(r.yMin, pt.y + g.offY));
+    // Runde 26: Ziel zum Einlagern ist das Stallgehege, nicht die Scheune
+    g.overPen = penHitTest(pt);
+    penHovered = !!g.overPen && !modalOpen && !petOpen && !debugOpen && !workOpen && !penOpen && !decoOpen && !storageOpen && !mailOpen;
+    shedHovered = false;
   }
 
   function beginAnimalDrag(g) {
@@ -8567,6 +8778,7 @@
     // stop whatever the animal was doing; it is now held by the pointer
     a.splashT = 0;
     startIdle(a);
+    g.overPen = false;
     hoveredId = null;
     shedHovered = false;
     gateHovered = false;
@@ -8659,9 +8871,10 @@
     canvas.style.cursor = "default";
     if (ev && typeof ev.clientX === "number") {
       const pt = scenePoint(ev);
-      // Runde 16: Tier über der Scheune loslassen -> es wohnt jetzt im Stallgehege
-      if (shedHitTest(pt)) {
+      // Runde 26: Tier über dem Stallgehege loslassen -> es wohnt jetzt im Stallgehege
+      if (penHitTest(pt)) {
         shedHovered = false;
+        penHovered = false;
         toPen(a.id);
         return;
       }
@@ -9716,6 +9929,8 @@
             frame: frameOf(a),
             goal: a.goal || null,
             puddle: a.puddle,
+            pathLen: a.path ? a.path.length : 0,
+            pathIdx: a.pathIdx || 0,
             inPen: inPen(a.id),
             penMoving: !!a.penMoving,
             dragging: draggedAnimal() === a,

@@ -1337,6 +1337,91 @@
         "price": 2,
         "hatchSec": 25
       }
+    },
+    "run": {
+      "sheet": "run-enemies.png",
+      "cellW": 112,
+      "cellH": 104,
+      "areas": [
+        {
+          "id": "hain",
+          "name": "Brombeerhain",
+          "sub": "Dämmergrün",
+          "bg": "run-hain.png",
+          "ambient": "fireflies"
+        },
+        {
+          "id": "klamm",
+          "name": "Steinbruch-Klamm",
+          "sub": "Fels und Erz",
+          "bg": "run-klamm.png",
+          "ambient": "dust"
+        },
+        {
+          "id": "forst",
+          "name": "Moosforst",
+          "sub": "Alter Wald",
+          "bg": "run-forst.png",
+          "ambient": "spores"
+        },
+        {
+          "id": "frost",
+          "name": "Frostlichtung",
+          "sub": "Nachtmarkt",
+          "bg": "run-frost.png",
+          "ambient": "snow"
+        }
+      ],
+      "enemies": {
+        "bramble": {
+          "id": "bramble",
+          "name": "Brombeerwicht",
+          "index": 0,
+          "frames": 8
+        },
+        "frog": {
+          "id": "frog",
+          "name": "Moosfrosch",
+          "index": 1,
+          "frames": 8
+        },
+        "crab": {
+          "id": "crab",
+          "name": "Kieselkrabbe",
+          "index": 2,
+          "frames": 8
+        },
+        "crabelite": {
+          "id": "crabelite",
+          "name": "Große Kieselkrabbe",
+          "index": 3,
+          "frames": 8
+        },
+        "crow": {
+          "id": "crow",
+          "name": "Nebelkrähe",
+          "index": 4,
+          "frames": 8
+        },
+        "crowfrost": {
+          "id": "crowfrost",
+          "name": "Frostkrähe",
+          "index": 5,
+          "frames": 8
+        },
+        "warden": {
+          "id": "warden",
+          "name": "Dornenwächter",
+          "index": 6,
+          "frames": 8
+        },
+        "giant": {
+          "id": "giant",
+          "name": "Frostriese",
+          "index": 7,
+          "frames": 8
+        }
+      }
     }
   },
   "puddles": [

@@ -2464,12 +2464,20 @@
       ["Streicheleinheiten", pets],
       ["Hasen-Besuche", hareVisits],
     ]);
-    cityFacts(cityBody, "Rohstoffe im Lager", [
+    cityFacts(cityBody, "Wildpfad-Run", [
+      ["Ruhm", runRecord.renown],
+      ["Touren", runRecord.runs],
+      ["Siege", runRecord.victories],
+      ["Bestzeit", runRecord.bestTime > 0 ? runFormatDur(runRecord.bestTime) : "–"],
+    ]);
+    cityFacts(cityBody, "Lager (Tier-Produkte)", [
+      ["Tier-Produkte", prodDefs.reduce((n, pr) => n + (resources[pr.id] || 0), 0)],
+      ["Lager belegt", storageTotal() + " von " + storageCapacity() + " (" + storageFree() + " frei)"],
+    ]);
+    cityFacts(cityBody, "Außenstellen (separat)", [
       ["Stein", resources.stein || 0],
       ["Holz", resources.holz || 0],
       ["Erz", resources.erz || 0],
-      ["Tier-Produkte", prodDefs.reduce((n, pr) => n + (resources[pr.id] || 0), 0)],
-      ["Lager belegt", storageTotal() + " von " + storageCapacity() + " (" + storageFree() + " frei)"],
     ]);
     cityFacts(cityBody, "Edelsteine", [
       ["Gefunden", gemsCollected],
@@ -2509,7 +2517,9 @@
   }
 
   function renderArena() {
-    if (cityHint) cityHint.textContent = "Wer ist auf dem Hof der Stärkste? Kämpfe und Turniere in der Arena kommen im nächsten Schritt.";
+    if (cityHint) cityHint.textContent = "Rangliste der Tiere und Wildpfad-Run: Wähle ein Tier, zahle 6 Edelsteine Eintritt und erkunde vier Gebiete in höchstens 4 Minuten.";
+    renderRunHub(cityBody);
+    cityBody.append(el("h3", "city-sec", "Rangliste der Tiere"));
     const rows = manifest.animals
       .map((m) => {
         const st = statsOf(m.id);
@@ -7688,10 +7698,13 @@
     ctx.clearRect(0, 0, CW, CH);
     if (sceneMode === "outside" && outsideBgImg) drawOutside();
     else if (sceneMode === "city" && cityBgImg) drawCity();
+    else if (sceneMode === "run" && run.active) drawRun();
     else if (sceneMode === "drive") drawTravel();
     else if (bg) drawFarm();
-    drawBirds();
-    if (TENTATIVE.snow) drawSnow();
+    if (sceneMode !== "run") {
+      drawBirds();
+      if (TENTATIVE.snow) drawSnow();
+    }
   }
 
   function drawCard(card) {
@@ -8085,7 +8098,7 @@
   }
 
   function syncBodyLock() {
-    document.body.classList.toggle("modal-open", modalOpen || petOpen || debugOpen || workOpen || cityOpen || penOpen || decoOpen || storageOpen || mailOpen);
+    document.body.classList.toggle("modal-open", modalOpen || petOpen || debugOpen || workOpen || cityOpen || penOpen || decoOpen || storageOpen || mailOpen || run.active);
   }
 
   /* ============================================================
@@ -9668,6 +9681,7 @@
     syncSettingsUi();
   }
   function musicAreaForScene() {
+    if (sceneMode === "run") return "city";
     if (sceneMode === "city") return "city";
     if (sceneMode === "drive") return "none";
     return "farm";
@@ -9988,6 +10002,1708 @@
     }
   });
 
+  /* ============================================================
+     Runde 30: Wildpfad-Run (erste Version)
+     ============================================================ */
+  const RUN_ENTRY_COST = 6;
+  const RUN_TIME_LIMIT = 240;
+  const RUN_EVENT_TIME = 10;
+  const RUN_STORE_KEY = "mooswinkel-preview-run-v1";
+  const RUN_STAND_Y = 302;
+  const RUN_PLAYER_X = 170;
+  const RUN_ENEMY_X = 452;
+
+  const RUN_FALLBACK_AREAS = [
+    { id: "hain", name: "Brombeerhain", sub: "Dämmergrün", bg: "run-hain.png", ambient: "fireflies" },
+    { id: "klamm", name: "Steinbruch-Klamm", sub: "Fels und Erz", bg: "run-klamm.png", ambient: "dust" },
+    { id: "forst", name: "Moosforst", sub: "Alter Wald", bg: "run-forst.png", ambient: "spores" },
+    { id: "frost", name: "Frostlichtung", sub: "Nachtmarkt", bg: "run-frost.png", ambient: "snow" },
+  ];
+
+  const RUN_NODES = [
+    { area: 0, kind: "fight", enemy: "bramble" },
+    { area: 0, kind: "event" },
+    { area: 0, kind: "fight", enemy: "frog" },
+    { area: 1, kind: "fight", enemy: "crab" },
+    { area: 1, kind: "event" },
+    { area: 1, kind: "fight", enemy: "crabelite" },
+    { area: 2, kind: "fight", enemy: "crow" },
+    { area: 2, kind: "event" },
+    { area: 2, kind: "fight", enemy: "warden" },
+    { area: 3, kind: "fight", enemy: "crowfrost" },
+    { area: 3, kind: "event" },
+    { area: 3, kind: "fight", enemy: "giant" },
+  ];
+  const RUN_FIGHT_TOTAL = RUN_NODES.filter((n) => n.kind === "fight").length; // 8
+
+  const RUN_ENEMIES = {
+    bramble: { name: "Brombeerwicht", hp: 42, atk: 5, every: 2.0, armor: 0, renown: 1, tier: 0, note: "Knorriger Wächter der Brombeerhecke." },
+    frog: { name: "Moosfrosch", hp: 52, atk: 5, every: 2.1, armor: 0, renown: 1, tier: 0, healOnce: true, note: "Labt sich einmal unter 50 % Leben mit Moos (+6)." },
+    crab: { name: "Kieselkrabbe", hp: 56, atk: 7, every: 2.2, armor: 2, renown: 1, tier: 1, note: "Rüstung 2: jeder Treffer zieht 2 Schaden ab." },
+    crabelite: { name: "Große Kieselkrabbe", hp: 72, atk: 8, every: 2.3, armor: 2, renown: 2, tier: 1, elite: true, scale: 1.16, note: "Elite · Rüstung 2 · doppelte Beute." },
+    crow: { name: "Nebelkrähe", hp: 58, atk: 8, every: 1.7, armor: 0, renown: 1, tier: 2, dodgeEvery: 5, note: "Weicht jedem 5. normalen Angriff aus." },
+    crowfrost: { name: "Frostkrähe", hp: 66, atk: 9, every: 1.6, armor: 0, renown: 1, tier: 3, dodgeEvery: 5, note: "Schnell · weicht jedem 5. normalen Angriff aus." },
+    warden: { name: "Dornenwächter", hp: 96, atk: 9, every: 2.1, armor: 1, renown: 2, tier: 2, elite: true, thorns: 1, enrageAt: 0.4, enrageEvery: 1.75, scale: 1.08, note: "Elite · Dornen 1 · Raserei unter 40 % Leben." },
+    giant: { name: "Frostriese", hp: 152, atk: 11, every: 2.4, armor: 0, renown: 3, tier: 3, boss: true, phaseAt: 0.5, phaseEvery: 1.85, stormEvery: 3, scale: 1.12, note: "Boss · unter 50 % Leben: Phase 2 mit Eissturm." },
+  };
+
+  const RUN_SPECIES = {
+    cow: {
+      special: "Sanfter Stampfer", specialDesc: "1,5× Schaden und heilt 10 % deines Lebens.",
+      passive: "Nach jedem Sieg 5 % Leben zurück.",
+    },
+    cat: {
+      special: "Katzenkrallen", specialDesc: "3 schnelle Kratzer zu je 45 % Schaden.",
+      passive: "25 % Chance auf ein zusätzliches Beute-Stück nach jedem Sieg.",
+    },
+    dog: {
+      special: "Wachbiss", specialDesc: "1,3× Schaden; der Gegner setzt seinen nächsten Angriff aus.",
+      passive: "Der erste Gegnertreffer je Kampf macht 30 % weniger Schaden.",
+    },
+    chicken: {
+      special: "Schnabelhagel", specialDesc: "3 Pickser zu je 40 % Schaden.",
+      passive: "+1 Samen nach jedem Sieg.",
+    },
+    sheep: {
+      special: "Wollschild", specialDesc: "Kein Schaden, aber +10 Schild für diesen Kampf.",
+      passive: "Startet jeden Kampf mit 4 Schild.",
+    },
+    pig: {
+      special: "Wühltruhe", specialDesc: "1,2× Schaden und wühlt 1 Ration oder 2 Rohstoffe aus.",
+      passive: "+1 Extra-Rohstoff bei Arbeits- und Geschenk-Ereignissen.",
+    },
+    alpaca: {
+      special: "Alpaka-Wut", specialDesc: "1,2× Schaden; der Gegner greift 6 s lang 25 % schwächer an.",
+      passive: "Alle Heilungen wirken 25 % stärker.",
+    },
+    peacock: {
+      special: "Federsturm", specialDesc: "0,8× Schaden; der Gegner setzt seinen nächsten Angriff aus.",
+      passive: "Jeder Sieg bringt +1 zusätzlichen Edelstein.",
+    },
+    horse: {
+      special: "Sturmgalopp", specialDesc: "2 Hufschläge zu je 75 % Schaden.",
+      passive: "Reisen dauern 20 % kürzer.",
+    },
+    mosscow: {
+      special: "Moosramme", specialDesc: "1,4× Schaden und +8 Schild für diesen Kampf.",
+      passive: "Nimmt pro Treffer 1 Schaden weniger (mindestens 1).",
+    },
+    tiger: {
+      special: "Tigerpranke", specialDesc: "2× Schaden in einem Prankenhieb.",
+      passive: "+20 % Schaden gegen Gegner unter 35 % Leben.",
+    },
+    goat: {
+      special: "Kopfstoß", specialDesc: "1,6× Schaden und ignoriert alle Rüstung.",
+      passive: "Ignoriert 1 Punkt gegnerische Rüstung.",
+    },
+  };
+
+  const RUN_LOOT_TABLES = [
+    ["holz", "samen", "wolle", "fundstueck", "stock"],
+    ["stein", "erz", "milch", "ziegenmilch", "stock"],
+    ["holz", "moos", "trueffel", "feder", "feinwolle", "maehne"],
+    ["erz", "stein", "goldhaar", "wolle", "feinwolle", "maehne", "ziegenmilch"],
+  ];
+  const RUN_RAW_KEYS = ["stein", "holz", "erz"];
+
+  let runInfo = null;
+  let runEnemySheet = null;
+  const runBgImgs = {};
+  let runPick = null;
+
+  function defaultRunRecord() {
+    return { renown: 0, runs: 0, victories: 0, bestTime: 0 };
+  }
+
+  function loadRunRecord() {
+    try {
+      const raw = localStorage.getItem(RUN_STORE_KEY);
+      if (!raw) return defaultRunRecord();
+      const o = JSON.parse(raw) || {};
+      const rec = defaultRunRecord();
+      rec.renown = Math.max(0, Math.floor(Number(o.renown) || 0));
+      rec.runs = Math.max(0, Math.floor(Number(o.runs) || 0));
+      rec.victories = Math.max(0, Math.floor(Number(o.victories) || 0));
+      rec.bestTime = Math.max(0, Number(o.bestTime) || 0);
+      return rec;
+    } catch (e) {
+      return defaultRunRecord();
+    }
+  }
+
+  function saveRunRecord() {
+    try {
+      localStorage.setItem(RUN_STORE_KEY, JSON.stringify(runRecord));
+    } catch (e) { /* Speichern ist optional */ }
+  }
+
+  let runRecord = loadRunRecord();
+
+  const run = {
+    active: false,
+    phase: "idle",
+    outcome: "",
+    animalId: null,
+    name: "",
+    meta: null,
+    st: null,
+    job: "rest",
+    jobLabel: "",
+    level: 1,
+    build: null,
+    hp: 1,
+    maxHp: 1,
+    stamina: 0,
+    maxStamina: 0,
+    rations: 0,
+    shield: 0,
+    attackBonus: 0,
+    haste: false,
+    hasteNext: false,
+    timeLeft: RUN_TIME_LIMIT,
+    elapsed: 0,
+    animT: 0,
+    phaseT: 0,
+    node: 0,
+    areaIndex: 0,
+    pendingNext: 0,
+    nextNode: 0,
+    travelDur: 1.5,
+    playerX: RUN_PLAYER_X,
+    wishSym: 0,
+    choices: [],
+    eventT: 0,
+    specialCd: 0,
+    attackAnim: 0,
+    specialAnim: 0,
+    hurtT: 0,
+    autoRationCd: 0,
+    hudT: 0,
+    enemy: null,
+    bag: { res: {}, gems: 0 },
+    defeated: 0,
+    renownEarned: 0,
+    banked: null,
+    eggReward: null,
+    particles: [],
+    fx: [],
+    returnScene: "farm",
+    returnCityPlace: "arena",
+  };
+  let runReturn = { scene: "farm", place: "arena" };
+  let runToastT = 0;
+  let runAnnounceT = 0;
+
+  // DOM-Referenzen (Runde 30)
+  const runUiEl = document.getElementById("run-ui");
+  const runTimeEl = document.getElementById("run-time");
+  const runAreaEl = document.getElementById("run-area");
+  const runProgressEl = document.getElementById("run-progress");
+  const runBagEl = document.getElementById("run-bag");
+  const runWishEl = document.getElementById("run-wish");
+  const runQuitBtn = document.getElementById("run-quit");
+  const runPlayerEl = document.getElementById("run-player");
+  const runPetNameEl = document.getElementById("run-pet-name");
+  const runPetJobEl = document.getElementById("run-pet-job");
+  const runPetRankEl = document.getElementById("run-pet-rank");
+  const runHpFillEl = document.getElementById("run-hp-fill");
+  const runHpTextEl = document.getElementById("run-hp-text");
+  const runStaminaEl = document.getElementById("run-stamina");
+  const runRationsEl = document.getElementById("run-rations");
+  const runSpecialBtn = document.getElementById("run-special");
+  const runRationBtn = document.getElementById("run-ration");
+  const runEnemyEl = document.getElementById("run-enemy");
+  const runEnemyNameEl = document.getElementById("run-enemy-name");
+  const runEnemyTagEl = document.getElementById("run-enemy-tag");
+  const runEnemyFillEl = document.getElementById("run-enemy-fill");
+  const runEnemyTextEl = document.getElementById("run-enemy-text");
+  const runEnemyNoteEl = document.getElementById("run-enemy-note");
+  const runAnnounceEl = document.getElementById("run-announce");
+  const runAnnounceTitleEl = document.getElementById("run-announce-title");
+  const runAnnounceSubEl = document.getElementById("run-announce-sub");
+  const runToastEl = document.getElementById("run-toast");
+  const runCardsEl = document.getElementById("run-cards");
+  const runCardsRowEl = document.getElementById("run-cards-row");
+  const runEventHintEl = document.getElementById("run-event-hint");
+  const runResultEl = document.getElementById("run-result");
+  const runResultTitleEl = document.getElementById("run-result-title");
+  const runResultSubEl = document.getElementById("run-result-sub");
+  const runResultGridEl = document.getElementById("run-result-grid");
+  const runResultLootEl = document.getElementById("run-result-loot");
+  const runResultRecordEl = document.getElementById("run-result-record");
+  const runAgainBtn = document.getElementById("run-again");
+  const runLeaveBtn = document.getElementById("run-leave");
+
+  function runAreas() {
+    return runInfo && Array.isArray(runInfo.areas) && runInfo.areas.length ? runInfo.areas : RUN_FALLBACK_AREAS;
+  }
+  function runArea(index) {
+    const list = runAreas();
+    return list[Math.max(0, Math.min(list.length - 1, index | 0))] || RUN_FALLBACK_AREAS[0];
+  }
+  function runFormatClock(sec) {
+    const s = Math.max(0, Math.ceil(Number(sec) || 0));
+    return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+  }
+  function runFormatDur(sec) {
+    const s = Math.max(0, Math.round(Number(sec) || 0));
+    return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+  }
+  function runPickState(id) {
+    const meta = metaOf(id);
+    if (!meta) return { ok: false, reason: "Unbekanntes Tier" };
+    if (removedIds.has(id)) return { ok: false, reason: "Entfernt" };
+    if (stationOfAnimal(id)) return { ok: false, reason: "Bei der Arbeit" };
+    return { ok: true, reason: "" };
+  }
+  function runEnsurePick() {
+    if (runPick && runPickState(runPick).ok) return runPick;
+    const list = manifest ? manifest.animals.filter((m) => runPickState(m.id).ok) : [];
+    list.sort((a, b) => levelOf(b.id) - levelOf(a.id));
+    runPick = list.length ? list[0].id : null;
+    return runPick;
+  }
+  function runJobLabel(job) {
+    const j = JOBS.find((x) => x.id === job);
+    return j ? j.label : job;
+  }
+
+  // Alle Werte des Tieres werden hier abgeleitet: Attribute, Job, Gear, Level.
+  function runBuild(id) {
+    const meta = metaOf(id);
+    if (!meta) return null;
+    const st = statsOf(id);
+    const job = jobOf(id);
+    const jobLabel = runJobLabel(job);
+    const level = levelOf(id);
+    const maxHp = Math.round((20 + st.health) * (job === "rest" ? 1.15 : 1));
+    let maxStamina = 2 + Math.ceil(st.stamina / 2);
+    if (job === "run") maxStamina += 1;
+    const rations = 1 + (job === "work" ? 1 : 0);
+    const dmg = 4 + st.attack;
+    const interval = Math.max(0.85, 1.7 - 0.07 * st.speed);
+    return {
+      id, name: nameOf(id), meta, st, job, jobLabel, level, maxHp, maxStamina, rations, dmg, interval,
+      special: RUN_SPECIES[id] || { special: "Spezialangriff", specialDesc: "1,5× Schaden.", passive: "Erfahrene Wildpfad-Kundschafter." },
+    };
+  }
+  function runTravelDuration() {
+    let d = Math.max(1.2, 2.6 - 0.12 * (run.st ? run.st.speed : 5));
+    if (run.job === "run") d *= 0.85;
+    if (run.animalId === "horse") d *= 0.8;
+    return d;
+  }
+
+  function runResName(key) {
+    if (key === "stein") return "Stein";
+    if (key === "holz") return "Holz";
+    if (key === "erz") return "Erz";
+    const pr = prodDefs.find((p) => p.id === key);
+    return pr ? pr.name : key;
+  }
+  function runBagCount() {
+    let n = run.bag.gems || 0;
+    for (const k of Object.keys(run.bag.res)) n += run.bag.res[k] || 0;
+    return n;
+  }
+  function addRunLoot(key, n) {
+    const count = Math.max(0, n | 0);
+    if (!count) return;
+    run.bag.res[key] = (run.bag.res[key] || 0) + count;
+  }
+  function runRawName(key) {
+    return runResName(key);
+  }
+  function pickRunLootKey(tierIdx) {
+    const table = RUN_LOOT_TABLES[Math.max(0, Math.min(RUN_LOOT_TABLES.length - 1, tierIdx | 0))] || RUN_LOOT_TABLES[0];
+    return table[Math.floor(Math.random() * table.length) % table.length];
+  }
+
+  function runToast(text) {
+    if (!runToastEl) return;
+    runToastEl.textContent = text;
+    runToastEl.classList.add("is-on");
+    runToastT = 2.6;
+  }
+  function showRunAnnounce(title, sub) {
+    if (!runAnnounceEl) return;
+    runAnnounceTitleEl.textContent = title;
+    runAnnounceSubEl.textContent = sub || "";
+    runAnnounceEl.hidden = false;
+    runAnnounceT = 1.7;
+  }
+  function hideRunAnnounce() {
+    if (runAnnounceEl) runAnnounceEl.hidden = true;
+    runAnnounceT = 0;
+  }
+  function hideRunToast() {
+    if (runToastEl) runToastEl.classList.remove("is-on");
+    runToastT = 0;
+  }
+
+  // Die sechs Sprechblasen-Symbole aus Runde 28 als Wunsch- und Ereignisbilder
+  function drawRunSymbol(canvas, symIdx) {
+    if (!canvas) return;
+    const sym = SPEECH_SYMBOLS[symIdx] || SPEECH_SYMBOLS[0];
+    if (canvas.width !== 22) canvas.width = 22;
+    if (canvas.height !== 22) canvas.height = 22;
+    const g = canvas.getContext("2d");
+    if (!g) return;
+    g.imageSmoothingEnabled = false;
+    g.clearRect(0, 0, 22, 22);
+    const rows = sym.rows || [];
+    for (let y = 0; y < rows.length; y++) {
+      const row = rows[y];
+      for (let x = 0; x < row.length; x++) {
+        const ch = row[x];
+        if (ch === ".") continue;
+        g.fillStyle = sym.pal[ch] || "#ffffff";
+        g.fillRect(x * 2, y * 2, 2, 2);
+      }
+    }
+  }
+
+  /* ---------- Arena-Hub ---------- */
+  function renderRunHub(parent) {
+    if (!parent || !manifest) return;
+    const pick = runEnsurePick();
+    const hub = el("section", "run-hub");
+    hub.id = "run-hub";
+    const head = el("div", "run-hub__head");
+    const headText = el("div");
+    headText.append(el("p", "run-hub__kicker", "Wildpfad"));
+    headText.append(el("h3", "run-hub__title", "Run in die Wildnis"));
+    headText.append(el("p", "run-hub__intro", "Wähle ein Tier, zahle Eintritt und erkunde in höchstens 4 Minuten vier Gebiete: 8 Kämpfe, 4 Ereignisse, Beute für den Beutel. Die Werte des Tieres treiben alles an – und was du einsammelst, behältst du auch, wenn du vorher fällst."));
+    head.append(headText);
+    const cost = el("span", "run-hub__cost");
+    const gemIcon = document.createElement("img");
+    gemIcon.src = BASE + "icon-gem-rubin.png";
+    gemIcon.alt = "";
+    gemIcon.width = 16;
+    gemIcon.height = 16;
+    cost.append(gemIcon, document.createTextNode("Eintritt " + RUN_ENTRY_COST));
+    head.append(cost);
+    hub.append(head);
+
+    const meta = el("div", "run-meta");
+    const cells = [
+      ["Ruhm", String(runRecord.renown)],
+      ["Touren", String(runRecord.runs)],
+      ["Siege", String(runRecord.victories)],
+      ["Bestzeit", runRecord.bestTime > 0 ? runFormatDur(runRecord.bestTime) : "–"],
+    ];
+    for (const [label, value] of cells) {
+      const c = el("div", "run-meta__cell");
+      c.append(el("span", null, label), el("b", null, value));
+      meta.append(c);
+    }
+    hub.append(meta);
+
+    const body = el("div", "run-hub__body");
+    const picker = el("div", "run-picker");
+    picker.setAttribute("role", "listbox");
+    picker.setAttribute("aria-label", "Tier für den Wildpfad wählen");
+    for (const m of manifest.animals) {
+      const state = runPickState(m.id);
+      const b = runBuild(m.id);
+      const btn = el("button", "run-pick" + (m.id === pick ? " is-on" : ""));
+      btn.type = "button";
+      btn.dataset.animal = m.id;
+      btn.disabled = !state.ok;
+      btn.setAttribute("aria-pressed", m.id === pick ? "true" : "false");
+      const nameRow = el("b");
+      nameRow.append(document.createTextNode(nameOf(m.id)));
+      nameRow.append(el("small", null, "Rang " + (b ? b.level : 1)));
+      btn.append(nameRow);
+      if (b) {
+        btn.append(el("span", null, "ANG " + b.st.attack + " · VER " + b.st.defense + " · LEB " + b.st.health + " · TEM " + b.st.speed + " · AUS " + b.st.stamina));
+        btn.append(el("span", null, b.jobLabel + " · " + b.special.special));
+      }
+      if (!state.ok) btn.append(el("em", null, state.reason));
+      btn.addEventListener("click", () => {
+        if (!state.ok) return;
+        runPick = m.id;
+        if (cityOpen && cityPlace === "arena") renderCityPlace();
+      });
+      picker.append(btn);
+    }
+    body.append(picker);
+
+    const detail = el("div", "run-detail");
+    const b = pick ? runBuild(pick) : null;
+    if (b) {
+      const nameRow = el("div", "run-detail__name");
+      nameRow.append(el("b", null, b.name + " – " + b.jobLabel), el("span", null, "Rang " + b.level));
+      detail.append(nameRow);
+      const stats = el("div", "run-detail__stats");
+      stats.append(
+        el("span", null, "Leben " + b.maxHp),
+        el("span", null, "Schaden " + b.dmg),
+        el("span", null, "Tempo " + b.interval.toFixed(2).replace(".", ",") + " s"),
+        el("span", null, "Ausdauer " + b.maxStamina),
+        el("span", null, "Rationen " + b.rations)
+      );
+      detail.append(stats);
+      const sp = el("p", "run-detail__special");
+      sp.append(el("b", null, "Spezial: " + b.special.special), document.createTextNode(" – " + b.special.specialDesc + " (kostet 2 Ausdauer, 5 s Abklingzeit)."));
+      detail.append(sp);
+      const ps = el("p", "run-detail__special");
+      ps.append(el("b", null, "Passiv: "), document.createTextNode(b.special.passive));
+      detail.append(ps);
+    } else {
+      detail.append(el("p", "run-hub__note", "Gerade ist kein Tier für den Wildpfad frei. Tiere, die einer Außenstelle zugeteilt sind, müssen erst zurück auf den Hof."));
+    }
+    const start = el("div", "run-start");
+    const poor = gemsWallet < RUN_ENTRY_COST;
+    let hint;
+    if (!pick) hint = "Kein Tier verfügbar – stelle zuerst ein arbeitendes Tier frei.";
+    else if (poor) hint = "Zu wenig Edelsteine. Die Hasen auf dem Hof bringen +3 pro Hase; auch Ruhm und Rekorde bleiben gespeichert.";
+    else hint = "Eintritt " + RUN_ENTRY_COST + " Edelsteine · max. 4:00 Minuten · Beute wird bei Sieg, Tod, Zeit oder Aufgabe immer gesichert. Das Tier selbst bleibt unverletzt.";
+    start.append(el("p", "run-start__hint", hint));
+    const go = el("button", "run-start__btn", !pick ? "Kein Tier frei" : poor ? "Zu wenig Edelsteine (" + RUN_ENTRY_COST + " nötig)" : "Wildpfad starten · " + RUN_ENTRY_COST + " Edelsteine");
+    go.type = "button";
+    go.id = "run-start-btn";
+    go.disabled = !pick || poor;
+    go.addEventListener("click", () => startRun(pick));
+    start.append(go);
+    detail.append(start);
+    body.append(detail);
+    hub.append(body);
+    hub.append(el("p", "run-hub__note", "Steuerung im Run: Spezial mit Leertaste oder Knopf, Ration mit F oder Knopf (unter 35 % Leben füttert das Tier automatisch). Ereigniskarten haben 10 Sekunden Zeit. Aufgeben sichert die Beute."));
+    parent.append(hub);
+  }
+
+  function runCloseOtherModals() {
+    if (modalOpen) closeBookSilent();
+    if (petOpen) closePet();
+    if (debugOpen) closeDebug();
+    if (workOpen) closeWorkSilent();
+    if (mailOpen) closeMail(true);
+    if (storageOpen) closeStorage(true);
+    if (penOpen) closePenSilent();
+    if (decoOpen) { decoOpen = false; if (decoModal) decoModal.hidden = true; }
+  }
+
+  function startRun(id) {
+    if (!ready || !manifest) return { ok: false, reason: "not-ready" };
+    if (run.active && run.phase !== "result") return { ok: false, reason: "running" };
+    const pick = id || runPick;
+    const state = runPickState(pick);
+    if (!state.ok) return { ok: false, reason: state.reason || "unavailable" };
+    if (gemsWallet < RUN_ENTRY_COST) return { ok: false, reason: "poor" };
+    const b = runBuild(pick);
+    if (!b) return { ok: false, reason: "unknown" };
+    // Rückkehrziel nur beim ersten Start merken; „Nochmal“ bleibt im Run.
+    if (sceneMode !== "run") {
+      runReturn = { scene: sceneMode === "city" || sceneMode === "outside" ? sceneMode : "farm", place: cityOpen && cityPlace ? cityPlace : "arena" };
+    }
+    runCloseOtherModals();
+    if (cityOpen) closeCityPlace(true);
+    if (cityUi) cityUi.hidden = true;
+    if (areaUi) areaUi.hidden = true;
+    if (travelEl) travelEl.hidden = true;
+    if (layoutPanel) layoutPanel.hidden = true;
+    if (layoutOpenBtn) layoutOpenBtn.classList.remove("is-on");
+    if (layoutEdit) layoutEdit.open = false;
+    if (settingsPanel) { settingsPanel.hidden = true; if (settingsOpenBtn) settingsOpenBtn.setAttribute("aria-expanded", "false"); }
+    gemsWallet -= RUN_ENTRY_COST;
+    updatePurse(true);
+    runRecord.runs += 1;
+    saveRunRecord();
+    // Zustand zurücksetzen
+    run.active = true;
+    run.phase = "init";
+    run.outcome = "";
+    run.animalId = pick;
+    run.name = b.name;
+    run.meta = b.meta;
+    run.st = b.st;
+    run.job = b.job;
+    run.jobLabel = b.jobLabel;
+    run.level = b.level;
+    run.build = b;
+    run.maxHp = b.maxHp;
+    run.hp = b.maxHp;
+    run.maxStamina = b.maxStamina;
+    run.stamina = b.maxStamina;
+    run.rations = b.rations;
+    run.shield = 0;
+    run.attackBonus = 0;
+    run.haste = false;
+    run.hasteNext = false;
+    run.timeLeft = RUN_TIME_LIMIT;
+    run.elapsed = 0;
+    run.animT = 0;
+    run.phaseT = 0;
+    run.node = 0;
+    run.areaIndex = 0;
+    run.pendingNext = 0;
+    run.nextNode = 0;
+    run.playerX = RUN_PLAYER_X;
+    run.wishSym = Math.floor(Math.random() * SPEECH_SYMBOLS.length) % SPEECH_SYMBOLS.length;
+    run.choices = [];
+    run.eventT = 0;
+    run.specialCd = 0;
+    run.attackAnim = 0;
+    run.specialAnim = 0;
+    run.hurtT = 0;
+    run.autoRationCd = 0;
+    run.hudT = 0;
+    run.enemy = null;
+    run.bag = { res: {}, gems: 0 };
+    run.defeated = 0;
+    run.renownEarned = 0;
+    run.banked = null;
+    run.eggReward = null;
+    run.particles = [];
+    run.fx = [];
+    run.returnScene = runReturn.scene;
+    run.returnCityPlace = runReturn.place;
+    sceneMode = "run";
+    stageEl.classList.add("stage--run");
+    if (runUiEl) runUiEl.hidden = false;
+    if (runResultEl) runResultEl.hidden = true;
+    if (runCardsEl) runCardsEl.hidden = true;
+    if (runEnemyEl) runEnemyEl.hidden = true;
+    hideRunAnnounce();
+    hideRunToast();
+    if (hubTitle) hubTitle.textContent = "Wildpfad – unterwegs in der Wildnis";
+    syncMusicArea();
+    syncBodyLock();
+    goToRunNode(0);
+    updateRunHud(true);
+    drawScene();
+    redrawNow();
+    return { ok: true };
+  }
+
+  function goToRunNode(nodeIndex) {
+    if (!run.active) return;
+    if (nodeIndex >= RUN_NODES.length) { finishRun("victory"); return; }
+    run.node = nodeIndex;
+    const node = RUN_NODES[nodeIndex];
+    const firstOfArea = nodeIndex % 3 === 0;
+    run.areaIndex = node.area;
+    if (node.kind === "fight" && firstOfArea) {
+      // Neues Gebiet: kurze Reise, dann erster Kampf
+      run.phase = "travel";
+      run.phaseT = 0;
+      run.nextNode = nodeIndex;
+      run.travelDur = runTravelDuration();
+      run.playerX = 32;
+      run.enemy = null;
+      if (runCardsEl) runCardsEl.hidden = true;
+      if (runEnemyEl) runEnemyEl.hidden = true;
+      initRunParticles(node.area);
+      const area = runArea(node.area);
+      showRunAnnounce(area.name, area.sub + " · " + (nodeIndex / 3 + 1) + ". Gebiet");
+      return;
+    }
+    if (node.kind === "fight") { beginRunBattle(node); return; }
+    beginRunEvent(node);
+  }
+
+  function initRunParticles(areaIdx) {
+    const area = runArea(areaIdx);
+    const kind = area.ambient || "fireflies";
+    const count = kind === "snow" ? 70 : kind === "dust" ? 46 : kind === "spores" ? 34 : 30;
+    run.particles = [];
+    for (let i = 0; i < count; i++) {
+      const p = {
+        kind,
+        x: Math.random() * 640,
+        y: Math.random() * 360,
+        vx: (Math.random() - 0.5) * 14,
+        vy: 0,
+        size: 1 + (Math.random() < 0.25 ? 1 : 0),
+        phase: Math.random() * Math.PI * 2,
+        speed: 0.6 + Math.random() * 1.6,
+      };
+      if (kind === "snow") { p.vy = 26 + Math.random() * 38; p.vx = (Math.random() - 0.3) * 16; p.size = Math.random() < 0.35 ? 2 : 1; }
+      else if (kind === "dust") { p.vy = (Math.random() - 0.5) * 5; p.vx = (Math.random() - 0.2) * 12; }
+      else if (kind === "spores") { p.vy = -7 - Math.random() * 8; p.vx = (Math.random() - 0.5) * 6; }
+      else { p.y = 120 + Math.random() * 190; p.vy = (Math.random() - 0.5) * 6; }
+      run.particles.push(p);
+    }
+  }
+  function updateRunParticles(dt) {
+    for (const p of run.particles) {
+      if (p.kind === "fireflies") {
+        p.x += (Math.sin(run.animT * p.speed + p.phase) * 7 + p.vx * 0.4) * dt;
+        p.y += (Math.cos(run.animT * p.speed * 0.8 + p.phase) * 5) * dt;
+      } else if (p.kind === "spores") {
+        p.x += (Math.sin(run.animT * p.speed + p.phase) * 5 + p.vx) * dt;
+        p.y += p.vy * dt;
+        if (p.y < 60) { p.y = 360; p.x = Math.random() * 640; }
+      } else if (p.kind === "snow") {
+        p.x += (p.vx + Math.sin(run.animT * 1.4 + p.phase) * 10) * dt;
+        p.y += p.vy * dt;
+        if (p.y > 360) { p.y = -6; p.x = Math.random() * 640; }
+        if (p.x < -8) p.x = 648; else if (p.x > 648) p.x = -8;
+      } else {
+        p.x += p.vx * dt;
+        p.y += (p.vy + Math.sin(run.animT + p.phase) * 2) * dt;
+        if (p.x > 646) p.x = -6; else if (p.x < -6) p.x = 646;
+        if (p.y < 80) p.y = 330; else if (p.y > 335) p.y = 85;
+      }
+    }
+  }
+  function spawnRunFx(x, y, col, n, opts) {
+    opts = opts || {};
+    const count = n || 5;
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = (opts.speed || 46) * (0.45 + Math.random() * 0.75);
+      run.fx.push({
+        x, y,
+        vx: Math.cos(a) * sp + (opts.vx || 0),
+        vy: Math.sin(a) * sp - 18 + (opts.vy || 0),
+        t: 0,
+        life: 0.3 + Math.random() * 0.28,
+        col: i % 3 === 0 ? (opts.alt || "#ffffff") : col,
+        size: (opts.size || 1.5) * (Math.random() < 0.3 ? 1.5 : 1),
+        grav: opts.grav != null ? opts.grav : 95,
+      });
+    }
+    if (run.fx.length > 160) run.fx.splice(0, run.fx.length - 160);
+  }
+  function updateRunFx(dt) {
+    for (const f of run.fx) {
+      f.t += dt;
+      f.x += f.vx * dt;
+      f.y += f.vy * dt;
+      f.vy += f.grav * dt;
+    }
+    for (let i = run.fx.length - 1; i >= 0; i--) if (run.fx[i].t >= run.fx[i].life) run.fx.splice(i, 1);
+  }
+
+  function runBaseDamage() {
+    return 4 + run.st.attack + run.attackBonus;
+  }
+  function runAtkInterval() {
+    let iv = run.build ? run.build.interval : 1.4;
+    if (run.haste) iv *= 0.75;
+    if (run.stamina <= 0) iv *= 1.2;
+    return iv;
+  }
+  function runCanSpecial() {
+    return run.active && run.phase === "battle" && run.enemy && run.enemy.hp > 0 && run.specialCd <= 0 && run.stamina >= 2;
+  }
+  function startRunBattleCommon(def, key) {
+    run.enemy = {
+      key,
+      def,
+      name: def.name,
+      hp: def.hp,
+      maxHp: def.hp,
+      atk: def.atk,
+      armor: def.armor || 0,
+      pAtk: 0.45,
+      eAtk: 1.25,
+      hitsSeen: 0,
+      healUsed: false,
+      enraged: false,
+      phase2: false,
+      attacks: 0,
+      stun: false,
+      weakenT: 0,
+      attackAnim: 0,
+      hurtT: 0,
+      firstHit: true,
+    };
+    run.phase = "battle";
+    run.phaseT = 0;
+    run.haste = !!run.hasteNext;
+    run.hasteNext = false;
+    run.playerX = RUN_PLAYER_X;
+    run.attackAnim = 0;
+    run.specialAnim = 0;
+    run.eventT = 0;
+    run.choices = [];
+    if (runCardsEl) runCardsEl.hidden = true;
+    if (runEnemyEl) runEnemyEl.hidden = false;
+    if (run.animalId === "sheep") run.shield = Math.max(run.shield || 0, 4);
+    const tag = def.boss ? "Boss" : def.elite ? "Elite" : "Gegner";
+    showRunAnnounce(def.name, tag + " · " + (def.note || "Stelle dich dem Kampf!"));
+  }
+  function beginRunBattle(node) {
+    if (!run.active) return;
+    const key = node.enemy;
+    const def = RUN_ENEMIES[key];
+    if (!def) return;
+    run.enemy = null;
+    startRunBattleCommon(def, key);
+    updateRunHud(true);
+  }
+
+  function runCheckEnemyPhase(e) {
+    if (!e || e.hp <= 0) return;
+    const d = e.def;
+    if (d.enrageAt && !e.enraged && e.hp <= e.maxHp * d.enrageAt) {
+      e.enraged = true;
+      runToast(e.name + " gerät in Raserei!");
+      spawnRunFx(RUN_ENEMY_X, RUN_STAND_Y - 52, "#ff9a5a", 10, { speed: 70 });
+    }
+    if (d.phaseAt && !e.phase2 && e.hp <= e.maxHp * d.phaseAt) {
+      e.phase2 = true;
+      runToast(e.name + ": Phase 2 – Eissturm!");
+      spawnRunFx(RUN_ENEMY_X, RUN_STAND_Y - 58, "#bfe8ff", 12, { speed: 75 });
+    }
+  }
+  function runEnemyEvery(e) {
+    const d = e.def;
+    if (d.enrageAt && e.enraged) return d.enrageEvery;
+    if (d.phaseAt && e.phase2) return d.phaseEvery;
+    return d.every;
+  }
+  function runDamagePlayer(raw, opts) {
+    opts = opts || {};
+    if (!run.active || run.phase !== "battle") return 0;
+    const e = run.enemy;
+    let dmg = raw;
+    if (opts.enemyAttack && e) {
+      if (e.weakenT > 0) dmg *= 0.75;
+      if (e.def.stormEvery && e.phase2 && e.attacks > 0 && e.attacks % e.def.stormEvery === 0) {
+        dmg *= 1.5;
+        runToast("Eissturm! " + e.name + " trifft härter.");
+        spawnRunFx(RUN_PLAYER_X, RUN_STAND_Y - 34, "#bfe8ff", 9, { speed: 60 });
+      }
+      if (run.animalId === "dog" && e.firstHit) { dmg *= 0.7; e.firstHit = false; }
+      dmg = Math.max(1, Math.round(dmg * 12 / (12 + run.st.defense)));
+      if (run.animalId === "mosscow") dmg = Math.max(1, dmg - 1);
+    } else if (opts.ignoreDefense) {
+      dmg = Math.max(1, Math.round(raw));
+    } else {
+      dmg = Math.max(1, Math.round(dmg * 12 / (12 + run.st.defense)));
+    }
+    let shield = run.shield || 0;
+    if (shield > 0 && dmg > 0) {
+      const absorbed = Math.min(shield, dmg);
+      shield -= absorbed;
+      dmg -= absorbed;
+      run.shield = shield;
+      if (absorbed > 0) spawnRunFx(RUN_PLAYER_X, RUN_STAND_Y - 36, "#9fd7ff", 5, { speed: 40 });
+    }
+    if (dmg > 0) {
+      run.hp = Math.max(0, run.hp - dmg);
+      run.hurtT = 0.26;
+      spawnRunFx(RUN_PLAYER_X + 6, RUN_STAND_Y - 34, "#ff9a8a", 6, { speed: 55 });
+    }
+    if (run.hp <= 0) finishRun("dead");
+    return dmg;
+  }
+  function runDamageEnemy(raw, opts) {
+    opts = opts || {};
+    const e = run.enemy;
+    if (!e || e.hp <= 0) return 0;
+    let dmg = raw;
+    if (run.animalId === "tiger" && e.hp < e.maxHp * 0.35) dmg *= 1.2;
+    if (e.def.dodgeEvery && !opts.noDodge) {
+      e.hitsSeen += 1;
+      if (e.hitsSeen % e.def.dodgeEvery === 0) {
+        runToast(e.name + " weicht aus!");
+        spawnRunFx(RUN_ENEMY_X - 10, RUN_STAND_Y - 42, "#d7e2f2", 4, { speed: 35 });
+        return -1;
+      }
+    }
+    let armor = Math.max(0, (e.armor || 0) - (run.animalId === "goat" ? 1 : 0));
+    if (opts.ignoreArmor) armor = 0;
+    dmg = Math.max(1, Math.round(dmg - armor));
+    e.hp = Math.max(0, e.hp - dmg);
+    e.hurtT = 0.24;
+    spawnRunFx(RUN_ENEMY_X - 6, RUN_STAND_Y - 40, opts.col || "#ffe07a", opts.hits || 6, { speed: opts.speed || 62 });
+    if (e.def.thorns && !opts.noThorns) {
+      runDamagePlayer(e.def.thorns, { ignoreDefense: true });
+      if (run.phase !== "battle") return dmg;
+    }
+    runCheckEnemyPhase(e);
+    if (e.hp <= 0) runEnemyDefeated();
+    return dmg;
+  }
+
+  function useRunSpecial() {
+    if (!runCanSpecial()) return false;
+    const e = run.enemy;
+    const id = run.animalId;
+    const base = runBaseDamage();
+    run.stamina -= 2;
+    run.specialCd = 5;
+    run.specialAnim = 0.55;
+    run.attackAnim = 0.3;
+    const colBySpecies = {
+      cow: "#f0d890", cat: "#ffb36b", dog: "#ffd36b", chicken: "#ffe9a8", sheep: "#f4f0e2", pig: "#f4a8b8",
+      alpaca: "#f2d5a0", peacock: "#7fd6e8", horse: "#d9b48a", mosscow: "#a8e08a", tiger: "#ffb347", goat: "#e8d8b0",
+    };
+    const col = colBySpecies[id] || "#ffe07a";
+    const hit = (mult, extra) => runDamageEnemy(base * mult, Object.assign({ noDodge: true, col }, extra || {}));
+    switch (id) {
+      case "tiger":
+        hit(2.0);
+        break;
+      case "horse":
+        hit(0.75);
+        if (run.enemy && run.phase === "battle") hit(0.75, { noThorns: true });
+        break;
+      case "cat":
+        for (let i = 0; i < 3; i++) {
+          if (!run.enemy || run.phase !== "battle") break;
+          hit(0.45, { noThorns: i > 0, hits: 4 });
+        }
+        break;
+      case "chicken":
+        for (let i = 0; i < 3; i++) {
+          if (!run.enemy || run.phase !== "battle") break;
+          hit(0.4, { noThorns: i > 0, hits: 4 });
+        }
+        break;
+      case "dog":
+        hit(1.3);
+        if (run.enemy && run.phase === "battle") { run.enemy.stun = true; runToast(e.name + " ist eingeschüchtert und setzt einmal aus!"); }
+        break;
+      case "cow": {
+        hit(1.5);
+        if (run.phase === "battle") {
+          const healed = runHealFrac(0.10);
+          if (healed > 0) spawnRunFx(RUN_PLAYER_X, RUN_STAND_Y - 42, "#9fe08a", 6, { speed: 35, grav: -20 });
+        }
+        break;
+      }
+      case "mosscow":
+        hit(1.4);
+        if (run.phase === "battle") { run.shield = (run.shield || 0) + 8; runToast("Moosramme – +8 Schild!"); }
+        break;
+      case "sheep":
+        run.shield = (run.shield || 0) + 10;
+        runToast("Wollschild – +10 Schild für diesen Kampf!");
+        spawnRunFx(RUN_PLAYER_X, RUN_STAND_Y - 38, "#f4f0e2", 8, { speed: 36, grav: -12 });
+        break;
+      case "pig":
+        hit(1.2);
+        if (run.phase === "battle") {
+          if (run.rations <= 0) { run.rations += 1; runToast("Wühltruhe – 1 Ration gefunden!"); }
+          else { const k1 = RUN_RAW_KEYS[Math.floor(Math.random() * 3) % 3]; const k2 = RUN_RAW_KEYS[Math.floor(Math.random() * 3) % 3]; addRunLoot(k1, 1); addRunLoot(k2, 1); runToast("Wühltruhe – " + runResName(k1) + " +1, " + runResName(k2) + " +1"); }
+        }
+        break;
+      case "alpaca":
+        hit(1.2);
+        if (e && run.enemy) { e.weakenT = 6; runToast("Alpaka-Wut – der Gegner greift 6 s schwächer an!"); }
+        break;
+      case "peacock":
+        hit(0.8);
+        if (run.enemy && run.phase === "battle") { run.enemy.stun = true; runToast("Federsturm – der Gegner ist geblendet und setzt einmal aus!"); }
+        break;
+      case "goat":
+        hit(1.6, { ignoreArmor: true });
+        break;
+      default:
+        hit(1.5);
+    }
+    if (run.active && run.phase === "battle") updateRunHud(true);
+    return true;
+  }
+
+  function useRunRation(auto) {
+    if (!run.active || run.phase === "result" || run.rations <= 0) return false;
+    const needs = run.hp < run.maxHp || run.stamina < run.maxStamina;
+    if (!needs) { if (!auto) runToast("Das Tier ist satt und ausgeruht."); return false; }
+    run.rations -= 1;
+    const healed = runHealFrac(0.25);
+    run.stamina = Math.min(run.maxStamina, run.stamina + 1);
+    run.autoRationCd = 1.0;
+    spawnRunFx(RUN_PLAYER_X, RUN_STAND_Y - 40, "#9fe08a", 7, { speed: 38, grav: -22 });
+    runToast((auto ? "Automatisch: " : "") + "Ration – " + (healed > 0 ? "+" + healed + " Leben, " : "") + "+1 Ausdauer (noch " + run.rations + ")");
+    updateRunHud(true);
+    return true;
+  }
+  function runHealFrac(frac) {
+    if (!run.active) return 0;
+    let amount = Math.round(run.maxHp * frac * (run.animalId === "alpaca" ? 1.25 : 1));
+    if (amount <= 0) return 0;
+    const before = run.hp;
+    run.hp = Math.min(run.maxHp, run.hp + amount);
+    return run.hp - before;
+  }
+
+  /* ---------- Ereignisse ---------- */
+  const RUN_EVENT_DEFS = [
+    { sym: 0, name: "Futterstelle", desc: "+25 % Leben, +2 Ausdauer, +1 Ration" },
+    { sym: 1, name: "Lagerfeuer", desc: "+35 % Leben, Ausdauer ganz voll" },
+    { sym: 2, name: "Arbeitsstelle", desc: "+2 Rohstoffe (Stein, Holz oder Erz); mit Job Arbeiten +1" },
+    { sym: 4, name: "Streichelstein", desc: "+20 % Leben, +1 Ausdauer, +1 Angriff für diesen Run" },
+    { sym: 3, name: "Fundkiste", desc: "+2 Beute-Stücke, 1–2 Edelsteine, 30 % +1 Ration" },
+    { sym: 5, name: "Spielwiese", desc: "+1 Ausdauer, nächster Kampf 25 % schneller" },
+  ];
+  function runEventDef(sym) {
+    return RUN_EVENT_DEFS.find((d) => d.sym === sym) || RUN_EVENT_DEFS[0];
+  }
+  function rollRunWish() {
+    run.wishSym = Math.floor(Math.random() * SPEECH_SYMBOLS.length) % SPEECH_SYMBOLS.length;
+  }
+  function runMakeEventChoices() {
+    const all = SPEECH_SYMBOLS.map((_, i) => i);
+    const wish = run.wishSym;
+    const others = all.filter((i) => i !== wish);
+    const other = others[Math.floor(Math.random() * others.length) % others.length];
+    const list = [wish, other];
+    if (Math.random() < 0.5) list.reverse();
+    return list;
+  }
+  function beginRunEvent(node) {
+    if (!run.active) return;
+    run.phase = "event";
+    run.phaseT = 0;
+    run.eventT = 0;
+    run.enemy = null;
+    run.playerX = RUN_PLAYER_X;
+    if (runEnemyEl) runEnemyEl.hidden = true;
+    if (runCardsEl) runCardsEl.hidden = false;
+    run.choices = runMakeEventChoices();
+    renderRunCards();
+    updateRunHud(true);
+  }
+  function renderRunCards() {
+    if (!runCardsRowEl || !runCardsEl) return;
+    runCardsRowEl.textContent = "";
+    run.choices.forEach((sym, i) => {
+      const def = runEventDef(sym);
+      const b = el("button", "run-card" + (sym === run.wishSym ? " is-wish" : ""));
+      b.type = "button";
+      b.dataset.choice = String(i);
+      const ic = el("span", "run-card__icon");
+      const cv = document.createElement("canvas");
+      drawRunSymbol(cv, sym);
+      ic.append(cv);
+      const tx = el("span", "run-card__text");
+      tx.append(el("b", null, def.name), el("span", null, def.desc));
+      if (sym === run.wishSym) tx.append(el("em", null, "★ Dein Wunsch: +2 Edelsteine, +1 Ration"));
+      b.append(ic, tx);
+      b.addEventListener("click", () => chooseRunEvent(i, false));
+      runCardsRowEl.append(b);
+    });
+    runCardsEl.hidden = false;
+  }
+  function applyRunEvent(sym) {
+    const def = runEventDef(sym);
+    const id = run.animalId;
+    const parts = [];
+    if (sym === 0) {
+      const healed = runHealFrac(0.25);
+      parts.push("+" + healed + " Leben");
+      run.stamina = Math.min(run.maxStamina, run.stamina + 2);
+      parts.push("+2 Ausdauer");
+      run.rations += 1;
+      parts.push("+1 Ration");
+    } else if (sym === 1) {
+      const healed = runHealFrac(0.35);
+      parts.push("+" + healed + " Leben");
+      run.stamina = run.maxStamina;
+      parts.push("Ausdauer voll");
+    } else if (sym === 2) {
+      let n = 2 + (run.job === "work" ? 1 : 0) + (id === "pig" ? 1 : 0);
+      const got = {};
+      for (let i = 0; i < n; i++) { const k = RUN_RAW_KEYS[Math.floor(Math.random() * 3) % 3]; addRunLoot(k, 1); got[k] = (got[k] || 0) + 1; }
+      for (const k of Object.keys(got)) parts.push(runResName(k) + " +" + got[k]);
+    } else if (sym === 4) {
+      const healed = runHealFrac(0.20);
+      parts.push("+" + healed + " Leben");
+      run.stamina = Math.min(run.maxStamina, run.stamina + 1);
+      run.attackBonus += 1;
+      parts.push("+1 Ausdauer", "+1 Angriff");
+    } else if (sym === 5) {
+      run.stamina = Math.min(run.maxStamina, run.stamina + 1);
+      run.hasteNext = true;
+      parts.push("+1 Ausdauer", "nächster Kampf +25 % Tempo");
+    } else if (sym === 3) {
+      let n = 2 + (id === "pig" ? 1 : 0);
+      const got = {};
+      for (let i = 0; i < n; i++) { const k = pickRunLootKey(run.areaIndex); addRunLoot(k, 1); got[k] = (got[k] || 0) + 1; }
+      for (const k of Object.keys(got)) parts.push(runResName(k) + " +" + got[k]);
+      const gems = 1 + (Math.random() < 0.5 ? 1 : 0);
+      run.bag.gems += gems;
+      parts.push("+" + gems + " Edelstein" + (gems === 1 ? "" : "e"));
+      if (Math.random() < 0.3) { run.rations += 1; parts.push("+1 Ration"); }
+    }
+    if (sym === run.wishSym) {
+      run.bag.gems += 2;
+      run.rations += 1;
+      parts.push("Wunsch erfüllt: +2 Edelsteine, +1 Ration");
+      rollRunWish();
+    }
+    return { def, text: parts.join(", ") };
+  }
+  function chooseRunEvent(index, auto) {
+    if (!run.active || run.phase !== "event") return false;
+    const idx = Math.max(0, Math.min(run.choices.length - 1, Number(index) || 0));
+    const sym = run.choices[idx];
+    if (sym == null) return false;
+    if (runCardsEl) runCardsEl.hidden = true;
+    run.choices = [];
+    run.eventT = 0;
+    const res = applyRunEvent(sym);
+    if (auto) runToast("Zeit um – " + res.def.name + ": " + res.text);
+    else runToast("Ereignis " + res.def.name + ": " + res.text);
+    if (!run.active) return true;
+    if (run.node + 1 < RUN_NODES.length) goToRunNode(run.node + 1);
+    else finishRun("victory");
+    updateRunHud(true);
+    return true;
+  }
+
+  /* ---------- Kampf ---------- */
+  function runPlayerNormalAttack() {
+    const e = run.enemy;
+    if (!e || run.phase !== "battle") return;
+    run.attackAnim = 0.26;
+    const base = runBaseDamage() * (run.stamina <= 0 ? 0.75 : 1);
+    runDamageEnemy(base, { col: "#ffe07a" });
+  }
+  function updateRunBattle(dt, silent) {
+    const e = run.enemy;
+    if (!e || run.phase !== "battle") return;
+    run.phaseT += dt;
+    e.attackAnim = Math.max(0, e.attackAnim - dt);
+    e.hurtT = Math.max(0, e.hurtT - dt);
+    e.weakenT = Math.max(0, e.weakenT - dt);
+    if (e.def.healOnce && !e.healUsed && e.hp > 0 && e.hp < e.maxHp * 0.5) {
+      e.healUsed = true;
+      e.hp = Math.min(e.maxHp, e.hp + 6);
+      runToast(e.name + " labt sich mit Moos (+6 Leben)");
+      spawnRunFx(RUN_ENEMY_X, RUN_STAND_Y - 40, "#8fdc8a", 7, { speed: 34, grav: -18 });
+    }
+    // Spieler greift an
+    e.pAtk -= dt;
+    let guard = 0;
+    while (e.pAtk <= 0 && run.phase === "battle" && run.enemy === e && guard++ < 10) {
+      runPlayerNormalAttack();
+      if (run.phase !== "battle" || run.enemy !== e) return;
+      e.pAtk += runAtkInterval();
+    }
+    if (run.phase !== "battle" || run.enemy !== e) return;
+    // Gegner greift an
+    e.eAtk -= dt;
+    guard = 0;
+    while (e.eAtk <= 0 && run.phase === "battle" && run.enemy === e && guard++ < 10) {
+      if (e.stun) {
+        e.stun = false;
+        e.attackAnim = 0.3;
+        runToast(e.name + " setzt aus!");
+      } else {
+        e.attacks += 1;
+        e.attackAnim = 0.35;
+        runDamagePlayer(e.atk, { enemyAttack: true });
+      }
+      if (run.phase !== "battle" || run.enemy !== e) return;
+      e.eAtk += runEnemyEvery(e);
+    }
+  }
+  function runGrantBossEgg() {
+    if (run.eggReward) return;
+    const eggs = cityCatalogue().eggs || [];
+    const missing = eggs.find((egg) => !owned.eggs.includes(egg.id));
+    if (missing) {
+      owned.eggs.push(missing.id);
+      run.eggReward = missing.name;
+    } else {
+      run.bag.gems += 2;
+      run.eggReward = "+2 Edelsteine (alle Eier schon im Korb)";
+    }
+  }
+  function runEnemyDefeated() {
+    if (!run.active || run.phase !== "battle") return;
+    const e = run.enemy;
+    if (!e || e.hp > 0) return;
+    const id = run.animalId;
+    const def = e.def;
+    run.defeated += 1;
+    run.renownEarned += def.renown || 1;
+    const got = {};
+    let gemGain = 0;
+    let n;
+    if (def.boss) n = 3;
+    else if (def.elite) n = 2;
+    else n = 1 + (Math.random() < 0.45 ? 1 : 0);
+    if (id === "cat" && Math.random() < 0.25) n += 1;
+    for (let i = 0; i < n; i++) { const k = pickRunLootKey(def.tier || 0); addRunLoot(k, 1); got[k] = (got[k] || 0) + 1; }
+    if (def.boss) {
+      gemGain += 6;
+      addRunLoot("goldhaar", 1); got.goldhaar = (got.goldhaar || 0) + 1;
+      addRunLoot("moos", 1); got.moos = (got.moos || 0) + 1;
+      runGrantBossEgg();
+    } else if (def.elite) gemGain += 1;
+    else if (Math.random() < 0.45) gemGain += 1;
+    if (id === "peacock") gemGain += 1;
+    if (id === "chicken") { addRunLoot("samen", 1); got.samen = (got.samen || 0) + 1; }
+    if (gemGain > 0) run.bag.gems += gemGain;
+    if (id === "cow") runHealFrac(0.05);
+    // Siegbonus: Ruhm, +8 Edelsteine, Goldhaar und Moos (beim Boss), Ei (beim Boss)
+    run.renownEarned += 0; // Ruhm oben schon gezählt
+    const parts = [];
+    for (const k of Object.keys(got)) parts.push(runResName(k) + " +" + got[k]);
+    if (gemGain > 0) parts.push("+" + gemGain + " Edelstein" + (gemGain === 1 ? "" : "e"));
+    if (def.boss) {
+      run.renownEarned += 2; // Siegbonus Ruhm
+      gemGain += 8;
+      run.bag.gems += 8;
+      parts.push("Siegbonus: +8 Edelsteine, Ruhm +2");
+      if (run.eggReward) parts.push("Ei: " + run.eggReward);
+    }
+    runToast("Sieg über " + e.name + "! " + parts.join(" · "));
+    spawnRunFx(RUN_ENEMY_X, RUN_STAND_Y - 44, "#ffe07a", 14, { speed: 85 });
+    run.enemy = null;
+    if (runEnemyEl) runEnemyEl.hidden = true;
+    if (run.node + 1 >= RUN_NODES.length) { finishRun("victory"); updateRunHud(true); return; }
+    run.phase = "reward";
+    run.phaseT = 0;
+    run.pendingNext = run.node + 1;
+    updateRunHud(true);
+  }
+
+  /* ---------- Ende, Banking, Ergebnis ---------- */
+  function bankRunLoot() {
+    const bag = run.bag || { res: {}, gems: 0 };
+    const gemsFromBag = bag.gems || 0;
+    let gems = gemsFromBag;
+    let overflow = 0;
+    const stored = {};
+    let storedTotal = 0;
+    for (const key of Object.keys(bag.res)) {
+      let n = bag.res[key] || 0;
+      if (n <= 0) continue;
+      stored[key] = 0;
+      while (n > 0) {
+        if (storageFree() > 0) {
+          resources[key] = (resources[key] || 0) + 1;
+          stored[key] += 1;
+          storedTotal += 1;
+          n -= 1;
+        } else {
+          overflow += n;
+          gems += n;
+          n = 0;
+        }
+      }
+      bag.res[key] = 0;
+    }
+    const rationsAtEnd = run.rations || 0;
+    const fromRations = rationsAtEnd;
+    gems += fromRations;
+    run.rations = 0;
+    bag.gems = 0;
+    gemsWallet += gems;
+    updatePurse(gems > 0);
+    updateHud();
+    return { gems, gemsFromBag, fromRations, overflow, stored, storedTotal, rationsAtEnd, eggReward: run.eggReward || null };
+  }
+  function finishRun(outcome) {
+    if (!run.active || run.phase === "result") return false;
+    run.phase = "result";
+    run.outcome = outcome;
+    run.phaseT = 0;
+    run.enemy = null;
+    if (runCardsEl) runCardsEl.hidden = true;
+    if (runEnemyEl) runEnemyEl.hidden = true;
+    hideRunAnnounce();
+    runRecord.renown += run.renownEarned;
+    if (outcome === "victory") {
+      runRecord.victories += 1;
+      const t = Math.round(run.elapsed * 10) / 10;
+      if (!runRecord.bestTime || t < runRecord.bestTime) runRecord.bestTime = t;
+    }
+    saveRunRecord();
+    run.banked = bankRunLoot();
+    updateRunHud(true);
+    renderRunResult();
+    drawScene();
+    redrawNow();
+    return true;
+  }
+  function renderRunResult() {
+    if (!runResultEl) return;
+    const banked = run.banked || { gems: 0, storedTotal: 0, stored: {}, gemsFromBag: 0, fromRations: 0, overflow: 0 };
+    const infos = {
+      victory: { title: "Frostriese besiegt!", sub: "Der Wildpfad ist gemeistert. Alle acht Kämpfe und vier Begegnungen liegen hinter dir – die Beute ist gebucht." },
+      dead: { title: "Besiegt – Beute gesichert!", sub: "Dein Tier ruht sich aus. Alles aus dem Beutel ist trotzdem im Lager und in deinen Edelsteinen gelandet." },
+      time: { title: "Die Abendglocke läutet", sub: "Die 4 Minuten sind um. Du kehrst mit dem zurück, was du eingesammelt hast." },
+      quit: { title: "Run aufgegeben – Beute gesichert!", sub: "Du hast umgedreht. Der Beutel wird trotzdem komplett ausgezahlt." },
+    };
+    const info = infos[run.outcome] || infos.time;
+    if (runResultTitleEl) runResultTitleEl.textContent = info.title;
+    if (runResultSubEl) runResultSubEl.textContent = info.sub;
+    if (runResultGridEl) {
+      runResultGridEl.textContent = "";
+      const cells = [
+        ["Ruhm", "+" + run.renownEarned],
+        ["Beute im Lager", banked.storedTotal + " Teile"],
+        ["Edelsteine", "+" + banked.gems],
+        ["Dauer", runFormatDur(run.elapsed)],
+        ["Gegner besiegt", run.defeated + "/" + RUN_FIGHT_TOTAL],
+        ["Gebiete", (run.areaIndex + 1) + "/4"],
+      ];
+      for (const [label, value] of cells) {
+        const d = el("div");
+        d.append(el("span", null, label), el("b", null, value));
+        runResultGridEl.append(d);
+      }
+    }
+    if (runResultLootEl) {
+      runResultLootEl.textContent = "";
+      const storedKeys = Object.keys(banked.stored).filter((k) => banked.stored[k] > 0);
+      for (const k of storedKeys) {
+        const s = el("span", null, runResName(k) + " +" + banked.stored[k] + " (Lager)");
+        runResultLootEl.append(s);
+      }
+      if (banked.overflow > 0) runResultLootEl.append(el("span", null, "Lager voll: " + banked.overflow + " Teile → +" + banked.overflow + " Edelsteine"));
+      if (banked.gemsFromBag > 0) runResultLootEl.append(el("span", null, "Beutel-Edelsteine +" + banked.gemsFromBag));
+      if (banked.fromRations > 0) runResultLootEl.append(el("span", null, "Übrige Rationen: " + banked.fromRations + " → +" + banked.fromRations + " Edelsteine"));
+      if (run.eggReward) runResultLootEl.append(el("span", null, "Boss-Bonus: " + run.eggReward));
+      if (!storedKeys.length && !banked.gems) runResultLootEl.append(el("span", null, "Der Beutel war leer – beim nächsten Mal klappt es besser."));
+      runResultLootEl.append(el("span", "is-gem", "Zusammen +" + banked.gems + " Edelsteine"));
+    }
+    if (runResultRecordEl) {
+      runResultRecordEl.textContent = "Ruhm gesamt: " + runRecord.renown + " · Touren: " + runRecord.runs + " · Siege: " + runRecord.victories + " · Bestzeit: " + (runRecord.bestTime > 0 ? runFormatDur(runRecord.bestTime) : "–") + ". Das Tier bleibt unverletzt, Ausrüstung und Skins bleiben erhalten.";
+    }
+    if (runAgainBtn) {
+      runAgainBtn.disabled = gemsWallet < RUN_ENTRY_COST;
+      runAgainBtn.textContent = gemsWallet >= RUN_ENTRY_COST ? "Nochmal (" + RUN_ENTRY_COST + " Edelsteine)" : "Nochmal (" + RUN_ENTRY_COST + " Edelsteine fehlen)";
+    }
+    if (runLeaveBtn) runLeaveBtn.textContent = run.returnScene === "city" ? "Zurück zur Arena" : run.returnScene === "outside" ? "Zurück zu den Außenstellen" : "Zurück zum Hof";
+    runResultEl.hidden = false;
+  }
+  function leaveRun() {
+    if (!run.active) return false;
+    if (run.phase !== "result") finishRun("quit");
+    run.active = false;
+    run.phase = "idle";
+    run.outcome = "";
+    run.enemy = null;
+    run.choices = [];
+    if (runUiEl) runUiEl.hidden = true;
+    if (runResultEl) runResultEl.hidden = true;
+    if (runCardsEl) runCardsEl.hidden = true;
+    if (runEnemyEl) runEnemyEl.hidden = true;
+    hideRunAnnounce();
+    hideRunToast();
+    stageEl.classList.remove("stage--run");
+    const back = run.returnScene;
+    if (back === "city") {
+      sceneMode = "city";
+      cityFlash = 0.35;
+      hoveredId = null;
+      hoveredHare = null;
+      shedHovered = false;
+      gateHovered = false;
+      cityGateHovered = false;
+      cityHoverDoor = null;
+      canvas.style.cursor = "default";
+      if (cityUi) cityUi.hidden = false;
+      if (areaUi) areaUi.hidden = true;
+      if (hubTitle) hubTitle.textContent = "Moosstadt – die Stadt";
+      syncMusicArea();
+      updatePurse(false);
+      updateHud();
+      syncBodyLock();
+      redrawNow();
+      openCityPlace(run.returnCityPlace || "arena");
+    } else if (back === "outside") {
+      sceneMode = "outside";
+      if (cityUi) cityUi.hidden = true;
+      if (areaUi) areaUi.hidden = false;
+      if (hubTitle) hubTitle.textContent = "Außenstellen – Übersicht";
+      canvas.style.cursor = "default";
+      syncMusicArea();
+      updatePurse(false);
+      updateHud();
+      syncBodyLock();
+      redrawNow();
+    } else {
+      sceneMode = "farm";
+      cityFlash = 0.35;
+      hoveredId = null;
+      hoveredHare = null;
+      shedHovered = false;
+      gateHovered = false;
+      cityGateHovered = false;
+      cityHoverDoor = null;
+      if (cityUi) cityUi.hidden = true;
+      if (areaUi) areaUi.hidden = true;
+      if (hubTitle) hubTitle.textContent = "Der Hof – animiert";
+      canvas.style.cursor = "default";
+      syncMusicArea();
+      updatePurse(false);
+      updateHud();
+      syncBodyLock();
+      redrawNow();
+    }
+    return true;
+  }
+
+  /* ---------- Laufende Updates ---------- */
+  function updateRunDomTimers(dt) {
+    if (runToastT > 0) {
+      runToastT -= dt;
+      if (runToastT <= 0 && runToastEl) runToastEl.classList.remove("is-on");
+    }
+    if (runAnnounceT > 0) {
+      runAnnounceT -= dt;
+      if (runAnnounceT <= 0 && runAnnounceEl) runAnnounceEl.hidden = true;
+    }
+  }
+  function updateRun(dt, silent) {
+    if (!run.active) return;
+    dt = Math.max(0, Number(dt) || 0);
+    run.animT += dt;
+    updateRunFx(dt);
+    updateRunParticles(dt);
+    updateRunDomTimers(dt);
+    run.specialCd = Math.max(0, run.specialCd - dt);
+    run.attackAnim = Math.max(0, run.attackAnim - dt);
+    run.specialAnim = Math.max(0, run.specialAnim - dt);
+    run.hurtT = Math.max(0, run.hurtT - dt);
+    run.autoRationCd = Math.max(0, run.autoRationCd - dt);
+    if (run.phase === "result") return;
+    run.timeLeft = Math.max(0, run.timeLeft - dt);
+    run.elapsed += dt;
+    if (run.timeLeft <= 0) { finishRun("time"); return; }
+    if (run.phase === "travel") {
+      run.phaseT += dt;
+      const p = Math.min(1, run.phaseT / Math.max(0.3, run.travelDur));
+      run.playerX = 32 + (RUN_PLAYER_X - 32) * p;
+      if (run.phaseT >= run.travelDur) {
+        const n = run.nextNode;
+        const node = RUN_NODES[n];
+        if (node && node.kind === "fight") beginRunBattle(node);
+        else goToRunNode(n);
+      }
+    } else if (run.phase === "battle") {
+      updateRunBattle(dt, silent);
+    } else if (run.phase === "event") {
+      run.phaseT += dt;
+      run.eventT += dt;
+      if (run.eventT >= RUN_EVENT_TIME) chooseRunEvent(0, true);
+    } else if (run.phase === "reward") {
+      run.phaseT += dt;
+      if (run.phaseT >= 0.95) {
+        const nxt = run.pendingNext;
+        if (nxt >= RUN_NODES.length) finishRun("victory");
+        else goToRunNode(nxt);
+      }
+    }
+    if (!run.active || run.phase === "result") return;
+    if (run.autoRationCd <= 0 && run.hp > 0 && run.hp < run.maxHp * 0.35 && run.rations > 0) useRunRation(true);
+    if (!silent) {
+      run.hudT -= dt;
+      if (run.hudT <= 0) { run.hudT = 0.08; updateRunHud(false); }
+    }
+  }
+  function updateRunHud(force) {
+    if (!runUiEl || !run.active) return;
+    const area = runArea(run.areaIndex);
+    if (runTimeEl) {
+      runTimeEl.textContent = runFormatClock(run.timeLeft);
+      if (runTimeEl.parentElement) runTimeEl.parentElement.classList.toggle("is-low", run.timeLeft <= 30);
+    }
+    if (runAreaEl) runAreaEl.textContent = (run.areaIndex + 1) + " · " + area.name;
+    if (runProgressEl) runProgressEl.textContent = run.defeated + "/" + RUN_FIGHT_TOTAL;
+        if (runBagEl) runBagEl.textContent = runBagCount() + (run.bag.gems ? " (" + run.bag.gems + "◆)" : "");
+    drawRunSymbol(runWishEl, run.wishSym);
+    if (runPetNameEl) runPetNameEl.textContent = run.name || "";
+    if (runPetJobEl) runPetJobEl.textContent = run.jobLabel || "";
+    if (runPetRankEl) runPetRankEl.textContent = "Rang " + (run.level || 1);
+    const hpPct = run.maxHp > 0 ? Math.max(0, Math.min(1, run.hp / run.maxHp)) : 0;
+    if (runHpFillEl) {
+      runHpFillEl.style.width = (hpPct * 100).toFixed(1) + "%";
+      runHpFillEl.style.background = hpPct <= 0.35 ? "#c05a48" : hpPct <= 0.6 ? "#d3b04e" : "#6fa05a";
+    }
+    if (runHpTextEl) runHpTextEl.textContent = Math.max(0, Math.round(run.hp)) + " / " + run.maxHp + (run.shield > 0 ? "  + " + run.shield + " Schild" : "");
+    if (runStaminaEl) {
+      const full = Math.max(0, run.stamina | 0);
+      const total = Math.max(run.maxStamina | 0, full);
+      let s = "";
+      for (let i = 0; i < total; i++) s += i < full ? "●" : "○";
+      if (run.stamina <= 0) s += " erschöpft";
+      runStaminaEl.textContent = s;
+    }
+    if (runRationsEl) runRationsEl.textContent = String(run.rations || 0);
+    if (runSpecialBtn) {
+      const can = runCanSpecial();
+      runSpecialBtn.disabled = !can;
+      const sp = run.build && run.build.special ? run.build.special.special : "Spezial";
+      if (run.specialCd > 0) runSpecialBtn.textContent = sp + " " + Math.ceil(run.specialCd) + " s";
+      else runSpecialBtn.textContent = sp + " (2)";
+      runSpecialBtn.title = (run.build && run.build.special ? run.build.special.specialDesc : "") + " – Leertaste";
+    }
+    if (runRationBtn) {
+      const needs = run.hp < run.maxHp || run.stamina < run.maxStamina;
+      runRationBtn.disabled = !(run.active && run.phase !== "result" && run.rations > 0 && needs);
+      runRationBtn.textContent = "Ration füttern (" + (run.rations || 0) + ")";
+      runRationBtn.title = "Heilt 25 % Leben und gibt +1 Ausdauer – Taste F";
+    }
+    if (runEnemyEl) {
+      const e = run.phase === "battle" ? run.enemy : null;
+      runEnemyEl.hidden = !e;
+      if (e) {
+        if (runEnemyNameEl) runEnemyNameEl.textContent = e.name;
+        if (runEnemyTagEl) runEnemyTagEl.textContent = e.def.boss ? "Boss" : e.def.elite ? "Elite" : "Gegner";
+        const pct = e.maxHp > 0 ? Math.max(0, Math.min(1, e.hp / e.maxHp)) : 0;
+        if (runEnemyFillEl) runEnemyFillEl.style.width = (pct * 100).toFixed(1) + "%";
+        if (runEnemyTextEl) runEnemyTextEl.textContent = Math.max(0, Math.round(e.hp)) + " / " + e.maxHp;
+        if (runEnemyNoteEl) {
+          let note = e.def.note || "";
+          const suffix = [];
+          if (e.phase2) suffix.push("Phase 2");
+          if (e.enraged) suffix.push("Raserei");
+          if (e.stun) suffix.push("betäubt");
+          if (e.weakenT > 0) suffix.push("geschwächt");
+          if (suffix.length) note = (note ? note + " · " : "") + suffix.join(", ");
+          runEnemyNoteEl.textContent = note;
+        }
+      }
+    }
+    if (runCardsEl && run.phase === "event" && runEventHintEl) {
+      const left = Math.max(0, Math.ceil(RUN_EVENT_TIME - run.eventT));
+      runEventHintEl.textContent = "Wähle eine Karte – noch " + left + " s. Die Wunschkarte bringt +2 Edelsteine und +1 Ration.";
+    }
+  }
+
+  /* ---------- Zeichnen ---------- */
+  function runClipOf(meta, key) {
+    const c = meta && meta[key];
+    return c && c.count ? c : meta && meta.idle ? meta.idle : { start: 0, count: 1, ms: 200 };
+  }
+  function runPlayerClip(meta) {
+    if (run.phase === "result" && run.outcome === "dead" && meta.sleep) return meta.sleep;
+    if (run.phase === "travel" && meta.walk) return meta.walk;
+    if (run.phase === "battle" && run.specialAnim > 0 && meta.special) return meta.special;
+    if (run.phase === "event" && meta.eat) return meta.eat;
+    return runClipOf(meta, "idle");
+  }
+  function drawRunWishBubble(px, py, meta) {
+    const sym = SPEECH_SYMBOLS[run.wishSym];
+    if (!sym || !meta) return;
+    const S = SCALE;
+    const bx = Math.round(px - 8 + Math.sin(run.animT * 2.6) * 1);
+    const by = Math.round(py - meta.footY - 31 + Math.sin(run.animT * 3.1) * 1);
+    const w = 15, h = 15;
+    ctx.fillStyle = "#2e2118";
+    ctx.fillRect((bx - 1) * S, (by - 1) * S, (w + 2) * S, (h + 2) * S);
+    ctx.fillRect((bx + 5) * S, (by + h + 1) * S, 3 * S, 2 * S);
+    ctx.fillRect((bx + 4) * S, (by + h + 3) * S, 3 * S, 1 * S);
+    ctx.fillStyle = "#fff4dc";
+    ctx.fillRect(bx * S, by * S, w * S, h * S);
+    ctx.fillRect((bx + 5) * S, (by + h) * S, 3 * S, 2 * S);
+    const rows = sym.rows || [];
+    for (let y = 0; y < rows.length; y++) {
+      for (let x = 0; x < rows[y].length; x++) {
+        const ch = rows[y][x];
+        if (ch === ".") continue;
+        ctx.fillStyle = sym.pal[ch] || "#ffffff";
+        ctx.fillRect((bx + 2 + x) * S, (by + 2 + y) * S, S, S);
+      }
+    }
+  }
+  function drawRunParticles() {
+    const S = SCALE;
+    for (const p of run.particles) {
+      const x = Math.round(p.x * S), y = Math.round(p.y * S), sz = Math.max(1, Math.round(p.size * S));
+      if (p.kind === "fireflies") {
+        const a = 0.35 + 0.45 * Math.sin(run.animT * 2.2 + p.phase);
+        if (a <= 0.05) continue;
+        ctx.globalAlpha = a * 0.35;
+        ctx.fillStyle = "#e8f28a";
+        ctx.fillRect(x - 2, y - 2, sz + 4, sz + 4);
+        ctx.globalAlpha = Math.min(0.95, a + 0.25);
+        ctx.fillRect(x, y, sz, sz);
+      } else if (p.kind === "dust") {
+        ctx.globalAlpha = 0.4;
+        ctx.fillStyle = "#e0cba6";
+        ctx.fillRect(x, y, sz, sz);
+      } else if (p.kind === "spores") {
+        ctx.globalAlpha = 0.5 + 0.25 * Math.sin(run.animT * 1.8 + p.phase);
+        ctx.fillStyle = "#8fe0d0";
+        ctx.fillRect(x, y, sz, sz);
+      } else {
+        ctx.globalAlpha = 0.85;
+        ctx.fillStyle = "#f4f8ff";
+        ctx.fillRect(x, y, sz, sz);
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+  function drawRunFx() {
+    const S = SCALE;
+    for (const f of run.fx) {
+      const a = Math.max(0, 1 - f.t / f.life);
+      if (a <= 0) continue;
+      ctx.globalAlpha = a;
+      ctx.fillStyle = f.col;
+      const sz = Math.max(1, Math.round(f.size * S * (0.6 + 0.6 * a)));
+      ctx.fillRect(Math.round(f.x * S), Math.round(f.y * S), sz, sz);
+    }
+    ctx.globalAlpha = 1;
+  }
+  function drawRunEnemy() {
+    const e = run.enemy;
+    if (!e || !runInfo || !runInfo.enemies) return;
+    const S = SCALE;
+    const cellW = runInfo.cellW || 112;
+    const cellH = runInfo.cellH || 104;
+    const infoE = runInfo.enemies[e.def.visual || e.key] || runInfo.enemies[e.key];
+    if (!infoE) return;
+    const frames = infoE.frames || 8;
+    let ef = Math.floor(run.animT * 5.5) % 4;
+    if (e.hurtT > 0) ef = 7;
+    else if (e.attackAnim > 0) {
+      const p = 1 - Math.max(0, Math.min(1, e.attackAnim / 0.35));
+      ef = 4 + Math.min(2, Math.floor(p * 3));
+    }
+    const frameIdx = (infoE.index || 0) * frames + ef;
+    const extra = e.def.scale || 1;
+    const sc = S * extra;
+    let ex = RUN_ENEMY_X;
+    if (e.attackAnim > 0) ex -= Math.sin((1 - e.attackAnim / 0.35) * Math.PI) * 20;
+    if (e.hurtT > 0) ex += Math.sin(e.hurtT * 55) * 2.5;
+    drawShadow(ctx, ex, RUN_STAND_Y + 1, 34 * extra, S);
+    if (runEnemySheet) {
+      const dx = Math.round(ex * S - (cellW / 2) * sc);
+      const dy = Math.round((RUN_STAND_Y + 1) * S - 101 * sc);
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(runEnemySheet, frameIdx * cellW, 0, cellW, cellH, dx, dy, Math.round(cellW * sc), Math.round(cellH * sc));
+    }
+    // kleiner Lebensbalken über dem Gegner
+    const bw = Math.round(44 * extra * S), bh = Math.round(4 * S);
+    const bx = Math.round(ex * S - bw / 2), by = Math.round((RUN_STAND_Y - 76 * extra) * S);
+    const pct = e.maxHp > 0 ? Math.max(0, Math.min(1, e.hp / e.maxHp)) : 0;
+    ctx.fillStyle = "rgba(20, 14, 10, 0.88)";
+    ctx.fillRect(bx - 2, by - 2, bw + 4, bh + 4);
+    ctx.fillStyle = "#3a2418";
+    ctx.fillRect(bx, by, bw, bh);
+    ctx.fillStyle = e.phase2 || e.enraged ? "#ff9a5a" : "#d9574a";
+    ctx.fillRect(bx, by, Math.round(bw * pct), bh);
+    ctx.fillStyle = "rgba(255, 255, 255, 0.32)";
+    ctx.fillRect(bx, by, Math.round(bw * pct), Math.round(bh / 3));
+  }
+  function drawRun() {
+    const S = SCALE;
+    const area = runArea(run.areaIndex);
+    const img = runBgImgs[area.id] || runBgImgs[RUN_FALLBACK_AREAS[run.areaIndex] && RUN_FALLBACK_AREAS[run.areaIndex].id];
+    if (img) {
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(img, 0, 0, CW, CH);
+    } else {
+      ctx.fillStyle = "#24332a";
+      ctx.fillRect(0, 0, CW, CH);
+    }
+    drawRunParticles();
+    // Spieler
+    const meta = run.meta || (run.animalId ? metaOf(run.animalId) : null);
+    if (meta && run.animalId && images[run.animalId]) {
+      const lunge = run.attackAnim > 0 ? Math.sin((1 - run.attackAnim / 0.3) * Math.PI) * 16 : 0;
+      const shake = run.hurtT > 0 ? Math.sin(run.hurtT * 60) * 2 : 0;
+      const px = Math.round(run.playerX + lunge + shake);
+      drawShadow(ctx, px, RUN_STAND_Y + 1, meta.shadowW, S);
+      const clip = runPlayerClip(meta);
+      const count = Math.max(1, clip.count || 1);
+      const fIdx = (clip.start || 0) + (Math.floor((run.animT * 1000) / Math.max(40, clip.ms || 160)) % count);
+      drawFrame(ctx, animalSheet(run.animalId), meta, fIdx, px, RUN_STAND_Y, 1, S);
+      const gear = equippedGear(run.animalId);
+      if (gear && gear.length) drawGearAt(ctx, run.animalId, gear, px, RUN_STAND_Y, 1, S);
+      if (run.phase !== "result") drawRunWishBubble(px, RUN_STAND_Y, meta);
+    }
+    drawRunEnemy();
+    drawRunFx();
+  }
+
+  /* ---------- Test-Hooks & Eingabe ---------- */
+  function runSnapshot() {
+    const list = runAreas();
+    return {
+      active: run.active,
+      phase: run.phase,
+      outcome: run.outcome,
+      areaIndex: run.areaIndex,
+      area: runArea(run.areaIndex).name,
+      areaId: runArea(run.areaIndex).id,
+      areasTotal: list.length,
+      node: run.node,
+      nodesTotal: RUN_NODES.length,
+      fightsTotal: RUN_FIGHT_TOTAL,
+      defeated: run.defeated,
+      animal: run.animalId,
+      name: run.name,
+      job: run.job,
+      stats: run.st ? { attack: run.st.attack, defense: run.st.defense, health: run.st.health, speed: run.st.speed, stamina: run.st.stamina } : null,
+      hp: Math.round(run.hp * 10) / 10,
+      maxHp: run.maxHp,
+      stamina: run.stamina,
+      maxStamina: run.maxStamina,
+      rations: run.rations,
+      shield: run.shield,
+      attackBonus: run.attackBonus,
+      exhausted: run.stamina <= 0,
+      hasteNext: run.hasteNext,
+      timeLeft: Math.round(run.timeLeft * 10) / 10,
+      elapsed: Math.round(run.elapsed * 10) / 10,
+      bag: { res: Object.assign({}, run.bag.res), gems: run.bag.gems },
+      bagCount: runBagCount(),
+      renownEarned: run.renownEarned,
+      wishSym: run.wishSym,
+      wishId: SPEECH_SYMBOLS[run.wishSym] ? SPEECH_SYMBOLS[run.wishSym].id : null,
+      choices: run.phase === "event" ? run.choices.slice() : [],
+      eventT: Math.round(run.eventT * 10) / 10,
+      eventTime: RUN_EVENT_TIME,
+      specialCd: Math.round(run.specialCd * 10) / 10,
+      canSpecial: runCanSpecial(),
+      enemy: run.enemy ? {
+        key: run.enemy.key, name: run.enemy.name, hp: Math.round(run.enemy.hp * 10) / 10, maxHp: run.enemy.maxHp, atk: run.enemy.atk,
+        armor: run.enemy.armor, stun: run.enemy.stun, enraged: run.enemy.enraged, phase2: run.enemy.phase2,
+        weakenT: Math.round(run.enemy.weakenT * 10) / 10, healUsed: run.enemy.healUsed,
+      } : null,
+      banked: run.banked ? JSON.parse(JSON.stringify(run.banked)) : null,
+      eggReward: run.eggReward,
+      record: Object.assign({}, runRecord),
+      gemsWallet,
+      bagText: runBagEl ? runBagEl.textContent : "",
+      resultTitle: runResultTitleEl && !runResultEl.hidden ? runResultTitleEl.textContent : "",
+      cardsVisible: !!runCardsEl && !runCardsEl.hidden,
+      returnScene: run.returnScene,
+      returnCityPlace: run.returnCityPlace,
+    };
+  }
+  function runFast(seconds) {
+    let left = Math.max(0, Number(seconds) || 0);
+    let guard = 0;
+    while (left > 1e-6 && run.active && run.phase !== "result" && guard++ < 30000) {
+      const dt = Math.min(1 / 30, left);
+      updateRun(dt, true);
+      left -= dt;
+    }
+    if (run.active) {
+      updateRunHud(true);
+      drawScene();
+    }
+    return runSnapshot();
+  }
+  function bindRunInput() {
+    if (runSpecialBtn) runSpecialBtn.addEventListener("click", () => useRunSpecial());
+    if (runRationBtn) runRationBtn.addEventListener("click", () => useRunRation(false));
+    if (runQuitBtn) runQuitBtn.addEventListener("click", () => { if (run.active && run.phase !== "result") finishRun("quit"); });
+    if (runAgainBtn) runAgainBtn.addEventListener("click", () => { if (run.active && run.phase === "result") startRun(run.animalId); });
+    if (runLeaveBtn) runLeaveBtn.addEventListener("click", () => leaveRun());
+    document.addEventListener("keydown", (ev) => {
+      if (!run.active || run.phase === "result") return;
+      const t = ev.target;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
+      if (ev.code === "Space") {
+        ev.preventDefault();
+        useRunSpecial();
+      } else if (ev.key === "f" || ev.key === "F" || ev.key === "r" || ev.key === "R") {
+        ev.preventDefault();
+        useRunRation(false);
+      }
+    });
+  }
+  bindRunInput();
+
   function tick(now) {
     if (!lastT) lastT = now;
     const dt = Math.min(0.05, Math.max(0, (now - lastT) / 1000));
@@ -9995,7 +11711,7 @@
     if (ready && !failed) {
       try {
         elapsed += dt;
-        update(dt);
+        if (run.active) updateRun(dt); else update(dt);
         drawScene();
         if (modalOpen) for (const card of bookCanvases) drawCard(card);
         if (petOpen) drawPetCanvas();
@@ -10078,6 +11794,22 @@
       birdSheet = cityBirds;
       cityInfo = data.scene.city || null;
       birdInfo = (data.scene.city && data.scene.city.birds) || null;
+      // Runde 30: Wildpfad-Assets (vier Gebiete + Gegner-Sheet)
+      runInfo = null;
+      runEnemySheet = null;
+      try {
+        const runRes = await fetch(BASE + "run.json", { cache: "no-store" });
+        if (runRes.ok) {
+          runInfo = await runRes.json();
+          const areasById = {};
+          for (const a of runInfo.areas || []) areasById[a.id] = a;
+          runInfo.areas = RUN_FALLBACK_AREAS.map((f) => Object.assign({}, f, areasById[f.id] || {}));
+          for (const a of runInfo.areas) if (a.bg) runBgImgs[a.id] = await loadImage(BASE + a.bg);
+          if (runInfo.sheet) runEnemySheet = await loadImage(BASE + runInfo.sheet);
+        }
+      } catch (err) {
+        console.warn("Wildpfad-Assets fehlen:", err);
+      }
       penBackImg = penBackSprite;
       penFrontImg = penFrontSprite;
       mailboxImg = mailboxSprite;
@@ -10176,7 +11908,7 @@
       window.__ranchPreview = {
         step(dt) {
           elapsed += dt;
-          update(dt);
+          if (run.active) updateRun(Number(dt) || 0); else update(dt);
           drawScene();
           if (modalOpen) for (const card of bookCanvases) drawCard(card);
           if (petOpen) drawPetCanvas();
@@ -10184,6 +11916,15 @@
           if (cityOpen) for (const card of cityCards) drawCityCard(card);
           if (penOpen) for (const card of penCards) drawCard(card);
         },
+        run: runSnapshot,
+        runPick(id) { if (runPickState(id).ok) { runPick = id; return true; } return false; },
+        runStart(id) { return startRun(id); },
+        runSpecial() { return useRunSpecial(); },
+        runRation() { return useRunRation(false); },
+        runChoose(i) { return chooseRunEvent(i, false); },
+        runFast(sec) { return runFast(sec); },
+        runLeave() { return leaveRun(); },
+        runRecord() { return Object.assign({}, runRecord); },
         openPet(id) {
           openPet(id);
         },

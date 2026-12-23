@@ -27,7 +27,7 @@
     <section class="panel" aria-labelledby="hub-title">
       <div class="panel-head">
         <h2 id="hub-title">Der Hof – animiert</h2>
-        <p>12 Tiere · höchstens 10 auf dem Hof, 2 im Stallgehege · Gebäude verschieben mit wandernden Wegen · Gras wächst &amp; wird abgefressen · Futter geben · Sattler mit Sattel, Geschirr &amp; Schuhen · Deko, Kiste &amp; Einlagern in der Scheune · Stadt Moosstadt mit Pflasterstraßen, Schnee-Frosting &amp; großer Skyline · Musik &amp; Atmosphäre (Marktplatz-Thema in 6 Varianten: 3 Hof, 3 Stadt, an/aus) · Vögel (auch sitzend und als V-Schwarm) · Lager mit Tier-Rohstoffen (1 pro Sekunde) · Laden-Seiten &amp; Brutkasten · Deko bis an den Zaun · Layout-Werkstatt (Grafiken aufstellen, Stadt verschieben, Wege bauen, Layout speichern) · Sprechblasen &amp; Einstellungen (Sprechblasen an/aus, Musik und Soundeffekte lauter/leiser) · scharfe Auflösung passend zum Gerät · Vollbild für 1920 × 1080</p>
+        <p>12 Tiere · höchstens 10 auf dem Hof, 2 im Stallgehege · Gebäude verschieben mit wandernden Wegen · Gras wächst &amp; wird abgefressen · Futter geben · Sattler mit Sattel, Geschirr &amp; Schuhen · Deko, Kiste &amp; Einlagern in der Scheune · Stadt Moosstadt mit Pflasterstraßen, Schnee-Frosting &amp; großer Skyline · Musik &amp; Atmosphäre (Marktplatz-Thema in 6 Varianten: 3 Hof, 3 Stadt, an/aus) · Wildpfad-Run (4 Gebiete, 6 Gegner + Boss, 4 Minuten, Beute auch bei Tod) · Vögel (auch sitzend und als V-Schwarm) · Lager mit Tier-Rohstoffen (1 pro Sekunde) · Laden-Seiten &amp; Brutkasten · Deko bis an den Zaun · Layout-Werkstatt (Grafiken aufstellen, Stadt verschieben, Wege bauen, Layout speichern) · Sprechblasen &amp; Einstellungen (Sprechblasen an/aus, Musik und Soundeffekte lauter/leiser) · scharfe Auflösung passend zum Gerät · Vollbild für 1920 × 1080</p>
       </div>
       <div class="stage" id="stage">
         <div class="stage__view" id="stage-view">
@@ -76,6 +76,46 @@
           <div class="travel" id="travel" hidden aria-live="polite">
             <p class="travel__kicker">Mit dem Truck</p>
             <p class="travel__title" id="travel-title">Unterwegs nach Moosstadt …</p>
+          </div>
+          <div class="run-ui" id="run-ui" hidden>
+            <div class="run-top">
+              <div class="run-chip run-chip--time"><span>Abendglocke</span><b id="run-time">4:00</b></div>
+              <div class="run-chip run-chip--area"><span id="run-area">1 · Brombeerhain</span><b id="run-progress">1/8</b></div>
+              <div class="run-chip"><span>Beutel</span><b id="run-bag">0</b></div>
+              <div class="run-chip run-chip--wish"><span>Wunsch</span><canvas id="run-wish" width="22" height="22" aria-hidden="true"></canvas></div>
+              <button class="run-quit" id="run-quit" type="button" title="Run aufgeben – die Beute im Beutel wird gesichert">Aufgeben</button>
+            </div>
+            <div class="run-hud-left" id="run-player">
+              <div class="run-name-row"><b id="run-pet-name"></b><span id="run-pet-job"></span><span id="run-pet-rank"></span></div>
+              <div class="run-bar run-bar--hp"><i id="run-hp-fill"></i><span id="run-hp-text"></span></div>
+              <div class="run-status-row"><span>Ausdauer</span><span id="run-stamina"></span><span>Rationen</span><b id="run-rations">0</b></div>
+              <div class="run-buttons"><button id="run-special" type="button">Spezial</button><button id="run-ration" type="button">Ration füttern</button></div>
+            </div>
+            <div class="run-hud-right" id="run-enemy" hidden>
+              <div class="run-enemy-name"><b id="run-enemy-name"></b><span id="run-enemy-tag"></span></div>
+              <div class="run-bar run-bar--enemy"><i id="run-enemy-fill"></i><span id="run-enemy-text"></span></div>
+              <p class="run-enemy-note" id="run-enemy-note"></p>
+            </div>
+            <div class="run-announce" id="run-announce" hidden aria-live="polite"><b id="run-announce-title"></b><span id="run-announce-sub"></span></div>
+            <div class="run-toast" id="run-toast" role="status"></div>
+            <div class="run-cards" id="run-cards" hidden>
+              <div class="run-cards__head"><b>Begegnung am Wegesrand</b><span id="run-event-hint"></span></div>
+              <div class="run-cards__row" id="run-cards-row"></div>
+            </div>
+            <div class="run-result" id="run-result" hidden>
+              <div class="run-result__card">
+                <p class="run-result__kicker">Wildpfad beendet</p>
+                <h3 id="run-result-title"></h3>
+                <p class="run-result__sub" id="run-result-sub"></p>
+                <div class="run-result__grid" id="run-result-grid"></div>
+                <div class="run-result__loot" id="run-result-loot"></div>
+                <p class="run-result__record" id="run-result-record"></p>
+                <div class="run-result__btns">
+                  <button type="button" class="run-btn run-btn--go" id="run-again">Nochmal (6 Edelsteine)</button>
+                  <button type="button" class="run-btn" id="run-leave">Zurück zur Arena</button>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
         <button class="stage__fs" id="stage-fs" type="button" aria-label="Vollbild öffnen" aria-pressed="false"><span class="stage__fs-label">Vollbild</span></button>
@@ -227,7 +267,8 @@
         <li>Edelsteine oben links: eigene Zeile unter Stein, Holz und Erz – Symbol und Anzahl</li>
         <li>Außenstellen: links Steinbruch, in der Mitte Holzfällerlager, rechts Erzsteinbruch</li>
         <li>Linkes Tor im Zaun: Klick auf das Pfeil-Schild „STADT“ → Truck fährt nach Moosstadt</li>
-        <li>Stadt Moosstadt: Rathaus (Fortschritt), Arena (Rangliste), Laden (Skins &amp; Deko), Sattler (Sättel, Geschirr &amp; Schuhe), Eierladen (Eier)</li>
+        <li>Stadt Moosstadt: Rathaus (Fortschritt), Arena (Rangliste &amp; Wildpfad-Run), Laden (Skins &amp; Deko), Sattler (Sättel, Geschirr &amp; Schuhe), Eierladen (Eier)</li>
+        <li>Wildpfad-Run in der Arena: Tier wählen und für 6 Edelsteine starten. In 4 Minuten geht es durch 4 Gebiete mit 8 Kämpfen und 4 Ereignissen. Die Werte des Tieres (Angriff, Verteidigung, Leben, Geschwindigkeit, Ausdauer), Job, Ausrüstung und Spezialfähigkeit sind entscheidend. Alles, was in den Beutel kommt, wird am Ende – auch bei Tod oder Zeitablauf – ins Lager und zu den Edelsteinen gebucht; Ruhm und Rekord bleiben im Browser gespeichert.</li>
         <li>Türen in der Stadt: Mit der Maus über eine Tür fahren – sie geht auf, dahinter ist es dunkel</li>
         <li>Eierladen betreten: Es klönt wie eine Kuhglocke – zwei weiche, tiefe Schläge statt einer hohen Praxis-Klingel</li>
         <li>Eislaufbahn im Hintergrund: Familien laufen Schlittschuh, Zuschauer sitzen auf den Bänken; der See liegt weiter hinten und ist doch genauso groß</li>
@@ -251,9 +292,10 @@
     <section class="panel" aria-labelledby="new-title">
       <div class="panel-head">
         <h2 id="new-title">Was sich geändert hat</h2>
-        <p>Runde 29: Marktplatz-Thema als Themesong in allen 6 Stücken, weiche Fahrstuhl-Klänge · Runde 28: Sprechblasen &amp; Einstellungen mit Lautstärkereglern · Runde 27: Deko blockiert Tiere, Kollisionsprüfung · Runde 26: ruhigere Tiere, Wegfindung, Einlagern im Stallgehege, zappelnde Beine, neue Pfützen · Runde 25: Hasenlöcher sofort zu, mehr Gras, dünnere Schatten · Runde 24: Wanted-Schild weg, Hasensymbol &amp; neuer Hasen-Takt, Briefkasten, Ziege statt Wolkenkamel, Tiger, Wege &amp; Pfützen · Runde 23: Start mit 1000 Edelsteinen · Runde 22: Layout-Werkstatt · Runde 21: Lager &amp; Tier-Rohstoffe, Brutkasten, Vögel · Runde 20: Laternen verschiebbar</p>
+        <p>Runde 30: Wildpfad-Run mit 4 Gebieten, 6 Gegnern + Boss, Beute und Ruhm · Runde 29: Marktplatz-Thema als Themesong in allen 6 Stücken, weiche Fahrstuhl-Klänge · Runde 28: Sprechblasen &amp; Einstellungen mit Lautstärkereglern · Runde 27: Deko blockiert Tiere, Kollisionsprüfung · Runde 26: ruhigere Tiere, Wegfindung, Einlagern im Stallgehege, zappelnde Beine, neue Pfützen · Runde 25: Hasenlöcher sofort zu, mehr Gras, dünnere Schatten · Runde 24: Wanted-Schild weg, Hasensymbol &amp; neuer Hasen-Takt, Briefkasten, Ziege statt Wolkenkamel, Tiger, Wege &amp; Pfützen · Runde 23: Start mit 1000 Edelsteinen · Runde 22: Layout-Werkstatt · Runde 21: Lager &amp; Tier-Rohstoffe, Brutkasten, Vögel · Runde 20: Laternen verschiebbar</p>
       </div>
       <ul class="changes">
+        <li><strong>Wildpfad-Run (Runde 30):</strong> In der Arena in Moosstadt startet der erste Run: Wähle eines deiner Tiere und zahle 6 Edelsteine Eintritt. Dann erkundest du in höchstens 4 Minuten vier Gebiete – Brombeerhain, Steinbruch-Klamm, Moosforst und Frostlichtung – mit 8 Kämpfen gegen 6 Gegnertypen (darunter zwei Elite-Gegner) und dem Boss Frostriese. Die fünf Tierwerte treiben alles an: Leben wird zu Lebenspunkten, Angriff zu Schaden, Verteidigung zu Schutz, Geschwindigkeit zu Angriffstempo und Reisezeit, Ausdauer zu Spezialangriffen. Job, Ausrüstung, Skins und eine Spezialfähigkeit pro Tier (mit kleinen Passiven) wirken mit. Nach Kämpfen gibt es Beute: Rohstoffe, Tier-Produkte und Edelsteine; Ereigniskarten nutzen die sechs Sprechblasen-Symbole, und die Wunsch-Blase bringt Extras. Der Beutel wird bei Sieg, Tod, Zeitablauf oder Aufgabe immer gesichert: Rohstoffe wandern ins Lager (Überlauf wird zu Edelsteinen), übrige Rationen zu Edelsteinen. Ruhm, Touren, Siege und Bestzeit bleiben im Browser gespeichert; das Tier selbst bleibt unverletzt und Ausrüstung geht nicht verloren.<span class="tentative">provisorisch</span></li>
         <li><strong>Marktplatz-Thema als Themesong:</strong> Alle sechs Musikstücke sind jetzt Variationen desselben Marktplatz-Themas: ein achttaktiges, singbares Motiv in D-Dur mit der Akkordfolge I6/9–vi–IV–V | I6/9–vi–ii–V und weichen Jazz-Akkorden (6/9, maj7, m9, 13). Jedes Gebiet hat seinen eigenen Klang: Morgenwiese (C-Dur, 80 BPM, Nylon-Gitarre), Stalllaterne (G-Dur, 78 BPM, Rhodes), Abendrot (F-Dur, 68 BPM, Musikdose), Marktplatz (D-Dur, 102 BPM, Bossa mit Vibrafon), Glockenstraße (A-Dur, 110 BPM, Swing mit Flöte) und Wintermarkt (Bb-Dur, 92 BPM, Glockenspiel). Die Marktplatz-Musik wurde neu instrumentiert: statt Akkordeon und Holzblock nun Rhodes, Vibrafon, Nylon-Gitarre, Kontrabass, weiche Bürsten und Shaker. Alles wird weiterhin ohne Dateien direkt im Browser erzeugt; die Auswahl unter der Szene bleibt gleich.<span class="tentative">provisorisch</span></li>
         <li><strong>Sprechblasen &amp; Einstellungen:</strong> Alle 30 Sekunden ploppt bei einem zufälligen Tier eine kleine Sprechblase mit einem Symbol auf: Karotte (Futter), Z (Schlafen), Hammer (Arbeit), Geschenk, Herz oder Ball (Spielen). Dasselbe Tier ist nie zweimal hintereinander dran, und auch das Symbol wiederholt sich nicht direkt. Der Knopf „Einstellungen“ oben rechts öffnet ein kleines Menü: Dort lassen sich die Sprechblasen an- und ausschalten und die Lautstärke von Musik und Soundeffekten getrennt regeln (0–100 %). Die Einstellungen bleiben in diesem Browser gespeichert. „Musik an/aus“ schaltet nur noch die Musik stumm; Umgebungsgeräusche und die Kuhglocke am Eierladen folgen dem Soundeffekt-Regler.<span class="tentative">provisorisch</span></li>
         <li><strong>Deko blockiert Tiere:</strong> Aufgestellte Deko ist jetzt fest. Tiere laufen nicht mehr durch Schneemann, Heuballen, Vogelscheuche, Bank, Tannenkasten oder Schlitten, sondern umrunden sie mit der Wegfindung. Deko lässt sich nicht mehr auf ein Tier stellen oder dorthin ziehen; auch Gebäude, Laternen und der Brutkasten dürfen nicht auf Deko geschoben werden. Gras unter Deko verschwindet, und laufende Tiere suchen sich sofort einen neuen Weg. Die Tiere bleiben gleich groß, denn der Hof hat auch mit Deko genug Platz.<span class="tentative">provisorisch</span></li>

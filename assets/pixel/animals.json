@@ -161,6 +161,9 @@
         "h": 10
       }
     },
+    "equipment": {
+      "sheet": "equipment.png"
+    },
     "work": {
       "maxPerStation": 2,
       "stations": [
@@ -763,8 +766,8 @@
         },
         {
           "id": "saddler",
-          "name": "Sattler",
-          "sub": "Sättel, Geschirr & Schuhe",
+          "name": "Ausstatter",
+          "sub": "50 Artikel für alle Tiere",
           "icon": "icon-city-saddler.png",
           "x": 12,
           "y": 236,
@@ -813,992 +816,903 @@
       ],
       "gear": [
         {
-          "id": "fellsattel",
-          "animal": "horse",
-          "slot": "saddle",
-          "name": "Fellsattel",
-          "desc": "Weicher Fellsattel für lange Ritte – schnell und ausdauernd, aber ungeschützt.",
-          "price": 1,
-          "col": {
-            "a": "#8a6a48",
-            "b": "#d8b98a",
-            "c": "#5c3c26"
-          },
-          "fx": {
-            "speed": 2,
-            "stamina": 1,
-            "defense": -1
-          }
-        },
-        {
-          "id": "kriegssattel",
-          "animal": "horse",
-          "slot": "saddle",
-          "name": "Kriegssattel",
-          "desc": "Schwerer Sattel mit hoher Lehne: stark und zäh, aber das Pferd wird langsam.",
+          "id": "zylinder",
+          "name": "Zylinder",
+          "desc": "Vornehmer schwarzer Zylinder mit rotem Band – elegant, aber langsam.",
+          "style": "Schick",
+          "home": "head",
           "price": 2,
-          "col": {
-            "a": "#7d2f2a",
-            "b": "#e8c268",
-            "c": "#3a2418"
-          },
-          "fx": {
-            "attack": 2,
-            "defense": 2,
-            "speed": -2
-          }
-        },
-        {
-          "id": "packsattel",
-          "animal": "horse",
-          "slot": "saddle",
-          "name": "Packsattel",
-          "desc": "Breiter Lastsattel: viel Ausdauer und Leben, dafür träge und schwächer im Angriff.",
-          "price": 2,
-          "col": {
-            "a": "#4f6f8a",
-            "b": "#cbb895",
-            "c": "#5a4634"
-          },
-          "fx": {
-            "stamina": 3,
-            "health": 5,
-            "speed": -2,
-            "attack": -1
-          }
-        },
-        {
-          "id": "zuggeschirr",
-          "animal": "horse",
-          "slot": "belt",
-          "name": "Zuggeschirr",
-          "desc": "Lederriemen mit rotem Zugband: mehr Ausdauer und Halt, etwas langsamer.",
-          "price": 1,
-          "col": {
-            "a": "#7a5434",
-            "b": "#c9483d",
-            "c": "#c9a24a"
-          },
-          "fx": {
-            "stamina": 2,
-            "defense": 1,
-            "speed": -1
-          }
-        },
-        {
-          "id": "hufeisen",
-          "animal": "horse",
-          "slot": "shoes",
-          "name": "Hufeisen",
-          "desc": "Eiserne Hufeisen: schneller, aber die Eisen kosten Ausdauer.",
-          "price": 1,
-          "col": {
-            "a": "#aab4bd",
-            "b": "#e6edf2",
-            "c": "#5b6470"
-          },
-          "fx": {
-            "speed": 2,
-            "stamina": -1
-          }
-        },
-        {
-          "id": "winterhufe",
-          "animal": "horse",
-          "slot": "shoes",
-          "name": "Winterhufe",
-          "desc": "Geriffelte Schneehufe: sicher auf Eis, dafür deutlich langsamer.",
-          "price": 1,
-          "col": {
-            "a": "#5f7f96",
-            "b": "#e8f1f6",
-            "c": "#2f3f4a"
-          },
           "fx": {
             "defense": 2,
-            "stamina": 1,
-            "speed": -2
-          }
-        },
-        {
-          "id": "kuhgeschirr",
-          "animal": "cow",
-          "slot": "belt",
-          "name": "Kuhgeschirr",
-          "desc": "Solides Zuggeschirr: mehr Ausdauer und Halt, ein wenig langsamer.",
-          "price": 1,
-          "col": {
-            "a": "#6b4a30",
-            "b": "#d8b98a",
-            "c": "#9aa7b3"
-          },
-          "fx": {
-            "stamina": 2,
-            "defense": 1,
             "speed": -1
-          }
-        },
-        {
-          "id": "lastenjoch",
-          "animal": "cow",
-          "slot": "belt",
-          "name": "Lastenjoch",
-          "desc": "Schweres Joch: viel Ausdauer und Leben, aber die Kuh kommt kaum vom Fleck.",
-          "price": 2,
-          "col": {
-            "a": "#5c3c26",
-            "b": "#8a6a48",
-            "c": "#7a8794"
           },
-          "fx": {
-            "stamina": 3,
-            "health": 5,
-            "speed": -2
-          }
+          "sx": 1,
+          "sy": 1,
+          "w": 16,
+          "h": 14,
+          "icon": "equip-zylinder.png"
         },
         {
-          "id": "hufschuhe-kuh",
-          "animal": "cow",
-          "slot": "shoes",
-          "name": "Hufschuhe",
-          "desc": "Lederschuhe für die Hufe: schützen die Beine, bremsen aber.",
+          "id": "strohhut",
+          "name": "Strohhut",
+          "desc": "Breiter Strohhut für sonnige Tage: schützt, drückt aber den Angriff.",
+          "style": "Speziell",
+          "home": "head",
           "price": 1,
-          "col": {
-            "a": "#8a6a48",
-            "b": "#c9a36a",
-            "c": "#3a2a1c"
-          },
           "fx": {
-            "defense": 1,
             "health": 3,
-            "speed": -1
-          }
-        },
-        {
-          "id": "moosgeschirr",
-          "animal": "mosscow",
-          "slot": "belt",
-          "name": "Moosgeschirr",
-          "desc": "Geschirr mit Moosfell-Futter: sehr zäh und gesund, dafür schwerfällig.",
-          "price": 1,
-          "col": {
-            "a": "#4f6a3a",
-            "b": "#9cc76a",
-            "c": "#c9a24a"
-          },
-          "fx": {
-            "defense": 2,
-            "health": 3,
-            "speed": -2
-          }
-        },
-        {
-          "id": "moosjoch",
-          "animal": "mosscow",
-          "slot": "belt",
-          "name": "Moosjoch",
-          "desc": "Wuchtiges Joch: Ausdauer und Leben satt, Angriff und Tempo leiden.",
-          "price": 2,
-          "col": {
-            "a": "#5c3c26",
-            "b": "#4f6a3a",
-            "c": "#9aa7b3"
-          },
-          "fx": {
-            "stamina": 3,
-            "health": 5,
-            "speed": -2,
+            "defense": 1,
             "attack": -1
-          }
-        },
-        {
-          "id": "mooshufe",
-          "animal": "mosscow",
-          "slot": "shoes",
-          "name": "Mooshufe",
-          "desc": "Gepolsterte Hufkappen: stützen Verteidigung und Ausdauer, langsamer.",
-          "price": 1,
-          "col": {
-            "a": "#6f8f4f",
-            "b": "#b7cf8a",
-            "c": "#3a4a2c"
           },
-          "fx": {
-            "defense": 1,
-            "stamina": 1,
-            "speed": -1
-          }
+          "sx": 18,
+          "sy": 1,
+          "w": 20,
+          "h": 14,
+          "icon": "equip-strohhut.png"
         },
         {
-          "id": "tragegeschirr",
-          "animal": "alpaca",
-          "slot": "belt",
-          "name": "Tragegeschirr",
-          "desc": "Leichtes Tragegeschirr: hilft bei Ausdauer und Haltung, bremst etwas.",
-          "price": 1,
-          "col": {
-            "a": "#8a5f3c",
-            "b": "#e8c268",
-            "c": "#b8903e"
-          },
-          "fx": {
-            "stamina": 1,
-            "defense": 1,
-            "speed": -1
-          }
-        },
-        {
-          "id": "lastengeschirr",
-          "animal": "alpaca",
-          "slot": "belt",
-          "name": "Lastengeschirr",
-          "desc": "Großes Lastengeschirr: viel Ausdauer und Leben, aber langsam.",
+          "id": "cowboyhut",
+          "name": "Cowboyhut",
+          "desc": "Wildlederner Cowboyhut: flink und angriffslustig, kostet Ausdauer.",
+          "style": "Cool",
+          "home": "head",
           "price": 2,
-          "col": {
-            "a": "#6b4a30",
-            "b": "#c9483d",
-            "c": "#b8903e"
-          },
           "fx": {
-            "stamina": 2,
-            "health": 4,
-            "speed": -2
-          }
-        },
-        {
-          "id": "wollhufe",
-          "animal": "alpaca",
-          "slot": "shoes",
-          "name": "Wollhufe",
-          "desc": "Warme Filzschuhe: flink über den Schnee, aber weniger Schutz.",
-          "price": 1,
-          "col": {
-            "a": "#d8c7a8",
-            "b": "#f5ead4",
-            "c": "#6b5a44"
-          },
-          "fx": {
-            "speed": 2,
-            "defense": -1
-          }
-        },
-        {
-          "id": "hufschuhe-schaf",
-          "animal": "sheep",
-          "slot": "shoes",
-          "name": "Hufschuhe",
-          "desc": "Kleine Hufschuhe: stabiler Stand, dafür etwas gemächlicher.",
-          "price": 1,
-          "col": {
-            "a": "#5b6470",
-            "b": "#8a949c",
-            "c": "#2e3338"
-          },
-          "fx": {
-            "defense": 1,
-            "stamina": 1,
-            "speed": -1
-          }
-        },
-        {
-          "id": "winterschuhe",
-          "animal": "sheep",
-          "slot": "shoes",
-          "name": "Winterschuhe",
-          "desc": "Dicke Winterstiefel: warm und zäh, aber schwerfällig.",
-          "price": 2,
-          "col": {
-            "a": "#8a4a3c",
-            "b": "#e8d2b0",
-            "c": "#3a2a1c"
-          },
-          "fx": {
-            "defense": 2,
-            "health": 4,
-            "speed": -2
-          }
-        },
-        {
-          "id": "trotthufe",
-          "animal": "pig",
-          "slot": "shoes",
-          "name": "Trotthufe",
-          "desc": "Leichte Hufschuhe: flotter unterwegs, aber weniger Schutz.",
-          "price": 1,
-          "col": {
-            "a": "#c98a6a",
-            "b": "#e8b89a",
-            "c": "#5c3c26"
-          },
-          "fx": {
-            "speed": 2,
-            "stamina": 1,
-            "defense": -1
-          }
-        },
-        {
-          "id": "schlammstiefel",
-          "animal": "pig",
-          "slot": "shoes",
-          "name": "Schlammstiefel",
-          "desc": "Robuste Gummistiefel für die Pfütze: viel Schutz, dafür schwer.",
-          "price": 1,
-          "col": {
-            "a": "#7a5a3d",
-            "b": "#a47c54",
-            "c": "#3a2a1c"
-          },
-          "fx": {
-            "defense": 2,
-            "stamina": 1,
-            "speed": -2
-          }
-        },
-        {
-          "id": "ziegengeschirr",
-          "animal": "goat",
-          "slot": "belt",
-          "name": "Ziegengeschirr",
-          "desc": "Lederriemen mit Glöckchen: ausdauernd und trittsicher, ein wenig langsamer.",
-          "price": 1,
-          "col": {
-            "a": "#6b4a30",
-            "b": "#c9483d",
-            "c": "#d8b04a"
-          },
-          "fx": {
-            "stamina": 2,
-            "defense": 1,
-            "speed": -1
-          }
-        },
-        {
-          "id": "ziegenhufe",
-          "animal": "goat",
-          "slot": "shoes",
-          "name": "Ziegenhufe",
-          "desc": "Robuste Kletterhufe: schnell und griffsicher, aber weniger Schutz.",
-          "price": 1,
-          "col": {
-            "a": "#5b6470",
-            "b": "#cbb895",
-            "c": "#2e3338"
-          },
-          "fx": {
-            "speed": 2,
-            "defense": -1
-          }
-        },
-        {
-          "id": "zughundgeschirr",
-          "animal": "dog",
-          "slot": "belt",
-          "name": "Zughund-Geschirr",
-          "desc": "Zuggeschirr mit Bauchriemen: ausdauernd und kampfstark, etwas langsamer.",
-          "price": 1,
-          "col": {
-            "a": "#8a5a3c",
-            "b": "#c9483d",
-            "c": "#9aa7b3"
-          },
-          "fx": {
-            "stamina": 2,
             "attack": 1,
-            "speed": -1
-          }
+            "speed": 1,
+            "stamina": -1
+          },
+          "sx": 39,
+          "sy": 1,
+          "w": 20,
+          "h": 14,
+          "icon": "equip-cowboyhut.png"
         },
         {
-          "id": "wachhundgeschirr",
-          "animal": "dog",
-          "slot": "belt",
-          "name": "Wachhund-Geschirr",
-          "desc": "Gepanzertes Geschirr: stark und zäh, aber unbeweglich.",
+          "id": "hexenhut",
+          "name": "Hexenhut",
+          "desc": "Spitzer Zauberhut mit Stern: stark und wehrhaft, aber schnell müde.",
+          "style": "Speziell",
+          "home": "head",
           "price": 2,
-          "col": {
-            "a": "#5c3c26",
-            "b": "#e8c268",
-            "c": "#5b6470"
+          "fx": {
+            "attack": 2,
+            "defense": 1,
+            "stamina": -2
           },
+          "sx": 60,
+          "sy": 1,
+          "w": 18,
+          "h": 17,
+          "icon": "equip-hexenhut.png"
+        },
+        {
+          "id": "krone",
+          "name": "Krone",
+          "desc": "Goldene Krone mit Edelsteinen: würdevoll und stark, dafür schwer.",
+          "style": "Schick",
+          "home": "head",
+          "price": 3,
+          "fx": {
+            "attack": 2,
+            "defense": 2,
+            "speed": -2
+          },
+          "sx": 79,
+          "sy": 1,
+          "w": 16,
+          "h": 13,
+          "icon": "equip-krone.png"
+        },
+        {
+          "id": "kochmuetze",
+          "name": "Kochmütze",
+          "desc": "Hohe weiße Kochmütze: gesund und ausdauernd, aber kein Kämpfer.",
+          "style": "Cool",
+          "home": "head",
+          "price": 1,
+          "fx": {
+            "health": 3,
+            "stamina": 1,
+            "attack": -1
+          },
+          "sx": 96,
+          "sy": 1,
+          "w": 16,
+          "h": 15,
+          "icon": "equip-kochmuetze.png"
+        },
+        {
+          "id": "narrenkappe",
+          "name": "Narrenkappe",
+          "desc": "Bunte Kappe mit drei Zipfeln und Schellen: flink, aber ungeschützt.",
+          "style": "Speziell",
+          "home": "head",
+          "price": 2,
+          "fx": {
+            "speed": 2,
+            "stamina": 1,
+            "defense": -1
+          },
+          "sx": 113,
+          "sy": 1,
+          "w": 18,
+          "h": 15,
+          "icon": "equip-narrenkappe.png"
+        },
+        {
+          "id": "zipfelmuetze",
+          "name": "Rote Zipfelmütze",
+          "desc": "Rote Zipfelmütze mit Bommel: warm und gesund, ein wenig langsam.",
+          "style": "Speziell",
+          "home": "head",
+          "price": 1,
+          "fx": {
+            "defense": 1,
+            "health": 3,
+            "speed": -1
+          },
+          "sx": 132,
+          "sy": 1,
+          "w": 17,
+          "h": 16,
+          "icon": "equip-zipfelmuetze.png"
+        },
+        {
+          "id": "helm",
+          "name": "Helm",
+          "desc": "Schlichter Eisenhelm: zäh und geschützt, aber unbequem langsam.",
+          "style": "Speziell",
+          "home": "head",
+          "price": 2,
+          "fx": {
+            "defense": 2,
+            "health": 2,
+            "speed": -2
+          },
+          "sx": 1,
+          "sy": 19,
+          "w": 14,
+          "h": 14,
+          "icon": "equip-helm.png"
+        },
+        {
+          "id": "wikingerhelm",
+          "name": "Wikingerhelm",
+          "desc": "Helm mit Hörnern: kampfstark und zäh, dafür etwas träge.",
+          "style": "Cool",
+          "home": "head",
+          "price": 2,
           "fx": {
             "attack": 2,
             "defense": 1,
             "speed": -1
-          }
+          },
+          "sx": 16,
+          "sy": 19,
+          "w": 18,
+          "h": 14,
+          "icon": "equip-wikingerhelm.png"
         },
         {
-          "id": "pfotenschuhe-hund",
-          "animal": "dog",
-          "slot": "shoes",
-          "name": "Pfotenschuhe",
-          "desc": "Rote Pfotenschuhe: flink und geschützt, kosten etwas Ausdauer.",
+          "id": "barett",
+          "name": "Barett",
+          "desc": "Weiches Barett: flink und angriffslustig, aber kaum Schutz.",
+          "style": "Speziell",
+          "home": "head",
           "price": 1,
-          "col": {
-            "a": "#c9483d",
-            "b": "#e8695c",
-            "c": "#5c3c26"
-          },
           "fx": {
-            "speed": 2,
-            "defense": 1,
-            "stamina": -1
-          }
-        },
-        {
-          "id": "samtgeschirr",
-          "animal": "cat",
-          "slot": "belt",
-          "name": "Samtgeschirr",
-          "desc": "Schmales Samtgeschirr: flink und geschmeidig, aber schnell müde.",
-          "price": 1,
-          "col": {
-            "a": "#7a4a8a",
-            "b": "#e8c268",
-            "c": "#c9a24a"
-          },
-          "fx": {
+            "attack": 1,
             "speed": 1,
-            "defense": 1,
-            "stamina": -1
-          }
-        },
-        {
-          "id": "pfotenschuhe-katze",
-          "animal": "cat",
-          "slot": "shoes",
-          "name": "Pfötchenschuhe",
-          "desc": "Gepolsterte Pfötchenschuhe: sehr schnell, dafür schutzlos.",
-          "price": 1,
-          "col": {
-            "a": "#7fa6c9",
-            "b": "#c9e0f5",
-            "c": "#3f5a70"
-          },
-          "fx": {
-            "speed": 2,
             "defense": -1
-          }
+          },
+          "sx": 35,
+          "sy": 19,
+          "w": 16,
+          "h": 12,
+          "icon": "equip-barett.png"
         },
         {
-          "id": "fusslinge",
-          "animal": "chicken",
-          "slot": "shoes",
-          "name": "Fußlinge",
-          "desc": "Leichte Fußlinge: flinker und trittsicher, pickt aber schwächer.",
-          "price": 1,
-          "col": {
-            "a": "#e0b35c",
-            "b": "#f6da93",
-            "c": "#8a5a2f"
-          },
+          "id": "diadem",
+          "name": "Diadem",
+          "desc": "Goldenes Diadem mit Juwelen: edel und angriffslustig, kostet Ausdauer.",
+          "style": "Schick",
+          "home": "head",
+          "price": 3,
           "fx": {
-            "speed": 1,
+            "attack": 2,
             "defense": 1,
-            "attack": -1
-          }
+            "stamina": -2
+          },
+          "sx": 52,
+          "sy": 19,
+          "w": 16,
+          "h": 11,
+          "icon": "equip-diadem.png"
         },
         {
-          "id": "gummistiefelchen",
-          "animal": "chicken",
-          "slot": "shoes",
-          "name": "Gummistiefelchen",
-          "desc": "Gelbe Gummistiefelchen: schützen und stärken, bremsen aber.",
-          "price": 1,
-          "col": {
-            "a": "#d6b23c",
-            "b": "#f0d060",
-            "c": "#6b5a2a"
+          "id": "piratenhut",
+          "name": "Piratenhut",
+          "desc": "Dreispitziger Piratenhut mit Totenkopf: angriffslustig und ausdauernd.",
+          "style": "Cool",
+          "home": "head",
+          "price": 2,
+          "fx": {
+            "attack": 2,
+            "stamina": 1,
+            "defense": -1
           },
+          "sx": 69,
+          "sy": 19,
+          "w": 20,
+          "h": 14,
+          "icon": "equip-piratenhut.png"
+        },
+        {
+          "id": "aufziehschluessel",
+          "name": "Aufziehschlüssel",
+          "desc": "Goldener Aufziehschlüssel: macht flink und ausdauernd, aber schwach.",
+          "style": "Speziell",
+          "home": "head",
+          "price": 1,
+          "fx": {
+            "speed": 2,
+            "stamina": 2,
+            "attack": -1
+          },
+          "sx": 90,
+          "sy": 19,
+          "w": 14,
+          "h": 13,
+          "icon": "equip-aufziehschluessel.png"
+        },
+        {
+          "id": "blumenkranz",
+          "name": "Blumenkranz",
+          "desc": "Kranz aus Blättern und Blumen: gesund und wehrhaft, bremst etwas.",
+          "style": "Drollig",
+          "home": "head",
+          "price": 1,
+          "fx": {
+            "health": 3,
+            "defense": 1,
+            "speed": -1
+          },
+          "sx": 105,
+          "sy": 19,
+          "w": 18,
+          "h": 10,
+          "icon": "equip-blumenkranz.png"
+        },
+        {
+          "id": "sonnenbrille",
+          "name": "Sonnenbrille",
+          "desc": "Coole dunkle Sonnenbrille: schnell und ausdauernd, aber ungeschützt.",
+          "style": "Cool",
+          "home": "face",
+          "price": 2,
+          "fx": {
+            "speed": 2,
+            "stamina": 1,
+            "defense": -1
+          },
+          "sx": 124,
+          "sy": 19,
+          "w": 16,
+          "h": 10,
+          "icon": "equip-sonnenbrille.png"
+        },
+        {
+          "id": "hornbrille",
+          "name": "Hornbrille",
+          "desc": "Eckige Hornbrille: klug und wehrhaft, bremst aber.",
+          "style": "Schick",
+          "home": "face",
+          "price": 2,
+          "fx": {
+            "attack": 1,
+            "defense": 1,
+            "speed": -1
+          },
+          "sx": 141,
+          "sy": 19,
+          "w": 16,
+          "h": 10,
+          "icon": "equip-hornbrille.png"
+        },
+        {
+          "id": "monokel",
+          "name": "Monokel",
+          "desc": "Goldenes Monokel mit Kettchen: angriffslustig und zäh, etwas langsam.",
+          "style": "Schick",
+          "home": "face",
+          "price": 2,
+          "fx": {
+            "attack": 2,
+            "stamina": 1,
+            "speed": -1
+          },
+          "sx": 1,
+          "sy": 34,
+          "w": 15,
+          "h": 16,
+          "icon": "equip-monokel.png"
+        },
+        {
+          "id": "glotzbrille",
+          "name": "Glotzbrille",
+          "desc": "Brille mit riesigen Kulleraugen: ausdauernd und angriffslustig, ungeschützt.",
+          "style": "Speziell",
+          "home": "face",
+          "price": 2,
+          "fx": {
+            "attack": 1,
+            "stamina": 2,
+            "defense": -1
+          },
+          "sx": 17,
+          "sy": 34,
+          "w": 18,
+          "h": 11,
+          "icon": "equip-glotzbrille.png"
+        },
+        {
+          "id": "clownsnase",
+          "name": "Rote Nase",
+          "desc": "Rote Clownsnase: flink und angriffslustig, aber sehr ungeschützt.",
+          "style": "Speziell",
+          "home": "face",
+          "price": 1,
+          "fx": {
+            "attack": 1,
+            "speed": 1,
+            "defense": -2
+          },
+          "sx": 36,
+          "sy": 34,
+          "w": 12,
+          "h": 12,
+          "icon": "equip-clownsnase.png"
+        },
+        {
+          "id": "rauschebart",
+          "name": "Rauschebart",
+          "desc": "Buschiger Kunstbart: wärmt und schützt, bremst aber.",
+          "style": "Schick",
+          "home": "face",
+          "price": 2,
+          "fx": {
+            "defense": 2,
+            "health": 2,
+            "speed": -1
+          },
+          "sx": 49,
+          "sy": 34,
+          "w": 14,
+          "h": 13,
+          "icon": "equip-rauschebart.png"
+        },
+        {
+          "id": "weisse-maske",
+          "name": "Weiße Maske",
+          "desc": "Weiße Maskerade-Maske: angriffslustig und zäh, kostet Leben.",
+          "style": "Cool",
+          "home": "face",
+          "price": 2,
+          "fx": {
+            "attack": 2,
+            "defense": 1,
+            "health": -2
+          },
+          "sx": 64,
+          "sy": 34,
+          "w": 16,
+          "h": 10,
+          "icon": "equip-weisse-maske.png"
+        },
+        {
+          "id": "smiley-maske",
+          "name": "Smiley-Maske",
+          "desc": "Gelbe Smiley-Maske: gesund und ausdauernd, aber harmlos.",
+          "style": "Speziell",
+          "home": "face",
+          "price": 1,
+          "fx": {
+            "health": 3,
+            "stamina": 1,
+            "attack": -1
+          },
+          "sx": 81,
+          "sy": 34,
+          "w": 14,
+          "h": 14,
+          "icon": "equip-smiley-maske.png"
+        },
+        {
+          "id": "atemschutz",
+          "name": "Atemschutzmaske",
+          "desc": "Weiß-blaue Atemschutzmaske: schützt und stärkt die Ausdauer.",
+          "style": "Speziell",
+          "home": "face",
+          "price": 1,
+          "fx": {
+            "defense": 2,
+            "stamina": 2,
+            "attack": -1
+          },
+          "sx": 96,
+          "sy": 34,
+          "w": 16,
+          "h": 12,
+          "icon": "equip-atemschutz.png"
+        },
+        {
+          "id": "umhang-rot",
+          "name": "Roter Umhang",
+          "desc": "Schneidiger roter Umhang: angriffslustig und zäh, aber langsamer.",
+          "style": "Cool",
+          "home": "body",
+          "price": 2,
+          "fx": {
+            "attack": 2,
+            "defense": 1,
+            "speed": -1
+          },
+          "sx": 113,
+          "sy": 34,
+          "w": 16,
+          "h": 15,
+          "icon": "equip-umhang-rot.png"
+        },
+        {
+          "id": "umhang-schwarz",
+          "name": "Schwarzer Umhang",
+          "desc": "Geheimnisvoller schwarzer Umhang: wehrhaft und ausdauernd, bremst.",
+          "style": "Schick",
+          "home": "body",
+          "price": 2,
+          "fx": {
+            "defense": 2,
+            "stamina": 1,
+            "speed": -1
+          },
+          "sx": 130,
+          "sy": 34,
+          "w": 16,
+          "h": 15,
+          "icon": "equip-umhang-schwarz.png"
+        },
+        {
+          "id": "umhang-weiss",
+          "name": "Weißer Umhang",
+          "desc": "Heller weißer Umhang: gesund und wehrhaft, aber harmlos.",
+          "style": "Schick",
+          "home": "body",
+          "price": 2,
+          "fx": {
+            "health": 4,
+            "defense": 2,
+            "attack": -1
+          },
+          "sx": 1,
+          "sy": 51,
+          "w": 16,
+          "h": 15,
+          "icon": "equip-umhang-weiss.png"
+        },
+        {
+          "id": "fliege",
+          "name": "Fliege",
+          "desc": "Rote Fliege: schick und angriffslustig, kostet etwas Ausdauer.",
+          "style": "Schick",
+          "home": "body",
+          "price": 1,
+          "fx": {
+            "attack": 1,
+            "defense": 1,
+            "stamina": -1
+          },
+          "sx": 18,
+          "sy": 51,
+          "w": 14,
+          "h": 10,
+          "icon": "equip-fliege.png"
+        },
+        {
+          "id": "krawatte",
+          "name": "Schiefe Krawatte",
+          "desc": "Schräg gestreifte Krawatte: angriffslustig und ausdauernd, ungeschützt.",
+          "style": "Cool",
+          "home": "body",
+          "price": 2,
+          "fx": {
+            "attack": 2,
+            "stamina": 1,
+            "defense": -1
+          },
+          "sx": 33,
+          "sy": 51,
+          "w": 10,
+          "h": 18,
+          "icon": "equip-krawatte.png"
+        },
+        {
+          "id": "schal",
+          "name": "Roter Schal",
+          "desc": "Warmer roter Schal: gesund und wehrhaft, ein wenig langsam.",
+          "style": "Drollig",
+          "home": "body",
+          "price": 1,
+          "fx": {
+            "health": 3,
+            "defense": 1,
+            "speed": -1
+          },
+          "sx": 44,
+          "sy": 51,
+          "w": 16,
+          "h": 12,
+          "icon": "equip-schal.png"
+        },
+        {
+          "id": "latz",
+          "name": "Lätzchen",
+          "desc": "Niedliches Lätzchen: gesund und ausdauernd, aber harmlos.",
+          "style": "Drollig",
+          "home": "body",
+          "price": 1,
+          "fx": {
+            "health": 3,
+            "stamina": 1,
+            "attack": -1
+          },
+          "sx": 61,
+          "sy": 51,
+          "w": 12,
+          "h": 12,
+          "icon": "equip-latz.png"
+        },
+        {
+          "id": "schuerze",
+          "name": "Deko-Schürze",
+          "desc": "Rüschenschürze: schützt und wärmt, bremst aber.",
+          "style": "Schick",
+          "home": "body",
+          "price": 2,
           "fx": {
             "defense": 2,
             "health": 3,
             "speed": -1
-          }
+          },
+          "sx": 74,
+          "sy": 51,
+          "w": 14,
+          "h": 14,
+          "icon": "equip-schuerze.png"
         },
         {
-          "id": "seidenschuhe",
-          "animal": "peacock",
-          "slot": "shoes",
-          "name": "Seidenschuhe",
-          "desc": "Seidige Schuhe: schneller Schritt, aber weniger Ausdauer.",
+          "id": "guertel",
+          "name": "Brauner Gürtel",
+          "desc": "Stabiler Ledergürtel: ausdauernd und wehrhaft, etwas langsam.",
+          "style": "Cool",
+          "home": "body",
           "price": 1,
-          "col": {
-            "a": "#5b7fb0",
-            "b": "#c9d8f0",
-            "c": "#2f4a6a"
+          "fx": {
+            "defense": 1,
+            "stamina": 2,
+            "speed": -1
           },
+          "sx": 89,
+          "sy": 51,
+          "w": 14,
+          "h": 9,
+          "icon": "equip-guertel.png"
+        },
+        {
+          "id": "schwarze-fluegel",
+          "name": "Schwarze Flügel",
+          "desc": "Dunkle Flügel: schnell und angriffslustig, aber sehr ungeschützt.",
+          "style": "Cool",
+          "home": "body",
+          "price": 3,
           "fx": {
             "speed": 2,
-            "stamina": -1
-          }
+            "attack": 2,
+            "defense": -2
+          },
+          "sx": 104,
+          "sy": 51,
+          "w": 20,
+          "h": 13,
+          "icon": "equip-schwarze-fluegel.png"
         },
         {
-          "id": "federstiefel",
-          "animal": "peacock",
-          "slot": "shoes",
-          "name": "Federstiefel",
-          "desc": "Gefiederte Stiefel: zäh und gesund, aber schwerfällig.",
-          "price": 2,
-          "col": {
-            "a": "#3f8a7a",
-            "b": "#9ad8c4",
-            "c": "#1f4a44"
+          "id": "weisse-fluegel",
+          "name": "Weiße Flügel",
+          "desc": "Helle Engelsflügel: sehr schnell und ausdauernd, aber ungeschützt.",
+          "style": "Drollig",
+          "home": "body",
+          "price": 3,
+          "fx": {
+            "speed": 3,
+            "stamina": 1,
+            "defense": -2
           },
+          "sx": 125,
+          "sy": 51,
+          "w": 20,
+          "h": 13,
+          "icon": "equip-weisse-fluegel.png"
+        },
+        {
+          "id": "hula-rock",
+          "name": "Blätterrock",
+          "desc": "Rock aus grünen Blättern: gesund und flink, aber ungeschützt.",
+          "style": "Speziell",
+          "home": "body",
+          "price": 2,
+          "fx": {
+            "health": 3,
+            "speed": 1,
+            "defense": -1
+          },
+          "sx": 1,
+          "sy": 70,
+          "w": 16,
+          "h": 11,
+          "icon": "equip-hula-rock.png"
+        },
+        {
+          "id": "regenschirm",
+          "name": "Regenschirm",
+          "desc": "Bunter Regenschirm: schützt vor Regen und stärkt das Leben, bremst.",
+          "style": "Drollig",
+          "home": "hand",
+          "price": 2,
           "fx": {
             "defense": 2,
-            "health": 4,
-            "speed": -2
-          }
+            "health": 2,
+            "speed": -1
+          },
+          "sx": 18,
+          "sy": 70,
+          "w": 18,
+          "h": 17,
+          "icon": "equip-regenschirm.png"
         },
         {
-          "id": "jagdgeschirr",
-          "animal": "tiger",
-          "slot": "belt",
-          "name": "Jagdgeschirr",
-          "desc": "Wildes Jagdgeschirr: mehr Angriff und Tempo, aber kaum Schutz.",
-          "price": 2,
-          "col": {
-            "a": "#6b3a24",
-            "b": "#d89a3a",
-            "c": "#c9a24a"
+          "id": "rose",
+          "name": "Rose",
+          "desc": "Einzelne rote Rose: angriffslustig und gesund, kostet Tempo.",
+          "style": "Schick",
+          "home": "hand",
+          "price": 1,
+          "fx": {
+            "attack": 1,
+            "health": 2,
+            "speed": -1
           },
+          "sx": 37,
+          "sy": 70,
+          "w": 10,
+          "h": 17,
+          "icon": "equip-rose.png"
+        },
+        {
+          "id": "blumenstrauss",
+          "name": "Blumenstrauß",
+          "desc": "Bunter Blumenstrauß: gesund und wehrhaft, aber harmlos.",
+          "style": "Schick",
+          "home": "hand",
+          "price": 2,
+          "fx": {
+            "health": 4,
+            "defense": 1,
+            "attack": -1
+          },
+          "sx": 48,
+          "sy": 70,
+          "w": 14,
+          "h": 14,
+          "icon": "equip-blumenstrauss.png"
+        },
+        {
+          "id": "telefon",
+          "name": "Telefon",
+          "desc": "Modernes Telefon: flink und ausdauernd, aber ungeschützt.",
+          "style": "Cool",
+          "home": "hand",
+          "price": 2,
+          "fx": {
+            "speed": 1,
+            "stamina": 2,
+            "defense": -1
+          },
+          "sx": 63,
+          "sy": 70,
+          "w": 10,
+          "h": 15,
+          "icon": "equip-telefon.png"
+        },
+        {
+          "id": "laterne",
+          "name": "Laterne",
+          "desc": "Warme Handlaterne: gesund und wehrhaft, ein wenig langsam.",
+          "style": "Cool",
+          "home": "hand",
+          "price": 1,
+          "fx": {
+            "health": 2,
+            "defense": 1,
+            "speed": -1
+          },
+          "sx": 74,
+          "sy": 70,
+          "w": 12,
+          "h": 16,
+          "icon": "equip-laterne.png"
+        },
+        {
+          "id": "mikrofon",
+          "name": "Mikrofon",
+          "desc": "Handmikrofon für große Auftritte: angriffslustig und flink, ungeschützt.",
+          "style": "Cool",
+          "home": "hand",
+          "price": 1,
+          "fx": {
+            "attack": 2,
+            "speed": 1,
+            "defense": -1
+          },
+          "sx": 87,
+          "sy": 70,
+          "w": 10,
+          "h": 16,
+          "icon": "equip-mikrofon.png"
+        },
+        {
+          "id": "e-gitarre",
+          "name": "E-Gitarre",
+          "desc": "Laute E-Gitarre: sehr angriffslustig und ausdauernd, aber ungeschützt.",
+          "style": "Cool",
+          "home": "hand",
+          "price": 3,
+          "fx": {
+            "attack": 2,
+            "stamina": 2,
+            "defense": -2
+          },
+          "sx": 98,
+          "sy": 70,
+          "w": 14,
+          "h": 18,
+          "icon": "equip-e-gitarre.png"
+        },
+        {
+          "id": "buch",
+          "name": "Dicker Wälzer",
+          "desc": "Dicker Wälzer: klug und wehrhaft, bremst aber.",
+          "style": "Speziell",
+          "home": "hand",
+          "price": 1,
+          "fx": {
+            "attack": 1,
+            "defense": 1,
+            "speed": -1
+          },
+          "sx": 113,
+          "sy": 70,
+          "w": 13,
+          "h": 14,
+          "icon": "equip-buch.png"
+        },
+        {
+          "id": "bratpfanne",
+          "name": "Bratpfanne",
+          "desc": "Schwere Bratpfanne: kräftig und wehrhaft, aber langsam.",
+          "style": "Cool",
+          "home": "hand",
+          "price": 2,
+          "fx": {
+            "defense": 2,
+            "attack": 2,
+            "speed": -2
+          },
+          "sx": 127,
+          "sy": 70,
+          "w": 17,
+          "h": 11,
+          "icon": "equip-bratpfanne.png"
+        },
+        {
+          "id": "handtasche",
+          "name": "Handtasche",
+          "desc": "Schicke Handtasche: gesund und ausdauernd, ein wenig langsam.",
+          "style": "Drollig",
+          "home": "hand",
+          "price": 1,
+          "fx": {
+            "stamina": 2,
+            "health": 2,
+            "speed": -1
+          },
+          "sx": 145,
+          "sy": 70,
+          "w": 14,
+          "h": 13,
+          "icon": "equip-handtasche.png"
+        },
+        {
+          "id": "spazierstock",
+          "name": "Spazierstock",
+          "desc": "Eleganter Spazierstock: stützt und stärkt die Ausdauer, bremst.",
+          "style": "Schick",
+          "home": "hand",
+          "price": 1,
+          "fx": {
+            "defense": 1,
+            "stamina": 2,
+            "speed": -1
+          },
+          "sx": 1,
+          "sy": 89,
+          "w": 8,
+          "h": 17,
+          "icon": "equip-spazierstock.png"
+        },
+        {
+          "id": "hammer",
+          "name": "Hammer",
+          "desc": "Schwerer Hammer: schlägt kräftig zu, macht aber langsam.",
+          "style": "Speziell",
+          "home": "hand",
+          "price": 1,
+          "fx": {
+            "attack": 2,
+            "defense": 1,
+            "speed": -2
+          },
+          "sx": 10,
+          "sy": 89,
+          "w": 16,
+          "h": 16,
+          "icon": "equip-hammer.png"
+        },
+        {
+          "id": "luftballon",
+          "name": "Luftballon",
+          "desc": "Roter Luftballon: leicht und flink, aber empfindlich.",
+          "style": "Drollig",
+          "home": "hand",
+          "price": 1,
+          "fx": {
+            "speed": 2,
+            "stamina": 1,
+            "defense": -1
+          },
+          "sx": 27,
+          "sy": 89,
+          "w": 11,
+          "h": 17,
+          "icon": "equip-luftballon.png"
+        },
+        {
+          "id": "zauberstab",
+          "name": "Zauberstab",
+          "desc": "Funkelnder Zauberstab: stark und flink, aber schutzlos.",
+          "style": "Speziell",
+          "home": "hand",
+          "price": 2,
           "fx": {
             "attack": 2,
             "speed": 1,
             "defense": -2
-          }
-        },
-        {
-          "id": "leisetatzen",
-          "animal": "tiger",
-          "slot": "shoes",
-          "name": "Leisetatzen",
-          "desc": "Weiche Sohlen: leise und schnell, aber weniger Abwehr.",
-          "price": 1,
-          "col": {
-            "a": "#b07a4e",
-            "b": "#e0b98a",
-            "c": "#3a2a1c"
           },
-          "fx": {
-            "speed": 2,
-            "attack": 1,
-            "defense": -1
-          }
-        },
-        {
-          "id": "hut-cow",
-          "animal": "cow",
-          "slot": "hat",
-          "name": "Strohhut",
-          "desc": "Breiter Strohhut: schützt Kopf und Nacken, drückt aber den Angriff.",
-          "price": 1,
-          "col": {
-            "a": "#d9b879",
-            "b": "#f0dca8",
-            "c": "#8a5f3c"
-          },
-          "fx": {
-            "defense": 1,
-            "health": 3,
-            "attack": -1
-          }
-        },
-        {
-          "id": "hut-cat",
-          "animal": "cat",
-          "slot": "hat",
-          "name": "Samtmütze",
-          "desc": "Weiche Samtmütze: flink und ausdauernd, aber kaum Schutz.",
-          "price": 1,
-          "col": {
-            "a": "#6e4b8e",
-            "b": "#c9a3e0",
-            "c": "#3f2a52"
-          },
-          "fx": {
-            "speed": 1,
-            "stamina": 1,
-            "defense": -1
-          }
-        },
-        {
-          "id": "hut-dog",
-          "animal": "dog",
-          "slot": "hat",
-          "name": "Wachmütze",
-          "desc": "Robuste Wachmütze: zäh und aufmerksam, etwas langsamer.",
-          "price": 1,
-          "col": {
-            "a": "#3f5a7a",
-            "b": "#c9483d",
-            "c": "#22354a"
-          },
-          "fx": {
-            "defense": 2,
-            "health": 2,
-            "speed": -1
-          }
-        },
-        {
-          "id": "hut-chicken",
-          "animal": "chicken",
-          "slot": "hat",
-          "name": "Federkrone",
-          "desc": "Leuchtende Federkrone: stärker und flinker, aber ungeschützt.",
-          "price": 1,
-          "col": {
-            "a": "#d9a13a",
-            "b": "#f6d56a",
-            "c": "#b0492f"
-          },
-          "fx": {
-            "attack": 1,
-            "speed": 1,
-            "defense": -1
-          }
-        },
-        {
-          "id": "hut-sheep",
-          "animal": "sheep",
-          "slot": "hat",
-          "name": "Wollmütze",
-          "desc": "Dicke Wollmütze: warm und gesund, dafür gemächlich.",
-          "price": 1,
-          "col": {
-            "a": "#ece1cc",
-            "b": "#fff7e3",
-            "c": "#8a6a4a"
-          },
-          "fx": {
-            "health": 4,
-            "defense": 1,
-            "speed": -2
-          }
-        },
-        {
-          "id": "hut-pig",
-          "animal": "pig",
-          "slot": "hat",
-          "name": "Matschhut",
-          "desc": "Wetterfester Matschhut: schützt vor Dreck, bremst den Angriff.",
-          "price": 1,
-          "col": {
-            "a": "#c99a4e",
-            "b": "#e8c268",
-            "c": "#6b4a30"
-          },
-          "fx": {
-            "defense": 2,
-            "stamina": 1,
-            "attack": -1
-          }
-        },
-        {
-          "id": "hut-alpaca",
-          "animal": "alpaca",
-          "slot": "hat",
-          "name": "Andenmütze",
-          "desc": "Bunte Andenmütze mit Bommel: ausdauernd und zäh, etwas langsam.",
-          "price": 1,
-          "col": {
-            "a": "#b0493d",
-            "b": "#3f8a7a",
-            "c": "#e8c268"
-          },
-          "fx": {
-            "stamina": 2,
-            "defense": 1,
-            "speed": -1
-          }
-        },
-        {
-          "id": "hut-peacock",
-          "animal": "peacock",
-          "slot": "hat",
-          "name": "Federdiadem",
-          "desc": "Schillerndes Federdiadem: angriffslustig und gesund, bremst etwas.",
-          "price": 2,
-          "col": {
-            "a": "#2f7f8a",
-            "b": "#9ad8d0",
-            "c": "#e8c268"
-          },
-          "fx": {
-            "attack": 2,
-            "health": 2,
-            "speed": -1
-          }
-        },
-        {
-          "id": "hut-horse",
-          "animal": "horse",
-          "slot": "hat",
-          "name": "Reitkappe",
-          "desc": "Schlanke Reitkappe: schnell und ausdauernd, aber wenig Schutz.",
-          "price": 1,
-          "col": {
-            "a": "#6b3a24",
-            "b": "#d89a3a",
-            "c": "#3a2418"
-          },
-          "fx": {
-            "speed": 2,
-            "stamina": 1,
-            "defense": -1
-          }
-        },
-        {
-          "id": "hut-mosscow",
-          "animal": "mosscow",
-          "slot": "hat",
-          "name": "Mooskrone",
-          "desc": "Schwere Mooskrone: sehr zäh und gesund, aber schwerfällig.",
-          "price": 2,
-          "col": {
-            "a": "#4f6a3a",
-            "b": "#9cc76a",
-            "c": "#c9a24a"
-          },
-          "fx": {
-            "defense": 2,
-            "health": 4,
-            "speed": -2
-          }
-        },
-        {
-          "id": "hut-tiger",
-          "animal": "tiger",
-          "slot": "hat",
-          "name": "Jagdhut",
-          "desc": "Wildlederner Jagdhut: Angriff und Tempo, dafür weniger Abwehr.",
-          "price": 2,
-          "col": {
-            "a": "#7a4a2a",
-            "b": "#e0a84a",
-            "c": "#3a2418"
-          },
-          "fx": {
-            "attack": 2,
-            "speed": 1,
-            "defense": -1
-          }
-        },
-        {
-          "id": "hut-goat",
-          "animal": "goat",
-          "slot": "hat",
-          "name": "Bergmütze",
-          "desc": "Trittsichere Bergmütze: flink und ausdauernd, etwas empfindlich.",
-          "price": 1,
-          "col": {
-            "a": "#7d8790",
-            "b": "#c9483d",
-            "c": "#3f474e"
-          },
-          "fx": {
-            "speed": 2,
-            "stamina": 1,
-            "health": -1
-          }
-        },
-        {
-          "id": "ruecken-cow",
-          "animal": "cow",
-          "slot": "saddle",
-          "name": "Rückendecke",
-          "desc": "Warme Rückendecke: zäh und gesund, ein wenig langsamer.",
-          "price": 1,
-          "col": {
-            "a": "#7a4a3a",
-            "b": "#d8b98a",
-            "c": "#4f2e22"
-          },
-          "fx": {
-            "defense": 1,
-            "health": 4,
-            "speed": -1
-          }
-        },
-        {
-          "id": "ruecken-cat",
-          "animal": "cat",
-          "slot": "saddle",
-          "name": "Rückentasche",
-          "desc": "Kleine Rückentasche: flink und angriffslustig, aber ungeschützt.",
-          "price": 1,
-          "col": {
-            "a": "#7a4a8a",
-            "b": "#e8c268",
-            "c": "#3f2a52"
-          },
-          "fx": {
-            "speed": 1,
-            "attack": 1,
-            "defense": -1
-          }
-        },
-        {
-          "id": "ruecken-dog",
-          "animal": "dog",
-          "slot": "saddle",
-          "name": "Packtaschen",
-          "desc": "Lederne Packtaschen: ausdauernd und zäh, dafür langsamer.",
-          "price": 1,
-          "col": {
-            "a": "#6b4a30",
-            "b": "#c9483d",
-            "c": "#3a2418"
-          },
-          "fx": {
-            "stamina": 2,
-            "defense": 1,
-            "speed": -1
-          }
-        },
-        {
-          "id": "ruecken-chicken",
-          "animal": "chicken",
-          "slot": "saddle",
-          "name": "Federrucksack",
-          "desc": "Leichter Federrucksack: gesund und zäh, aber schwerfällig.",
-          "price": 1,
-          "col": {
-            "a": "#5f7f96",
-            "b": "#e8f1f6",
-            "c": "#2f3f4a"
-          },
-          "fx": {
-            "health": 2,
-            "defense": 2,
-            "speed": -1
-          }
-        },
-        {
-          "id": "ruecken-sheep",
-          "animal": "sheep",
-          "slot": "saddle",
-          "name": "Wolltrage",
-          "desc": "Weiche Wolltrage: viel Leben und Schutz, bremst aber.",
-          "price": 1,
-          "col": {
-            "a": "#ece1cc",
-            "b": "#b0492f",
-            "c": "#8a6a4a"
-          },
-          "fx": {
-            "health": 4,
-            "defense": 1,
-            "speed": -2
-          }
-        },
-        {
-          "id": "ruecken-pig",
-          "animal": "pig",
-          "slot": "saddle",
-          "name": "Wühlsattel",
-          "desc": "Kräftiger Wühlsattel: stark und ausdauernd, etwas langsam.",
-          "price": 2,
-          "col": {
-            "a": "#8a4a3c",
-            "b": "#e8b89a",
-            "c": "#4a2a20"
-          },
-          "fx": {
-            "attack": 2,
-            "stamina": 2,
-            "speed": -1
-          }
-        },
-        {
-          "id": "ruecken-alpaca",
-          "animal": "alpaca",
-          "slot": "saddle",
-          "name": "Lastdecke",
-          "desc": "Schwere Lastdecke: viel Ausdauer und Leben, aber langsam.",
-          "price": 2,
-          "col": {
-            "a": "#3f6f8c",
-            "b": "#e8c268",
-            "c": "#24465a"
-          },
-          "fx": {
-            "stamina": 3,
-            "health": 3,
-            "speed": -2
-          }
-        },
-        {
-          "id": "ruecken-peacock",
-          "animal": "peacock",
-          "slot": "saddle",
-          "name": "Federbaldachin",
-          "desc": "Leuchtender Federbaldachin: wehrhaft und stark, bremst etwas.",
-          "price": 2,
-          "col": {
-            "a": "#2f7f8a",
-            "b": "#e8c268",
-            "c": "#1f4a50"
-          },
-          "fx": {
-            "attack": 1,
-            "defense": 2,
-            "speed": -1
-          }
-        },
-        {
-          "id": "ruecken-mosscow",
-          "animal": "mosscow",
-          "slot": "saddle",
-          "name": "Moossattel",
-          "desc": "Moosbewachsener Sattel: sehr zäh und gesund, schwerfällig.",
-          "price": 2,
-          "col": {
-            "a": "#4f6a3a",
-            "b": "#b7cf8a",
-            "c": "#2e3f24"
-          },
-          "fx": {
-            "defense": 2,
-            "health": 5,
-            "speed": -2
-          }
-        },
-        {
-          "id": "ruecken-tiger",
-          "animal": "tiger",
-          "slot": "saddle",
-          "name": "Kampfdecke",
-          "desc": "Strapazierfähige Kampfdecke: schnell und stark, kostet Ausdauer.",
-          "price": 2,
-          "col": {
-            "a": "#7a3a2a",
-            "b": "#e0a84a",
-            "c": "#3a2418"
-          },
-          "fx": {
-            "attack": 1,
-            "speed": 2,
-            "defense": 1,
-            "stamina": -1
-          }
-        },
-        {
-          "id": "ruecken-goat",
-          "animal": "goat",
-          "slot": "saddle",
-          "name": "Saumsattel",
-          "desc": "Leichter Saumsattel: ausdauernd und gesund, etwas langsamer.",
-          "price": 1,
-          "col": {
-            "a": "#6b4a30",
-            "b": "#d8b04a",
-            "c": "#3a2a1c"
-          },
-          "fx": {
-            "stamina": 2,
-            "health": 2,
-            "speed": -1
-          }
+          "sx": 39,
+          "sy": 89,
+          "w": 18,
+          "h": 10,
+          "icon": "equip-zauberstab.png"
         }
       ],
       "decos": [
@@ -2785,12 +2699,12 @@
         "count": 6,
         "ms": 170
       },
-      "axisX": 29.5,
-      "footY": 43,
-      "shadowW": 34,
+      "axisX": 0.5,
+      "footY": 46,
+      "shadowW": 14,
       "ext": {
-        "left": 26,
-        "right": 40
+        "left": 4,
+        "right": 69
       },
       "radius": 16,
       "start": {
@@ -2935,12 +2849,12 @@
         "count": 6,
         "ms": 170
       },
-      "axisX": 25,
-      "footY": 37,
-      "shadowW": 29,
+      "axisX": 23.5,
+      "footY": 36,
+      "shadowW": 32,
       "ext": {
-        "left": 22,
-        "right": 27
+        "left": 21,
+        "right": 29
       },
       "radius": 11,
       "start": {

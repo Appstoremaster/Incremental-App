@@ -7,6 +7,8 @@ import { makeCityBackground, makeTruck, makeCityIcons, buildBirdSheet, TRUCK_EXH
 import { PEN, makePenBack, makePenFront } from "./pixel-barn.mjs";
 import { GRASS, makeGrassSheet, DECOS, makeDeco, makeDecoCrate, PRODUCTS, makeProductIcon, makeStorageSprite, makeIncubatorSprite, makeLagerIcon, makeSnowPatch, makeMailbox } from "./pixel-deco.mjs";
 import { buildRunArt } from "./pixel-run.mjs";
+import { buildOutsideBackground } from "./pixel-outside.mjs";
+import { EQUIPMENT_ITEMS, buildEquipmentSprites, makePlusSlotIcon } from "./pixel-equipment.mjs";
 
 const root = resolve(import.meta.dir, "..");
 const W = 640;
@@ -1874,354 +1876,6 @@ function drawBoulder(p, cx, cy, rx, ry, pal, opt = {}) {
   }
 }
 
-function buildOutsideBackground() {
-  const rng = mulberry32(20261223);
-  const p = new Px(W, H);
-
-  /* 1. winter sky, hills and horizon */
-  const skyStops = [
-    [0, "#8fb9d8"], [16, "#9cc3dd"], [32, "#b3d2e6"], [50, "#cbe1ee"],
-    [66, "#dfeef4"], [80, "#edf3ef"], [96, "#f1f4ea"],
-  ];
-  for (let y = 0; y < 104; y++) {
-    let col = C(skyStops[skyStops.length - 1][1]);
-    for (let i = 0; i < skyStops.length - 1; i++) {
-      const [y0, c0] = skyStops[i];
-      const [y1, c1] = skyStops[i + 1];
-      if (y >= y0 && y <= y1) {
-        const t = (y - y0) / Math.max(1, y1 - y0);
-        const a0 = C(c0);
-        const a1 = C(c1);
-        col = [Math.round(a0[0] + (a1[0] - a0[0]) * t), Math.round(a0[1] + (a1[1] - a0[1]) * t), Math.round(a0[2] + (a1[2] - a0[2]) * t), 255];
-        break;
-      }
-    }
-    p.rect(0, y, W, 1, col);
-  }
-  // soft static clouds near the horizon
-  for (const [cx, cy, rx, ry] of [[74, 38, 34, 7], [188, 26, 26, 5], [340, 44, 44, 8], [486, 28, 30, 6], [584, 46, 38, 7]]) {
-    p.ellipse(cx, cy + 2, rx, ry, C("#d7e6ef", 120));
-    p.ellipse(cx - rx * 0.2, cy - 1, rx * 0.68, ry * 0.72, C("#f4f9fc", 150));
-    p.ellipse(cx - rx * 0.34, cy - 2, rx * 0.34, ry * 0.5, C("#ffffff", 170));
-  }
-  const hill1 = (x) => 86 - (9.5 + Math.sin(x / 86 + 1.2) * 5.2 + Math.sin(x / 37 + 0.6) * 2.4);
-  for (let x = 0; x < W; x++) {
-    const top = Math.round(hill1(x));
-    for (let y = top; y < 102; y++) {
-      const d = y - top;
-      let col = "#9dbcc4";
-      if (d <= 1) col = "#c7dce0";
-      else if (d <= 3) col = "#b4cdd3";
-      else if (d > 8) col = "#90b2b8";
-      p.set(x, y, C(col));
-    }
-  }
-  for (let x = 2; x < W - 2; x += 2) {
-    const top = Math.round(hill1(x));
-    if (Math.sin(x * 0.31) + Math.sin(x * 0.13 + 2.0) > 0.9) {
-      p.set(x, top, C("#f2f8fb"));
-      p.set(x + 1, top, C("#e5f1f7"));
-    }
-  }
-  const hill2 = (x) => 98 - (7.5 + Math.sin(x / 112 + 2.4) * 4.8 + Math.sin(x / 49 + 1.1) * 2.2);
-  for (let x = 0; x < W; x++) {
-    const top = Math.round(hill2(x));
-    for (let y = top; y < 110; y++) {
-      const d = y - top;
-      let col = "#86a97e";
-      if (d <= 1) col = "#a9c59d";
-      else if (d <= 3) col = "#95b58a";
-      else if (d > 5) col = "#7da475";
-      p.set(x, y, C(col));
-    }
-  }
-  for (let x = 1; x < W - 2; x += 2) {
-    const top = Math.round(hill2(x));
-    if (Math.sin(x * 0.23 + 0.8) + Math.sin(x * 0.11 + 1.7) > 0.95) {
-      p.set(x, top, C("#f4f9fc"));
-      if (Math.sin(x * 0.23 + 0.8) + Math.sin(x * 0.11 + 1.7) > 1.3) p.set(x + 1, top, C("#e6f1f7"));
-    }
-  }
-
-  /* 2. winter meadow with snow drifts */
-  p.rect(0, 108, W, H - 108, C("#8aad63"));
-  const patchCols = ["#7ca757", "#6b944c", "#93b868", "#618b45", "#86ae5e", "#78a452"];
-  for (let i = 0; i < 90; i++) {
-    const x = rng() * W;
-    const y = 110 + rng() * (H - 110);
-    p.ellipse(x, y, 22 + rng() * 54, 8 + rng() * 20, C(patchCols[(rng() * patchCols.length) | 0], 60));
-  }
-  grassBlades(p, rng, 5200, 0, 110, W, H);
-  // soft snow drifts, heavier toward the edges and between the sites
-  const drift = (cx, cy, rx, ry) => {
-    p.ellipse(cx, cy, rx, ry, C("#cbdde9", 120));
-    p.ellipse(cx - rx * 0.08, cy - ry * 0.16, rx * 0.82, ry * 0.76, C("#e3eef5", 165));
-    p.ellipse(cx - rx * 0.16, cy - ry * 0.3, rx * 0.56, ry * 0.5, C("#f4f9fc", 190));
-    p.ellipse(cx - rx * 0.22, cy - ry * 0.36, rx * 0.3, ry * 0.26, C("#ffffff", 200));
-  };
-  drift(16, 162, 24, 9);
-  drift(208, 214, 22, 8);
-  drift(424, 200, 22, 8);
-  drift(636, 250, 24, 13);
-  drift(630, 330, 34, 11);
-  drift(198, 330, 26, 8);
-  drift(380, 330, 22, 7);
-  drift(320, 342, 50, 8.5);
-  // cold mist along the horizon
-  for (let x = 0; x < W; x++) {
-    for (let y = 100; y <= 114; y++) {
-      const a = Math.round(Math.sin(((y - 100) / 14) * Math.PI) * 22);
-      if (a > 0) p.set(x, y, C("#edf4f6", a));
-    }
-  }
-
-  /* 3. distant trees and pines at the horizon */
-  const backTrees = [[10, 136, 15], [30, 130, 11], [206, 131, 13], [222, 128, 9], [418, 132, 12], [436, 128, 9], [630, 140, 17], [614, 132, 11]];
-  for (const [cx, by, rad] of backTrees) {
-    const spr = makeSnowTree(rad, cx * 29 + 7);
-    p.ellipse(cx + 3, by - 2, rad * 0.75, 2.6, C("#1f321d", 48));
-    p.blit(spr, cx - Math.round(spr.w / 2), by - spr.h);
-  }
-  for (const [cx, by, h, seed] of [[46, 138, 26, 4], [196, 136, 22, 8], [228, 134, 26, 12], [408, 136, 24, 16], [428, 134, 20, 20], [594, 142, 30, 24], [636, 144, 26, 28]]) {
-    const pine = makePineSnow(h, seed);
-    p.blit(pine, Math.round(cx - pine.w / 2), by - pine.h + 2);
-  }
-
-  /* 4. paths from the bottom edge to the three sites */
-  stampPath(p, [[320, 366], [320, 338], [320, 314], [321, 298]], [12, 10, 6.2], rng, 60);
-  // left branch to the quarry forecourt
-  stampPath(p, [[320, 314], [286, 306], [238, 304], [176, 300], [126, 292]], [9, 7.5, 4.6], rng, 44);
-  // short middle branch to the logging camp clearing
-  stampPath(p, [[320, 312], [322, 302], [324, 292]], [7.5, 6.4, 4.4], rng, 14);
-  // right branch to the ore mine
-  stampPath(p, [[320, 312], [356, 306], [406, 304], [462, 300], [508, 290]], [9, 7.5, 4.6], rng, 44);
-
-  /* 5. Steinbruch (links): gemeißelter Fels, Geröllplatz, Quaderstapel */
-  const rockA = { base: "#8f8a82", light: "#b0aaa0", hi: "#d2ccc0", mid: "#79756e", dark: "#5f5c57", deep: "#3f3d3a" };
-  // gravel forecourt of the quarry (stone dust, pebbles, chips)
-  groundPatch(p, 104, 271, 92, 29, [[1.0, ["#7f7666", 115]], [0.93, "#a2977f"], [0.86, "#b3a892"], [0.72, "#c2b7a1"]], 11);
-  p.ellipse(126, 279, 54, 12, C("#a3987f", 150));
-  for (let i = 0; i < 190; i++) {
-    const ang = rng() * Math.PI * 2;
-    const rad = Math.sqrt(rng());
-    const x = Math.round(104 + Math.cos(ang) * rad * 80);
-    const y = Math.round(270 + Math.sin(ang) * rad * 24);
-    const pick = rng();
-    if (pick < 0.4) p.set(x, y, C("#968c78"));
-    else if (pick < 0.7) {
-      p.rect(x, y, 2, 1, C("#6f6759"));
-      p.set(x, y - 1, C("#d9d1c2"));
-    } else p.set(x, y, C("#d6cdbb"));
-  }
-  // stepped rock mass behind the work boulders
-  drawBoulder(p, 56, 210, 37, 34, rockA, { seed: 11 });
-  drawBoulder(p, 104, 198, 36, 40, rockA, { seed: 23 });
-  drawBoulder(p, 152, 210, 37, 33, rockA, { seed: 37 });
-  // chiselled stone blocks stacked at the left front
-  const ashlar = (bx, by, bw, bh) => {
-    p.rect(bx - 1, by - 1, bw + 2, bh + 2, C(rockA.deep));
-    p.rect(bx, by, bw, bh, C(rockA.base));
-    p.rect(bx, by, bw, 2, C(rockA.hi));
-    p.rect(bx, by, 2, bh, C(rockA.light));
-    p.rect(bx, by + bh - 2, bw, 2, C(rockA.dark));
-    p.rect(bx + bw - 2, by, 2, bh, C(rockA.mid));
-    p.set(bx + 4, by + 4, C(rockA.dark));
-    p.set(bx + 5, by + 4, C(rockA.dark));
-    p.set(bx + bw - 5, by + 5, C(rockA.mid));
-    p.set(bx + 2, by, C("#ffffff"));
-    p.set(bx + 3, by, C("#eef6fb"));
-    p.set(bx + 4, by + 1, C("#dbe9f2"));
-  };
-  ashlar(16, 288, 22, 12);
-  ashlar(39, 290, 19, 11);
-  ashlar(24, 274, 22, 13);
-  ashlar(47, 278, 17, 12);
-  ashlar(66, 296, 15, 10);
-  // the two work boulders the animals hit (slot impacts at 106,236 and 144,272)
-  drawBoulder(p, 96, 241, 15, 12, rockA, { seed: 41, snow: false });
-  drawBoulder(p, 134, 274, 16, 12, rockA, { seed: 43, snow: false });
-  // rubble and stone chips
-  for (const [cx, cy, r] of [[80, 253, 3.4], [114, 258, 2.8], [152, 290, 3.6], [118, 294, 3], [156, 257, 2.6], [68, 263, 2.6], [172, 268, 2.4]]) {
-    p.ellipse(cx, cy, r, r * 0.7, C(rockA.dark));
-    p.ellipse(cx - 0.6, cy - 0.8, r * 0.6, r * 0.36, C(rockA.light));
-    p.set(Math.round(cx - 1), Math.round(cy - 1), C("#eef6fb"));
-  }
-
-  /* 6. Holzfällerlager (Mitte): Tannen, Holzstapel, Hackplatz, Stümpfe, loser Stamm */
-  // pointed snowy firs behind the camp
-  for (const [cx, by, h, seed] of [[240, 198, 54, 31], [396, 204, 60, 35], [378, 176, 42, 39]]) {
-    const pine = makePineSnow(h, seed);
-    p.ellipse(cx + 4, by - 2, h * 0.22, 3, C("#1f321d", 50));
-    p.blit(pine, Math.round(cx - Math.round(pine.w / 2)), by - pine.h + 2);
-  }
-  // bare clearing with sawdust and wood chips around the chopping place
-  groundPatch(p, 324, 292, 74, 19, [[1.0, ["#7f6d51", 130]], [0.93, "#96805f"], [0.85, "#a38c68"], [0.68, "#b79e76"]], 23);
-  p.ellipse(334, 299, 34, 6, C("#8f7959", 150));
-  for (let i = 0; i < 120; i++) {
-    const ang = rng() * Math.PI * 2;
-    const rad = Math.sqrt(rng());
-    const x = Math.round(322 + Math.cos(ang) * rad * 64);
-    const y = Math.round(290 + Math.sin(ang) * rad * 15);
-    const col = rng() < 0.45 ? "#e0b87a" : rng() < 0.5 ? "#c99a5e" : "#f0d5a4";
-    p.rect(x, y, 1 + ((rng() * 2) | 0), 1, C(col));
-  }
-  // stacked logs (ends show growth rings), left behind the chopping block
-  const pileLog = (x, y, len, th) => {
-    p.rect(x, y, len, th, C("#7a5434"));
-    p.rect(x, y, len, 1, C("#a67a4e"));
-    p.rect(x, y + th - 1, len, 1, C("#593a22"));
-    p.ellipse(x + len - 0.6, y + th / 2 - 0.2, 2.4, th / 2, C("#4f3520"));
-    p.ellipse(x + len - 0.8, y + th / 2 - 0.2, 1.7, th / 2 - 0.7, C("#e2c188"));
-    p.ellipse(x + len - 0.8, y + th / 2 - 0.2, 0.8, th / 4 - 0.2, C("#c49a60"));
-    p.set(x + 3, y + 2, C("#5f4128"));
-    p.set(x + 7, y + 3, C("#9c7044"));
-  };
-  p.ellipse(268, 283, 30, 5, C("#2c281c", 60));
-  p.ellipse(268, 282, 23, 2.6, C("#c9dce8", 150));
-  pileLog(244, 272, 22, 8);
-  pileLog(264, 272, 22, 8);
-  pileLog(251, 264, 22, 8);
-  pileLog(271, 264, 22, 8);
-  pileLog(260, 256, 22, 8);
-  p.rect(258, 255, 20, 1, C("#eef6fb"));
-  p.set(261, 254, C("#ffffff"));
-  p.set(272, 254, C("#ffffff"));
-  // neat stack of split firewood right of the clearing
-  pileLog(382, 278, 18, 5);
-  pileLog(384, 273, 18, 5);
-  pileLog(386, 268, 18, 5);
-  p.rect(386, 267, 14, 1, C("#eef6fb"));
-  // two tree stumps with snow caps
-  for (const [sx, sy, sw, sh] of [[378, 296, 15, 9], [246, 304, 13, 8]]) {
-    p.ellipse(sx + 1, sy + sh + 1, sw * 0.62, 2.6, C("#22301f", 60));
-    p.rect(sx - sw / 2, sy, sw, sh, C("#7b5434"));
-    p.rect(sx - sw / 2, sy, 2, sh, C("#946843"));
-    p.rect(sx + sw / 2 - 2, sy, 2, sh, C("#593a22"));
-    p.ellipse(sx, sy, sw / 2, 3, C("#3f2c1c"));
-    p.ellipse(sx, sy - 0.4, sw / 2 - 1.4, 2.2, C("#d8b888"));
-    p.ellipse(sx, sy - 0.4, sw / 4, 1.1, C("#c49a60"));
-  }
-  p.rect(371, 294, 7, 1, C("#ffffff"));
-  p.rect(374, 293, 4, 1, C("#eef6fb"));
-  // axe stuck in the left stump
-  p.line(246, 300, 252, 289, C("#a67a4e"), 2);
-  p.line(247, 300, 253, 289, C("#7a5434"), 1);
-  p.rect(251, 285, 6, 4, C("#aeb7bf"));
-  p.rect(251, 285, 6, 1, C("#e4ecf1"));
-  p.rect(256, 286, 1, 3, C("#6f7a83"));
-  p.set(251, 288, C("#87919a"));
-  // loose logs on the ground
-  pileLog(348, 302, 18, 6);
-  pileLog(366, 308, 16, 5);
-
-  /* 7. Erzsteinbruch (rechts): dunkler Fels mit Metalladern, Stollen mit Holzrahmen, Lore */
-  const rockB = { base: "#68636c", light: "#8b8792", hi: "#b2aeb8", mid: "#565159", dark: "#444049", deep: "#2e2a32" };
-  // rocky floor in front of the ore face
-  groundPatch(p, 538, 268, 88, 28, [[1.0, ["#56504a", 125]], [0.93, "#766f65"], [0.86, "#8d867b"], [0.74, "#9f988c"]], 37);
-  p.ellipse(556, 280, 50, 11, C("#7d766c", 160));
-  for (let i = 0; i < 150; i++) {
-    const ang = rng() * Math.PI * 2;
-    const rad = Math.sqrt(rng());
-    const x = Math.round(536 + Math.cos(ang) * rad * 78);
-    const y = Math.round(266 + Math.sin(ang) * rad * 24);
-    const pick = rng();
-    if (pick < 0.42) p.set(x, y, C("#756e65"));
-    else if (pick < 0.68) {
-      p.rect(x, y, 2, 1, C("#b9b2a4"));
-      p.set(x, y - 1, C("#d6cfc0"));
-    } else if (pick < 0.86) p.set(x, y, C("#c4964c"));
-    else p.set(x, y, C("#8fb2c4"));
-  }
-  // dark outcrop with snow caps
-  drawBoulder(p, 482, 202, 36, 36, rockB, { seed: 51, cap: 0.28 });
-  drawBoulder(p, 534, 196, 43, 42, rockB, { seed: 67, cap: 0.28 });
-  drawBoulder(p, 592, 204, 39, 36, rockB, { seed: 73, cap: 0.28 });
-  // ore veins running through the rock face (below the snow), plus loose metallic grains
-  drawOreVein(p, 514, 192, 550, 214, ORE_GOLD, 7);
-  drawOreVein(p, 570, 194, 610, 212, ORE_SILVER, 11);
-  drawOreVein(p, 584, 218, 620, 232, ORE_GOLD, 15);
-  drawOreVein(p, 534, 186, 548, 206, ORE_COPPER, 19);
-  drawOreVein(p, 540, 220, 566, 234, ORE_GOLD, 23);
-  const oreGrains = (x, y, pal, n, seed) => {
-    const rr = mulberry32(seed);
-    for (let i = 0; i < n; i++) oreNugget(p, Math.round(x + (rr() - 0.5) * 22), Math.round(y + (rr() - 0.5) * 12), rr() < 0.4 ? 2 : 1, pal);
-  };
-  oreGrains(524, 194, ORE_GOLD, 3, 201);
-  oreGrains(578, 200, ORE_SILVER, 3, 203);
-  oreGrains(606, 220, ORE_GOLD, 3, 205);
-  oreGrains(598, 198, ORE_COPPER, 2, 207);
-  // timber-framed mine entrance
-  const ex = 494, etop = 184, ebot = 238;
-  p.ellipse(ex, etop + 11, 20, 11, C("#17141c"));
-  p.rect(ex - 20, etop + 11, 41, ebot - etop - 10, C("#17141c"));
-  p.ellipse(ex, etop + 12, 15, 8, C("#100e15"));
-  p.rect(ex - 15, etop + 12, 31, ebot - etop - 11, C("#100e15"));
-  // faint glint of ore deep inside the tunnel
-  for (const [gx, gy, col] of [[ex - 8, ebot - 12, "#5a7f8c"], [ex - 5, ebot - 8, "#8f6f3a"], [ex + 6, ebot - 15, "#6a5a78"], [ex + 9, ebot - 7, "#7a5c30"]]) p.set(gx, gy, C(col, 150));
-  // beams: two posts, a lintel and braces with snow on top
-  const beam = (x, y, w, h) => {
-    p.rect(x, y, w, h, C("#7a5434"));
-    p.rect(x, y, w, 1, C("#a67a4e"));
-    p.rect(x + w - 1, y, 1, h, C("#593a22"));
-    p.rect(x, y, 1, h, C("#5f4128"));
-    p.set(x + 2, y + 4, C("#5f4128"));
-    p.set(x + 2, y + 9, C("#8a603a"));
-    p.set(x + 3, y + 14, C("#5f4128"));
-  };
-  beam(ex - 27, etop + 4, 7, ebot - etop);
-  beam(ex + 20, etop + 4, 7, ebot - etop);
-  beam(ex - 30, etop + 1, 61, 6);
-  p.line(ex - 20, etop + 11, ex - 12, etop + 7, C("#7a5434"), 3);
-  p.line(ex + 20, etop + 11, ex + 12, etop + 7, C("#7a5434"), 3);
-  p.rect(ex - 28, etop - 1, 57, 2, C("#eef6fb"));
-  for (let x = ex - 24; x < ex + 24; x += 5) p.set(x, etop - 2, C(x % 2 ? "#ffffff" : "#e6f1f8"));
-  p.rect(ex - 27, etop + 3, 7, 1, C("#ffffff"));
-  p.rect(ex + 20, etop + 3, 7, 1, C("#ffffff"));
-  // short rail out of the adit and an ore cart loaded with ore
-  p.rect(ex - 44, ebot + 5, 44, 2, C("#5a5360"));
-  p.rect(ex - 44, ebot + 7, 44, 1, C("#39333f"));
-  for (let x = ex - 42; x < ex - 6; x += 6) p.rect(x, ebot + 5, 3, 1, C("#8a7a5e"));
-  p.rect(ex - 40, ebot - 2, 24, 9, C("#4f5862"));
-  p.rect(ex - 40, ebot - 2, 24, 2, C("#77828c"));
-  p.rect(ex - 40, ebot + 5, 24, 2, C("#353c44"));
-  p.rect(ex - 38, ebot - 5, 20, 4, C("#2a2731"));
-  oreNugget(p, ex - 34, ebot - 5, 2, ORE_GOLD);
-  oreNugget(p, ex - 26, ebot - 5, 2, ORE_SILVER);
-  oreNugget(p, ex - 21, ebot - 4, 1, ORE_GOLD);
-  p.ellipse(ex - 35, ebot + 7, 3.4, 3.4, C("#262230"));
-  p.ellipse(ex - 35, ebot + 7, 1.6, 1.6, C("#6b6472"));
-  p.ellipse(ex - 21, ebot + 7, 3.4, 3.4, C("#262230"));
-  p.ellipse(ex - 21, ebot + 7, 1.6, 1.6, C("#6b6472"));
-  // the two ore boulders the animals hit (slot impacts at 546,240 and 580,276)
-  drawBoulder(p, 557, 244, 16, 12, rockB, { seed: 91, ore: true, snow: false });
-  drawBoulder(p, 591, 278, 17, 13, rockB, { seed: 93, ore: true, snow: false });
-  // rubble, some pieces carry ore grains
-  for (const [cx, cy, r, rich] of [[508, 258, 3.2, true], [472, 284, 3, false], [616, 262, 3.4, true], [606, 298, 3, false], [540, 302, 3.2, true], [628, 286, 2.8, false]]) {
-    p.ellipse(cx, cy, r, r * 0.7, C(rockB.dark));
-    p.ellipse(cx - 0.6, cy - 0.8, r * 0.6, r * 0.36, C(rockB.base));
-    if (rich) p.set(Math.round(cx - 1), Math.round(cy - 1), C("#e8c25a"));
-    else p.set(Math.round(cx - 1), Math.round(cy - 1), C("#e6f1f8"));
-  }
-
-  /* 8. foreground grass and snow at the bottom edge */
-  for (let i = 0; i < 170; i++) {
-    const x = Math.round(rng() * W);
-    const y = Math.round(336 + rng() * 22);
-    if (rng() < 0.5) {
-      p.set(x, y, C("#5f8a4c"));
-      p.set(x + 1, y, C("#84b063"));
-      p.set(x, y - 1, C("#9dc47c"));
-    } else {
-      p.set(x, y, C(rng() < 0.5 ? "#bcd58a" : "#527c41"));
-    }
-  }
-  for (const [cx, cy, rx, ry] of [[40, 352, 44, 8], [196, 350, 34, 7], [320, 355, 46, 7], [452, 350, 36, 7], [606, 350, 44, 8]]) {
-    p.ellipse(cx, cy, rx, ry, C("#d6e5ee", 150));
-    p.ellipse(cx - 4, cy - 1.5, rx * 0.7, ry * 0.6, C("#f1f8fb", 190));
-    p.ellipse(cx - 8, cy - 2, rx * 0.34, ry * 0.3, C("#ffffff", 200));
-  }
-  return p;
-}
 
 /* ============================================================
    Frame measure, manifest, sheet, static scene
@@ -2382,7 +2036,7 @@ const CITY_HOTSPOTS = [
   { id: "townhall", name: "Rathaus", sub: "Dein Fortschritt", icon: "icon-city-townhall.png", x: 42, y: 68, w: 162, h: 186 },
   { id: "arena", name: "Arena", sub: "Rangliste der Tiere", icon: "icon-city-arena.png", x: 358, y: 116, w: 140, h: 120 },
   { id: "shop", name: "Laden", sub: "Skins & Deko", icon: "icon-city-shop.png", x: 500, y: 132, w: 100, h: 98 },
-  { id: "saddler", name: "Sattler", sub: "Sättel, Geschirr & Schuhe", icon: "icon-city-saddler.png", x: 12, y: 236, w: 94, h: 94 },
+  { id: "saddler", name: "Ausstatter", sub: "50 Artikel für alle Tiere", icon: "icon-city-saddler.png", x: 12, y: 236, w: 94, h: 94 },
   { id: "eggs", name: "Eierladen", sub: "Eier für Edelsteine", icon: "icon-city-eggs.png", x: 472, y: 222, w: 88, h: 106 },
 ];
 const CITY_SKINS = [
@@ -2390,85 +2044,29 @@ const CITY_SKINS = [
   { id: "goldpfote", animal: "dog", name: "Goldpfote", desc: "Goldenes Fell für den Hund.", price: 1, tint: "#ffc94a", alpha: 0.48 },
   { id: "nordlicht", animal: "horse", name: "Nordlicht", desc: "Türkis schimmerndes Fell für das Pferd.", price: 1, tint: "#4fd6d0", alpha: 0.5 },
 ];
-// Runde 16: Ausrüstung beim Sattler – Sättel (nur Pferd), Geschirr und Schuhe.
-// Jedes Teil passt zu genau einer Tierart und hat Vor- und Nachteile (Min-Maxen).
-// Runde 31: vier Plaetze pro Tier – hut (Kopf), saddle (Ruecken), belt (Koerper, frueher harness), shoes (Fuesse)
-// col: saddle/hat {a: Stoff, b: Rand/Band, c: Besatz}; belt {a: Riemen, b: Zierband, c: Metall}; shoes {a: Kappe, b: Rand, c: Sohle}
-const CITY_GEAR = [
-  // Pferd
-  { id: "fellsattel", animal: "horse", slot: "saddle", name: "Fellsattel", desc: "Weicher Fellsattel für lange Ritte – schnell und ausdauernd, aber ungeschützt.", price: 1, col: { a: "#8a6a48", b: "#d8b98a", c: "#5c3c26" }, fx: { speed: 2, stamina: 1, defense: -1 } },
-  { id: "kriegssattel", animal: "horse", slot: "saddle", name: "Kriegssattel", desc: "Schwerer Sattel mit hoher Lehne: stark und zäh, aber das Pferd wird langsam.", price: 2, col: { a: "#7d2f2a", b: "#e8c268", c: "#3a2418" }, fx: { attack: 2, defense: 2, speed: -2 } },
-  { id: "packsattel", animal: "horse", slot: "saddle", name: "Packsattel", desc: "Breiter Lastsattel: viel Ausdauer und Leben, dafür träge und schwächer im Angriff.", price: 2, col: { a: "#4f6f8a", b: "#cbb895", c: "#5a4634" }, fx: { stamina: 3, health: 5, speed: -2, attack: -1 } },
-  { id: "zuggeschirr", animal: "horse", slot: "belt", name: "Zuggeschirr", desc: "Lederriemen mit rotem Zugband: mehr Ausdauer und Halt, etwas langsamer.", price: 1, col: { a: "#7a5434", b: "#c9483d", c: "#c9a24a" }, fx: { stamina: 2, defense: 1, speed: -1 } },
-  { id: "hufeisen", animal: "horse", slot: "shoes", name: "Hufeisen", desc: "Eiserne Hufeisen: schneller, aber die Eisen kosten Ausdauer.", price: 1, col: { a: "#aab4bd", b: "#e6edf2", c: "#5b6470" }, fx: { speed: 2, stamina: -1 } },
-  { id: "winterhufe", animal: "horse", slot: "shoes", name: "Winterhufe", desc: "Geriffelte Schneehufe: sicher auf Eis, dafür deutlich langsamer.", price: 1, col: { a: "#5f7f96", b: "#e8f1f6", c: "#2f3f4a" }, fx: { defense: 2, stamina: 1, speed: -2 } },
-  // Kuh
-  { id: "kuhgeschirr", animal: "cow", slot: "belt", name: "Kuhgeschirr", desc: "Solides Zuggeschirr: mehr Ausdauer und Halt, ein wenig langsamer.", price: 1, col: { a: "#6b4a30", b: "#d8b98a", c: "#9aa7b3" }, fx: { stamina: 2, defense: 1, speed: -1 } },
-  { id: "lastenjoch", animal: "cow", slot: "belt", name: "Lastenjoch", desc: "Schweres Joch: viel Ausdauer und Leben, aber die Kuh kommt kaum vom Fleck.", price: 2, col: { a: "#5c3c26", b: "#8a6a48", c: "#7a8794" }, fx: { stamina: 3, health: 5, speed: -2 } },
-  { id: "hufschuhe-kuh", animal: "cow", slot: "shoes", name: "Hufschuhe", desc: "Lederschuhe für die Hufe: schützen die Beine, bremsen aber.", price: 1, col: { a: "#8a6a48", b: "#c9a36a", c: "#3a2a1c" }, fx: { defense: 1, health: 3, speed: -1 } },
-  // Moosrind
-  { id: "moosgeschirr", animal: "mosscow", slot: "belt", name: "Moosgeschirr", desc: "Geschirr mit Moosfell-Futter: sehr zäh und gesund, dafür schwerfällig.", price: 1, col: { a: "#4f6a3a", b: "#9cc76a", c: "#c9a24a" }, fx: { defense: 2, health: 3, speed: -2 } },
-  { id: "moosjoch", animal: "mosscow", slot: "belt", name: "Moosjoch", desc: "Wuchtiges Joch: Ausdauer und Leben satt, Angriff und Tempo leiden.", price: 2, col: { a: "#5c3c26", b: "#4f6a3a", c: "#9aa7b3" }, fx: { stamina: 3, health: 5, speed: -2, attack: -1 } },
-  { id: "mooshufe", animal: "mosscow", slot: "shoes", name: "Mooshufe", desc: "Gepolsterte Hufkappen: stützen Verteidigung und Ausdauer, langsamer.", price: 1, col: { a: "#6f8f4f", b: "#b7cf8a", c: "#3a4a2c" }, fx: { defense: 1, stamina: 1, speed: -1 } },
-  // Alpaka
-  { id: "tragegeschirr", animal: "alpaca", slot: "belt", name: "Tragegeschirr", desc: "Leichtes Tragegeschirr: hilft bei Ausdauer und Haltung, bremst etwas.", price: 1, col: { a: "#8a5f3c", b: "#e8c268", c: "#b8903e" }, fx: { stamina: 1, defense: 1, speed: -1 } },
-  { id: "lastengeschirr", animal: "alpaca", slot: "belt", name: "Lastengeschirr", desc: "Großes Lastengeschirr: viel Ausdauer und Leben, aber langsam.", price: 2, col: { a: "#6b4a30", b: "#c9483d", c: "#b8903e" }, fx: { stamina: 2, health: 4, speed: -2 } },
-  { id: "wollhufe", animal: "alpaca", slot: "shoes", name: "Wollhufe", desc: "Warme Filzschuhe: flink über den Schnee, aber weniger Schutz.", price: 1, col: { a: "#d8c7a8", b: "#f5ead4", c: "#6b5a44" }, fx: { speed: 2, defense: -1 } },
-  // Schaf
-  { id: "hufschuhe-schaf", animal: "sheep", slot: "shoes", name: "Hufschuhe", desc: "Kleine Hufschuhe: stabiler Stand, dafür etwas gemächlicher.", price: 1, col: { a: "#5b6470", b: "#8a949c", c: "#2e3338" }, fx: { defense: 1, stamina: 1, speed: -1 } },
-  { id: "winterschuhe", animal: "sheep", slot: "shoes", name: "Winterschuhe", desc: "Dicke Winterstiefel: warm und zäh, aber schwerfällig.", price: 2, col: { a: "#8a4a3c", b: "#e8d2b0", c: "#3a2a1c" }, fx: { defense: 2, health: 4, speed: -2 } },
-  // Schwein
-  { id: "trotthufe", animal: "pig", slot: "shoes", name: "Trotthufe", desc: "Leichte Hufschuhe: flotter unterwegs, aber weniger Schutz.", price: 1, col: { a: "#c98a6a", b: "#e8b89a", c: "#5c3c26" }, fx: { speed: 2, stamina: 1, defense: -1 } },
-  { id: "schlammstiefel", animal: "pig", slot: "shoes", name: "Schlammstiefel", desc: "Robuste Gummistiefel für die Pfütze: viel Schutz, dafür schwer.", price: 1, col: { a: "#7a5a3d", b: "#a47c54", c: "#3a2a1c" }, fx: { defense: 2, stamina: 1, speed: -2 } },
-  // Ziege (Runde 24: ersetzt das Wolkenkamel)
-  { id: "ziegengeschirr", animal: "goat", slot: "belt", name: "Ziegengeschirr", desc: "Lederriemen mit Glöckchen: ausdauernd und trittsicher, ein wenig langsamer.", price: 1, col: { a: "#6b4a30", b: "#c9483d", c: "#d8b04a" }, fx: { stamina: 2, defense: 1, speed: -1 } },
-  { id: "ziegenhufe", animal: "goat", slot: "shoes", name: "Ziegenhufe", desc: "Robuste Kletterhufe: schnell und griffsicher, aber weniger Schutz.", price: 1, col: { a: "#5b6470", b: "#cbb895", c: "#2e3338" }, fx: { speed: 2, defense: -1 } },
-  // Hund
-  { id: "zughundgeschirr", animal: "dog", slot: "belt", name: "Zughund-Geschirr", desc: "Zuggeschirr mit Bauchriemen: ausdauernd und kampfstark, etwas langsamer.", price: 1, col: { a: "#8a5a3c", b: "#c9483d", c: "#9aa7b3" }, fx: { stamina: 2, attack: 1, speed: -1 } },
-  { id: "wachhundgeschirr", animal: "dog", slot: "belt", name: "Wachhund-Geschirr", desc: "Gepanzertes Geschirr: stark und zäh, aber unbeweglich.", price: 2, col: { a: "#5c3c26", b: "#e8c268", c: "#5b6470" }, fx: { attack: 2, defense: 1, speed: -1 } },
-  { id: "pfotenschuhe-hund", animal: "dog", slot: "shoes", name: "Pfotenschuhe", desc: "Rote Pfotenschuhe: flink und geschützt, kosten etwas Ausdauer.", price: 1, col: { a: "#c9483d", b: "#e8695c", c: "#5c3c26" }, fx: { speed: 2, defense: 1, stamina: -1 } },
-  // Katze
-  { id: "samtgeschirr", animal: "cat", slot: "belt", name: "Samtgeschirr", desc: "Schmales Samtgeschirr: flink und geschmeidig, aber schnell müde.", price: 1, col: { a: "#7a4a8a", b: "#e8c268", c: "#c9a24a" }, fx: { speed: 1, defense: 1, stamina: -1 } },
-  { id: "pfotenschuhe-katze", animal: "cat", slot: "shoes", name: "Pfötchenschuhe", desc: "Gepolsterte Pfötchenschuhe: sehr schnell, dafür schutzlos.", price: 1, col: { a: "#7fa6c9", b: "#c9e0f5", c: "#3f5a70" }, fx: { speed: 2, defense: -1 } },
-  // Huhn
-  { id: "fusslinge", animal: "chicken", slot: "shoes", name: "Fußlinge", desc: "Leichte Fußlinge: flinker und trittsicher, pickt aber schwächer.", price: 1, col: { a: "#e0b35c", b: "#f6da93", c: "#8a5a2f" }, fx: { speed: 1, defense: 1, attack: -1 } },
-  { id: "gummistiefelchen", animal: "chicken", slot: "shoes", name: "Gummistiefelchen", desc: "Gelbe Gummistiefelchen: schützen und stärken, bremsen aber.", price: 1, col: { a: "#d6b23c", b: "#f0d060", c: "#6b5a2a" }, fx: { defense: 2, health: 3, speed: -1 } },
-  // Pfau
-  { id: "seidenschuhe", animal: "peacock", slot: "shoes", name: "Seidenschuhe", desc: "Seidige Schuhe: schneller Schritt, aber weniger Ausdauer.", price: 1, col: { a: "#5b7fb0", b: "#c9d8f0", c: "#2f4a6a" }, fx: { speed: 2, stamina: -1 } },
-  { id: "federstiefel", animal: "peacock", slot: "shoes", name: "Federstiefel", desc: "Gefiederte Stiefel: zäh und gesund, aber schwerfällig.", price: 2, col: { a: "#3f8a7a", b: "#9ad8c4", c: "#1f4a44" }, fx: { defense: 2, health: 4, speed: -2 } },
-  // Tiger
-  { id: "jagdgeschirr", animal: "tiger", slot: "belt", name: "Jagdgeschirr", desc: "Wildes Jagdgeschirr: mehr Angriff und Tempo, aber kaum Schutz.", price: 2, col: { a: "#6b3a24", b: "#d89a3a", c: "#c9a24a" }, fx: { attack: 2, speed: 1, defense: -2 } },
-  { id: "leisetatzen", animal: "tiger", slot: "shoes", name: "Leisetatzen", desc: "Weiche Sohlen: leise und schnell, aber weniger Abwehr.", price: 1, col: { a: "#b07a4e", b: "#e0b98a", c: "#3a2a1c" }, fx: { speed: 2, attack: 1, defense: -1 } },
-];
-// Runde 31: Hüte (Kopf) und Sattelgeschirre/Rückenstücke (Rücken) für alle Tiere
-const CITY_GEAR_EXTRA = [
-  // Hüte
-  { id: "hut-cow", animal: "cow", slot: "hat", name: "Strohhut", desc: "Breiter Strohhut: schützt Kopf und Nacken, drückt aber den Angriff.", price: 1, col: { a: "#d9b879", b: "#f0dca8", c: "#8a5f3c" }, fx: { defense: 1, health: 3, attack: -1 } },
-  { id: "hut-cat", animal: "cat", slot: "hat", name: "Samtmütze", desc: "Weiche Samtmütze: flink und ausdauernd, aber kaum Schutz.", price: 1, col: { a: "#6e4b8e", b: "#c9a3e0", c: "#3f2a52" }, fx: { speed: 1, stamina: 1, defense: -1 } },
-  { id: "hut-dog", animal: "dog", slot: "hat", name: "Wachmütze", desc: "Robuste Wachmütze: zäh und aufmerksam, etwas langsamer.", price: 1, col: { a: "#3f5a7a", b: "#c9483d", c: "#22354a" }, fx: { defense: 2, health: 2, speed: -1 } },
-  { id: "hut-chicken", animal: "chicken", slot: "hat", name: "Federkrone", desc: "Leuchtende Federkrone: stärker und flinker, aber ungeschützt.", price: 1, col: { a: "#d9a13a", b: "#f6d56a", c: "#b0492f" }, fx: { attack: 1, speed: 1, defense: -1 } },
-  { id: "hut-sheep", animal: "sheep", slot: "hat", name: "Wollmütze", desc: "Dicke Wollmütze: warm und gesund, dafür gemächlich.", price: 1, col: { a: "#ece1cc", b: "#fff7e3", c: "#8a6a4a" }, fx: { health: 4, defense: 1, speed: -2 } },
-  { id: "hut-pig", animal: "pig", slot: "hat", name: "Matschhut", desc: "Wetterfester Matschhut: schützt vor Dreck, bremst den Angriff.", price: 1, col: { a: "#c99a4e", b: "#e8c268", c: "#6b4a30" }, fx: { defense: 2, stamina: 1, attack: -1 } },
-  { id: "hut-alpaca", animal: "alpaca", slot: "hat", name: "Andenmütze", desc: "Bunte Andenmütze mit Bommel: ausdauernd und zäh, etwas langsam.", price: 1, col: { a: "#b0493d", b: "#3f8a7a", c: "#e8c268" }, fx: { stamina: 2, defense: 1, speed: -1 } },
-  { id: "hut-peacock", animal: "peacock", slot: "hat", name: "Federdiadem", desc: "Schillerndes Federdiadem: angriffslustig und gesund, bremst etwas.", price: 2, col: { a: "#2f7f8a", b: "#9ad8d0", c: "#e8c268" }, fx: { attack: 2, health: 2, speed: -1 } },
-  { id: "hut-horse", animal: "horse", slot: "hat", name: "Reitkappe", desc: "Schlanke Reitkappe: schnell und ausdauernd, aber wenig Schutz.", price: 1, col: { a: "#6b3a24", b: "#d89a3a", c: "#3a2418" }, fx: { speed: 2, stamina: 1, defense: -1 } },
-  { id: "hut-mosscow", animal: "mosscow", slot: "hat", name: "Mooskrone", desc: "Schwere Mooskrone: sehr zäh und gesund, aber schwerfällig.", price: 2, col: { a: "#4f6a3a", b: "#9cc76a", c: "#c9a24a" }, fx: { defense: 2, health: 4, speed: -2 } },
-  { id: "hut-tiger", animal: "tiger", slot: "hat", name: "Jagdhut", desc: "Wildlederner Jagdhut: Angriff und Tempo, dafür weniger Abwehr.", price: 2, col: { a: "#7a4a2a", b: "#e0a84a", c: "#3a2418" }, fx: { attack: 2, speed: 1, defense: -1 } },
-  { id: "hut-goat", animal: "goat", slot: "hat", name: "Bergmütze", desc: "Trittsichere Bergmütze: flink und ausdauernd, etwas empfindlich.", price: 1, col: { a: "#7d8790", b: "#c9483d", c: "#3f474e" }, fx: { speed: 2, stamina: 1, health: -1 } },
-  // Rückenstücke / Sattelgeschirre (das Pferd hat schon seine drei Sättel)
-  { id: "ruecken-cow", animal: "cow", slot: "saddle", name: "Rückendecke", desc: "Warme Rückendecke: zäh und gesund, ein wenig langsamer.", price: 1, col: { a: "#7a4a3a", b: "#d8b98a", c: "#4f2e22" }, fx: { defense: 1, health: 4, speed: -1 } },
-  { id: "ruecken-cat", animal: "cat", slot: "saddle", name: "Rückentasche", desc: "Kleine Rückentasche: flink und angriffslustig, aber ungeschützt.", price: 1, col: { a: "#7a4a8a", b: "#e8c268", c: "#3f2a52" }, fx: { speed: 1, attack: 1, defense: -1 } },
-  { id: "ruecken-dog", animal: "dog", slot: "saddle", name: "Packtaschen", desc: "Lederne Packtaschen: ausdauernd und zäh, dafür langsamer.", price: 1, col: { a: "#6b4a30", b: "#c9483d", c: "#3a2418" }, fx: { stamina: 2, defense: 1, speed: -1 } },
-  { id: "ruecken-chicken", animal: "chicken", slot: "saddle", name: "Federrucksack", desc: "Leichter Federrucksack: gesund und zäh, aber schwerfällig.", price: 1, col: { a: "#5f7f96", b: "#e8f1f6", c: "#2f3f4a" }, fx: { health: 2, defense: 2, speed: -1 } },
-  { id: "ruecken-sheep", animal: "sheep", slot: "saddle", name: "Wolltrage", desc: "Weiche Wolltrage: viel Leben und Schutz, bremst aber.", price: 1, col: { a: "#ece1cc", b: "#b0492f", c: "#8a6a4a" }, fx: { health: 4, defense: 1, speed: -2 } },
-  { id: "ruecken-pig", animal: "pig", slot: "saddle", name: "Wühlsattel", desc: "Kräftiger Wühlsattel: stark und ausdauernd, etwas langsam.", price: 2, col: { a: "#8a4a3c", b: "#e8b89a", c: "#4a2a20" }, fx: { attack: 2, stamina: 2, speed: -1 } },
-  { id: "ruecken-alpaca", animal: "alpaca", slot: "saddle", name: "Lastdecke", desc: "Schwere Lastdecke: viel Ausdauer und Leben, aber langsam.", price: 2, col: { a: "#3f6f8c", b: "#e8c268", c: "#24465a" }, fx: { stamina: 3, health: 3, speed: -2 } },
-  { id: "ruecken-peacock", animal: "peacock", slot: "saddle", name: "Federbaldachin", desc: "Leuchtender Federbaldachin: wehrhaft und stark, bremst etwas.", price: 2, col: { a: "#2f7f8a", b: "#e8c268", c: "#1f4a50" }, fx: { attack: 1, defense: 2, speed: -1 } },
-  { id: "ruecken-mosscow", animal: "mosscow", slot: "saddle", name: "Moossattel", desc: "Moosbewachsener Sattel: sehr zäh und gesund, schwerfällig.", price: 2, col: { a: "#4f6a3a", b: "#b7cf8a", c: "#2e3f24" }, fx: { defense: 2, health: 5, speed: -2 } },
-  { id: "ruecken-tiger", animal: "tiger", slot: "saddle", name: "Kampfdecke", desc: "Strapazierfähige Kampfdecke: schnell und stark, kostet Ausdauer.", price: 2, col: { a: "#7a3a2a", b: "#e0a84a", c: "#3a2418" }, fx: { attack: 1, speed: 2, defense: 1, stamina: -1 } },
-  { id: "ruecken-goat", animal: "goat", slot: "saddle", name: "Saumsattel", desc: "Leichter Saumsattel: ausdauernd und gesund, etwas langsamer.", price: 1, col: { a: "#6b4a30", b: "#d8b04a", c: "#3a2a1c" }, fx: { stamina: 2, health: 2, speed: -1 } },
-];
-CITY_GEAR.push(...CITY_GEAR_EXTRA);
+// Runde 37: Universelle Ausstattung beim Ausstatter (Vorbild: Pokémon-Musical).
+// Jedes Tier kann jeden Artikel tragen, höchstens vier gleichzeitig, frei platziert.
+// Jeder Artikel hat Vor- und Nachteile: { id, name, desc, style, home, price, fx } + Sprite-Lage.
+const EQUIP_SPRITES = buildEquipmentSprites();
+const CITY_GEAR = EQUIPMENT_ITEMS.map((item) => {
+  const spr = EQUIP_SPRITES[item.id];
+  return { ...item, sx: 0, sy: 0, w: spr.w, h: spr.h, icon: `equip-${item.id}.png` };
+});
+const EQUIP_SHEET = (() => {
+  const pad = 1, maxW = 160;
+  let x = pad, y = pad, rowH = 0;
+  for (const item of CITY_GEAR) {
+    if (x + item.w + pad > maxW) { x = pad; y += rowH + pad; rowH = 0; }
+    item.sx = x; item.sy = y;
+    x += item.w + pad;
+    rowH = Math.max(rowH, item.h);
+  }
+  const sheet = new Px(maxW, y + rowH + pad);
+  for (const item of CITY_GEAR) sheet.blit(EQUIP_SPRITES[item.id], item.sx, item.sy);
+  return sheet;
+})();
+
+
 const CITY_EGGS = [
   { id: "winter", name: "Winter-Ei", desc: "Eisblau gesprenkelt – ein Frost-Ei für deinen Korb.", price: 1, base: "#e6f3fa", light: "#ffffff", shade: "#b9d8ea", spot: "#8fc4e6", icon: "icon-egg-winter.png" },
   { id: "glueck", name: "Glücks-Ei", desc: "Goldgelb gesprenkelt – soll Glück bringen.", price: 1, base: "#ffe6a2", light: "#fff6d6", shade: "#e6bd62", spot: "#d98f2e", icon: "icon-egg-glueck.png" },
@@ -2520,52 +2118,6 @@ function makeHareHintIcon() {
   return p;
 }
 
-// Runde 31: graue Platzhalter-Symbole für die vier Ausrüstungsplätze
-function makeGearSlotIcon(kind) {
-  const p = new Px(24, 24);
-  const base = "#b7b1a4", lo = "#8f897d", hi = "#d9d3c6", dark = "#6f6a60";
-  const r = (x, y, w, h, hex) => p.rect(x, y, w, h, C(hex));
-  const e = (cx, cy, rx, ry, hex) => p.ellipse(cx, cy, rx, ry, C(hex));
-  if (kind === "hat") {
-    e(12, 16, 9.5, 2.8, base);
-    r(6, 15, 12, 2, lo);
-    e(12, 10, 5.5, 6.2, base);
-    r(7, 12, 10, 2, hi);
-    r(11, 12, 2, 3, lo);
-    r(6, 17, 12, 1, dark);
-  } else if (kind === "belt") {
-    r(3, 10, 18, 4, base);
-    r(3, 10, 18, 1, hi);
-    r(3, 13, 18, 1, lo);
-    r(10, 8, 5, 8, hi);
-    r(11, 10, 3, 4, dark);
-    r(12, 11, 1, 2, "#f2efe8");
-    r(8, 11, 1, 2, dark);
-    r(16, 11, 1, 2, dark);
-  } else if (kind === "saddle") {
-    e(12, 12, 8.5, 5.5, base);
-    e(12, 10.5, 7.5, 4.0, lo);
-    r(4, 11, 16, 2, dark);
-    r(8, 5, 8, 5, hi);
-    r(10, 6, 4, 4, base);
-    r(4, 16, 3, 4, base);
-    r(17, 16, 3, 4, base);
-    r(11, 13, 2, 7, lo);
-  } else {
-    r(4, 12, 7, 6, base);
-    r(4, 11, 7, 1, hi);
-    r(4, 17, 7, 1, dark);
-    r(13, 12, 7, 6, base);
-    r(13, 11, 7, 1, hi);
-    r(13, 17, 7, 1, dark);
-    r(2, 17, 11, 2, lo);
-    r(11, 17, 11, 2, lo);
-    r(2, 18, 11, 1, dark);
-    r(11, 18, 11, 1, dark);
-  }
-  p.outline(C(dark));
-  return p;
-}
 
 function makePurseIcon() {
   const p = new Px(16, 16);
@@ -2608,14 +2160,14 @@ function buildPreviewHtml() {
     <header class="hero">
       <p class="kicker">Animierte Pixel-Art Vorschau</p>
       <h1>Mooswinkel · Ranch-Hub</h1>
-      <p class="lead">Hinter dem Hof liegen Himmel und sanfte Hügel, Schnee fällt dicht. Oben links siehst du, wie viel Platz im Lager noch frei ist, und darunter die Edelsteine. Neben den Edelsteinen zeigt ein kleiner Hase nur dann, wenn die Hasen gerade nicht auf dem Feld sind – ohne Zeitangabe. Durch das Tor unten kommst du zu Steinbruch, Holzfällerlager und Erzsteinbruch. Die zwei kleinen Hasen kommen aus einem Loch in der Wiese: Antippen lässt einen Edelstein zur Leiste fliegen, +3 pro Hase, zusammen +6. Beim Neuladen sind sie sofort da; danach gilt ein 15-Minuten-Takt mit zwei kurzen Test-Besuchen nach je einer Minute. Auf dem Hof leben höchstens zehn Tiere; die übrigen wohnen im geschlossenen Stallgehege rechts neben dem Schuppen. Das neueste Tier ist der Tiger – ein legendäres Tier; das Wolkenkamel ist durch eine gewöhnliche Ziege ersetzt. Am Weg steht ein kleiner Briefkasten, den du anklicken und mit Fahne und Post öffnen kannst. Links im Zaun steht ein zweites Tor: Ein Klick und der rote Truck fährt mit dir in die Stadt Moosstadt – mit Rathaus, Arena, Laden, Sattler und Eierladen. Bezahlt wird dort mit Edelsteinen. Auf dem Hof lassen sich Haus, Scheune und Gehege frei verschieben – die Wege wandern mit. Gras wächst verstreut auf der Wiese und wird von den Tieren abgefressen, der Knopf „Futter geben“ hilft nach. Im Laden gibt es Deko, die in der Geschenkkiste unten links liegt. Jedes Tier sammelt bei der Arbeit einen eigenen Rohstoff; ein paar Kisten auf dem Hof sind das Lager. Im Eierladen gibt es den Brutkasten und Seiten zum Rüberblättern. Und ab und zu ziehen Vögel über den Himmel.</p>
+      <p class="lead">Hinter dem Hof liegen Himmel und sanfte Hügel, Schnee fällt dicht. Oben links siehst du, wie viel Platz im Lager noch frei ist, und darunter die Edelsteine. Neben den Edelsteinen zeigt ein kleiner Hase nur dann, wenn die Hasen gerade nicht auf dem Feld sind – ohne Zeitangabe. Durch das Tor unten kommst du zu Steinbruch, Holzfällerlager und Erzsteinbruch. Die zwei kleinen Hasen kommen aus einem Loch in der Wiese: Antippen lässt einen Edelstein zur Leiste fliegen, +3 pro Hase, zusammen +6. Beim Neuladen sind sie sofort da; danach gilt ein 15-Minuten-Takt mit zwei kurzen Test-Besuchen nach je einer Minute. Auf dem Hof leben höchstens zehn Tiere; die übrigen wohnen im geschlossenen Stallgehege rechts neben dem Schuppen. Das neueste Tier ist der Tiger – ein legendäres Tier; das Wolkenkamel ist durch eine gewöhnliche Ziege ersetzt. Am Weg steht ein kleiner Briefkasten, den du anklicken und mit Fahne und Post öffnen kannst. Links im Zaun steht ein zweites Tor: Ein Klick und der rote Truck fährt mit dir in die Stadt Moosstadt – mit Rathaus, Arena, Laden, Ausstatter und Eierladen. Bezahlt wird dort mit Edelsteinen. Auf dem Hof lassen sich Haus, Scheune und Gehege frei verschieben – die Wege wandern mit. Gras wächst verstreut auf der Wiese und wird von den Tieren abgefressen, der Knopf „Futter geben“ hilft nach. Im Laden gibt es Deko, die in der Geschenkkiste unten links liegt. Jedes Tier sammelt bei der Arbeit einen eigenen Rohstoff; ein paar Kisten auf dem Hof sind das Lager. Im Eierladen gibt es den Brutkasten und Seiten zum Rüberblättern. Und ab und zu ziehen Vögel über den Himmel.</p>
       <p class="warn">Vorschau – noch nicht im Spiel eingebaut</p>
     </header>
 
     <section class="panel" aria-labelledby="hub-title">
       <div class="panel-head">
         <h2 id="hub-title">Der Hof – animiert</h2>
-        <p>12 Tiere · höchstens 10 auf dem Hof, 2 im Stallgehege · Gebäude verschieben mit wandernden Wegen · Gras wächst &amp; wird abgefressen · Futter geben · Sattler mit Hüten, Sattelgeschirr, Gürteln &amp; Schuhen · Deko, Kiste &amp; Einlagern in der Scheune · Stadt Moosstadt mit Pflasterstraßen, Schnee-Frosting &amp; großer Skyline · Musik &amp; Atmosphäre (Marktplatz-Thema in 6 Varianten: 3 Hof, 3 Stadt, an/aus) · Wildpfad-Run (4 Gebiete, 6 Gegner + Boss, 4 Minuten, Beute auch bei Tod) · Vögel (auch sitzend und als V-Schwarm) · Lager mit Tier-Produkten (1 pro Minute, 1440 Plätze) · Außenlager für Stein, Holz &amp; Erz (bis 999.999, Tagesvorrat) · Laden-Seiten &amp; Brutkasten · Deko bis an den Zaun · Layout-Werkstatt (Grafiken aufstellen, Stadt verschieben, Wege bauen, Layout speichern) · Einstellungen (Musik und Soundeffekte lauter/leiser) · scharfe Auflösung passend zum Gerät · Vollbild für 1920 × 1080</p>
+        <p>12 Tiere · höchstens 10 auf dem Hof, 2 im Stallgehege · Gebäude verschieben mit wandernden Wegen · Gras wächst &amp; wird abgefressen · Futter geben · Ausstatter mit 50 Artikeln für alle Tiere (Regenschirm, Sonnenbrille, Telefon, Rose, Umhänge, Hüte …), höchstens 4 pro Tier, frei platziert · Deko, Kiste &amp; Einlagern in der Scheune · Stadt Moosstadt mit Pflasterstraßen, Schnee-Frosting &amp; großer Skyline · Musik &amp; Atmosphäre (Marktplatz-Thema in 6 Varianten: 3 Hof, 3 Stadt, an/aus) · Wildpfad-Run (4 Gebiete, 6 Gegner + Boss, 4 Minuten, Beute auch bei Tod) · Vögel (auch sitzend und als V-Schwarm) · Lager mit Tier-Produkten (1 pro Minute, 1440 Plätze) · Außenlager für Stein, Holz &amp; Erz (bis 999.999, Tagesvorrat) · Laden-Seiten &amp; Brutkasten · Deko bis an den Zaun · Layout-Werkstatt (Grafiken aufstellen, Stadt verschieben, Wege bauen, Layout speichern) · Einstellungen (Musik und Soundeffekte lauter/leiser) · scharfe Auflösung passend zum Gerät · Vollbild für 1920 × 1080</p>
       </div>
       <div class="stage" id="stage">
         <div class="stage__view" id="stage-view">
@@ -2798,7 +2350,7 @@ function buildPreviewHtml() {
         <li>Schnee auf Dächern, Bäumen und Zaun</li>
         <li>Schatten fallen nach Nordosten; Haus und Scheune werfen dünne, weiche Schatten wie die Tiere</li>
         <li>Hover: einheitliche weiße Umrandung mit Schein um Tiere, Scheune, Haus, Lager, Brutkasten, Briefkasten und Gehege; beim Gehege wandert sie mit den Tieren mit, die über den Rand schauen</li>
-        <li>Klick aufs Tier: Tier-Fenster mit Werten, Job und vier Ausrüstungsplätzen (Hut, Sattelgeschirr, Gürtel, Schuhe) – Ausrüstung hineinziehen oder antippen; darunter ist das Inventar des Tieres</li>
+        <li>Klick aufs Tier: Tier-Fenster mit Werten, Job und vier Ausrüstungsplätzen – Artikel aus dem Inventar aufs Tier ziehen (Platz selbst bestimmen), anlegen oder ablegen per Klick; höchstens 4 Artikel pro Tier, leere Felder zeigen ein graues Plus; gleiche Artikel dürfen auf mehreren Tieren liegen</li>
         <li>Ziehen: Tier gedrückt halten, verschieben &amp; loslassen – in der Luft hängt es, zappelt langsamer mit den Beinen und schaut erschrocken mit großen Augen; beim Loslassen fällt es sanft mit einem kleinen Hüpfer zu Boden, statt zu springen, und sobald es gelandet ist, schwebt eine halbe Sekunde lang ein kleines Herzchen nach oben</li>
         <li>Tier über dem Stallgehege loslassen: es wohnt jetzt im Stallgehege</li>
         <li>Deko-Kiste unten links: anklicken &amp; aufstellen; Deko auf dem Hof ziehen, über der Scheune loslassen = einlagern</li>
@@ -2824,9 +2376,9 @@ function buildPreviewHtml() {
         <li>Layout-Werkstatt (Knopf „Layout“ oben rechts): Grafik aus der Liste ziehen oder anklicken und setzen – 12 Bäume in vier Formen mit je drei Größen (Schneebaum, Tanne, Birke, Eiche), 10 verschiedene Büsche (Schneebusch, Beerenbusch, Ilexbusch, Heidebusch), Schneefleck, neuer Weg; Häuser, Laternen, Lager, Brutkasten und Briefkasten verschieben; im Reiter „Stadt“ die Stadt hin und her schieben</li>
         <li>Layout speichern: bleibt automatisch in diesem Browser; unter „Zum Weitergeben (JSON)“ kopieren oder als Datei herunterladen und in den Chat schicken</li>
         <li>Klick auf das Tor unten: Außenstellen</li>
-        <li>Steinbruch, Holzfällerlager &amp; Erzsteinbruch</li>
+        <li>Steinbruch, Holzfällerlager &amp; Erzsteinbruch – neu gestaltet mit klaren Zonen, mehr Details und Winterfarben</li>
         <li>Station anklicken: Tiere zuweisen (max. 2 pro Station)</li>
-        <li>Arbeit: Spitzhacke oder Axt; bei jedem Treffer fliegen Brocken, etwa alle 20 Arbeitssekunden pro Tier gibt es +1 Rohstoff. Jede Außenstelle sammelt höchstens 300 Rohstoffe pro Tag (Tagesvorrat, wird um Mitternacht neu aufgefüllt)</li>
+        <li>Arbeit: Spitzhacke oder Axt; die Vierbeiner halten das Werkzeug im Maul und schlagen damit zu, Huhn und Pfau arbeiten mit Flügeln und Füßen; bei jedem Treffer fliegen Brocken, etwa alle 20 Arbeitssekunden pro Tier gibt es +1 Rohstoff. Jede Außenstelle sammelt höchstens 300 Rohstoffe pro Tag (Tagesvorrat, wird um Mitternacht neu aufgefüllt)</li>
         <li>Debug: Werte im Browser bearbeiten</li>
         <li>Starker Schneefall im Wind (provisorisch)</li>
         <li>Hasen: nach dem Neuladen sofort da, danach 15-Minuten-Takt; zum Spieltest die ersten zwei Besuche nach je 1 Minute, der dritte erst nach ca. 40 Minuten (15 + 15 Minuten Summe)</li>
@@ -2838,7 +2390,7 @@ function buildPreviewHtml() {
         <li>Edelsteine oben links: eigene Zeile unter Stein, Holz und Erz – Symbol und Anzahl</li>
         <li>Außenstellen: links Steinbruch, in der Mitte Holzfällerlager, rechts Erzsteinbruch</li>
         <li>Ausgänge: über den linken Ausgang fahren zeigt „Zur Stadt“, über das untere Tor „Zur Mine“ – das Schild verschwindet sofort, wenn die Maus weg ist; ein Klick führt dorthin (links Truck nach Moosstadt, unten die Außenstellen)</li>
-        <li>Stadt Moosstadt: Rathaus (Fortschritt), Arena (Rangliste &amp; Wildpfad-Run), Laden (Skins &amp; Deko), Sattler (Sättel, Geschirr &amp; Schuhe), Eierladen (Eier)</li>
+        <li>Stadt Moosstadt: Rathaus (Fortschritt), Arena (Rangliste &amp; Wildpfad-Run), Laden (Skins &amp; Deko), Ausstatter (50 Artikel für alle Tiere), Eierladen (Eier)</li>
         <li>Wildpfad-Run in der Arena: Tier wählen und für 6 Edelsteine starten. In 4 Minuten geht es durch 4 Gebiete mit 8 Kämpfen und 4 Ereignissen. Die Werte des Tieres (Angriff, Verteidigung, Leben, Geschwindigkeit, Ausdauer), Job, Ausrüstung und Spezialfähigkeit sind entscheidend. Alles, was in den Beutel kommt, wird am Ende – auch bei Tod oder Zeitablauf – ins Lager und zu den Edelsteinen gebucht; Ruhm und Rekord bleiben im Browser gespeichert.</li>
         <li>Türen in der Stadt: Mit der Maus über eine Tür fahren – sie geht auf, dahinter ist es dunkel</li>
         <li>Eierladen betreten: Es klönt wie eine Kuhglocke – zwei weiche, tiefe Schläge statt einer hohen Praxis-Klingel</li>
@@ -2846,17 +2398,17 @@ function buildPreviewHtml() {
         <li>Stadtboden: grüne Wiesen mit Schnee wie Zuckerguss, Pflasterstraßen aus richtigen Steinen, Laternen an den Straßenrändern</li>
         <li>Rathausuhr: zeigt die aktuelle Uhrzeit, Stunden-, Minuten- und Sekundenzeiger laufen mit</li>
         <li>Musik: unter der Szene drei Hof- und drei Stadt-Varianten des Marktplatz-Themas wählen, dazu „Musik an/aus“ – leise im Hintergrund, Stadt mit seltenen Geräuschen (Kinderlachen, fernes Auto, Tür), Hof mit Vögeln und einzelner Kuhglocke; Lautstärke für Musik und Soundeffekte im Einstellungsmenü, „Musik aus“ schaltet nur die Musik stumm</li>
-        <li>Stadtleben: Sattler bei der Arbeit, Rede am Rathaus, Schwertübung an der Arena, dazu Hund, Katze und Maus – die drei laufen auf Straßen und Gassen um Bänke, Laternen und Häuser herum und verschwinden hinter ihnen, statt davor zu laufen</li>
+        <li>Stadtleben: Ausstatter bei der Arbeit, Rede am Rathaus, Schwertübung an der Arena, dazu Hund, Katze und Maus – die drei laufen auf Straßen und Gassen um Bänke, Laternen und Häuser herum und verschwinden hinter ihnen, statt davor zu laufen</li>
         <li>Roter Ford F-150: Der Truck hat einen echten Auspuff hinten unten, aus dem beim Fahren die Abgaswolken steigen; auf der Ladefläche stehen Pakete, für jeden Einkauf (Skins, Ausrüstung, Deko, Eier, Brutkasten) eines – zu sehen in der Stadt und auf der Fahrt</li>
         <li>Fahrt mit Ton: Auf dem Weg zwischen Hof und Stadt brummt der Motor (lauter über den Soundeffekt-Regler), und die Musik des Zielorts läuft ohne Aussetzer weiter</li>
         <li>Stadtvögel: Sie sitzen auf Dachfirsten, Laternen und dem Arena-Rand und verschwinden beim Fliegen hinter Häusern und Bäumen</li>
         <li>Zurück zum Hof: Klick auf den roten Truck unten am Eingang der Stadt</li>
         <li>Bezahlen mit Edelsteinen: die Zahl oben links zeigt, wie viele du gerade hast</li>
-        <li>Gekaufte Skins und Ausrüstung (Hut, Sattelgeschirr, Gürtel, Schuhe) sieht man auf dem Hof am Tier</li>
-        <li>Sattler: jedes Teil verbessert bestimmte Werte und verschlechtert andere – Hüte (Kopf), Sattelgeschirre (Rücken), Gürtel (Körper) und Schuhe (Füße); das Pferd hat drei eigene Sättel</li>
+        <li>Gekaufte Skins und Ausrüstung (Regenschirm, Sonnenbrille, Hüte, Umhänge, Rose, Telefon …) sieht man auf dem Hof an genau der Stelle, an die du den Artikel im Tier-Fenster gezogen hast</li>
+        <li>Ausstatter: 50 universelle Artikel (Vorbild: Pokémon-Musical) – jedes Tier kann alles tragen, höchstens 4 Stück, der Platz ist frei wählbar; jedes Teil verbessert bestimmte Werte und verschlechtert andere; angelegte Artikel lassen sich im Tier-Fenster auf dem Tier verschieben</li>
         <li>Vögel ziehen ab und zu in kleinen Gruppen über den Himmel; beim Losfahren in die Stadt fliegen sie nicht mit</li>
       </ul>
-      <p class="stage-tip">Tipp: Die Szene wird für deinen Bildschirm in scharfer Auflösung gezeichnet. Mit „Vollbild“ oben rechts in der Szene füllt sie den ganzen Monitor (bei 1920 × 1080 exakt 1920 × 1080 Pixel). Auf dem Handy wird im Querformat gespielt. Die Tiere bleiben zwischendurch stehen, fressen, schlafen oder zeigen, was sie können: Das Huhn pickt, die Katze putzt sich, der Hund leckt sich die Pfote, das Schwein sucht eine Pfütze und suhlt sich (die Pfützen verschwinden ab und zu sanft und tauchen woanders wieder auf), das Schaf ruft „mäh“; gefressen wird an echtem Gras, das verstreut auf der Wiese wächst und nach dem Abfressen woanders neu wächst. Tiere, Deko, Scheune, Haus, Lager, Brutkasten, Briefkasten und Gehege leuchten beim Drüberfahren mit derselben weißen Umrandung auf; beim Gehege folgt sie nur den Teilen der Gehegetiere, die über den Rand schauen. Ein Klick auf ein Tier öffnet sein Tier-Fenster. Ein Tier lässt sich auch gedrückt halten und mit Maus oder Finger quer über den Hof ziehen; beim Loslassen bleibt es an der neuen Stelle stehen und macht dann normal weiter; lässt du es über dem Stallgehege los, wohnt es ab jetzt im Stallgehege; in der Luft hängt es dabei, zappelt langsamer mit den Beinen und schaut erschrocken mit großen Augen; beim Loslassen fällt es sanft mit einem kleinen Hüpfer zu Boden, statt einfach dorthin zu springen, und sobald es gelandet ist, schwebt eine halbe Sekunde lang ein kleines Herzchen über ihm nach oben. Zwei Laternen am Weg – an der Weggabelung und am Eingang – leuchten warm auf den Hof; Wolken ziehen über den Himmel und werfen ihre Schatten auf die Wiese. Haus, Scheune und Stallgehege lassen sich mit Maus oder Finger anfassen und an einen anderen Platz schieben – die Wege und Hofflächen wandern mit, und die Tiere weichen ihnen aus. Die Wege bleiben dabei immer verbunden: vom unteren Tor zur Haustür, der Stichweg zur Scheune und der Weg vom Stadttor; steht ein Gebäude im Weg, macht der Weg einen Bogen darum. Sie bleiben dabei immer sichtbar im Hof, versperren keine Eingänge, Tore oder Schilder und dürfen sich nicht überlappen; ein ungültiger Platz wird rot angezeigt und springt zurück. Die zwei Laternen, das Lager, der Brutkasten und der Briefkasten lassen sich genauso anfassen und verschieben; der Briefkasten öffnet sich weiter per Klick. Zäune und der Trog bleiben fest: Tiere laufen nicht durch sie hindurch. Ein Klick auf die Scheune öffnet das Tier-Buch mit Seiten zum Umblättern, Suche und Steckbriefen. Oben links in der Szene zeigt eine kleine Leiste die freien Plätze im Lager für Tier-Produkte und deine Edelsteine. Ein Klick auf die Öffnung des Zauns unten führt zu den Außenstellen: Steinbruch, Holzfällerlager und Erzsteinbruch. Ein Klick auf eine Station öffnet ein Fenster, in dem du bis zu zwei Tiere zuweist und dabei ihre Werte siehst. Zugewiesene Tiere verlassen den Hof und arbeiten draußen: im Steinbruch und im Erzsteinbruch mit der Spitzhacke, im Holzfällerlager mit der Axt am Hackklotz. Bei jedem Treffer fliegen Brocken; etwa alle 20 Arbeitssekunden pro Tier steigt eine Zahl „+1“ auf, höchstens 300 Rohstoffe pro Tag und Außenstelle. Ab und zu tut sich zufällig auf der Wiese ein kleines Loch auf – nicht auf einem Weg und nicht bei Tieren oder Gras. Ein Erdhügel wächst, das Loch öffnet sich, die Hasen klettern heraus, hüpfen über die Farm und bleiben, bis du sie antippst; nach ihrem Abgang schließen sich die Löcher wieder. Jeder Hase lässt einen Edelstein aufploppen – Rubin, Saphir, Smaragd, Bernstein, Amethyst und Diamant, der Reihe nach, bei jedem Besuch aufs Neue und ohne Obergrenze. Der Edelstein fliegt als reines Sprite zur Leiste oben links und bringt dort +3; gezählt wird erst, wenn er ankommt. Sobald beide Edelsteine angekommen sind, beginnt der Cooldown für den nächsten Besuch. Wenn du beide antippst, suchen sie sich, Herzen steigen auf und gemeinsam hüpfen sie durch das Tor davon. Oben links in der zweiten Zeile zeigt ein Edelstein-Symbol die Zahl aller Edelsteine, auch für Dungeons und andere Belohnungen später. Auf dem Hof leben höchstens zehn Tiere; weitere wohnen im geschlossenen Stallgehege rechts neben dem Schuppen. Ein Klick auf das Gehege öffnet die Liste aller Tiere, und du tauschst sie zwischen Hof und Gehege. Im Gehege laufen höchstens zwei Tiere herum – automatisch die mit dem höchsten Level; mit „Anzeigen“ wählst du selbst aus, welche zwei du siehst. Solange die Hasen nicht da sind, zeigt ein kleiner Hase oben neben den Edelsteinen, dass sie bald wiederkommen – ohne Zeitangabe; sobald sie auf dem Feld sind, verschwindet das Symbol. Der Tiger ist ein legendäres Tier und steht in der Arena ganz oben. Das Alpaka senkt beim Fressen den Kopf. Die dauerhaften Job-Symbole über den Tieren sind weg; nur beim Schlafen erscheint noch „ZZZ“. Im linken Zaun gibt es ein zweites Tor mit einem Schild „STADT“ und einem Pfeil nach links. Ein Klick darauf startet den roten Truck: Er fährt über den Hof, vorbei an verschneiten Hügeln, Wiesen und Bäumen, bis die Stadt Moosstadt auftaucht. Dort sind fünf Orte anklickbar: das Rathaus zeigt deinen ganzen Fortschritt, die Arena eine Rangliste deiner Tiere, der Laden verkauft Skins für Katze, Hund und Pferd, der Sattler Hüte, Sattelgeschirre, Gürtel und Schuhe für alle Tiere (das Pferd hat drei eigene Sättel), und im Eierladen gibt es Eier. Alles wird mit Edelsteinen bezahlt, die du bei den Hasen findest; die Edelstein-Zahl oben links sinkt beim Kauf. Gekaufte Skins färben das Tier auf dem Hof, gekaufte Ausrüstung (Hut, Sattelgeschirr, Gürtel, Schuhe) siehst du am Tier auf dem Hof und im Tier-Fenster. Ein Klick auf den roten Truck unten am Eingang der Stadt bringt dich zurück zum Hof. Vögel ziehen außerdem ab und zu in kleinen Gruppen über den Himmel – auf dem Hof, bei den Außenstellen und in der Stadt. <button class="link-btn" id="open-book-link" type="button" aria-haspopup="dialog" aria-controls="animal-modal">Tier-Buch direkt öffnen</button> Im Sattler gibt es jetzt Hüte, Sattelgeschirre, Gürtel und Schuhe für jedes Tier (55 Teile, das Pferd hat drei eigene Sättel); jedes Teil verbessert bestimmte Werte und verschlechtert andere, angelegte Teile sind direkt am Tier und im Tier-Fenster zu sehen. Im Laden kaufst du zusätzlich Deko für den Hof; sie liegt in der Geschenkkiste unten links. Deko kannst du aufstellen und wie Tiere über den Hof ziehen – über der Scheune losgelassen wandert sie zurück in die Kiste. Mit „Futter geben“ oben rechts wachsen bis zu vier frische Grasbüschel, und bis zu vier Tiere laufen hin und fressen sie ab. Jedes Tier sammelt bei der Arbeit einen eigenen Rohstoff: Kuh Milch, Katze Fundstück, Hund Stock, Huhn Samen, Schaf Wolle, Schwein Trüffel, Alpaka Feinwolle, Pfau Feder, Pferd Mähnenhaar, Moosrind Moos, Tiger Goldhaar, Ziege Ziegenmilch – im Test 1 Stück pro Sekunde. Die Rohstoffe landen im Lager, ein paar Kisten mit Fass und Sack auf dem Hof. Ein Klick auf die Kisten zeigt alles, was gelagert ist; Ziehen verschiebt das Lager. Oben links steht nur, wie viel Lagerkapazität noch frei ist. Im Debug-Menü kannst du Tiere entfernen und zurückholen. Im Eierladen blätterst du zwischen „Eier kaufen“ und „Brutkasten“; gekauft steht der Brutkasten auf dem Hof und zeigt, welches Ei gerade ausbrütet. Vögel setzen sich manchmal aufs Dach, und weit hinten zieht ein schwarzer Schwarm in V-Form; fährst du in die Stadt, fliegen die Vögel nicht mit. Deko darf bis direkt an den Zaun, nur nicht auf den Zaun. Der Knopf „Layout“ oben rechts öffnet die Layout-Werkstatt: In der Liste wählst du Schneebaum, Tanne, Schneebusch, Schneefleck oder „Neuer Weg“ und ziehst die Grafik auf den Hof – oder klickst sie an und dann in den Hof. Häuser, Laternen, Lager und Brutkasten kannst du ebenso verschieben. Im Reiter „Stadt“ schiebst du die Stadt nach links und rechts. Dein Layout wird automatisch in diesem Browser gespeichert; mit „Kopieren“ oder „Als Datei herunterladen“ gibst du es mir weiter, damit ich es in die nächste Version einbaue.</p>
+      <p class="stage-tip">Tipp: Die Szene wird für deinen Bildschirm in scharfer Auflösung gezeichnet. Mit „Vollbild“ oben rechts in der Szene füllt sie den ganzen Monitor (bei 1920 × 1080 exakt 1920 × 1080 Pixel). Auf dem Handy wird im Querformat gespielt. Die Tiere bleiben zwischendurch stehen, fressen, schlafen oder zeigen, was sie können: Das Huhn pickt, die Katze putzt sich, der Hund leckt sich die Pfote, das Schwein sucht eine Pfütze und suhlt sich (die Pfützen verschwinden ab und zu sanft und tauchen woanders wieder auf), das Schaf ruft „mäh“; gefressen wird an echtem Gras, das verstreut auf der Wiese wächst und nach dem Abfressen woanders neu wächst. Tiere, Deko, Scheune, Haus, Lager, Brutkasten, Briefkasten und Gehege leuchten beim Drüberfahren mit derselben weißen Umrandung auf; beim Gehege folgt sie nur den Teilen der Gehegetiere, die über den Rand schauen. Ein Klick auf ein Tier öffnet sein Tier-Fenster. Ein Tier lässt sich auch gedrückt halten und mit Maus oder Finger quer über den Hof ziehen; beim Loslassen bleibt es an der neuen Stelle stehen und macht dann normal weiter; lässt du es über dem Stallgehege los, wohnt es ab jetzt im Stallgehege; in der Luft hängt es dabei, zappelt langsamer mit den Beinen und schaut erschrocken mit großen Augen; beim Loslassen fällt es sanft mit einem kleinen Hüpfer zu Boden, statt einfach dorthin zu springen, und sobald es gelandet ist, schwebt eine halbe Sekunde lang ein kleines Herzchen über ihm nach oben. Zwei Laternen am Weg – an der Weggabelung und am Eingang – leuchten warm auf den Hof; Wolken ziehen über den Himmel und werfen ihre Schatten auf die Wiese. Haus, Scheune und Stallgehege lassen sich mit Maus oder Finger anfassen und an einen anderen Platz schieben – die Wege und Hofflächen wandern mit, und die Tiere weichen ihnen aus. Die Wege bleiben dabei immer verbunden: vom unteren Tor zur Haustür, der Stichweg zur Scheune und der Weg vom Stadttor; steht ein Gebäude im Weg, macht der Weg einen Bogen darum. Sie bleiben dabei immer sichtbar im Hof, versperren keine Eingänge, Tore oder Schilder und dürfen sich nicht überlappen; ein ungültiger Platz wird rot angezeigt und springt zurück. Die zwei Laternen, das Lager, der Brutkasten und der Briefkasten lassen sich genauso anfassen und verschieben; der Briefkasten öffnet sich weiter per Klick. Zäune und der Trog bleiben fest: Tiere laufen nicht durch sie hindurch. Ein Klick auf die Scheune öffnet das Tier-Buch mit Seiten zum Umblättern, Suche und Steckbriefen. Oben links in der Szene zeigt eine kleine Leiste die freien Plätze im Lager für Tier-Produkte und deine Edelsteine. Ein Klick auf die Öffnung des Zauns unten führt zu den Außenstellen: Steinbruch, Holzfällerlager und Erzsteinbruch. Ein Klick auf eine Station öffnet ein Fenster, in dem du bis zu zwei Tiere zuweist und dabei ihre Werte siehst. Zugewiesene Tiere verlassen den Hof und arbeiten draußen: im Steinbruch und im Erzsteinbruch mit der Spitzhacke, im Holzfällerlager mit der Axt am Hackklotz. Bei jedem Treffer fliegen Brocken; etwa alle 20 Arbeitssekunden pro Tier steigt eine Zahl „+1“ auf, höchstens 300 Rohstoffe pro Tag und Außenstelle. Ab und zu tut sich zufällig auf der Wiese ein kleines Loch auf – nicht auf einem Weg und nicht bei Tieren oder Gras. Ein Erdhügel wächst, das Loch öffnet sich, die Hasen klettern heraus, hüpfen über die Farm und bleiben, bis du sie antippst; nach ihrem Abgang schließen sich die Löcher wieder. Jeder Hase lässt einen Edelstein aufploppen – Rubin, Saphir, Smaragd, Bernstein, Amethyst und Diamant, der Reihe nach, bei jedem Besuch aufs Neue und ohne Obergrenze. Der Edelstein fliegt als reines Sprite zur Leiste oben links und bringt dort +3; gezählt wird erst, wenn er ankommt. Sobald beide Edelsteine angekommen sind, beginnt der Cooldown für den nächsten Besuch. Wenn du beide antippst, suchen sie sich, Herzen steigen auf und gemeinsam hüpfen sie durch das Tor davon. Oben links in der zweiten Zeile zeigt ein Edelstein-Symbol die Zahl aller Edelsteine, auch für Dungeons und andere Belohnungen später. Auf dem Hof leben höchstens zehn Tiere; weitere wohnen im geschlossenen Stallgehege rechts neben dem Schuppen. Ein Klick auf das Gehege öffnet die Liste aller Tiere, und du tauschst sie zwischen Hof und Gehege. Im Gehege laufen höchstens zwei Tiere herum – automatisch die mit dem höchsten Level; mit „Anzeigen“ wählst du selbst aus, welche zwei du siehst. Solange die Hasen nicht da sind, zeigt ein kleiner Hase oben neben den Edelsteinen, dass sie bald wiederkommen – ohne Zeitangabe; sobald sie auf dem Feld sind, verschwindet das Symbol. Der Tiger ist ein legendäres Tier und steht in der Arena ganz oben. Das Alpaka senkt beim Fressen den Kopf. Die dauerhaften Job-Symbole über den Tieren sind weg; nur beim Schlafen erscheint noch „ZZZ“. Im linken Zaun gibt es ein zweites Tor mit einem Schild „STADT“ und einem Pfeil nach links. Ein Klick darauf startet den roten Truck: Er fährt über den Hof, vorbei an verschneiten Hügeln, Wiesen und Bäumen, bis die Stadt Moosstadt auftaucht. Dort sind fünf Orte anklickbar: das Rathaus zeigt deinen ganzen Fortschritt, die Arena eine Rangliste deiner Tiere, der Laden verkauft Skins für Katze, Hund und Pferd, der Sattler Hüte, Sattelgeschirre, Gürtel und Schuhe für alle Tiere (das Pferd hat drei eigene Sättel), und im Eierladen gibt es Eier. Alles wird mit Edelsteinen bezahlt, die du bei den Hasen findest; die Edelstein-Zahl oben links sinkt beim Kauf. Gekaufte Skins färben das Tier auf dem Hof, gekaufte Ausrüstung (Hut, Sattelgeschirr, Gürtel, Schuhe) siehst du am Tier auf dem Hof und im Tier-Fenster. Ein Klick auf den roten Truck unten am Eingang der Stadt bringt dich zurück zum Hof. Vögel ziehen außerdem ab und zu in kleinen Gruppen über den Himmel – auf dem Hof, bei den Außenstellen und in der Stadt. <button class="link-btn" id="open-book-link" type="button" aria-haspopup="dialog" aria-controls="animal-modal">Tier-Buch direkt öffnen</button> Im Sattler gibt es jetzt Hüte, Sattelgeschirre, Gürtel und Schuhe für jedes Tier (55 Teile, das Pferd hat drei eigene Sättel); jedes Teil verbessert bestimmte Werte und verschlechtert andere, angelegte Teile sind direkt am Tier und im Tier-Fenster zu sehen. Im Laden kaufst du zusätzlich Deko für den Hof; sie liegt in der Geschenkkiste unten links. Deko kannst du aufstellen und wie Tiere über den Hof ziehen – über der Scheune losgelassen wandert sie zurück in die Kiste. Mit „Futter geben“ oben rechts wachsen bis zu vier frische Grasbüschel, und bis zu vier Tiere laufen hin und fressen sie ab. Jedes Tier sammelt bei der Arbeit einen eigenen Rohstoff: Kuh Milch, Katze Fundstück, Hund Stock, Huhn Samen, Schaf Wolle, Schwein Trüffel, Alpaka Feinwolle, Pfau Feder, Pferd Mähnenhaar, Moosrind Moos, Tiger Goldhaar, Ziege Ziegenmilch – im Test 1 Stück pro Sekunde. Die Rohstoffe landen im Lager, ein paar Kisten mit Fass und Sack auf dem Hof. Ein Klick auf die Kisten zeigt alles, was gelagert ist; Ziehen verschiebt das Lager. Oben links steht nur, wie viel Lagerkapazität noch frei ist. Im Debug-Menü kannst du Tiere entfernen und zurückholen. Im Eierladen blätterst du zwischen „Eier kaufen“ und „Brutkasten“; gekauft steht der Brutkasten auf dem Hof und zeigt, welches Ei gerade ausbrütet. Vögel setzen sich manchmal aufs Dach, und weit hinten zieht ein schwarzer Schwarm in V-Form; fährst du in die Stadt, fliegen die Vögel nicht mit. Deko darf bis direkt an den Zaun, nur nicht auf den Zaun. Der Knopf „Layout“ oben rechts öffnet die Layout-Werkstatt: In der Liste wählst du Schneebaum, Tanne, Schneebusch, Schneefleck oder „Neuer Weg“ und ziehst die Grafik auf den Hof – oder klickst sie an und dann in den Hof. Häuser, Laternen, Lager und Brutkasten kannst du ebenso verschieben. Im Reiter „Stadt“ schiebst du die Stadt nach links und rechts. Dein Layout wird automatisch in diesem Browser gespeichert; mit „Kopieren“ oder „Als Datei herunterladen“ gibst du es mir weiter, damit ich es in die nächste Version einbaue. Seit Runde 37 ist die Ausrüstung universell: Beim Ausstatter in Moosstadt kaufst du bis zu 50 Artikel – vom Regenschirm über Sonnenbrille, Telefon, Rose und Umhänge bis zu Hüten und Flügeln. Im Tier-Fenster ist jedes Tier mit jedem Artikel kombinierbar, höchstens vier gleichzeitig: Zieh einen Artikel aus dem Inventar auf das Tier, dann landet er genau dort, wo du ihn loslässt (zum Beispiel der Regenschirm auf dem Kopf des Tigers) – auf dem Hof sitzt er an derselben Stelle. Angelegte Artikel kannst du auf der Vorschau mit Maus oder Finger verschieben, ein Klick auf ein Feld legt ihn wieder ab. Leere Felder zeigen ein dickes graues Plus. Jeder Artikel ändert die Werte mit Vor- und Nachteilen. Die Außenstellen sind neu gestaltet, und die vierbeinigen Tiere halten Spitzhacke, Axt oder Holz im Maul und arbeiten damit.</p>
       <div class="debug-bar">
         <button class="debug-open" id="debug-open" type="button">Debug: Werte bearbeiten</button>
         <span>Nur Vorschau – hier kannst du die Werte der Tiere im Browser anpassen.</span>
@@ -2866,9 +2418,10 @@ function buildPreviewHtml() {
     <section class="panel" aria-labelledby="new-title">
       <div class="panel-head">
         <h2 id="new-title">Was sich geändert hat</h2>
-        <p>Runde 36: Sanftes Herunterfallen beim Ablegen (kleiner Hüpfer, Staubwölkchen) · Runde 35: Erschrockene Tiere beim Hochheben (größere Augen, langsamere Beine), kleines Absetz-Herzchen · Runde 34: Roter Ford F-150 mit Paketen &amp; Auspuff, Motorgeräusch &amp; nahtlose Musik auf der Fahrt, Stadtleben mit Tiefenverdeckung (Tiere, Vögel) · Runde 33: HUD oben links mit Stein, Holz, Erz, Kiste (Lager) &amp; Hasen-Tooltip · Runde 32: Zaun ganz außen, 12 Bäume &amp; 10 Büsche, Briefkasten frei, einheitlicher Hover, Ausgangs-Schilder, Schornsteinrauch · Runde 31: Ruhigeres Lager, schlankes Hasensymbol, neue Haus- &amp; Scheunen-Grafiken, gemütlichere Farben, Haus-Menü, vier Ausrüstungsplätze &amp; Inventar · Runde 30: Wildpfad-Run mit 4 Gebieten, 6 Gegnern + Boss, Beute und Ruhm · Runde 29: Marktplatz-Thema als Themesong in allen 6 Stücken, weiche Fahrstuhl-Klänge · Runde 28: Einstellungen mit Lautstärkereglern (Sprechblasen in Runde 31 entfernt) · Runde 27: Deko blockiert Tiere, Kollisionsprüfung · Runde 26: ruhigere Tiere, Wegfindung, Einlagern im Stallgehege, zappelnde Beine, neue Pfützen · Runde 25: Hasenlöcher sofort zu, mehr Gras, dünnere Schatten · Runde 24: Wanted-Schild weg, Hasensymbol &amp; neuer Hasen-Takt, Briefkasten, Ziege statt Wolkenkamel, Tiger, Wege &amp; Pfützen · Runde 23: Start mit 1000 Edelsteinen · Runde 22: Layout-Werkstatt · Runde 21: Lager &amp; Tier-Rohstoffe, Brutkasten, Vögel · Runde 20: Laternen verschiebbar</p>
+        <p>Runde 37: Ausrüstung komplett neu (50 universelle Artikel für alle Tiere, höchstens 4, frei per Ziehen platziert, graue Plus-Felder), Außenstellen neu gestaltet, Vierbeiner arbeiten mit Werkzeug im Maul · Runde 36: Sanftes Herunterfallen beim Ablegen (kleiner Hüpfer, Staubwölkchen) · Runde 35: Erschrockene Tiere beim Hochheben (größere Augen, langsamere Beine), kleines Absetz-Herzchen · Runde 34: Roter Ford F-150 mit Paketen &amp; Auspuff, Motorgeräusch &amp; nahtlose Musik auf der Fahrt, Stadtleben mit Tiefenverdeckung (Tiere, Vögel) · Runde 33: HUD oben links mit Stein, Holz, Erz, Kiste (Lager) &amp; Hasen-Tooltip · Runde 32: Zaun ganz außen, 12 Bäume &amp; 10 Büsche, Briefkasten frei, einheitlicher Hover, Ausgangs-Schilder, Schornsteinrauch · Runde 31: Ruhigeres Lager, schlankes Hasensymbol, neue Haus- &amp; Scheunen-Grafiken, gemütlichere Farben, Haus-Menü, vier Ausrüstungsplätze &amp; Inventar · Runde 30: Wildpfad-Run mit 4 Gebieten, 6 Gegnern + Boss, Beute und Ruhm · Runde 29: Marktplatz-Thema als Themesong in allen 6 Stücken, weiche Fahrstuhl-Klänge · Runde 28: Einstellungen mit Lautstärkereglern (Sprechblasen in Runde 31 entfernt) · Runde 27: Deko blockiert Tiere, Kollisionsprüfung · Runde 26: ruhigere Tiere, Wegfindung, Einlagern im Stallgehege, zappelnde Beine, neue Pfützen · Runde 25: Hasenlöcher sofort zu, mehr Gras, dünnere Schatten · Runde 24: Wanted-Schild weg, Hasensymbol &amp; neuer Hasen-Takt, Briefkasten, Ziege statt Wolkenkamel, Tiger, Wege &amp; Pfützen · Runde 23: Start mit 1000 Edelsteinen · Runde 22: Layout-Werkstatt · Runde 21: Lager &amp; Tier-Rohstoffe, Brutkasten, Vögel · Runde 20: Laternen verschiebbar</p>
       </div>
       <ul class="changes">
+        <li><strong>Runde 37 – Ausrüstung, Außenstellen &amp; Mund-Werkzeuge:</strong> Die Ausrüstung ist komplett neu gebaut, nach dem Vorbild des Pokémon-Musicals aus der 5. Generation (dort gibt es 100 Accessoires für Kopf, Gesicht, Ohren, Arme, Körper und Taille). Beim Ausstatter in Moosstadt (früher Sattler) gibt es jetzt 50 universelle Artikel für alle Tiere: Regenschirm, Sonnenbrille, Telefon, Rose, Blumenstrauß, Umhänge in Rot/Schwarz/Weiß, Zylinder, Strohhut, Cowboyhut, Hexenhut, Krone, Kochmütze, Narrenkappe, Zipfelmütze, Helm, Wikingerhelm, Barett, Diadem, Piratenhut, Flügel, Hula-Rock, Fliege, Krawatte, Schal, Latz, Schürze, Gürtel, Laterne, Mikrofon, E-Gitarre, Buch, Bratpfanne, Handtasche, Spazierstock, Hammer, Luftballon, Zauberstab, Brillen, Monokel, Schnurrbart, Clownsnase, Masken und mehr. Sättel, Pferdegeschirre und Hufschuhe gibt es nicht mehr. Jedes Teil hat Werte mit Vor- und Nachteilen (Angriff, Verteidigung, Leben, Geschwindigkeit, Ausdauer) und einen Stil (Cool, Drollig, Schick, Speziell). Jedes Tier kann jeden Artikel tragen, aber höchstens vier gleichzeitig; derselbe Artikel darf auf mehreren Tieren liegen. Die vier Ausrüstungsfelder im Tier-Fenster sind jetzt leer mit einem dicken grauen Plus gezeichnet; ein Klick legt einen Artikel an oder ab. Ziehst du einen Artikel aus dem Inventar auf das Tier, landet er genau an der Stelle, wo du ihn loslässt – zum Beispiel der Regenschirm auf dem Kopf des Tigers – und sitzt dort auch auf dem Hof, beim Tragen und Fallen, in Vorschaukarten, im Tier-Buch und im Wildpfad-Run. Angelegte Artikel kannst du auf der Vorschau mit Maus oder Finger verschieben. Die Außenstellen sind neu gestaltet: Winterhimmel und Berge wie auf der Farm, Steinbruch in kühlem Blaugrau, Holzfällerlager in warmem Braun/Grün, Erzsteinbruch in dunklem Violettgrau mit Gold-, Silber- und Kupferadern, dazu Schilder, Laternen, Lore, Schienen, Schneewehen und klar abgegrenzte Wege; alle Arbeitsplätze bleiben an derselben Stelle. Die zehn vierbeinigen Tiere halten Spitzhacke, Axt oder Holz jetzt im Maul und arbeiten damit: sechs Frames mit Ausholen, Abschwung, Treffer und Erholung, der Kopf geht mit; Huhn und Pfau arbeiten weiter mit Flügeln und Füßen.<span class="tentative">provisorisch</span></li>
         <li><strong>Runde 36 – Sanftes Herunterfallen:</strong> Wenn du ein Tier loslässt, springt es nicht mehr sofort auf den Boden. Es fällt erst sanft aus der Handhöhe herunter (0,4 s), die Beine baumeln dabei langsamer weiter und das erschrockene Gesicht bleibt, bis es aufkommt. Beim Aufsetzen gibt es ein kleines Staubwölkchen und einen kurzen Hüpfer von zwei Pixeln. Sobald das Tier gelandet ist, schwebt eine halbe Sekunde lang ein kleines Herzchen über ihm nach oben. Über dem Stallgehege losgelassen wird das Tier wie bisher sofort eingelagert.<span class="tentative">provisorisch</span></li>
         <li><strong>Runde 35 – Erschrockene Tiere &amp; Absetz-Herzchen:</strong> Beim Hochheben baumeln die Beine langsamer (130 ms pro Frame statt 65 ms) und der Körper wiegt sich ruhiger. Alle zwölf Tiere schauen dabei erschrocken: zwei große weiße Augen mit winzigen, zuckenden Pupillen, sorgenvoll hochgezogene Brauen, ein kleiner offener Mund und ein Schweißtropfen – das darf ruhig etwas komisch aussehen. Sobald du das Tier sanft ablegst, schwebt eine halbe Sekunde lang ein kleines Herzchen über seinem Kopf nach oben und verblasst.<span class="tentative">provisorisch</span></li>
         <li><strong>Runde 34 – Truck, Motor, Musik &amp; Stadtleben:</strong> Der Truck ist jetzt ein roter Ford F-150 (92 × 48 Pixel) mit Crew-Cab, Chromgrill mit blauem Oval, eckigen Radläufen und Sechs-Speichen-Rädern. Der Auspuff ist ein echtes Rohr hinten unten; beim Fahren steigen die Abgaswolken aus dieser Spitze auf und ziehen nach hinten weg. Auf der Ladefläche stehen Pakete: Jeder Einkauf (Skins, Ausrüstung, Deko, Eier oder Brutkasten) legt eines dazu, höchstens fünf – der Truck zeigt sie in der Stadt und auf der Fahrt. Auf der Fahrt läuft die Musik des Zielorts nahtlos weiter (kein Aussetzer, kein Neustart bei Ankunft), und ein Motorbrummen liegt darüber; es folgt dem Soundeffekt-Regler. In der Stadt laufen Hund, Katze und Maus nicht mehr gerade über den unteren Bildrand, sondern auf Wegpunkten durch die Straßen und Gassen und hinter dem Truck hervor bzw. wieder dahinter zurück; mit einer Tiefenkarte verschwinden sie hinter Parkbänken, Ladenecken, Stufen, Laternen und Bäumen, statt davor zu laufen. Ein Hund schaut hinter der Parkbank nur mit dem Kopf hervor, eine Katze huscht hinter der Eierladen-Stufe durch. Vögel sitzen jetzt auch in der Stadt auf Dachfirsten, Laternen und dem Arena-Rand und fliegen hinter Häusern und Bäumen vorbei.<span class="tentative">provisorisch</span></li>
@@ -3042,10 +2595,10 @@ function buildPreviewHtml() {
               <p class="pet__caption">Idle-Animation</p>
             </div>
             <div class="pet__gear" id="pet-gear">
-              <h3 class="pet__sub">Ausrüstung <span class="pet__gear-hint">Ziehen oder antippen</span></h3>
-              <div class="gear-slots" id="pet-gear-slots" aria-label="Vier Ausrüstungsplätze: Kopf, Rücken, Körper, Füße"></div>
+              <h3 class="pet__sub">Ausrüstung <span class="pet__gear-hint">Artikel aufs Tier ziehen · antippen legt an</span></h3>
+              <div class="gear-slots" id="pet-gear-slots" aria-label="Vier Ausrüstungsplätze – Artikel aufs Tier ziehen"></div>
               <h3 class="pet__sub">Inventar <span class="pet__gear-count" id="pet-gear-count"></span></h3>
-              <div class="gear-inv" id="pet-gear-inv" aria-label="Inventar für dieses Tier"></div>
+              <div class="gear-inv" id="pet-gear-inv" aria-label="Inventar aller Ausrüstungsartikel"></div>
             </div>
           </div>
           <div class="pet__info">
@@ -3151,7 +2704,7 @@ function buildPreviewHtml() {
           </section>
           <section class="house-card house-card--inv">
             <h3 class="house-sec">Inventar <span class="house-count" id="house-inv-count"></span></h3>
-            <p class="house-note">Ausrüstung für deine Tiere: Hüte, Sattelgeschirre, Gürtel und Schuhe. Anlegen kannst du sie im Tier-Fenster.</p>
+            <p class="house-note">Ausrüstung für deine Tiere: 50 Artikel für alle Tiere – vom Regenschirm über Sonnenbrille und Rose bis zu Hüten, Umhängen und Flügeln. Anlegen und frei platzieren kannst du sie im Tier-Fenster.</p>
             <div class="house-inv" id="house-inventory" aria-label="Inventar der Tier-Ausrüstung"></div>
           </section>
         </div>
@@ -3385,7 +2938,12 @@ writeFileSync(resolve(root, "assets/pixel/pen-back.png"), makePenBack().toPNG())
 writeFileSync(resolve(root, "assets/pixel/pen-front.png"), makePenFront().toPNG());
 writeFileSync(resolve(root, "assets/pixel/mailbox.png"), makeMailbox().toPNG());
 writeFileSync(resolve(root, "assets/pixel/icon-hares-hint.png"), makeHareHintIcon().toPNG());
-for (const kind of ["hat", "belt", "saddle", "shoes"]) writeFileSync(resolve(root, `assets/pixel/icon-gear-${kind}.png`), makeGearSlotIcon(kind).toPNG());
+// Runde 37: Ausrüstungs-Sheet, Artikel-Icons (2x) und graues Plus für leere Felder
+writeFileSync(resolve(root, "assets/pixel/equipment.png"), EQUIP_SHEET.toPNG());
+for (const item of CITY_GEAR) {
+  writeFileSync(resolve(root, `assets/pixel/equip-${item.id}.png`), EQUIP_SPRITES[item.id].scaled(2).toPNG());
+}
+writeFileSync(resolve(root, "assets/pixel/icon-gear-plus.png"), makePlusSlotIcon().toPNG());
 writeFileSync(resolve(root, "assets/pixel/puddle.png"), makePuddle().toPNG());
 // Runde 16: Gras, Deko-Kiste und Farm-Dekorationen
 writeFileSync(resolve(root, "assets/pixel/grass.png"), makeGrassSheet().toPNG());
@@ -3482,6 +3040,7 @@ const manifest = {
       block: { src: "chopping-block.png", x: 301, y: 256, w: 42, h: 18, baseY: 274 },
       log: { src: "work-log.png", w: 28, h: 10 },
     },
+    equipment: { sheet: "equipment.png" },
     work: {
       maxPerStation: 2,
       stations: [

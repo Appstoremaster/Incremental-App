@@ -46,6 +46,8 @@
   const petGearSlotsEl = document.getElementById("pet-gear-slots");
   const petGearInvEl = document.getElementById("pet-gear-inv");
   const petGearCountEl = document.getElementById("pet-gear-count");
+  const petGearHintEl = document.querySelector("#pet-gear .pet__gear-hint");
+  const PET_ART_PAD = 6, PET_ART_TOP = 4, PET_ART_S = 4;
   // Runde 31: Haus-Menü
   const houseModal = document.getElementById("house-modal");
   const housePlayerInput = document.getElementById("house-player-name");
@@ -300,8 +302,13 @@
   let hareDelivered = 0; // wie viele Hasen-Edelsteine im aktuellen Besuch schon angekommen sind
   const owned = { skins: [], gear: [], decos: [], eggs: [] };
   // Runde 16: Ausrüstung (Sattel/Geschirr/Schuhe), bewegliche Gebäude, Gras, Deko
-  const gearEquipped = {}; // Runde 31: animalId -> { hat: id, saddle: id, belt: id, shoes: id }
+  // Runde 37: animalId -> [{ id, x, y }, ...] – höchstens vier frei platzierte Artikel
+  const gearEquipped = {};
   let dragGearId = null;
+  let equipSheetImg = null; // Sprite-Sheet aller Artikel (equipment.png)
+  let placeDrag = null; // Pointer-Zug eines angelegten Artikels auf der Pet-Vorschau
+  let gearNotice = "";
+  let gearNoticeTimer = 0;
   const layout = { house: null, shed: null, pen: null, lanterns: [], storage: null, incubator: null }; // Runde 20: Laternen; Runde 21: Lager & Brutkasten
   const staticBlocked = [];
   let groundCanvas = null;
@@ -1660,10 +1667,11 @@
     }
     // Runde 16: ausgerüstete Teile verbessern und verschlechtern Werte
     for (const g of equippedGearList(id)) {
-      for (const key of Object.keys(g.fx || {})) {
+      const fx = (g.def && g.def.fx) || g.fx || {};
+      for (const key of Object.keys(fx)) {
         const def = STAT_BY_KEY[key];
         if (!def) continue;
-        out[key] = Math.max(def.min, Math.min(def.max, Math.round(out[key] + g.fx[key])));
+        out[key] = Math.max(def.min, Math.min(def.max, Math.round(out[key] + fx[key])));
       }
     }
     return out;
@@ -2618,23 +2626,21 @@
     return null;
   }
 
-  /* ---------- Runde 16: Ausrüstung (Sattel, Geschirr, Schuhe) ---------- */
+  /* ---------- Runde 37: freie Ausrüstung – Artikel für alle Tiere, höchstens vier, frei platzierbar ---------- */
   function gearDef(id) {
     return cityCatalogue().gear.find((g) => g.id === id) || null;
   }
 
-  function gearInSlot(animalId, slot) {
-    const eq = gearEquipped[animalId];
-    const id = eq ? eq[slot] || (slot === "belt" ? eq.harness : null) : null;
-    const def = id ? gearDef(id) : null;
-    return def && def.animal === animalId ? def : null;
-  }
-
+  // Liste der angelegten Artikel eines Tieres (mit Definition und lokaler Position x/y)
   function equippedGear(animalId) {
+    const list = gearEquipped[animalId];
+    if (!Array.isArray(list)) return [];
     const out = [];
-    for (const slot of ["belt", "saddle", "shoes", "hat"]) {
-      const def = gearInSlot(animalId, slot);
-      if (def) out.push(def);
+    for (const entry of list) {
+      if (!entry || !entry.id) continue;
+      const def = gearDef(entry.id);
+      if (!def) continue;
+      out.push({ id: entry.id, x: Number(entry.x) || 0, y: Number(entry.y) || 0, def, name: def.name, fx: def.fx });
     }
     return out;
   }
@@ -2643,15 +2649,86 @@
     return equippedGear(animalId);
   }
 
-  function equipGear(id, on) {
+  // Standardflächen pro Tier (alte Hut-/Rückenflächen als Anhalt) für das Anlegen per Klick
+  const GEAR_HOME_RECTS = {
+    cow:     { head: { x: 6, y: -38, w: 14, h: 5 }, body: { x: -10, y: -33, w: 18, h: 6 } },
+    cat:     { head: { x: -1, y: -31, w: 9, h: 4 }, body: { x: -4, y: -26, w: 12, h: 5 } },
+    dog:     { head: { x: 1, y: -33, w: 10, h: 4 }, body: { x: -8, y: -28, w: 15, h: 5 } },
+    chicken: { head: { x: -1, y: -27, w: 8, h: 3 }, body: { x: -4, y: -20, w: 9, h: 4 } },
+    sheep:   { head: { x: 3, y: -32, w: 10, h: 4 }, body: { x: -7, y: -25, w: 13, h: 4 } },
+    pig:     { head: { x: 4, y: -30, w: 10, h: 4 }, body: { x: -8, y: -23, w: 14, h: 4 } },
+    alpaca:  { head: { x: 3, y: -43, w: 9, h: 4 }, body: { x: -12, y: -29, w: 13, h: 6 } },
+    peacock: { head: { x: 2, y: -45, w: 8, h: 4 }, body: { x: -7, y: -30, w: 12, h: 5 } },
+    horse:   { head: { x: 9, y: -47, w: 11, h: 5 }, body: { x: -13, y: -35, w: 17, h: 5 } },
+    mosscow: { head: { x: 8, y: -44, w: 14, h: 5 }, body: { x: -12, y: -36, w: 20, h: 6 } },
+    tiger:   { head: { x: 11, y: -39, w: 12, h: 5 }, body: { x: -9, y: -34, w: 17, h: 6 } },
+    goat:    { head: { x: 4, y: -36, w: 10, h: 4 }, body: { x: -9, y: -31, w: 15, h: 5 } },
+  };
+
+  function clampGearPos(animalId, def, x, y) {
+    const meta = metaOf(animalId);
+    const fw = (meta && meta.frameW) || 64;
+    const fh = (meta && meta.frameH) || 48;
+    const w = (def && def.w) || 12;
+    const minX = -fw - 16;
+    const maxX = fw + 16 - w;
+    const minY = -fh - 36;
+    const maxY = 16;
+    return {
+      x: Math.round(clampNum(x, minX, Math.max(minX, maxX))),
+      y: Math.round(clampNum(y, minY, maxY)),
+    };
+  }
+
+  function defaultGearPos(animalId, def) {
+    const rects = GEAR_HOME_RECTS[animalId] || { head: { x: 0, y: -32, w: 10, h: 6 }, body: { x: -8, y: -26, w: 14, h: 6 } };
+    const home = def.home || "head";
+    let r;
+    if (home === "body") r = rects.body;
+    else if (home === "head") r = rects.head;
+    else if (home === "face") r = { x: rects.head.x + Math.round(rects.head.w / 2) - 4, y: rects.head.y + rects.head.h + 1, w: 8, h: 6 };
+    else r = { x: rects.head.x + rects.head.w - 1, y: rects.head.y + rects.head.h + 3, w: 8, h: 8 };
+    const x = Math.round(r.x + r.w / 2 - (def.w || 12) / 2);
+    const y = Math.round(r.y + r.h / 2 - (def.h || 12) / 2);
+    return clampGearPos(animalId, def, x, y);
+  }
+
+  // Runde 37: Artikel anlegen/ablegen; ohne Tier-ID gilt das offene Tier-Fenster
+  function equipGear(id, on, animalId) {
+    const target = animalId || currentPetId;
     const def = gearDef(id);
-    if (!def || !owned.gear.includes(id)) return false;
-    if (!["hat", "saddle", "belt", "shoes"].includes(def.slot)) return false;
-    const animalId = def.animal;
-    gearEquipped[animalId] = gearEquipped[animalId] || {};
-    const cur = gearEquipped[animalId][def.slot];
-    if (on === false || cur === id) gearEquipped[animalId][def.slot] = null;
-    else gearEquipped[animalId][def.slot] = id;
+    if (!def || !target || !metaOf(target) || !owned.gear.includes(id)) return false;
+    const list = gearEquipped[target] || (gearEquipped[target] = []);
+    if (on === false) {
+      const i = list.findIndex((e) => e && e.id === id);
+      if (i < 0) return false;
+      list.splice(i, 1);
+      return true;
+    }
+    if (list.some((e) => e && e.id === id)) return true;
+    if (list.length >= 4) return false;
+    const pos = defaultGearPos(target, def);
+    list.push({ id, x: pos.x, y: pos.y });
+    return true;
+  }
+
+  // Runde 37: angelegten Artikel auf dem Tier verschieben (cx/cy = Mitte in lokalen Pixeln)
+  function moveGearOnAnimal(animalId, id, cx, cy) {
+    const def = gearDef(id);
+    const list = gearEquipped[animalId];
+    if (!def || !Array.isArray(list)) return false;
+    const entry = list.find((e) => e && e.id === id);
+    if (!entry) return false;
+    const pos = clampGearPos(animalId, def, cx - (def.w || 12) / 2, cy - (def.h || 12) / 2);
+    entry.x = pos.x;
+    entry.y = pos.y;
+    return true;
+  }
+
+  function removeGearAt(animalId, index) {
+    const list = gearEquipped[animalId];
+    if (!Array.isArray(list) || index < 0 || index >= list.length) return false;
+    list.splice(index, 1);
     return true;
   }
 
@@ -2666,145 +2743,24 @@
     return parts.join(", ");
   }
 
-  // Runde 31: Positionen relativ zur Standachse – hat = Hut (Kopf), saddle = Sattelgeschirr (Rücken),
-  // b = Gürtel (Körper, früher h), s = Schuhe (Füße)
-  const GEAR_POS = {
-    cow: {
-      hat: { x: 6, y: -38, w: 14, h: 5 },
-      saddle: { x: -10, y: -33, w: 18, h: 6 },
-      b: { x: -12, y: -29, w: 24, h: 4, drop: 9 },
-      s: { xs: [-12, 1], y: -2, w: 5 },
-    },
-    cat: {
-      hat: { x: -1, y: -31, w: 9, h: 4 },
-      saddle: { x: -4, y: -26, w: 12, h: 5 },
-      b: { x: -6, y: -22, w: 16, h: 3, drop: 6 },
-      s: { xs: [-6, 11], y: -1, w: 4 },
-    },
-    dog: {
-      hat: { x: 1, y: -33, w: 10, h: 4 },
-      saddle: { x: -8, y: -28, w: 15, h: 5 },
-      b: { x: -11, y: -24, w: 20, h: 3, drop: 7 },
-      s: { xs: [-14, 2], y: -1, w: 5 },
-    },
-    chicken: {
-      hat: { x: -1, y: -27, w: 8, h: 3 },
-      saddle: { x: -4, y: -20, w: 9, h: 4 },
-      b: { x: -6, y: -16, w: 12, h: 2, drop: 4 },
-      s: { xs: [-4, 2], y: -1, w: 4 },
-    },
-    sheep: {
-      hat: { x: 3, y: -32, w: 10, h: 4 },
-      saddle: { x: -7, y: -25, w: 13, h: 4 },
-      b: { x: -9, y: -21, w: 16, h: 3, drop: 5 },
-      s: { xs: [-11, 7], y: -2, w: 5 },
-    },
-    pig: {
-      hat: { x: 4, y: -30, w: 10, h: 4 },
-      saddle: { x: -8, y: -23, w: 14, h: 4 },
-      b: { x: -11, y: -19, w: 18, h: 3, drop: 5 },
-      s: { xs: [-13, 3], y: -2, w: 5 },
-    },
-    alpaca: {
-      hat: { x: 3, y: -43, w: 9, h: 4 },
-      saddle: { x: -12, y: -29, w: 13, h: 6 },
-      b: { x: -14, y: -25, w: 17, h: 3, drop: 8 },
-      s: { xs: [-8, 1], y: -2, w: 5 },
-    },
-    peacock: {
-      hat: { x: 2, y: -45, w: 8, h: 4 },
-      saddle: { x: -7, y: -30, w: 12, h: 5 },
-      b: { x: -9, y: -26, w: 16, h: 3, drop: 6 },
-      s: { xs: [-3, 3], y: -1, w: 4 },
-    },
-    horse: {
-      hat: { x: 9, y: -47, w: 11, h: 5 },
-      saddle: { x: -13, y: -35, w: 17, h: 5 },
-      b: { x: -16, y: -28, w: 24, h: 4, drop: 9 },
-      s: { xs: [-19, 2], y: -2, w: 6 },
-    },
-    mosscow: {
-      hat: { x: 8, y: -44, w: 14, h: 5 },
-      saddle: { x: -12, y: -36, w: 20, h: 6 },
-      b: { x: -15, y: -31, w: 25, h: 4, drop: 9 },
-      s: { xs: [-19, 3], y: -2, w: 6 },
-    },
-    tiger: {
-      hat: { x: 11, y: -39, w: 12, h: 5 },
-      saddle: { x: -9, y: -34, w: 17, h: 6 },
-      b: { x: -12, y: -29, w: 22, h: 4, drop: 9 },
-      s: { xs: [-18, 1], y: -2, w: 6 },
-    },
-    goat: {
-      hat: { x: 4, y: -36, w: 10, h: 4 },
-      saddle: { x: -9, y: -31, w: 15, h: 5 },
-      b: { x: -12, y: -27, w: 20, h: 4, drop: 8 },
-      s: { xs: [-13, 2], y: -2, w: 5 },
-    },
-  };
-
-  // malt die ausgerüsteten Teile eines Tieres; (ax, ay) ist die Standachse, dir spiegelt wie drawFrame
+  // malt die angelegten Artikel als Sprite-Ausschnitte aus equipment.png an ihre freie Position
   function drawGearAt(c, id, list, ax, ay, dir, sc) {
     if (!c || !list || !list.length) return;
-    const pos = GEAR_POS[id] || {};
     c.save();
     c.imageSmoothingEnabled = false;
     c.translate(Math.round(ax * sc), Math.round(ay * sc));
     if (dir < 0) c.scale(-1, 1);
-    const px = (lx, ly, lw, lh, col) => {
-      c.fillStyle = col;
-      c.fillRect(Math.round(lx * sc), Math.round(ly * sc), Math.max(1, Math.round(lw * sc)), Math.max(1, Math.round(lh * sc)));
-    };
     for (const g of list) {
       if (!g) continue;
-      const col = g.col || {};
-      if (g.slot === "saddle") {
-        const p = pos.saddle || { x: -8, y: -33, w: 16, h: 5 };
-        px(p.x + 1, p.y, p.w - 2, p.h, col.a);
-        px(p.x + 1, p.y + 1, p.w - 2, 2, "rgba(255,255,255,0.18)");
-        px(p.x + 1, p.y + p.h, p.w - 2, 2, col.a);
-        px(p.x, p.y + 1, 1, p.h, col.a);
-        px(p.x + p.w - 1, p.y + 1, 1, p.h, col.a);
-        px(p.x + 1, p.y + p.h + 1, p.w - 2, 1, col.b);
-        px(p.x, p.y + p.h, 1, 2, col.b);
-        px(p.x + p.w - 1, p.y + p.h, 1, 2, col.b);
-        px(p.x + 2, p.y - 2, p.w - 4, 3, col.c);
-        px(p.x + 3, p.y - 1, p.w - 6, 1, "rgba(255,255,255,0.22)");
-        px(p.x + p.w - 3, p.y - 3, 2, 2, col.b);
-        px(p.x + 2, p.y - 3, 2, 1, col.b);
-        px(p.x + 4, p.y + p.h + 2, 1, 3, col.c);
-        px(p.x + 3, p.y + p.h + 4, 3, 1, col.b);
-      } else if (g.slot === "hat") {
-        // Hut: Krone auf dem Kopf, Krempe sitzt auf
-        const h = pos.hat || { x: -1, y: -30, w: 10, h: 4 };
-        const cw = Math.max(4, Math.round(h.w * 0.66));
-        const cx0 = h.x + Math.round((h.w - cw) / 2);
-        px(cx0, h.y, cw, h.h, col.a);
-        px(cx0, h.y, cw, 1, col.b);
-        px(cx0 + cw - 1, h.y, 1, h.h, "rgba(0,0,0,0.24)");
-        px(cx0 + 1, h.y + 1, cw - 2, 1, "rgba(255,255,255,0.20)");
-        px(cx0 + Math.round(cw / 2) - 1, h.y, 2, 1, col.b);
-        px(h.x, h.y + h.h - 1, h.w, 2, col.c);
-        px(h.x, h.y + h.h + 1, h.w - 2, 1, "rgba(0,0,0,0.20)");
-        px(h.x + 1, h.y + h.h, h.w - 2, 1, "rgba(255,255,255,0.16)");
-      } else if (g.slot === "belt" || g.slot === "harness") {
-        const h = pos.b || pos.h || { x: -8, y: -24, w: 16, h: 3, drop: 6 };
-        px(h.x, h.y, h.w, h.h, col.a);
-        px(h.x, h.y, h.w, 1, col.b);
-        px(h.x, h.y + h.h - 1, h.w, 1, "rgba(0,0,0,0.28)");
-        px(h.x + h.w - 3, h.y + h.h, 2, h.drop, col.a);
-        px(h.x + h.w - 3, h.y + h.h, 1, h.drop, col.b);
-        px(h.x + Math.round(h.w / 2) - 1, h.y, 2, 2, col.c);
-        px(h.x + Math.round(h.w / 2) - 1, h.y, 1, 1, "rgba(255,255,255,0.55)");
-      } else if (g.slot === "shoes") {
-        const s = pos.s || { xs: [-6, 4], y: -2, w: 5 };
-        const w = s.w || 5;
-        for (const x of s.xs) {
-          px(x, s.y - 3, w, 4, col.a);
-          px(x, s.y - 3, w, 1, col.b);
-          px(x, s.y, w, 1, col.c);
-          px(x + w - 1, s.y - 2, 1, 2, col.c);
-        }
+      const def = g.def || gearDef(g.id);
+      if (!def) continue;
+      const ex = Number(g.x) || 0, ey = Number(g.y) || 0;
+      if (equipSheetImg && Number.isFinite(def.sx)) {
+        c.drawImage(equipSheetImg, def.sx, def.sy, def.w, def.h, Math.round(ex * sc), Math.round(ey * sc), Math.round(def.w * sc), Math.round(def.h * sc));
+      } else {
+        // Rückfall, falls das Sheet (noch) fehlt: kleiner neutraler Block
+        c.fillStyle = "#b9aa8c";
+        c.fillRect(Math.round(ex * sc), Math.round(ey * sc), Math.round((def.w || 10) * sc), Math.round((def.h || 10) * sc));
       }
     }
     c.restore();
@@ -2944,7 +2900,7 @@
       meta,
       img: (opts && opts.img) || animalSheet(meta.id),
       clip: meta.idle,
-      gear: (opts && opts.gear) || (opts && opts.saddle ? [opts.saddle] : null),
+      gear: (opts && opts.gear) || null,
     };
     cityCards.push(card);
     drawCityCard(card);
@@ -3075,17 +3031,75 @@
 
   const CITY_SHOP_TEXT = {
     shop: "Skins für deine Tiere und Deko für den Hof – bezahlt wird mit Edelsteinen.",
-    saddler: "Hüte, Sattelgeschirre, Gürtel und Schuhe für deine Tiere. Jedes Teil verbessert etwas und hat einen Haken – bezahlt wird mit Edelsteinen.",
+    saddler: "Regenschirm, Hüte, Umhänge, Rose, Brillen, Telefon und viele weitere Artikel für alle Tiere. Jeder Artikel verändert die Werte und lässt sich im Tier-Fenster frei auf dem Tier platzieren – bezahlt wird mit Edelsteinen.",
     eggs: "Eier für deinen Korb und den Brutkasten – bezahlt wird mit Edelsteinen.",
   };
 
   const GEAR_STAT_WORD = { attack: "Angriff", defense: "Verteidigung", health: "Leben", speed: "Tempo", stamina: "Ausdauer" };
-  const GEAR_SLOT_WORD = { hat: "Hut", saddle: "Sattelgeschirr", belt: "Gürtel", shoes: "Schuhe" };
+
+  function renderGearShop(items) {
+    const ul = el("ul", "city-items gear-shop");
+    for (const item of items) {
+      const isOwned = owned.gear.includes(item.id);
+      const li = el("li", "city-item city-item--gear" + (isOwned ? " is-owned" : ""));
+      li.dataset.item = item.id;
+      li.dataset.kind = "gear";
+      li.dataset.price = String(item.price);
+      const art = el("div", "city-item__art city-item__art--gear");
+      const im = document.createElement("img");
+      im.className = "gear-icon gear-icon--big";
+      im.src = BASE + item.icon;
+      im.alt = "";
+      im.width = 42;
+      im.height = 42;
+      im.draggable = false;
+      art.append(im);
+      const text = el("div", "city-item__text");
+      text.append(el("span", "city-item__name", item.name), el("span", "city-item__desc", item.desc));
+      text.append(el("span", "city-item__for", (item.style ? "Stil: " + item.style + " · " : "") + "für alle Tiere"));
+      const fxEl = el("span", "gear-fx");
+      for (const def of STAT_DEFS) {
+        const v = item.fx && item.fx[def.key];
+        if (!v) continue;
+        fxEl.append(el("b", "gear-fx__t " + (v > 0 ? "gear-fx__plus" : "gear-fx__minus"), (v > 0 ? "+" : "−") + Math.abs(v) + " " + (GEAR_STAT_WORD[def.key] || def.label)));
+      }
+      text.append(fxEl);
+      const price = el("span", "city-item__price");
+      const gem = document.createElement("img");
+      gem.src = BASE + "icon-gem-rubin.png";
+      gem.alt = "";
+      gem.width = 16;
+      gem.height = 16;
+      price.append(gem, el("b", null, String(item.price)), el("span", null, item.price === 1 ? "Edelstein" : "Edelsteine"));
+      const btn = el("button", "city-buy");
+      btn.type = "button";
+      if (isOwned) {
+        btn.textContent = "Im Besitz ✓";
+        btn.disabled = true;
+        btn.classList.add("city-buy--owned");
+      } else if (gemsWallet < item.price) {
+        btn.textContent = "Zu wenig Edelsteine";
+        btn.disabled = true;
+      } else {
+        btn.textContent = "Kaufen";
+        btn.dataset.buy = "1";
+        btn.addEventListener("click", () => buyCityItem("gear", item.id));
+      }
+      li.append(art, text, price, btn);
+      ul.append(li);
+    }
+    cityBody.append(ul);
+    cityBody.append(el("p", "city-note", "Gekaufte Artikel liegen in deiner Ausrüstungs-Kiste. Im Tier-Fenster ziehst du sie auf das Tier und bestimmst so den Platz – höchstens vier Artikel pro Tier."));
+  }
 
   function renderShop(kind, place) {
     if (cityHint) cityHint.textContent = CITY_SHOP_TEXT[place] || "";
     const cat = cityCatalogue();
-    const items = kind === "gear" ? cat.gear : cat[kind] || [];
+    if (kind === "gear") {
+      renderGearShop(cat.gear || []);
+      return;
+    }
+    const items = cat[kind] || [];
     const ul = el("ul", "city-items");
     for (const item of items) {
       const isOwned = owned[kind].includes(item.id);
@@ -3093,7 +3107,6 @@
       li.dataset.item = item.id;
       li.dataset.kind = kind;
       li.dataset.price = String(item.price);
-      if (kind === "gear") { li.dataset.slot = item.slot; li.dataset.animal = item.animal; }
       const art = el("div", "city-item__art");
       if (kind === "eggs") {
         const im = document.createElement("img");
@@ -3106,26 +3119,12 @@
         const cv = document.createElement("canvas");
         art.append(cv);
         const meta = metaOf(item.animal);
-        if (meta) {
-          if (kind === "skins") makeCityCard(cv, meta, { img: tintedSheet(item.animal, item) });
-          else makeCityCard(cv, meta, { gear: [item] });
-        }
+        if (meta) makeCityCard(cv, meta, { img: tintedSheet(item.animal, item) });
       }
       const text = el("div", "city-item__text");
       text.append(el("span", "city-item__name", item.name), el("span", "city-item__desc", item.desc));
       const meta = item.animal ? metaOf(item.animal) : null;
-      if (kind === "gear" && meta) {
-        text.append(el("span", "city-item__for", "Für: " + meta.name + " · " + (GEAR_SLOT_WORD[item.slot] || item.slot)));
-        const fxEl = el("span", "gear-fx");
-        for (const def of STAT_DEFS) {
-          const v = item.fx && item.fx[def.key];
-          if (!v) continue;
-          fxEl.append(el("b", "gear-fx__t " + (v > 0 ? "gear-fx__plus" : "gear-fx__minus"), (v > 0 ? "+" : "−") + Math.abs(v) + " " + (GEAR_STAT_WORD[def.key] || def.label)));
-        }
-        text.append(fxEl);
-      } else {
-        text.append(el("span", "city-item__for", kind === "eggs" ? "Für deinen Eierkorb" : meta ? meta.role : ""));
-      }
+      text.append(el("span", "city-item__for", kind === "eggs" ? "Für deinen Eierkorb" : meta ? meta.role : ""));
       const price = el("span", "city-item__price");
       const gem = document.createElement("img");
       gem.src = BASE + "icon-gem-rubin.png";
@@ -3135,42 +3134,7 @@
       price.append(gem, el("b", null, String(item.price)), el("span", null, item.price === 1 ? "Edelstein" : "Edelsteine"));
       const btn = el("button", "city-buy");
       btn.type = "button";
-      if (kind === "gear") {
-        const inSlot = gearInSlot(item.animal, item.slot);
-        const equipped = !!inSlot && inSlot.id === item.id;
-        li.classList.toggle("is-equipped", equipped);
-        if (equipped) {
-          li.classList.add("is-owned");
-          btn.textContent = "Ablegen";
-          btn.classList.add("city-buy--owned");
-          btn.dataset.unequip = "1";
-          btn.title = "Ablegen – die Werte gehen auf die Grundwerte zurück";
-          btn.addEventListener("click", () => {
-            equipGear(item.id, false);
-            setCityNote(item.name + " abgelegt.");
-            renderCityPlace();
-            redrawNow();
-          });
-        } else if (isOwned) {
-          li.classList.add("is-owned");
-          btn.textContent = "Anlegen";
-          btn.dataset.equip = "1";
-          btn.title = "Anlegen – ersetzt das Teil im selben Platz";
-          btn.addEventListener("click", () => {
-            equipGear(item.id, true);
-            setCityNote(item.name + " angelegt: " + gearFxText(item.fx) + ".");
-            renderCityPlace();
-            redrawNow();
-          });
-        } else if (gemsWallet < item.price) {
-          btn.textContent = "Zu wenig Edelsteine";
-          btn.disabled = true;
-        } else {
-          btn.textContent = "Kaufen";
-          btn.dataset.buy = "1";
-          btn.addEventListener("click", () => buyCityItem(kind, item.id));
-        }
-      } else if (isOwned) {
+      if (isOwned) {
         btn.textContent = kind === "eggs" ? "Im Korb ✓" : "Angelegt ✓";
         btn.disabled = true;
         btn.classList.add("city-buy--owned");
@@ -3504,9 +3468,7 @@
       const meta = metaOf(item.animal);
       extra = meta ? " " + meta.name + " trägt jetzt den neuen Skin." : "";
     } else if (kind === "gear") {
-      equipGear(id, true);
-      const meta = metaOf(item.animal);
-      extra = " " + (meta ? meta.name : "Das Tier") + " legt es an: " + gearFxText(item.fx) + ". Im Sattler kannst du es wieder ablegen.";
+      extra = " Es liegt jetzt in deiner Ausrüstungs-Kiste. Im Tier-Fenster ziehst du es auf ein Tier (" + gearFxText(item.fx) + ").";
     } else if (kind === "decos") {
       extra = " Es liegt jetzt in der Deko-Kiste auf dem Hof.";
     }
@@ -7445,7 +7407,7 @@
       title: "Mooswinkel Magazin", sub: "Winter · Ausgabe 24", sign: "Deine Mooswinkel-Redaktion",
       body: [
         "Titelthema: Der Winter auf dem Hof. Schnee liegt auf den Dächern, die Wege führen in weiten Bögen am Haus vorbei, und die Pfützen halten auf der Wiese mal hier, mal dort ein Nickerchen.",
-        "Im Heft: ein Rundgang durch Moosstadt mit Rathaus, Arena, Laden, Sattler und Eierladen. Dazu eine Doppelseite über die zwölf Hoftiere – von der Kuh bis zum Tiger und der neuen Ziege mit dem roten Halsband.",
+        "Im Heft: ein Rundgang durch Moosstadt mit Rathaus, Arena, Laden, Ausstatter und Eierladen. Dazu eine Doppelseite über die zwölf Hoftiere – von der Kuh bis zum Tiger und der neuen Ziege mit dem roten Halsband.",
         "Zum Schluss ein kleines Rätsel: Drei Hasen, ein Herz und eine Sanduhr warten auf der Wiese. Wer zuerst zweimal antippt, bekommt sechs Edelsteine und darf sich über den nächsten Besuch freuen.",
       ],
     },
@@ -8991,7 +8953,7 @@
     if (!currentPetId) return;
     const meta = metaOf(currentPetId);
     const img = animalSheet(currentPetId);
-    const fw = meta.frameW, fh = meta.frameH, pad = 6, top = 4, S = 4;
+    const fw = meta.frameW, fh = meta.frameH, pad = PET_ART_PAD, top = PET_ART_TOP, S = PET_ART_S;
     const c = petCanvas.getContext("2d");
     c.imageSmoothingEnabled = false;
     c.clearRect(0, 0, petCanvas.width, petCanvas.height);
@@ -9043,37 +9005,209 @@
     petPets.textContent = n === 0 ? "Noch nicht gestreichelt." : n === 1 ? "1× gestreichelt." : n + "× gestreichelt.";
   }
 
-  // Runde 31: vier Ausrüstungsplätze (Kopf, Rücken, Körper, Füße) + scrollbares Inventar im Tier-Fenster
+  // Runde 37: vier freie Ausrüstungsplätze (Plus statt Symbol), globale Artikelliste, Ziehen aufs Tier
+  function updateGearHint() {
+    if (!petGearHintEl) return;
+    petGearHintEl.textContent = gearNotice || "Artikel aufs Tier ziehen · höchstens 4 · antippen legt an";
+  }
+
+  function setGearNotice(text) {
+    gearNotice = text || "";
+    if (gearNoticeTimer) {
+      window.clearTimeout(gearNoticeTimer);
+      gearNoticeTimer = 0;
+    }
+    updateGearHint();
+    if (gearNotice) {
+      gearNoticeTimer = window.setTimeout(() => {
+        gearNotice = "";
+        gearNoticeTimer = 0;
+        updateGearHint();
+      }, 2600);
+    }
+  }
+
+  // Koordinaten eines Zeigerereignisses in lokale Scene-Pixel der Tier-Vorschau umrechnen
+  function petCanvasLocal(ev, meta) {
+    const r = petCanvas.getBoundingClientRect();
+    const sx = petCanvas.width / Math.max(1, r.width);
+    const sy = petCanvas.height / Math.max(1, r.height);
+    const px = (ev.clientX - r.left) * sx;
+    const py = (ev.clientY - r.top) * sy;
+    return {
+      x: px / PET_ART_S - PET_ART_PAD - meta.axisX,
+      y: py / PET_ART_S - PET_ART_TOP - meta.footY,
+    };
+  }
+
+  // oberster angelegter Artikel unter einem lokalen Punkt (mit 2 px Greifrand)
+  function petGearHit(lx, ly) {
+    const list = gearEquipped[currentPetId];
+    if (!Array.isArray(list)) return null;
+    for (let i = list.length - 1; i >= 0; i--) {
+      const e = list[i];
+      const def = e ? gearDef(e.id) : null;
+      if (!def) continue;
+      if (lx >= e.x - 2 && lx <= e.x + def.w + 2 && ly >= e.y - 2 && ly <= e.y + def.h + 2) return e;
+    }
+    return null;
+  }
+
+  function dropGearOnAnimalAt(id, localX, localY) {
+    if (!currentPetId) return false;
+    const def = gearDef(id);
+    if (!def || !owned.gear.includes(id) || !metaOf(currentPetId)) return false;
+    const list = gearEquipped[currentPetId] || (gearEquipped[currentPetId] = []);
+    if (list.some((e) => e && e.id === id)) {
+      setGearNotice(def.name + " ist bei diesem Tier schon angelegt.");
+      if (petOpen) renderPetGear();
+      return false;
+    }
+    if (list.length >= 4) {
+      setGearNotice("Alle vier Plätze sind belegt – erst einen Artikel ablegen.");
+      if (petOpen) renderPetGear();
+      return false;
+    }
+    const pos = clampGearPos(currentPetId, def, localX - (def.w || 12) / 2, localY - (def.h || 12) / 2);
+    list.push({ id, x: pos.x, y: pos.y });
+    setGearNotice(def.name + " angelegt: " + gearFxText(def.fx) + ".");
+    refreshGearUi();
+    return true;
+  }
+
+  function dropGearFromInventory(id) {
+    if (!currentPetId) return false;
+    const def = gearDef(id);
+    if (!def || !owned.gear.includes(id)) return false;
+    const list = gearEquipped[currentPetId] || (gearEquipped[currentPetId] = []);
+    if (list.some((e) => e && e.id === id)) {
+      setGearNotice(def.name + " ist bei diesem Tier schon angelegt.");
+      if (petOpen) renderPetGear();
+      return false;
+    }
+    if (list.length >= 4) {
+      setGearNotice("Alle vier Plätze sind belegt – erst einen Artikel ablegen.");
+      if (petOpen) renderPetGear();
+      return false;
+    }
+    const pos = defaultGearPos(currentPetId, def);
+    list.push({ id, x: pos.x, y: pos.y });
+    setGearNotice(def.name + " angelegt: " + gearFxText(def.fx) + ". Auf dem Tier ziehen verschiebt den Platz.");
+    refreshGearUi();
+    return true;
+  }
+
+  function bindPetGearInputs() {
+    if (!petCanvas) return;
+    petCanvas.addEventListener("pointerdown", (ev) => {
+      if (!petOpen || !currentPetId) return;
+      if (ev.pointerType === "mouse" && ev.button !== 0) return;
+      const meta = metaOf(currentPetId);
+      if (!meta) return;
+      const p = petCanvasLocal(ev, meta);
+      const hit = petGearHit(p.x, p.y);
+      if (!hit) return;
+      ev.preventDefault();
+      placeDrag = { id: hit.id, pointerId: ev.pointerId };
+      petCanvas.classList.add("is-dragging");
+      petCanvas.style.cursor = "grabbing";
+    });
+    petCanvas.addEventListener("pointermove", (ev) => {
+      if (placeDrag || !petOpen || !currentPetId) return;
+      const meta = metaOf(currentPetId);
+      if (!meta) return;
+      const p = petCanvasLocal(ev, meta);
+      petCanvas.style.cursor = petGearHit(p.x, p.y) ? "grab" : "default";
+    });
+    petCanvas.addEventListener("pointerleave", () => {
+      if (!placeDrag) petCanvas.style.cursor = "default";
+    });
+    window.addEventListener("pointermove", (ev) => {
+      if (!placeDrag || ev.pointerId !== placeDrag.pointerId) return;
+      if (!petOpen || !currentPetId) { placeDrag = null; petCanvas.classList.remove("is-dragging"); return; }
+      const meta = metaOf(currentPetId);
+      if (!meta) return;
+      const p = petCanvasLocal(ev, meta);
+      if (moveGearOnAnimal(currentPetId, placeDrag.id, p.x, p.y)) {
+        ev.preventDefault();
+        drawPetCanvas();
+      }
+    });
+    const endDrag = (ev) => {
+      if (!placeDrag) return;
+      if (ev && ev.pointerId != null && ev.pointerId !== placeDrag.pointerId) return;
+      placeDrag = null;
+      petCanvas.classList.remove("is-dragging");
+      petCanvas.style.cursor = "default";
+      drawPetCanvas();
+    };
+    window.addEventListener("pointerup", endDrag);
+    window.addEventListener("pointercancel", endDrag);
+    petCanvas.addEventListener("dragover", (ev) => {
+      if (!petOpen || !currentPetId) return;
+      if (!dragGearId && ev.dataTransfer) {
+        let types = [];
+        try { types = Array.from(ev.dataTransfer.types || []); } catch (err) { types = []; }
+        if (!types.includes("text/plain")) return;
+      }
+      ev.preventDefault();
+      if (ev.dataTransfer) ev.dataTransfer.dropEffect = "move";
+      petCanvas.classList.add("is-drop");
+    });
+    petCanvas.addEventListener("dragleave", () => petCanvas.classList.remove("is-drop"));
+    petCanvas.addEventListener("drop", (ev) => {
+      ev.preventDefault();
+      petCanvas.classList.remove("is-drop");
+      if (!petOpen || !currentPetId) return;
+      let id = dragGearId;
+      if (!id && ev.dataTransfer) {
+        try { id = ev.dataTransfer.getData("text/plain"); } catch (err) { id = ""; }
+      }
+      dragGearId = null;
+      if (!id) return;
+      const meta = metaOf(currentPetId);
+      if (!meta) return;
+      const p = petCanvasLocal(ev, meta);
+      dropGearOnAnimalAt(id, p.x, p.y);
+    });
+  }
+
   function renderPetGear() {
     if (!currentPetId || !petGearSlotsEl) return;
-    const order = { hat: 0, saddle: 1, belt: 2, shoes: 3 };
-    const slots = ["hat", "saddle", "belt", "shoes"];
+    updateGearHint();
+    const list = gearEquipped[currentPetId] || [];
+    petGearSlotsEl.setAttribute("aria-label", "Vier Ausrüstungsplätze – Artikel auf das Tier ziehen");
     petGearSlotsEl.textContent = "";
-    for (const slot of slots) {
-      const def = gearInSlot(currentPetId, slot);
-      const cell = el("div", "gear-slot" + (def ? " is-filled" : ""));
-      cell.dataset.slot = slot;
+    for (let i = 0; i < 4; i++) {
+      const entry = list[i];
+      const def = entry ? gearDef(entry.id) : null;
+      const cell = el("div", "gear-slot" + (def ? " is-filled" : " is-empty"));
+      cell.dataset.slot = String(i);
       cell.tabIndex = 0;
       cell.setAttribute("role", "button");
-      cell.setAttribute("aria-label", (GEAR_SLOT_WORD[slot] || slot) + " (" + (slot === "hat" ? "Kopf" : slot === "saddle" ? "Rücken" : slot === "belt" ? "Körper" : "Füße") + "): " + (def ? def.name + " – antippen zum Ablegen" : "leer – Ausrüstung hierher ziehen"));
+      cell.setAttribute("aria-label", "Ausrüstungsplatz " + (i + 1) + ": " + (def ? def.name + " – antippen zum Ablegen, auf dem Tier ziehen zum Verschieben" : "frei – Artikel aufs Tier ziehen"));
       if (def) {
-        const dot = el("span", "gear-dot");
-        dot.style.background = (def.col && def.col.a) || "#c9b38a";
-        dot.style.borderColor = (def.col && def.col.c) || "#3a2a2c";
-        const nm = el("b", "gear-slot__name", def.name);
-        cell.append(dot, nm, el("span", "gear-slot__kind", (GEAR_SLOT_WORD[slot] || "") + " · " + (slot === "hat" ? "Kopf" : slot === "saddle" ? "Rücken" : slot === "belt" ? "Körper" : "Füße")));
+        const im = document.createElement("img");
+        im.className = "gear-icon";
+        im.src = BASE + def.icon;
+        im.alt = "";
+        im.width = 32;
+        im.height = 32;
+        im.draggable = false;
+        cell.append(im, el("b", "gear-slot__name", def.name), el("span", "gear-slot__kind", gearFxText(def.fx)));
       } else {
         const im = document.createElement("img");
-        im.src = BASE + "icon-gear-" + slot + ".png";
+        im.className = "gear-plus";
+        im.src = BASE + "icon-gear-plus.png";
         im.alt = "";
-        im.width = 30;
-        im.height = 30;
+        im.width = 36;
+        im.height = 36;
         im.draggable = false;
-        cell.append(im, el("span", "gear-slot__kind", (GEAR_SLOT_WORD[slot] || "") + " · " + (slot === "hat" ? "Kopf" : slot === "saddle" ? "Rücken" : slot === "belt" ? "Körper" : "Füße")));
+        cell.append(im, el("span", "gear-slot__kind", "frei"));
       }
       cell.addEventListener("click", () => {
         if (!def) return;
-        equipGear(def.id, false);
+        removeGearAt(currentPetId, i);
         refreshGearUi();
       });
       cell.addEventListener("keydown", (ev) => {
@@ -9092,43 +9226,46 @@
         let id = dragGearId;
         if (!id && ev.dataTransfer) { try { id = ev.dataTransfer.getData("text/plain"); } catch (err) { id = ""; } }
         dragGearId = null;
-        const d = gearDef(id);
-        if (d && d.animal === currentPetId && d.slot === slot) {
-          equipGear(id, true);
-          refreshGearUi();
-        }
+        if (id) dropGearFromInventory(id);
       });
       petGearSlotsEl.append(cell);
     }
     if (!petGearInvEl) return;
+    petGearInvEl.setAttribute("aria-label", "Ausrüstung für deine Tiere");
     petGearInvEl.textContent = "";
-    const items = owned.gear.map(gearDef).filter((d) => d && d.animal === currentPetId);
-    items.sort((a, b) => order[a.slot] - order[b.slot] || a.name.localeCompare(b.name, "de"));
-    if (petGearCountEl) petGearCountEl.textContent = items.length ? items.length + (items.length === 1 ? " Teil" : " Teile") : "leer";
+    const items = owned.gear.map(gearDef).filter(Boolean);
+    items.sort((a, b) => (a.style || "").localeCompare(b.style || "", "de") || a.name.localeCompare(b.name, "de"));
+    if (petGearCountEl) petGearCountEl.textContent = items.length ? items.length + " Artikel" : "leer";
     if (!items.length) {
-      petGearInvEl.append(el("p", "gear-empty", "Noch keine Ausrüstung für dieses Tier. Beim Sattler in Moosstadt bekommst du Hüte, Sattelgeschirre, Gürtel und Schuhe."));
+      petGearInvEl.append(el("p", "gear-empty", "Noch keine Artikel. Beim Ausstatter in Moosstadt kaufst du Regenschirm, Hut, Rose und viele weitere Stücke für alle Tiere."));
       return;
     }
     for (const item of items) {
-      const cur = gearInSlot(currentPetId, item.slot);
-      const equipped = !!cur && cur.id === item.id;
+      const equipped = list.some((e) => e && e.id === item.id);
       const row = el("div", "gear-item" + (equipped ? " is-equipped" : ""));
       row.draggable = true;
       row.dataset.gear = item.id;
-      row.dataset.slot = item.slot;
+      row.dataset.style = item.style || "";
       row.tabIndex = 0;
       row.setAttribute("role", "button");
-      row.setAttribute("aria-label", item.name + " (" + (GEAR_SLOT_WORD[item.slot] || item.slot) + ") – " + (equipped ? "ausgerüstet, antippen zum Ablegen" : "antippen zum Anlegen oder in den Platz ziehen"));
-      const dot = el("span", "gear-dot");
-      dot.style.background = (item.col && item.col.a) || "#c9b38a";
-      dot.style.borderColor = (item.col && item.col.c) || "#3a2a2c";
+      row.setAttribute("aria-label", item.name + (item.style ? " (" + item.style + ")" : "") + " – " + (equipped ? "angelegt, antippen zum Ablegen" : "antippen zum Anlegen oder auf das Tier ziehen") + " · " + gearFxText(item.fx));
+      const im = document.createElement("img");
+      im.className = "gear-icon";
+      im.src = BASE + item.icon;
+      im.alt = "";
+      im.width = 32;
+      im.height = 32;
+      im.draggable = false;
       const txt = el("span", "gear-item__text");
-      txt.append(el("b", "gear-item__name", item.name), el("span", "gear-item__meta", (GEAR_SLOT_WORD[item.slot] || item.slot) + " · " + gearFxText(item.fx)));
-      row.append(dot, txt, el("span", "gear-item__state", equipped ? "dran" : "anlegen"));
+      txt.append(el("b", "gear-item__name", item.name), el("span", "gear-item__meta", (item.style ? item.style + " · " : "") + gearFxText(item.fx)));
+      row.append(im, txt, el("span", "gear-item__state", equipped ? "dran" : "anlegen"));
       const activate = () => {
-        if (equipped) equipGear(item.id, false);
-        else equipGear(item.id, true);
-        refreshGearUi();
+        if (equipped) {
+          equipGear(item.id, false, currentPetId);
+          refreshGearUi();
+        } else {
+          dropGearFromInventory(item.id);
+        }
       };
       row.addEventListener("click", activate);
       row.addEventListener("keydown", (ev) => {
@@ -9146,14 +9283,18 @@
         dragGearId = null;
         row.classList.remove("is-dragging");
         for (const n of petGearSlotsEl.querySelectorAll(".is-over")) n.classList.remove("is-over");
+        petCanvas.classList.remove("is-drop");
       });
       petGearInvEl.append(row);
     }
   }
 
   function refreshGearUi() {
-    if (petOpen) renderPetGear();
-    if (petOpen) drawPetCanvas();
+    if (petOpen) {
+      renderPetGear();
+      renderStats();
+      drawPetCanvas();
+    }
     if (houseOpen) renderHouseMenu();
     if (cityOpen) renderCityPlace();
     redrawNow();
@@ -9170,7 +9311,7 @@
     petNote.textContent = meta.note;
     petName.value = petState.names[currentPetId] || "";
     petName.placeholder = meta.name;
-    const S = 4, pad = 6, top = 4;
+    const S = PET_ART_S, pad = PET_ART_PAD, top = PET_ART_TOP;
     petCanvas.width = (meta.frameW + pad * 2) * S;
     petCanvas.height = (meta.frameH + top * 2) * S;
     petCanvas.style.width = (meta.frameW + pad * 2) * S + "px";
@@ -9246,25 +9387,33 @@
     houseInventoryEl.textContent = "";
     const all = cityCatalogue().gear;
     const items = owned.gear.map(gearDef).filter(Boolean);
-    if (houseInvCountEl) houseInvCountEl.textContent = items.length + " von " + all.length + " Teilen";
+    if (houseInvCountEl) houseInvCountEl.textContent = items.length + " von " + all.length + " Artikeln";
     if (!items.length) {
-      houseInventoryEl.append(el("p", "house-empty", "Noch keine Tier-Ausrüstung. Beim Sattler in Moosstadt gibt es Hüte, Sattelgeschirre, Gürtel und Schuhe für deine Tiere."));
+      houseInventoryEl.append(el("p", "house-empty", "Noch keine Ausrüstung. Beim Ausstatter in Moosstadt gibt es Regenschirm, Hüte, Umhänge, Rose, Telefon und viele weitere Artikel für alle Tiere."));
       return;
     }
-    const slotOrder = { hat: 0, saddle: 1, belt: 2, shoes: 3 };
-    items.sort((a, b) => a.animal.localeCompare(b.animal) || (slotOrder[a.slot] - slotOrder[b.slot]) || a.name.localeCompare(b.name, "de"));
+    items.sort((a, b) => a.name.localeCompare(b.name, "de"));
     for (const item of items) {
-      const meta = metaOf(item.animal);
-      const eq = gearInSlot(item.animal, item.slot);
-      const on = !!eq && eq.id === item.id;
-      const row = el("div", "house-inv__row" + (on ? " is-equipped" : ""));
+      const wearers = [];
+      for (const [aid, list] of Object.entries(gearEquipped)) {
+        if (!Array.isArray(list)) continue;
+        if (list.some((e) => e && e.id === item.id)) {
+          const meta = metaOf(aid);
+          if (meta) wearers.push(meta.name);
+        }
+      }
+      const row = el("div", "house-inv__row" + (wearers.length ? " is-equipped" : ""));
       row.dataset.gear = item.id;
-      const dot = el("span", "gear-dot");
-      dot.style.background = (item.col && item.col.a) || "#c9b38a";
-      dot.style.borderColor = (item.col && item.col.c) || "#3a2a2c";
+      const im = document.createElement("img");
+      im.className = "gear-icon";
+      im.src = BASE + item.icon;
+      im.alt = "";
+      im.width = 28;
+      im.height = 28;
+      im.draggable = false;
       const txt = el("span", "house-inv__text");
-      txt.append(el("b", "house-inv__name", item.name), el("span", "house-inv__meta", (meta ? meta.name : item.animal) + " · " + (GEAR_SLOT_WORD[item.slot] || item.slot)));
-      row.append(dot, txt, el("span", "house-inv__state" + (on ? " is-on" : ""), on ? "angelegt" : "im Inventar"));
+      txt.append(el("b", "house-inv__name", item.name), el("span", "house-inv__meta", (item.style ? item.style + " · " : "") + gearFxText(item.fx)));
+      row.append(im, txt, el("span", "house-inv__state" + (wearers.length ? " is-on" : ""), wearers.length ? "angelegt bei " + wearers.join(", ") : "im Besitz"));
       houseInventoryEl.append(row);
     }
   }
@@ -10187,6 +10336,10 @@
     currentPetId = id;
     petOpen = true;
     petModal.hidden = false;
+    placeDrag = null;
+    petCanvas.classList.remove("is-dragging", "is-drop");
+    petCanvas.style.cursor = "default";
+    gearNotice = "";
     syncBodyLock();
     renderPet();
     drawPetCanvas();
@@ -10196,6 +10349,12 @@
   function closePet() {
     if (!petOpen) return;
     petOpen = false;
+    placeDrag = null;
+    gearNotice = "";
+    if (petCanvas) {
+      petCanvas.classList.remove("is-dragging", "is-drop");
+      petCanvas.style.cursor = "default";
+    }
     petModal.hidden = true;
     // show the job symbol once for a moment so the player sees what the job means
     const a = animalById(currentPetId);
@@ -10913,6 +11072,7 @@
       petCanvas.setAttribute("aria-label", nm + " – Idle-Animation");
     });
     petHeart.addEventListener("click", petAnimal);
+    bindPetGearInputs();
   }
   siteBtns.forEach((btn) => {
     btn.addEventListener("click", () => openWork(btn.dataset.site));
@@ -13098,6 +13258,9 @@
         ...extraProps.map((p) => loadImage(BASE + p.src)),
         ...data.animals.map((m) => loadImage(BASE + m.sheet)),
       ]);
+      // Runde 37: Sprite-Sheet der frei platzierbaren Ausrüstung
+      const equipSheet = data.scene.equipment ? await loadImage(BASE + data.scene.equipment.sheet) : null;
+      equipSheetImg = equipSheet;
       bg = bgImg;
       front = frontImg;
       shadowImg = shadowSprite;
@@ -14255,11 +14418,11 @@
           return {
             equipped: JSON.parse(JSON.stringify(gearEquipped)),
             owned: owned.gear.slice(),
-            defs: cityCatalogue().gear.map((g) => ({ id: g.id, animal: g.animal, slot: g.slot, name: g.name, price: g.price, fx: g.fx })),
+            defs: cityCatalogue().gear.map((g) => ({ id: g.id, name: g.name, style: g.style || "", home: g.home || "head", price: g.price, fx: g.fx, icon: g.icon, sx: g.sx, sy: g.sy, w: g.w, h: g.h })),
           };
         },
-        equip(id, on) {
-          const ok = equipGear(id, on);
+        equip(id, on, animalId) {
+          const ok = equipGear(id, on, animalId);
           refreshGearUi();
           return ok;
         },
@@ -14292,22 +14455,36 @@
         },
         petGear() {
           if (!currentPetId) return null;
-          const slots = ["hat", "saddle", "belt", "shoes"].map((slot) => {
-            const d = gearInSlot(currentPetId, slot);
-            return { slot, id: d ? d.id : null, name: d ? d.name : null, placeholder: BASE + "icon-gear-" + slot + ".png" };
-          });
-          const inv = petGearInvEl ? [...petGearInvEl.querySelectorAll(".gear-item")].map((r) => ({ id: r.dataset.gear, slot: r.dataset.slot, equipped: r.classList.contains("is-equipped") })) : [];
+          const list = gearEquipped[currentPetId] || [];
+          const slots = [];
+          for (let i = 0; i < 4; i++) {
+            const e = list[i];
+            const d = e ? gearDef(e.id) : null;
+            slots.push({ slot: i, id: d ? d.id : null, name: d ? d.name : null, x: d ? e.x : null, y: d ? e.y : null, w: d ? d.w : null, h: d ? d.h : null, icon: d ? BASE + d.icon : null, fx: d ? d.fx : null, placeholder: BASE + "icon-gear-plus.png" });
+          }
+          const inv = petGearInvEl ? [...petGearInvEl.querySelectorAll(".gear-item")].map((r) => ({ id: r.dataset.gear, style: r.dataset.style || "", equipped: r.classList.contains("is-equipped") })) : [];
           const self = {
             id: currentPetId,
             slots,
             inventory: inv,
             count: petGearCountEl ? petGearCountEl.textContent : "",
+            hint: petGearHintEl ? petGearHintEl.textContent : "",
+            dropOnAnimal(gearId, localX, localY) {
+              if (!currentPetId) return false;
+              return dropGearOnAnimalAt(gearId, Number(localX) || 0, Number(localY) || 0);
+            },
+            moveOnAnimal(gearId, localX, localY) {
+              if (!currentPetId) return false;
+              const ok = moveGearOnAnimal(currentPetId, gearId, Number(localX) || 0, Number(localY) || 0);
+              if (ok) refreshGearUi();
+              return ok;
+            },
             drop(gearId, slot) {
+              if (!currentPetId) return false;
               const d = gearDef(gearId);
-              if (!d || d.animal !== currentPetId || d.slot !== slot) return false;
-              if (!equipGear(gearId, true)) return false;
-              refreshGearUi();
-              return true;
+              const cur = gearEquipped[currentPetId] || [];
+              if (!d || !owned.gear.includes(gearId) || cur.length >= 4 || cur.some((e) => e.id === gearId)) return false;
+              return dropGearFromInventory(gearId);
             },
             click(gearId) {
               if (!petGearInvEl) return false;
@@ -14323,7 +14500,7 @@
               cell.click();
               return true;
             },
-            placeholderIcons: petGearSlotsEl ? [...petGearSlotsEl.querySelectorAll(".gear-slot:not(.is-filled) img")].map((im) => im.getAttribute("src")) : [],
+            placeholderIcons: petGearSlotsEl ? [...petGearSlotsEl.querySelectorAll(".gear-slot.is-empty img")].map((im) => im.getAttribute("src")) : [],
             slotLabels: petGearSlotsEl ? [...petGearSlotsEl.querySelectorAll(".gear-slot")].map((c) => c.getAttribute("aria-label")) : [],
           };
           return self;

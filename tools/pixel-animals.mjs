@@ -1729,6 +1729,44 @@ const WORK_ANGLES = {
   chop: [-35, -82, -112, -52, -14, -8],
 };
 
+/* ============================================================
+   Runde 37: Vierbeiner halten Spitzhacke und Axt im Maul und
+   schlagen mit dem Kopf zu. Beim Holz-Ablegen tragen sie einen
+   kleinen Stamm im Maul und legen ihn auf dem Hackklotz ab.
+   Alle Werte in Sprite-Pixeln, Blickrichtung rechts.
+   mouth = Maulpunkt [x, y], x0 = wo sich der Vorderkörper biegt,
+   up = erlaubtes Anheben nach oben (Platz bis zum Bildrand),
+   dip = Absenken beim Schlag, lip/lipHi/dark = Maulfarben für den Griff.
+   ============================================================ */
+const WORK_MOUTH = {
+  cow:     { mouth: [50.0, 27.8], x0: 20, up: 2, dip: 3, len: 8.6, pickK: 4.0, axeW: 3.4, lip: "#f2b3ab", lipHi: "#fbd7d1", dark: "#8a4f4a", log: 12 },
+  cat:     { mouth: [27.4, 18.4], x0: 11, up: 1, dip: 3, len: 7.0, pickK: 3.3, axeW: 3.0, lip: "#f8e8c9", lipHi: "#fffaf0", dark: "#7a5a44", log: 10 },
+  dog:     { mouth: [36.2, 20.6], x0: 15, up: 2, dip: 3, len: 7.0, pickK: 3.4, axeW: 3.1, lip: "#fff6e2", lipHi: "#ffffff", dark: "#3a2a22", log: 10.4 },
+  sheep:   { mouth: [31.2, 21.6], x0: 13, up: 2, dip: 3, len: 7.2, pickK: 3.4, axeW: 3.1, lip: "#5a4132", lipHi: "#77583f", dark: "#1f1612", log: 12 },
+  pig:     { mouth: [39.4, 19.4], x0: 17, up: 2, dip: 3, len: 4.6, pickK: 2.4, axeW: 2.1, lip: "#f7c3bd", lipHi: "#fbdad4", dark: "#8f4f55", log: 7.6 },
+  alpaca:  { mouth: [26.4, 14.6], x0: 14, up: 1, dip: 3, len: 7.8, pickK: 3.6, axeW: 3.2, lip: "#f7ecd6", lipHi: "#ffffff", dark: "#6b4e39", log: 10 },
+  horse:   { mouth: [62.0, 18.8], x0: 28, up: 1, dip: 3, len: 8.0, pickK: 3.7, axeW: 3.4, lip: "#42424f", lipHi: "#6d6d88", dark: "#14131a", log: 13 },
+  mosscow: { mouth: [53.4, 34.6], x0: 22, up: 2, dip: 3, len: 8.0, pickK: 3.9, axeW: 3.4, lip: "#d6c5a4", lipHi: "#f0e4c8", dark: "#8d7c64", log: 13 },
+  tiger:   { mouth: [57.0, 22.6], x0: 24, up: 2, dip: 3, len: 7.4, pickK: 3.6, axeW: 3.3, lip: "#fff1d0", lipHi: "#ffffff", dark: "#2b1a16", log: 11.4 },
+  goat:    { mouth: [43.8, 17.0], x0: 19, up: 0, dip: 3, len: 6.4, pickK: 3.2, axeW: 3.0, lip: "#fbf4e6", lipHi: "#ffffff", dark: "#9c6a64", log: 10 },
+};
+
+// Maul-Werkzeug: Winkel in Grad (0 = nach rechts, negativ = hoch, positiv = runter)
+// Frame 3 ist der schnelle Abschwung, Frame 4 der Treffer, Frame 5 die Erholung.
+// Der Ausholwinkel bleibt bewusst vor dem Gesicht, damit die Augen sichtbar bleiben.
+const MOUTH_ANGLES = {
+  mine: [-24, -34, -42, -10, 64, 16],
+  chop: [-26, -36, -44, -12, 60, 12],
+};
+// Wie stark sich der Vorderkörper zum Kopf hin nach oben (-) oder unten (+) biegt
+const MOUTH_PEAKS = {
+  mine: [-1, -2, -2, 1, 3, 1],
+  chop: [-1, -2, -2, 1, 3, 1],
+  place: [0, -1, 0, 2, 3, 1],
+};
+// Stamm im Maul: leicht nach oben/unten gekippt, wird in Frame 4/5 abgelegt
+const LOG_ANGLES = [-8, -14, -4, 6, 16, 10];
+
 function drawArmPaw(px, cfg, hx, hy) {
   const sx = cfg.hand[0] - 5;
   const sy = cfg.hand[1];
@@ -1779,7 +1817,106 @@ function drawWorkTool(px, cfg, kind, f) {
   px.ellipse(hx - 0.5, hy - 0.6, 1.2, 0.9, C(cfg.armHi));
 }
 
+// Runde 37: Maul-Griff – Schnauzenfarbe über dem Stiel und eine dunkle Maulnaht,
+// damit man sieht, dass das Tier das Werkzeug festhält.
+function drawMouthGrip(px, cfg, mx, my) {
+  px.ellipse(mx, my + 0.2, 2.6, 1.7, C(cfg.lip));
+  px.line(mx - 2.0, my + 0.3, mx + 2.0, my + 0.3, C(cfg.dark), 1);
+  px.set(Math.round(mx) - 1, Math.round(my) - 1.4, C(cfg.lipHi));
+  px.set(Math.round(mx) + 1, Math.round(my) + 0.4, C("#fffaf0"));
+}
+
+// Runde 37: Werkzeug, dessen Stiel im Maul steckt und um den Maulpunkt schwingt.
+function drawMouthTool(px, cfg, kind, f, mx, my) {
+  const ang = (MOUTH_ANGLES[kind][f] * Math.PI) / 180;
+  const dx = Math.cos(ang);
+  const dy = Math.sin(ang);
+  // Die Axt hat einen etwas kürzeren Stiel als die Spitzhacke, damit das Blatt vorn Platz hat
+  const len = kind === "chop" ? Math.max(2.6, cfg.len - 1.6) : cfg.len;
+  // Stiel beginnt leicht hinter dem Maulpunkt, damit er wirklich im Maul steckt
+  const sx = mx - dx * 1.6;
+  const sy = my - dy * 1.6;
+  const tx = mx + dx * len;
+  const ty = my + dy * len;
+  const nx = -dy;
+  const ny = dx;
+  // dunkler Rand + Holzstiel mit heller Kante
+  px.line(sx, sy, tx, ty, C("#2e241a"), 4);
+  px.line(sx, sy, tx, ty, C("#8b6a4d"), 2);
+  px.line(sx - dy * 0.6, sy + dx * 0.6, tx - dy * 0.6, ty + dx * 0.6, C("#c7a479"), 1);
+  if (kind === "mine") {
+    // Spitzhacke: Stahlkopf quer über dem Stielende, vorn und hinten angespitzt
+    const k = cfg.pickK;
+    px.line(tx - nx * k, ty - ny * k, tx + nx * k, ty + ny * k, C("#2e241a"), 5);
+    px.line(tx - nx * k, ty - ny * k, tx + nx * k, ty + ny * k, C("#7f8f9a"), 3);
+    px.line(tx - nx * (k - 0.7), ty - ny * (k - 0.7), tx + nx * (k - 0.7), ty + ny * (k - 0.7), C("#dce8ee"), 1);
+    // angespitzte Enden
+    px.line(tx - nx * k, ty - ny * k, tx - nx * (k + 1.3) - dx * 1.2, ty - ny * (k + 1.3) - dy * 1.2, C("#2e241a"), 2);
+    px.line(tx + nx * k, ty + ny * k, tx + nx * (k + 1.3) - dx * 1.2, ty + ny * (k + 1.3) - dy * 1.2, C("#2e241a"), 2);
+  } else {
+    // Axt: breites Blatt am Stielende, Schneide zeigt nach vorn/unten
+    const side = ny >= 0 ? 1 : -1;
+    const bx = tx + nx * side * cfg.axeW + dx * 1.0;
+    const by = ty + ny * side * cfg.axeW + dy * 1.0;
+    px.line(tx - nx * side * 1.2, ty - ny * side * 1.2, bx, by, C("#2e241a"), 5);
+    px.line(tx - nx * side * 0.6, ty - ny * side * 0.6, bx, by, C("#95a6b2"), 3);
+    px.line(tx - nx * side * 1.1, ty - ny * side * 1.1, tx + dx * 1.2 - nx * side * 1.1, ty + dy * 1.2 - ny * side * 1.1, C("#eef6fa"), 1);
+  }
+  drawMouthGrip(px, cfg, mx, my);
+}
+
+// Runde 37: kleiner Stamm, den das Tier im Maul trägt und auf dem Hackklotz ablegt.
+function drawMouthLog(px, cfg, mx, my, f) {
+  const ang = (LOG_ANGLES[f] * Math.PI) / 180;
+  const dx = Math.cos(ang);
+  const dy = Math.sin(ang);
+  const len = cfg.log;
+  const cx = mx + dx * (len * 0.25);
+  const cy = my + dy * (len * 0.25);
+  const half = len / 2 - 2;
+  const hx = cx + dx * half;
+  const hy = cy + dy * half;
+  const bx = cx - dx * half;
+  const by = cy - dy * half;
+  // Stamm: dunkler Rand, Rinde, helle Oberkante
+  px.line(bx, by, hx, hy, C("#2e241a"), 6);
+  px.line(bx, by, hx, hy, C("#8b6a4d"), 4);
+  px.line(bx - dy * 1.1, by + dx * 1.1, hx - dy * 1.1, hy + dx * 1.1, C("#c7a479"), 1);
+  // Schnittfläche vorn (helles Holz mit Jahresring) und dunkles Ende hinten
+  px.ellipse(hx, hy, 2.3, 2.5, C("#2e241a"));
+  px.ellipse(hx, hy, 1.6, 1.8, C("#e8cf9c"));
+  px.set(Math.round(hx), Math.round(hy), C("#b08a58"));
+  px.ellipse(bx, by, 2.0, 2.3, C("#2e241a"));
+  px.ellipse(bx, by, 1.3, 1.5, C("#6f5138"));
+  drawMouthGrip(px, cfg, mx, my);
+}
+
+// Runde 37: kompletter Arbeits-Frame für Vierbeiner (Werkzeug im Maul).
+function makeMouthWorkFrame(a, kind, f, baseRow, idleBase) {
+  const cfg = WORK_MOUTH[a.id];
+  if (!cfg) return idleBase;
+  const pose = a.make({ mode: "special", f: f % 4 });
+  const peaks = MOUTH_PEAKS[kind];
+  let peak = peaks[f];
+  if (peak < 0) peak = -Math.min(-peak, cfg.up);
+  else peak = Math.min(peak, cfg.dip);
+  const mouthX = cfg.mouth[0];
+  // Wenn am Maulpunkt nichts mehr steht (z. B. Kopf hoch), trotzdem sauber scheren
+  const x0 = Math.min(cfg.x0, mouthX - 4);
+  const out = warpPixels(pose, baseRow, shearShift(x0, mouthX, peak));
+  const mx = mouthX;
+  const my = cfg.mouth[1] + peak;
+  if (kind === "place") {
+    // Stamm im Maul tragen und auf dem Klotz ablegen: in Frame 5 ist das Maul leer
+    if (f <= 4) drawMouthLog(out, cfg, mx, my, f);
+  } else {
+    drawMouthTool(out, cfg, kind, f, mx, my);
+  }
+  return out;
+}
+
 function makeWorkFrame(a, kind, f, baseRow, idleBase) {
+  if (WORK_MOUTH[a.id]) return makeMouthWorkFrame(a, kind, f, baseRow, idleBase);
   const cfg = WORK_HANDS[a.id];
   if (!cfg) return idleBase;
   const pose = a.make({ mode: "special", f: f % 4 });

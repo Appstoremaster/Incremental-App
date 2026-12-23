@@ -242,6 +242,9 @@
   // Runde 35: Beim Hochheben baumeln die Beine langsamer, der Körper wiegt sich sanfter
   const HELD_FRAME_MS = 130;
   const HELD_SWING_HZ = 9;
+  // Runde 36: sanftes Herunterfallen nach dem Loslassen (unten ankommen, kleiner Hüpfer)
+  const FALL_DUR = 0.4;
+  const FALL_LAND_AT = 0.62;
   const petState = { names: {}, jobs: {}, pets: {} };
   const statOverrides = {};
   const debugCells = [];
@@ -866,6 +869,21 @@
     return dragGesture && dragGesture.kind === "animal" && dragGesture.moved ? dragGesture.a : null;
   }
 
+  // Runde 36: Höhe über dem Boden während des Fallens (9 = noch in der Hand, 0 = gelandet)
+  function fallLift(k) {
+    if (!(k > 0)) return 9;
+    if (k >= 1) return 0;
+    if (k < FALL_LAND_AT) {
+      const t = k / FALL_LAND_AT;
+      return Math.round(9 * (1 - t * t));
+    }
+    if (k < 0.8) {
+      const t = (k - FALL_LAND_AT) / (0.8 - FALL_LAND_AT);
+      return Math.round(2 * Math.sin(t * Math.PI));
+    }
+    return 0;
+  }
+
   // soft separation so animals do not walk through each other
   function separate() {
     const Y = 0.55;
@@ -877,6 +895,8 @@
           const a = animals[i];
           const b = animals[j];
           if (stationOfAnimal(b.id) || inPen(b.id)) continue;
+          // Runde 36: Wer gerade fällt, bleibt beim Aufkommen ungestört stehen
+          if (a.fall || b.fall) continue;
           let dx = b.x - a.x;
           let dy = (b.y - a.y) / Y;
           let d = Math.hypot(dx, dy);
@@ -1084,6 +1104,16 @@
       if (a === held || stationOfAnimal(a.id) || inPen(a.id)) continue;
       a.t += dt;
       if (a.jobFlash > 0) a.jobFlash = Math.max(0, a.jobFlash - dt);
+      if (a.fall) {
+        // Runde 36: Tier fällt sanft zu Boden, landet mit kleinem Hüpfer und bekommt dann sein Herzchen
+        a.fall.t += dt;
+        if (!a.fall.landed && a.fall.t >= a.fall.dur * FALL_LAND_AT) {
+          a.fall.landed = true;
+          spawnDropHeart(a);
+          spawnLandDust(a);
+        }
+        if (a.fall.t >= a.fall.dur) a.fall = null;
+      }
       if (a.mode === "walk") {
         // Runde 26: Wegpunkten folgen, statt gerade durch Hindernisse zu laufen
         const lastWp = !a.path || a.pathIdx >= a.path.length - 1;
@@ -8604,6 +8634,33 @@
         drawScaredFace(ctx, a, a.x, drawY, a.dir, SCALE, kick, elapsed);
         const gl = equippedGear(a.id);
         if (gl.length) drawGearAt(ctx, a.id, gl, a.x, drawY, a.dir, SCALE);
+      } else if (a.fall) {
+        // Runde 36: Das Tier fällt sanft herunter, statt sofort auf dem Boden zu stehen
+        const k = Math.min(1, a.fall.t / a.fall.dur);
+        const lift = fallLift(k);
+        if (k < FALL_LAND_AT) {
+          // noch in der Luft: Beine baumeln langsamer, erschrockenes Gesicht, Schatten wächst mit
+          const sh = k / FALL_LAND_AT;
+          ctx.save();
+          ctx.globalAlpha = 0.62 + 0.38 * sh;
+          drawShadow(ctx, a.x + 2, a.y, Math.round(a.meta.shadowW * (0.8 + 0.2 * sh)), SCALE);
+          ctx.restore();
+          const wc = a.meta.walk || a.meta.idle;
+          const kick = wc.start + (Math.floor((elapsed * 1000) / HELD_FRAME_MS) % wc.count);
+          const drawYf = a.y - lift;
+          drawFrame(ctx, animalSheet(a.id), a.meta, kick, a.x, drawYf, a.dir, SCALE);
+          drawScaredFace(ctx, a, a.x, drawYf, a.dir, SCALE, kick, elapsed);
+          const gl = equippedGear(a.id);
+          if (gl.length) drawGearAt(ctx, a.id, gl, a.x, drawYf, a.dir, SCALE);
+        } else {
+          // gelandet: normaler Stand mit kurzem Hüpfer
+          drawShadow(ctx, a.x + 2, a.y, a.meta.shadowW, SCALE);
+          const frame = frameOf(a);
+          const drawYl = a.y - lift;
+          drawFrame(ctx, animalSheet(a.id), a.meta, frame, a.x, drawYl, a.dir, SCALE);
+          const gl = equippedGear(a.id);
+          if (gl.length) drawGearAt(ctx, a.id, gl, a.x, drawYl, a.dir, SCALE);
+        }
       } else {
         drawShadow(ctx, a.x + 2, a.y, a.meta.shadowW, SCALE);
         const frame = frameOf(a);
@@ -9583,6 +9640,7 @@
     penHovered = false;
     canvas.style.cursor = "default";
     releaseGrass(a);
+    a.fall = null;
     penIds.push(id);
     placeInPen(a, true);
     if (penOpen) renderPenModal();
@@ -9814,6 +9872,7 @@
     return {
       id: m.id, meta: m, x: st.x, y: st.y, dir: st.dir, speed: st.speed, r: m.radius || 12,
       mode: "idle", act: null, jobFlash: 0, actFor: 0, goal: null, puddle: -1, splashT: 0, t: 0, idleFor: 2,
+      fall: null,
       tx: st.x, ty: st.y, maxWalk: 0, grassUid: -1, biteT: 0, overShed: false,
     };
   }
@@ -10251,6 +10310,7 @@
     const a = g.a;
     // stop whatever the animal was doing; it is now held by the pointer
     a.splashT = 0;
+    a.fall = null;
     startIdle(a);
     g.overPen = false;
     hoveredId = null;
@@ -10356,21 +10416,39 @@
     });
   }
 
+  // Runde 36: kleines Staubwölkchen, wenn das Tier aufkommt
+  function spawnLandDust(a) {
+    for (let i = 0; i < 4; i++) {
+      const side = i % 2 ? 1 : -1;
+      splashes.push({
+        x: a.x + side * (6 + Math.random() * 10),
+        y: a.y - 1,
+        vx: side * (6 + Math.random() * 12),
+        vy: -(8 + Math.random() * 12),
+        t: 0,
+        life: 0.22 + Math.random() * 0.12,
+        col: ["#e6dcc4", "#cbbd9c", "#a9c58f"][i % 3],
+      });
+    }
+  }
+
   function dropAnimal(a, ev) {
     canvas.style.cursor = "default";
-    spawnDropHeart(a);
     if (ev && typeof ev.clientX === "number") {
       const pt = scenePoint(ev);
       // Runde 26: Tier über dem Stallgehege loslassen -> es wohnt jetzt im Stallgehege
       if (penHitTest(pt)) {
         shedHovered = false; houseHovered = false;
         penHovered = false;
+        spawnDropHeart(a);
         toPen(a.id);
         return;
       }
     }
     clampRoam(a);
     startIdle(a);
+    // Runde 36: Statt direkt auf den Boden zu springen, fällt das Tier erst sanft herunter
+    a.fall = { t: 0, dur: FALL_DUR, landed: false };
     hoveredId = null;
     hoveredHare = null;
     shedHovered = false; houseHovered = false;
@@ -13304,6 +13382,9 @@
             inPen: inPen(a.id),
             penMoving: !!a.penMoving,
             dragging: draggedAnimal() === a,
+            falling: !!a.fall,
+            fall: a.fall ? +(Math.min(1, a.fall.t / a.fall.dur)).toFixed(2) : 0,
+            lift: a === draggedAnimal() ? 9 : a.fall ? fallLift(a.fall.t / a.fall.dur) : 0,
           }));
         },
         fx() {

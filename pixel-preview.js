@@ -47,7 +47,10 @@
   const petGearInvEl = document.getElementById("pet-gear-inv");
   const petGearCountEl = document.getElementById("pet-gear-count");
   const petGearHintEl = document.querySelector("#pet-gear .pet__gear-hint");
-  const PET_ART_PAD = 6, PET_ART_TOP = 4, PET_ART_S = 4;
+  // Runde 37: oben Platz für hohe Artikel (Regenschirm, Ballon) über dem Kopf
+  const PET_ART_PAD = 6, PET_ART_TOP = 16, PET_ART_S = 4;
+  // Runde 37: Karten in Buch, Arbeit, Gehege und Stadt bekommen denselben Kopfraum
+  const CARD_PAD_X = 6, CARD_PAD_TOP = 16, CARD_PAD_BOTTOM = 16, CARD_S = 2;
   // Runde 31: Haus-Menü
   const houseModal = document.getElementById("house-modal");
   const housePlayerInput = document.getElementById("house-player-name");
@@ -1666,13 +1669,19 @@
       out[def.key] = Number.isFinite(v) ? Math.max(def.min, Math.min(def.max, Math.round(v))) : base[def.key];
     }
     // Runde 16: ausgerüstete Teile verbessern und verschlechtern Werte
+    // Runde 37: erst alle Boni und Malusse zusammenrechnen, dann einmal begrenzen –
+    // sonst hängt das Ergebnis von der Reihenfolge der Artikel ab.
+    const sum = {};
     for (const g of equippedGearList(id)) {
       const fx = (g.def && g.def.fx) || g.fx || {};
       for (const key of Object.keys(fx)) {
-        const def = STAT_BY_KEY[key];
-        if (!def) continue;
-        out[key] = Math.max(def.min, Math.min(def.max, Math.round(out[key] + fx[key])));
+        if (!STAT_BY_KEY[key]) continue;
+        sum[key] = (sum[key] || 0) + fx[key];
       }
+    }
+    for (const def of STAT_DEFS) {
+      const add = sum[def.key] || 0;
+      out[def.key] = Math.max(def.min, Math.min(def.max, Math.round(out[def.key] + add)));
     }
     return out;
   }
@@ -2510,7 +2519,9 @@
     const t = workTimers.wood.t;
     const placeDur = (6 * WORK_MS.place) / 1000;
     const tImpact = placeDur + (4 * WORK_MS.chop) / 1000;
-    return t >= placeDur * 0.72 && t < tImpact;
+    // Runde 37: Das Mundholz verschwindet in Frame 5 des place-Clips (nach 5/6 der Dauer);
+    // erst dann liegt der Stamm auf dem Hackklotz – kein doppeltes Holz.
+    return t >= placeDur * (5 / 6) && t < tImpact;
   }
 
   function drawFloatText(text, cx, y, alpha, col) {
@@ -2649,47 +2660,54 @@
     return equippedGear(animalId);
   }
 
-  // Standardflächen pro Tier (alte Hut-/Rückenflächen als Anhalt) für das Anlegen per Klick
+  // Standardflächen pro Tier in lokalen Pixeln (Nullpunkt = Standfläche):
+  // head = Oberkante Kopf (für Hüte), face = Augenmitte, body = Rumpfmitte, hand = vor dem Maul.
+  // Runde 37: an die echten Kopf- und Augenpositionen der Sprites angepasst.
   const GEAR_HOME_RECTS = {
-    cow:     { head: { x: 6, y: -38, w: 14, h: 5 }, body: { x: -10, y: -33, w: 18, h: 6 } },
-    cat:     { head: { x: -1, y: -31, w: 9, h: 4 }, body: { x: -4, y: -26, w: 12, h: 5 } },
-    dog:     { head: { x: 1, y: -33, w: 10, h: 4 }, body: { x: -8, y: -28, w: 15, h: 5 } },
-    chicken: { head: { x: -1, y: -27, w: 8, h: 3 }, body: { x: -4, y: -20, w: 9, h: 4 } },
-    sheep:   { head: { x: 3, y: -32, w: 10, h: 4 }, body: { x: -7, y: -25, w: 13, h: 4 } },
-    pig:     { head: { x: 4, y: -30, w: 10, h: 4 }, body: { x: -8, y: -23, w: 14, h: 4 } },
-    alpaca:  { head: { x: 3, y: -43, w: 9, h: 4 }, body: { x: -12, y: -29, w: 13, h: 6 } },
-    peacock: { head: { x: 2, y: -45, w: 8, h: 4 }, body: { x: -7, y: -30, w: 12, h: 5 } },
-    horse:   { head: { x: 9, y: -47, w: 11, h: 5 }, body: { x: -13, y: -35, w: 17, h: 5 } },
-    mosscow: { head: { x: 8, y: -44, w: 14, h: 5 }, body: { x: -12, y: -36, w: 20, h: 6 } },
-    tiger:   { head: { x: 11, y: -39, w: 12, h: 5 }, body: { x: -9, y: -34, w: 17, h: 6 } },
-    goat:    { head: { x: 4, y: -36, w: 10, h: 4 }, body: { x: -9, y: -31, w: 15, h: 5 } },
+    cow:     { head: { x: 16, y: -31, w: 14, h: 4 }, face: { x: 19, y: -25, w: 8, h: 6 }, body: { x: -10, y: -26, w: 22, h: 12 }, hand: { x: 28, y: -18, w: 8, h: 8 } },
+    cat:     { head: { x: 4, y: -28, w: 14, h: 4 }, face: { x: 7, y: -22, w: 8, h: 6 }, body: { x: -7, y: -23, w: 14, h: 10 }, hand: { x: 14, y: -17, w: 8, h: 8 } },
+    dog:     { head: { x: 9, y: -26, w: 14, h: 4 }, face: { x: 12, y: -25, w: 8, h: 6 }, body: { x: -8, y: -24, w: 17, h: 11 }, hand: { x: 21, y: -17, w: 8, h: 8 } },
+    chicken: { head: { x: 3, y: -24, w: 9, h: 3 }, face: { x: 4, y: -23, w: 8, h: 6 }, body: { x: -5, y: -18, w: 10, h: 9 }, hand: { x: 11, y: -22, w: 8, h: 8 } },
+    sheep:   { head: { x: 6, y: -24, w: 12, h: 4 }, face: { x: 8, y: -21, w: 8, h: 6 }, body: { x: -9, y: -23, w: 17, h: 11 }, hand: { x: 16, y: -17, w: 8, h: 8 } },
+    pig:     { head: { x: 8, y: -24, w: 12, h: 4 }, face: { x: 10, y: -21, w: 8, h: 6 }, body: { x: -9, y: -22, w: 18, h: 10 }, hand: { x: 20, y: -16, w: 8, h: 8 } },
+    alpaca:  { head: { x: -1, y: -38, w: 12, h: 4 }, face: { x: 1, y: -35, w: 8, h: 6 }, body: { x: -11, y: -29, w: 14, h: 15 }, hand: { x: 9, y: -29, w: 8, h: 8 } },
+    peacock: { head: { x: 7, y: -39, w: 10, h: 4 }, face: { x: 8, y: -34, w: 8, h: 6 }, body: { x: -8, y: -31, w: 15, h: 16 }, hand: { x: 18, y: -32, w: 8, h: 8 } },
+    horse:   { head: { x: 20, y: -45, w: 14, h: 5 }, face: { x: 23, y: -40, w: 8, h: 6 }, body: { x: -14, y: -36, w: 24, h: 14 }, hand: { x: 35, y: -31, w: 8, h: 8 } },
+    mosscow: { head: { x: 44, y: -39, w: 15, h: 5 }, face: { x: 47, y: -22, w: 8, h: 6 }, body: { x: 16, y: -36, w: 27, h: 14 }, hand: { x: 53, y: -17, w: 8, h: 8 } },
+    tiger:   { head: { x: 18, y: -39, w: 14, h: 5 }, face: { x: 21, y: -34, w: 8, h: 6 }, body: { x: -8, y: -33, w: 18, h: 12 }, hand: { x: 31, y: -26, w: 8, h: 8 } },
+    goat:    { head: { x: 11, y: -35, w: 13, h: 4 }, face: { x: 14, y: -29, w: 8, h: 6 }, body: { x: -9, y: -28, w: 17, h: 11 }, hand: { x: 23, y: -23, w: 8, h: 8 } },
   };
+  const GEAR_HOME_FALLBACK = { head: { x: -6, y: -32, w: 12, h: 4 }, face: { x: -4, y: -26, w: 8, h: 6 }, body: { x: -8, y: -26, w: 16, h: 10 }, hand: { x: 6, y: -20, w: 8, h: 8 } };
 
   function clampGearPos(animalId, def, x, y) {
     const meta = metaOf(animalId);
     const fw = (meta && meta.frameW) || 64;
     const fh = (meta && meta.frameH) || 48;
+    const axisX = (meta && meta.axisX) || fw / 2;
+    const footY = (meta && meta.footY) || fh;
     const w = (def && def.w) || 12;
-    const minX = -fw - 16;
-    const maxX = fw + 16 - w;
-    const minY = -fh - 36;
-    const maxY = 16;
+    const h = (def && def.h) || 12;
+    // Runde 37: Der Artikel bleibt innerhalb der sichtbaren Vorschau (inkl. Kopfraum),
+    // damit er weder abgeschnitten noch ungreifbar außerhalb liegt.
+    const minX = -(axisX + PET_ART_PAD);
+    const maxX = fw - axisX + PET_ART_PAD - w;
+    const minY = -(footY + PET_ART_TOP);
+    const maxY = fh - footY + PET_ART_TOP - h;
     return {
       x: Math.round(clampNum(x, minX, Math.max(minX, maxX))),
-      y: Math.round(clampNum(y, minY, maxY)),
+      y: Math.round(clampNum(y, minY, Math.max(minY, maxY))),
     };
   }
 
   function defaultGearPos(animalId, def) {
-    const rects = GEAR_HOME_RECTS[animalId] || { head: { x: 0, y: -32, w: 10, h: 6 }, body: { x: -8, y: -26, w: 14, h: 6 } };
+    const rects = GEAR_HOME_RECTS[animalId] || GEAR_HOME_FALLBACK;
     const home = def.home || "head";
-    let r;
-    if (home === "body") r = rects.body;
-    else if (home === "head") r = rects.head;
-    else if (home === "face") r = { x: rects.head.x + Math.round(rects.head.w / 2) - 4, y: rects.head.y + rects.head.h + 1, w: 8, h: 6 };
-    else r = { x: rects.head.x + rects.head.w - 1, y: rects.head.y + rects.head.h + 3, w: 8, h: 8 };
-    const x = Math.round(r.x + r.w / 2 - (def.w || 12) / 2);
-    const y = Math.round(r.y + r.h / 2 - (def.h || 12) / 2);
+    const r = rects[home] || rects.head;
+    const w = def.w || 12;
+    const h = def.h || 12;
+    // Hüte sitzen auf der Kopfoberkante, alles andere mittig in seiner Fläche
+    const x = Math.round(r.x + r.w / 2 - w / 2);
+    const y = home === "head" ? r.y + 1 - h : Math.round(r.y + r.h / 2 - h / 2);
     return clampGearPos(animalId, def, x, y);
   }
 
@@ -2892,15 +2910,22 @@
   }
 
   /* ---------- Stadt-Fenster: Rathaus, Arena, Läden ---------- */
+  // Runde 37: Karten-Canvas mit Kopfraum, damit hohe Ausrüstung nicht oben abgeschnitten wird
+  function sizeCardCanvas(cv, meta) {
+    cv.width = (meta.frameW + CARD_PAD_X * 2) * CARD_S;
+    cv.height = (meta.frameH + CARD_PAD_TOP + CARD_PAD_BOTTOM) * CARD_S;
+    return cv;
+  }
+
   function makeCityCard(cv, meta, opts) {
-    cv.width = meta.frameW * 2;
-    cv.height = meta.frameH * 2;
+    sizeCardCanvas(cv, meta);
     const card = {
       canvas: cv,
       meta,
       img: (opts && opts.img) || animalSheet(meta.id),
       clip: meta.idle,
-      gear: (opts && opts.gear) || null,
+      // Runde 37: ohne eigene Liste zeigt die Karte die angelegte Ausrüstung des Tieres
+      gear: (opts && opts.gear) || equippedGear(meta.id),
     };
     cityCards.push(card);
     drawCityCard(card);
@@ -2912,15 +2937,16 @@
     const c = card.canvas.getContext("2d");
     const { meta, img, clip } = card;
     const fw = meta.frameW, fh = meta.frameH;
+    const S = CARD_S, ox = CARD_PAD_X * S, oy = CARD_PAD_TOP * S;
     c.imageSmoothingEnabled = false;
     c.clearRect(0, 0, card.canvas.width, card.canvas.height);
     const sw = Math.max(14, meta.shadowW);
     const sh = Math.max(6, Math.round(sw * 0.3));
-    c.drawImage(shadowImg, Math.round((meta.axisX - sw / 2) * 2), Math.round((meta.footY - 1 - sh / 2) * 2), Math.round(sw * 2), Math.round(sh * 2));
+    c.drawImage(shadowImg, ox + Math.round((meta.axisX - sw / 2) * S), oy + Math.round((meta.footY - 1 - sh / 2) * S), Math.round(sw * S), Math.round(sh * S));
     const idx = Math.floor((elapsed * 1000) / clip.ms) % clip.count;
     const frame = clip.start + idx;
-    c.drawImage(img, frame * fw, 0, fw, fh, 0, 0, fw * 2, fh * 2);
-    if (card.gear && card.gear.length) drawGearAt(c, meta.id, card.gear, meta.axisX, meta.footY, 1, 2);
+    c.drawImage(img, frame * fw, 0, fw, fh, ox, oy, fw * S, fh * S);
+    if (card.gear && card.gear.length) drawGearAt(c, meta.id, card.gear, CARD_PAD_X + meta.axisX, CARD_PAD_TOP + meta.footY, 1, S);
   }
 
   function cityFacts(parent, title, rows) {
@@ -5602,6 +5628,9 @@
       const v = workerView(st, slot, a);
       drawShadow(ctx, s.x + 2, s.y, a.meta.shadowW, SCALE);
       drawFrame(ctx, images[a.id], a.meta, v.clip.start + Math.min(v.clip.count - 1, Math.max(0, v.idx)), s.x, s.y, s.dir, SCALE);
+      // Runde 37: Ausrüstung ist auch an der Außenstelle sichtbar
+      const gl = equippedGear(a.id);
+      if (gl.length) drawGearAt(ctx, a.id, gl, s.x, s.y, s.dir, SCALE);
     }
     drawChips();
     drawFloaters();
@@ -8682,17 +8711,18 @@
     const c = card.canvas.getContext("2d");
     const { meta, img, clip } = card;
     const fw = meta.frameW, fh = meta.frameH;
+    const S = CARD_S, ox = CARD_PAD_X * S, oy = CARD_PAD_TOP * S;
     c.imageSmoothingEnabled = false;
     c.clearRect(0, 0, card.canvas.width, card.canvas.height);
     // shadow
     const sw = Math.max(14, meta.shadowW);
     const sh = Math.max(6, Math.round(sw * 0.3));
-    c.drawImage(shadowImg, Math.round((meta.axisX - sw / 2) * 2), Math.round((meta.footY - 1 - sh / 2) * 2), Math.round(sw * 2), Math.round(sh * 2));
+    c.drawImage(shadowImg, ox + Math.round((meta.axisX - sw / 2) * S), oy + Math.round((meta.footY - 1 - sh / 2) * S), Math.round(sw * S), Math.round(sh * S));
     const idx = Math.floor((elapsed * 1000) / clip.ms) % clip.count;
     const frame = clip.start + idx;
-    c.drawImage(img, frame * fw, 0, fw, fh, 0, 0, fw * 2, fh * 2);
+    c.drawImage(img, frame * fw, 0, fw, fh, ox, oy, fw * S, fh * S);
     const gl = meta && meta.id ? equippedGear(meta.id) : null;
-    if (gl && gl.length) drawGearAt(c, meta.id, gl, meta.axisX, meta.footY, 1, 2);
+    if (gl && gl.length) drawGearAt(c, meta.id, gl, CARD_PAD_X + meta.axisX, CARD_PAD_TOP + meta.footY, 1, S);
   }
 
   /* ---------- Tier-Buch (Seiten, Umblättern, Suche) ---------- */
@@ -8783,9 +8813,8 @@
     for (const [clipName, label] of [["idle", "Idle"], ["walk", "Laufen"]]) {
       const fig = el("figure", "mini");
       const cv = document.createElement("canvas");
-      cv.width = meta.frameW * 2;
-      cv.height = meta.frameH * 2;
-      cv.style.width = Math.min(meta.frameW * 4, 200) + "px";
+      sizeCardCanvas(cv, meta);
+      cv.style.width = Math.min((meta.frameW + CARD_PAD_X * 2) * 3, 200) + "px";
       cv.style.height = "auto";
       cv.setAttribute("role", "img");
       cv.setAttribute("aria-label", nm + " – " + label);
@@ -9011,12 +9040,17 @@
     petGearHintEl.textContent = gearNotice || "Artikel aufs Tier ziehen · höchstens 4 · antippen legt an";
   }
 
-  function setGearNotice(text) {
-    gearNotice = text || "";
+  function clearGearNotice() {
+    gearNotice = "";
     if (gearNoticeTimer) {
       window.clearTimeout(gearNoticeTimer);
       gearNoticeTimer = 0;
     }
+  }
+
+  function setGearNotice(text) {
+    clearGearNotice();
+    gearNotice = text || "";
     updateGearHint();
     if (gearNotice) {
       gearNoticeTimer = window.setTimeout(() => {
@@ -9140,6 +9174,8 @@
       petCanvas.classList.remove("is-dragging");
       petCanvas.style.cursor = "default";
       drawPetCanvas();
+      // Runde 37: Der Hof zeigt die neue Position sofort nach dem Loslassen.
+      redrawNow();
     };
     window.addEventListener("pointerup", endDrag);
     window.addEventListener("pointercancel", endDrag);
@@ -9841,8 +9877,7 @@
   }
 
   function makeWorkCard(canvas, meta, img, clip) {
-    canvas.width = meta.frameW * 2;
-    canvas.height = meta.frameH * 2;
+    sizeCardCanvas(canvas, meta);
     const card = { canvas, meta, img, clip };
     drawCard(card);
     return card;
@@ -10339,7 +10374,7 @@
     placeDrag = null;
     petCanvas.classList.remove("is-dragging", "is-drop");
     petCanvas.style.cursor = "default";
-    gearNotice = "";
+    clearGearNotice();
     syncBodyLock();
     renderPet();
     drawPetCanvas();
@@ -10350,7 +10385,7 @@
     if (!petOpen) return;
     petOpen = false;
     placeDrag = null;
-    gearNotice = "";
+    clearGearNotice();
     if (petCanvas) {
       petCanvas.classList.remove("is-dragging", "is-drop");
       petCanvas.style.cursor = "default";
@@ -10361,6 +10396,7 @@
     if (a) a.jobFlash = 2.6;
     currentPetId = null;
     syncBodyLock();
+    redrawNow();
     if (bookLink) bookLink.focus({ preventScroll: true });
   }
 
@@ -10417,11 +10453,28 @@
     };
   }
 
+  // Runde 37: Ausrüstung, die über den Tierrahmen hinausragt (z. B. Regenschirm),
+  // gehört zum Tier und bleibt auf dem Hof anklickbar.
+  function farmGearHit(a, pt) {
+    const list = equippedGear(a.id);
+    if (!list.length) return false;
+    const lx = (pt.x - a.x) * (a.dir < 0 ? -1 : 1);
+    const ly = pt.y - a.y;
+    for (let i = list.length - 1; i >= 0; i--) {
+      const g = list[i];
+      const def = g.def;
+      if (!def) continue;
+      if (lx >= g.x - 2 && lx <= g.x + def.w + 2 && ly >= g.y - 2 && ly <= g.y + def.h + 2) return true;
+    }
+    return false;
+  }
+
   // pixel-accurate hit test against the currently shown frame,
   // so a transparent corner or a neighbour in front never steals a click
   function hitTest(pt) {
     const sorted = animals.filter((a) => !stationOfAnimal(a.id) && !inPen(a.id)).sort((a, b) => b.y - a.y);
     for (const a of sorted) {
+      if (farmGearHit(a, pt)) return a;
       const m = a.meta;
       const sx = a.dir < 0 ? m.axisX - (pt.x - a.x) : pt.x - (a.x - m.axisX);
       const sy = pt.y - (a.y - m.footY);

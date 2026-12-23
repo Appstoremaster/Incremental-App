@@ -6222,6 +6222,9 @@ body.game-mode .stage__settings-btn { right: calc(6px + env(safe-area-inset-righ
 .lt-sub { background: linear-gradient(180deg, #e8e4d2 0%, #d3cbb0 100%); }
 .lt-good { grid-template-columns: 56px minmax(0, 1fr) auto auto; align-items: center; }
 .lt-good__art { width: 56px; height: 50px; }
+.lt-trade { grid-template-columns: 92px minmax(0, 1fr) auto; }
+.lt-trade__art { width: 92px; display: flex; align-items: center; justify-content: center; gap: 4px; }
+.lt-trade__arrow { font-weight: 700; color: #7c5b33; }
 .lt-sell { padding: 5px 8px; font-size: 0.72rem; }
 .lt-goods .lt-good:nth-child(even),
 .lt-animals .lt-animal:nth-child(even) { background: #fbf4e4; }

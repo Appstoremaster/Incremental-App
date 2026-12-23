@@ -437,7 +437,7 @@
         "id": "ei",
         "animal": "chicken",
         "name": "Eier",
-        "desc": "Frische Eier, die das Huhn gelegt hat. Am Marktstand gelten sie als Ersatzware für fast jede Bestellung.",
+        "desc": "Frische Eier, die das Huhn gelegt hat. Am Tauschstand gelten sie als Ersatzware für fast jede Bestellung.",
         "icon": "icon-prod-ei.png"
       },
       {
@@ -783,8 +783,8 @@
         },
         {
           "id": "markt",
-          "name": "Marktstand",
-          "sub": "Waren & Aufträge",
+          "name": "Tauschstand",
+          "sub": "Waren tauschen",
           "icon": "icon-city-markt.png",
           "x": 226,
           "y": 246,

@@ -316,6 +316,9 @@
   // Runde 39: Fortschritt (gespeichert unter PROGRESS_STORE_KEY)
   const PROGRESS_STORE_KEY = "mooswinkel-preview-progress-v1";
   let gold = P.DEFAULT_GOLD;
+  // Runde 40: Gold kommt nur aus Roguelite-Runs und liegt auf dem Goldkonto (Stadtbank).
+  let goldFromRuns = 0; // Goldmünzen, die insgesamt aus Runs eingezahlt wurden
+  let bankLog = []; // letzte Einzahlungen: { amount, balance, at }
   let xp = 0;
   let dungeonKeys = 0;
   let keyPity = 0; // Edelstein-Abgaben seit dem letzten Dungeonschlüssel
@@ -2632,9 +2635,9 @@
     if (resGoldEl) resGoldEl.textContent = P.fmt(gold);
     if (resLevelEl) resLevelEl.textContent = "Stufe " + pr.level;
     if (hudGoldEl) {
-      const gt = "Gold: " + P.fmt(gold) + " · Stufe " + pr.level + " · " + pr.into + "/" + pr.need + " XP bis Stufe " + (pr.level + 1) + (dungeonKeys ? " · Dungeonschlüssel: " + dungeonKeys : "");
+      const gt = "Goldkonto (Stadtbank): " + P.fmt(gold) + " · aus Runs eingezahlt: " + P.fmt(goldFromRuns) + " · Stufe " + pr.level + " · " + pr.into + "/" + pr.need + " XP bis Stufe " + (pr.level + 1) + (dungeonKeys ? " · Dungeonschlüssel: " + dungeonKeys : "");
       hudGoldEl.title = gt;
-      hudGoldEl.setAttribute("aria-label", "Gold: " + P.fmt(gold));
+      hudGoldEl.setAttribute("aria-label", "Goldkonto: " + P.fmt(gold));
     }
     if (hudLevelEl) {
       const lt = "Spielerstufe " + pr.level + " – " + pr.into + " von " + pr.need + " XP bis Stufe " + (pr.level + 1);
@@ -2645,7 +2648,7 @@
 
   function progressSnapshot() {
     return {
-      v: 1, gold, gems: gemsWallet, xp, keys: dungeonKeys, keyPity, hareKeysFound,
+      v: 2, gold, goldFromRuns, bankLog: bankLog.map((e) => Object.assign({}, e)), gems: gemsWallet, xp, keys: dungeonKeys, keyPity, hareKeysFound,
       arenaWins: Object.assign({}, arenaWins), dungeonWins: Object.assign({}, dungeonWins),
       orders: orders.slice(), orderNext, ordersDone, ownedAnimals: [...ownedAnimals], penIds: penIds.slice(),
       owned: { skins: owned.skins.slice(), gear: owned.gear.slice(), decos: owned.decos.slice(), eggs: owned.eggs.slice() },
@@ -2672,6 +2675,12 @@
     const strList = (a) => (Array.isArray(a) ? a.filter((x) => typeof x === "string") : []);
     if (data && typeof data === "object") {
       gold = num(data.gold, P.DEFAULT_GOLD);
+      goldFromRuns = num(data.goldFromRuns, 0);
+      bankLog = Array.isArray(data.bankLog)
+        ? data.bankLog.filter((e) => e && typeof e === "object").slice(0, 5).map((e) => ({
+          amount: num(e.amount, 0), balance: num(e.balance, 0), at: Math.max(0, Number(e.at) || 0),
+        }))
+        : [];
       gemsWallet = num(data.gems, P.DEFAULT_GEMS);
       xp = num(data.xp, 0);
       dungeonKeys = num(data.keys, 0);
@@ -2699,6 +2708,7 @@
     } else {
       // Testzustand: keine Starttiere, 999.000 von allem, alle Preise werden bezahlt.
       gold = P.DEFAULT_GOLD;
+      goldFromRuns = 0; bankLog = [];
       gemsWallet = P.DEFAULT_GEMS;
       xp = 0; dungeonKeys = 0; keyPity = 0; hareKeysFound = 0;
       arenaWins = {}; dungeonWins = {}; orders = [0, 1, 2]; orderNext = 3; ordersDone = 0;
@@ -3037,7 +3047,7 @@
 
   function purseText() {
     const pr = P.xpProgress(xp);
-    return "Stufe " + pr.level + " · " + P.fmt(gold) + " Gold · " + P.fmt(gemsWallet) + " Edelsteine" + (dungeonKeys ? " · " + dungeonKeys + " Dungeonschlüssel" : "");
+    return "Stufe " + pr.level + " · Goldkonto: " + P.fmt(gold) + " · " + P.fmt(gemsWallet) + " Edelsteine" + (dungeonKeys ? " · " + dungeonKeys + " Dungeonschlüssel" : "");
   }
 
   function setCityNote(text) {
@@ -3095,26 +3105,49 @@
     parent.append(dl);
   }
 
+  // Runde 40: Hilfen für Warenlisten (Tauschware aus Aufträgen, Dungeon und Ruhm).
+  function goodsText(goods) {
+    const g = goods || {};
+    return Object.keys(g).filter((k) => (Number(g[k]) || 0) > 0)
+      .map((k) => P.fmt(g[k]) + " " + P.productName(k)).join(" + ");
+  }
+  function addGoodsToStock(goods) {
+    const g = goods || {};
+    for (const k of Object.keys(g)) {
+      const n = Math.max(0, Math.floor(Number(g[k]) || 0));
+      if (n > 0) resources[k] = (resources[k] || 0) + n;
+    }
+  }
+
   function renderTownhall() {
     ensureRawDay();
-    if (cityHint) cityHint.textContent = "Dein ganzer Fortschritt auf einen Blick. Ruhm kannst du hier im Rathaus in Gold eintauschen – nicht in der Arena.";
+    if (cityHint) cityHint.textContent = "Dein ganzer Fortschritt auf einen Blick. Das Goldkonto (Stadtbank) füllt sich nur durch Roguelite-Runs. Ruhm tauschst du hier im Rathaus gegen Waren – nicht gegen Gold.";
     const pr = P.xpProgress(xp);
+    const lastDeposits = bankLog.length
+      ? bankLog.slice(0, 5).map((e) => "+" + P.fmt(e.amount) + " (Kontostand " + P.fmt(e.balance) + ")").join(" · ")
+      : "noch keine – starte einen Wildpfad-Run";
+    cityFacts(cityBody, "Stadtbank – Goldkonto", [
+      ["Kontostand", P.fmt(gold)],
+      ["Goldmünzen aus Runs (gesamt)", P.fmt(goldFromRuns)],
+      ["Letzte Einzahlungen", lastDeposits],
+      ["Herkunft", "Nur Roguelite-Runs (Wildpfad): Kämpfe, Elitetiere, Boss und Ereignisse. Bezahlt wird aus diesem Konto."],
+    ]);
     cityFacts(cityBody, "Spielerfortschritt", [
       ["Stufe", pr.level + " · " + pr.into + "/" + pr.need + " XP bis Stufe " + (pr.level + 1)],
-      ["Gold", P.fmt(gold)],
       ["Edelsteine (nur für Skins & Deko)", P.fmt(gemsWallet)],
       ["Dungeonschlüssel", dungeonKeys + (pr.level < P.HARE_KEY_LEVEL ? " · Hasen-Schlüssel ab Stufe " + P.HARE_KEY_LEVEL : " · nächster Schlüssel spätestens nach " + (P.HARE_KEY_PITY - keyPity) + " Edelstein-Abgaben")],
-      ["Markt-Aufträge erfüllt", ordersDone],
+      ["Tausch-Aufträge erfüllt", ordersDone],
       ["Arena-Erstsiege", Object.keys(arenaWins).filter((k) => arenaWins[k] > 0).length + " von " + P.ARENA_TIERS.length],
       ["Dungeon-Bosse besiegt", Object.keys(dungeonWins).filter((k) => dungeonWins[k] > 0).length + " von " + P.DUNGEON_BOSSES.length + " (" + dungeonKeys + " Schlüssel übrig)"],
     ]);
     const ex = P.RENOWN_EXCHANGE;
+    const exGoods = goodsText(ex.goods);
     const exWrap = el("div", "lt-exchange");
-    exWrap.append(el("p", "lt-desc", "Ruhm-Umtausch (nur Rathaus): " + ex.renown + " Ruhm → " + P.fmt(ex.gold) + " Gold. Du hast " + runRecord.renown + " Ruhm."));
-    const exBtn = el("button", "city-buy lt-renown-btn", ex.renown + " Ruhm → " + P.fmt(ex.gold) + " Gold");
+    exWrap.append(el("p", "lt-desc", "Ruhm-Umtausch (nur Rathaus, gegen Waren): " + ex.renown + " Ruhm → " + exGoods + ". Kein Gold. Du hast " + runRecord.renown + " Ruhm."));
+    const exBtn = el("button", "city-buy lt-renown-btn", ex.renown + " Ruhm → " + exGoods);
     exBtn.type = "button";
     exBtn.disabled = runRecord.renown < ex.renown;
-    exBtn.addEventListener("click", () => exchangeRenownGold(1));
+    exBtn.addEventListener("click", () => exchangeRenownGoods(1));
     exWrap.append(exBtn);
     cityBody.append(exWrap);
     const cat = cityCatalogue();
@@ -3181,7 +3214,7 @@
   }
 
   function renderArena() {
-    if (cityHint) cityHint.textContent = "Arena-Kämpfe geben Ruhm und Erfahrung und werden über deine Spielerstufe freigeschaltet. Der Wildpfad-Run kostet Gold und bringt Gold, Ruhm und XP. Bezahlt wird nicht mit Edelsteinen.";
+    if (cityHint) cityHint.textContent = "Arena-Kämpfe geben Ruhm und Erfahrung und werden über deine Spielerstufe freigeschaltet. Gold gibt es in der Arena nicht. Goldmünzen findest du nur im Wildpfad-Run; sie wandern auf dein Goldkonto in der Stadt. Bezahlt wird nicht mit Edelsteinen.";
     renderArenaPanel(cityBody);
     renderRunHub(cityBody);
     cityBody.append(el("h3", "city-sec", "Rangliste der Tiere"));
@@ -3212,8 +3245,8 @@
 
   const CITY_SHOP_TEXT = {
     shop: "Skins für deine Tiere und Deko für den Hof – bezahlt wird mit Edelsteinen. Edelsteine gibt es nur bei den Hasen.",
-    saddler: "Ausrüstung für alle Tiere – bezahlt wird mit Gold. Sechs der stärksten Artikel gibt es nur im Dungeon; vier weitere besondere Items findest du im Laden unter „Besondere“.",
-    eggs: "Eier für deinen Korb und den Brutkasten – bezahlt wird mit Gold.",
+    saddler: "Ausrüstung für alle Tiere – bezahlt wird mit Gold vom Goldkonto (nur aus Runs). Sechs der stärksten Artikel gibt es nur im Dungeon; vier weitere besondere Items findest du im Laden unter „Besondere“.",
+    eggs: "Eier für deinen Korb und den Brutkasten – bezahlt wird mit Gold vom Goldkonto (nur aus Runs).",
   };
 
   function priceTag(currency, amount) {
@@ -3276,7 +3309,7 @@
       ul.append(li);
     }
     cityBody.append(ul);
-    cityBody.append(el("p", "city-note", "Gekaufte Artikel liegen in deiner Ausrüstungs-Kiste. Im Tier-Fenster ziehst du sie auf das Tier und bestimmst so den Platz – höchstens vier Artikel pro Tier. Gold verdienst du am Marktstand mit Tier-Produkten und Aufträgen."));
+    cityBody.append(el("p", "city-note", "Gekaufte Artikel liegen in deiner Ausrüstungs-Kiste. Im Tier-Fenster ziehst du sie auf das Tier und bestimmst so den Platz – höchstens vier Artikel pro Tier. Gold für Einkäufe kommt von deinem Goldkonto (Stadtbank) und damit nur aus den Roguelite-Runs."));
   }
 
   function renderShop(kind, place) {
@@ -3443,7 +3476,7 @@
     if (!cityOpen || cityPlace !== "eggs" || cityPage !== 1) return { ok: false, reason: "place" };
     if (incubator.owned) return { ok: false, reason: "owned" };
     if (gold < incubator.price) {
-      setCityNote("Zu wenig Gold – verdiene erst Gold am Marktstand.");
+      setCityNote("Zu wenig Gold auf dem Goldkonto – Goldmünzen gibt es nur in den Roguelite-Runs.");
       return { ok: false, reason: "poor" };
     }
     gold -= incubator.price;
@@ -3664,35 +3697,37 @@
     dungeonKeys -= 1;
     const xpRes = grantXp(result.xp);
     const got = [];
+    const goods = result.goods ? Object.assign({}, result.goods) : {};
     if (result.win) {
       dungeonWins[boss.id] = (dungeonWins[boss.id] || 0) + 1;
       runRecord.renown += result.renown;
       saveRunRecord();
-      gold += result.gold;
       for (const gid of result.drops) {
         if (!owned.gear.includes(gid)) { owned.gear.push(gid); got.push(gid); }
-        else gold += 600;
       }
+      // Runde 40: Wiederholungssiege geben Waren statt Gold. Gold gibt es nur in Runs.
+      addGoodsToStock(goods);
     }
     const extra = got.length ? " Beute: " + got.map(gearNameOf).join(", ") + "." : "";
+    const goodsExtra = goodsText(goods) ? " Waren: " + goodsText(goods) + "." : "";
     let reportText = result.text;
     for (const gid of boss.drops) reportText = reportText.split(gid).join(gearNameOf(gid));
     dungeonReport = {
-      bossId: boss.id, boss: boss.name, pet: pick ? nameOf(pick) : "", win: result.win, text: reportText + extra,
-      renown: result.renown, xp: result.xp, gold: result.gold, drops: got, levelsGained: xpRes.levelsGained,
+      bossId: boss.id, boss: boss.name, pet: pick ? nameOf(pick) : "", win: result.win, text: reportText + extra + goodsExtra,
+      renown: result.renown, xp: result.xp, goods, drops: got, levelsGained: xpRes.levelsGained,
     };
     saveProgress();
     updateHud();
     updatePurse(false);
     if (cityOpen && cityPlace === "dungeon") renderCityPlace();
-    setCityNote((result.win ? "Boss besiegt!" : "Niederlage im Dungeon.") + extra + levelNote(xpRes));
+    setCityNote((result.win ? "Boss besiegt!" : "Niederlage im Dungeon.") + extra + goodsExtra + levelNote(xpRes));
     redrawNow();
-    return { ok: true, win: result.win, text: result.text, drops: got, gold: result.gold, xp: result.xp, renown: result.renown, keysLeft: dungeonKeys };
+    return { ok: true, win: result.win, text: result.text, drops: got, goods, xp: result.xp, renown: result.renown, keysLeft: dungeonKeys };
   }
 
   function renderDungeon() {
     const pr = P.xpProgress(xp);
-    if (cityHint) cityHint.textContent = "Die Dungeon-Luke führt zu Bosskämpfen. Jeder Versuch kostet 1 Dungeonschlüssel; Erstsiege bringen die stärksten Items aus dem Dungeon.";
+    if (cityHint) cityHint.textContent = "Die Dungeon-Luke führt zu Bosskämpfen. Jeder Versuch kostet 1 Dungeonschlüssel; Erstsiege bringen die stärksten Items aus dem Dungeon, Wiederholungssiege Waren. Gold gibt es im Dungeon nicht – Goldmünzen findest du nur in den Roguelite-Runs.";
     const info = el("p", "lt-hint", "Dungeonschlüssel: " + dungeonKeys + " · Stufe " + pr.level + ". " + (pr.level < P.HARE_KEY_LEVEL
       ? "Hasen lassen ab Stufe " + P.HARE_KEY_LEVEL + " Schlüssel fallen (du bist Stufe " + pr.level + ")."
       : "Jede Edelstein-Abgabe der Hasen ist ein Versuch: spätestens nach " + P.HARE_KEY_PITY + " Abgaben gibt es sicher einen Schlüssel (aktuell " + keyPity + "/" + P.HARE_KEY_PITY + ").") + " " + arenaPetLine());
@@ -3715,7 +3750,7 @@
       text.append(el("span", "city-item__name", boss.name + (beaten ? " · besiegt" : "")));
       text.append(el("span", "city-item__desc", "Boss · Kraft " + boss.power + " · Stufe " + boss.level + " nötig"));
       text.append(el("span", "lt-desc", boss.desc));
-      text.append(el("span", "lt-reward", "Beute: " + boss.drops.map((g) => gearNameOf(g) + (owned.gear.includes(g) ? " ✓" : "")).join(", ") + " · +" + boss.gold + " Gold · +" + boss.xp + " XP · +" + boss.renown + " Ruhm"));
+      text.append(el("span", "lt-reward", "Beute: " + boss.drops.map((g) => gearNameOf(g) + (owned.gear.includes(g) ? " ✓" : "")).join(", ") + " · danach: " + goodsText(boss.goods) + " · +" + boss.xp + " XP · +" + boss.renown + " Ruhm · kein Gold"));
       const btn = el("button", "city-buy");
       btn.type = "button";
       if (!unlocked) { btn.textContent = "Ab Stufe " + boss.level; btn.disabled = true; }
@@ -3852,8 +3887,8 @@
   }
 
   function renderAnimalShop() {
-    if (cityHint) cityHint.textContent = "Jedes Tier ist jederzeit frei kaufbar – bezahlt wird mit Gold. Häufig 600, selten 1.800, episch 5.000, legendär 12.000 Gold.";
-    const info = el("p", "lt-hint", "Auf dem Hof: " + rosterCount() + "/" + rosterMax + " · im Stallgehege: " + penIds.length + ". Ist der Hof voll, zieht ein neues Tier automatisch ins Gehege. Dein Gold: " + P.fmt(gold) + ".");
+    if (cityHint) cityHint.textContent = "Jedes Tier ist jederzeit frei kaufbar – bezahlt wird mit Gold vom Goldkonto (nur aus Runs). Häufig 600, selten 1.800, episch 5.000, legendär 12.000 Gold.";
+    const info = el("p", "lt-hint", "Auf dem Hof: " + rosterCount() + "/" + rosterMax + " · im Stallgehege: " + penIds.length + ". Ist der Hof voll, zieht ein neues Tier automatisch ins Gehege. Dein Goldkonto: " + P.fmt(gold) + ".");
     cityBody.append(info);
     const ul = el("ul", "city-items lt-animals");
     for (const meta of manifest.animals) {
@@ -3884,18 +3919,20 @@
     cityBody.append(ul);
   }
 
+  // Runde 40: Tauschstand – Ware gegen Ware, niemals Gold.
   function deliverOrder(slot, useSub) {
     const idx = Math.max(0, Math.min(2, slot | 0));
     const ord = P.orderFor(orders[idx]);
     const product = useSub ? ord.subProduct : ord.product;
     const qty = ord.qty;
-    const reward = useSub ? ord.subReward : ord.reward;
+    const rewardProduct = ord.rewardProduct;
+    const rewardQty = useSub ? ord.subRewardQty : ord.rewardQty;
     if ((resources[product] || 0) < qty) {
-      setCityNote("Zu wenig " + P.productName(product) + " für diesen Auftrag.");
+      setCityNote("Zu wenig " + P.productName(product) + " für diesen Tausch.");
       return { ok: false, reason: "stock" };
     }
     resources[product] -= qty;
-    gold += reward;
+    resources[rewardProduct] = (resources[rewardProduct] || 0) + rewardQty;
     orders[idx] = orderNext;
     orderNext += 1;
     ordersDone += 1;
@@ -3904,35 +3941,34 @@
     updateHud();
     updatePurse(true);
     if (cityOpen && cityPlace === "markt") renderCityPlace();
-    setCityNote("Auftrag erfüllt: " + qty + " " + P.productName(product) + (useSub ? " als Ersatzware" : "") + " → +" + P.fmt(reward) + " Gold." + levelNote(xpRes));
+    setCityNote("Getauscht: " + qty + " " + P.productName(product) + (useSub ? " als Ersatzware" : "") + " → +" + P.fmt(rewardQty) + " " + P.productName(rewardProduct) + "." + levelNote(xpRes));
     redrawNow();
-    return { ok: true, product, qty, reward, usedSub: !!useSub };
+    return { ok: true, product, qty, rewardProduct, rewardQty, usedSub: !!useSub };
   }
 
-  function sellGoods(product, qty) {
-    const n = Math.max(0, Math.floor(Number(qty) || 0));
-    if (!n) return { ok: false, reason: "qty" };
-    if ((resources[product] || 0) < n) {
-      setCityNote("So viel " + P.productName(product) + " hast du nicht im Lager.");
+  function tradeGoods(offerId) {
+    const res = P.applyTrade(offerId);
+    if (!res.ok) { setCityNote(res.text); return res; }
+    if ((resources[res.giveProduct] || 0) < res.giveQty) {
+      setCityNote("Zu wenig " + P.productName(res.giveProduct) + " für dieses Tauschangebot.");
       return { ok: false, reason: "stock" };
     }
-    const gain = P.sellValue(product, n);
-    resources[product] -= n;
-    gold += gain;
+    resources[res.giveProduct] -= res.giveQty;
+    resources[res.getProduct] = (resources[res.getProduct] || 0) + res.getQty;
     saveProgress();
     updateHud();
     updatePurse(true);
     if (cityOpen && cityPlace === "markt") renderCityPlace();
-    setCityNote(n + " " + P.productName(product) + " verkauft: +" + P.fmt(gain) + " Gold.");
+    setCityNote("Getauscht: " + res.giveQty + " " + P.productName(res.giveProduct) + " → +" + res.getQty + " " + P.productName(res.getProduct) + ".");
     redrawNow();
-    return { ok: true, product, qty: n, gain };
+    return res;
   }
 
   function renderMarkt() {
-    if (cityHint) cityHint.textContent = "Verkaufe Waren am Marktstand für Gold. Kundenaufträge zahlen mehr als der freie Verkauf. Fehlt die bestellte Ware, kannst du Eier als Ersatzware liefern – aber nur für ein Fünftel des Goldes.";
-    const info = el("p", "lt-hint", "Dein Gold: " + P.fmt(gold) + " · Erfüllte Aufträge: " + ordersDone + ". Gold kommt nur hierher – Edelsteine gibt es nur bei den Hasen und nur für Skins und Deko.");
+    if (cityHint) cityHint.textContent = "Tauschstand: Tausche Tier-Produkte gegen andere Waren – hier gibt es kein Gold. Kundenaufträge geben eine andere Ware; Ersatzware (Eier, bei Eier-Aufträgen Milch) gibt nur ein Fünftel davon.";
+    const info = el("p", "lt-hint", "Goldkonto (Stadtbank): " + P.fmt(gold) + " · Erfüllte Tausch-Aufträge: " + ordersDone + ". Goldmünzen bekommst du nur in den Roguelite-Runs; sie liegen auf dem Goldkonto in der Stadt.");
     cityBody.append(info);
-    cityBody.append(el("h3", "city-sec", "Kundenaufträge"));
+    cityBody.append(el("h3", "city-sec", "Kundenaufträge (Ware gegen Ware)"));
     const ol = el("ul", "city-items lt-orders");
     orders.forEach((seed, slot) => {
       const ord = P.orderFor(seed);
@@ -3942,66 +3978,72 @@
       li.dataset.order = String(slot);
       li.dataset.product = ord.product;
       const text = el("div", "city-item__text");
-      text.append(el("span", "city-item__name", "Auftrag: " + ord.title));
-      text.append(el("span", "city-item__desc", "Ein Kunde zahlt " + P.fmt(ord.reward) + " Gold. Im Lager: " + P.fmt(have) + " " + P.productName(ord.product) + "."));
+      text.append(el("span", "city-item__name", "Auftrag: " + ord.title + " → " + ord.rewardTitle));
+      text.append(el("span", "city-item__desc", "Der Kunde tauscht " + ord.rewardTitle + " gegen " + ord.title + ". Im Lager: " + P.fmt(have) + " " + P.productName(ord.product) + "."));
       const subPct = Math.round(P.SUBSTITUTE_RATE * 100);
-      text.append(el("span", "lt-desc", "Ohne die Ware: Ersatzware " + ord.qty + " " + P.productName(ord.subProduct) + " → nur " + P.fmt(ord.subReward) + " Gold (" + subPct + " %). Im Lager: " + P.fmt(haveSub) + "."));
+      text.append(el("span", "lt-desc", "Ohne die Ware: Ersatzware " + ord.subTitle + " → nur " + ord.subRewardTitle + " (" + subPct + " %). Im Lager: " + P.fmt(haveSub) + "."));
       const btn = el("button", "city-buy");
       btn.type = "button";
       btn.dataset.deliver = String(slot);
       if (have < ord.qty) { btn.textContent = "Zu wenig " + P.productName(ord.product); btn.disabled = true; }
-      else { btn.textContent = "Liefern (+" + P.fmt(ord.reward) + " Gold)"; btn.addEventListener("click", () => deliverOrder(slot, false)); }
+      else { btn.textContent = "Tauschen: " + ord.title + " → " + ord.rewardTitle; btn.addEventListener("click", () => deliverOrder(slot, false)); }
       const sub = el("button", "city-buy lt-sub");
       sub.type = "button";
       sub.dataset.deliverSub = String(slot);
       if (haveSub < ord.qty) { sub.textContent = "Ersatz: zu wenig " + P.productName(ord.subProduct); sub.disabled = true; }
-      else { sub.textContent = "Ersatz: " + ord.subTitle + " (+" + P.fmt(ord.subReward) + " Gold)"; sub.addEventListener("click", () => deliverOrder(slot, true)); }
+      else { sub.textContent = "Ersatz: " + ord.subTitle + " → " + ord.subRewardTitle; sub.addEventListener("click", () => deliverOrder(slot, true)); }
       li.append(text, btn, sub);
       ol.append(li);
     });
     cityBody.append(ol);
-    cityBody.append(el("h3", "city-sec", "Freier Verkauf (Grundpreis)"));
+    cityBody.append(el("h3", "city-sec", "Tauschbörse (feste Angebote)"));
     const ul = el("ul", "city-items lt-goods");
-    for (const pr of prodDefs) {
-      const stock = resources[pr.id] || 0;
-      const unit = P.productPrice(pr.id);
-      const li = el("li", "city-item lt-good" + (stock > 0 ? "" : " is-locked"));
-      li.dataset.good = pr.id;
-      const art = el("div", "city-item__art lt-good__art");
+    for (const t of P.TRADES) {
+      const stock = resources[t.give] || 0;
+      const li = el("li", "city-item lt-good lt-trade" + (stock >= t.giveQty ? "" : " is-locked"));
+      li.dataset.trade = t.id;
+      const giveDef = prodDefs.find((p) => p.id === t.give) || {};
+      const getDef = prodDefs.find((p) => p.id === t.get) || {};
+      const art = el("div", "city-item__art lt-good__art lt-trade__art");
       const im = document.createElement("img");
-      im.src = BASE + pr.icon;
+      im.src = BASE + (giveDef.icon || "");
       im.alt = "";
-      im.width = 36;
-      im.height = 36;
-      art.append(im);
+      im.width = 28;
+      im.height = 28;
+      const imGet = document.createElement("img");
+      imGet.src = BASE + (getDef.icon || "");
+      imGet.alt = "";
+      imGet.width = 28;
+      imGet.height = 28;
+      art.append(im, el("span", "lt-trade__arrow", "→"), imGet);
       const text = el("div", "city-item__text");
-      text.append(el("span", "city-item__name", pr.name + " · " + unit + " Gold/Stück"));
-      text.append(el("span", "city-item__desc", "Im Lager: " + P.fmt(stock) + (P.substituteFor(pr.id) === "ei" && pr.id !== "ei" ? " · Eier sind die Ersatzware für diesen Posten." : "")));
-      const b1 = el("button", "city-buy lt-sell", "1 verkaufen (+" + unit + ")");
-      b1.type = "button"; b1.dataset.sell1 = pr.id; b1.disabled = stock < 1;
-      b1.addEventListener("click", () => sellGoods(pr.id, 1));
-      const b10 = el("button", "city-buy lt-sell", "10 verkaufen (+" + P.fmt(unit * 10) + ")");
-      b10.type = "button"; b10.dataset.sell10 = pr.id; b10.disabled = stock < 10;
-      b10.addEventListener("click", () => sellGoods(pr.id, 10));
-      li.append(art, text, b1, b10);
+      text.append(el("span", "city-item__name", t.title));
+      text.append(el("span", "city-item__desc", "Im Lager: " + P.fmt(stock) + " " + P.productName(t.give) + " · Tauschwert " + P.fmt(t.giveValue) + " → " + P.fmt(t.getValue) + " (nur Waren)."));
+      const btn = el("button", "city-buy lt-sell");
+      btn.type = "button";
+      btn.dataset.tradeBtn = t.id;
+      btn.disabled = stock < t.giveQty;
+      btn.textContent = stock < t.giveQty ? "Zu wenig " + P.productName(t.give) : "Tauschen";
+      btn.addEventListener("click", () => tradeGoods(t.id));
+      li.append(art, text, btn);
       ul.append(li);
     }
     cityBody.append(ul);
   }
 
-  function exchangeRenownGold(times) {
+  function exchangeRenownGoods(times) {
     const r = P.exchangeRenown(runRecord.renown, times || 1);
     if (!r.ok) { setCityNote("Nicht genug Ruhm für den Umtausch (" + P.RENOWN_EXCHANGE.renown + " Ruhm nötig)."); return { ok: false, reason: "renown" }; }
     runRecord.renown -= r.renownUsed;
-    gold += r.goldGain;
+    addGoodsToStock(r.goodsGain);
     saveRunRecord();
     saveProgress();
     updateHud();
     updatePurse(true);
     if (cityOpen && cityPlace === "townhall") renderCityPlace();
-    setCityNote("Ruhm eingetauscht: " + r.renownUsed + " Ruhm → +" + P.fmt(r.goldGain) + " Gold. Der Umtausch ist nur im Rathaus, nicht in der Arena.");
+    setCityNote("Ruhm eingetauscht: " + r.renownUsed + " Ruhm → +" + goodsText(r.goodsGain) + ". Kein Gold – der Umtausch ist nur im Rathaus, nicht in der Arena.");
     redrawNow();
-    return { ok: true, renownUsed: r.renownUsed, goldGain: r.goldGain };
+    return { ok: true, renownUsed: r.renownUsed, goodsGain: r.goodsGain, count: r.count };
   }
 
   function renderCityPlace() {
@@ -4094,7 +4136,7 @@
     const cost = kind === "gear" ? P.gearGoldPrice(item) : kind === "eggs" ? P.eggGoldPrice(item) : item.price;
     const purse = useGold ? gold : gemsWallet;
     if (purse < cost) {
-      setCityNote(useGold ? "Zu wenig Gold – verdiene erst Gold am Marktstand." : "Zu wenig Edelsteine – sammle erst mehr bei den Hasen.");
+      setCityNote(useGold ? "Zu wenig Gold auf dem Goldkonto – Goldmünzen gibt es nur in den Roguelite-Runs." : "Zu wenig Edelsteine – sammle erst mehr bei den Hasen.");
       return { ok: false, reason: "poor" };
     }
     if (useGold) gold -= cost; else gemsWallet -= cost;
@@ -12177,7 +12219,7 @@
   /* ============================================================
      Runde 30: Wildpfad-Run (erste Version)
      ============================================================ */
-  const RUN_ENTRY_COST = 200; // Runde 39: Gold statt Edelsteine
+  const RUN_ENTRY_COST = P.RUN_ENTRY_COST; // Runde 40: Eintritt frei, Goldmünzen liegen im Run
   const RUN_TIME_LIMIT = 240;
   const RUN_EVENT_TIME = 10;
   const RUN_STORE_KEY = "mooswinkel-preview-run-v1";
@@ -12352,7 +12394,7 @@
     autoRationCd: 0,
     hudT: 0,
     enemy: null,
-    bag: { res: {}, gems: 0 },
+    bag: { res: {}, gems: 0, gold: 0 },
     defeated: 0,
     renownEarned: 0,
     banked: null,
@@ -12475,7 +12517,7 @@
     return pr ? pr.name : key;
   }
   function runBagCount() {
-    let n = run.bag.gems || 0;
+    let n = (run.bag.gems || 0) + (run.bag.gold || 0);
     for (const k of Object.keys(run.bag.res)) n += run.bag.res[k] || 0;
     return n;
   }
@@ -12546,7 +12588,7 @@
     const headText = el("div");
     headText.append(el("p", "run-hub__kicker", "Wildpfad"));
     headText.append(el("h3", "run-hub__title", "Run in die Wildnis"));
-    headText.append(el("p", "run-hub__intro", "Wähle ein Tier, zahle Eintritt und erkunde in höchstens 4 Minuten vier Gebiete: 8 Kämpfe, 4 Ereignisse, Beute für den Beutel. Die Werte des Tieres treiben alles an – und was du einsammelst, behältst du auch, wenn du vorher fällst."));
+    headText.append(el("p", "run-hub__intro", "Wähle ein Tier und erkunde in höchstens 4 Minuten vier Gebiete: 8 Kämpfe, 4 Ereignisse, Beute für den Beutel. Die Werte des Tieres treiben alles an – und was du einsammelst, behältst du auch, wenn du vorher fällst. Goldmünzen und Waren findest du nur hier; die Münzen wandern am Ende auf dein Goldkonto in der Stadt."));
     head.append(headText);
     const cost = el("span", "run-hub__cost");
     const gemIcon = document.createElement("img");
@@ -12554,7 +12596,7 @@
     gemIcon.alt = "";
     gemIcon.width = 16;
     gemIcon.height = 16;
-    cost.append(gemIcon, document.createTextNode("Eintritt " + RUN_ENTRY_COST + " Gold"));
+    cost.append(gemIcon, document.createTextNode(RUN_ENTRY_COST > 0 ? "Eintritt " + RUN_ENTRY_COST + " Gold" : "Eintritt frei · Goldmünzen liegen im Run"));
     head.append(cost);
     hub.append(head);
 
@@ -12630,10 +12672,10 @@
     const poor = gold < RUN_ENTRY_COST;
     let hint;
     if (!pick) hint = "Kein Tier verfügbar – kaufe zuerst eines im Tierladen.";
-    else if (poor) hint = "Zu wenig Gold. Verdiene Gold am Marktstand mit Tier-Produkten; auch Ruhm und Rekorde bleiben gespeichert.";
-    else hint = "Eintritt " + RUN_ENTRY_COST + " Gold · max. 4:00 Minuten · Beute wird bei Sieg, Tod, Zeit oder Aufgabe immer gesichert. Das Tier selbst bleibt unverletzt. Der Run gibt Gold, Ruhm und XP.";
+    else if (poor) hint = "Zu wenig Gold auf dem Goldkonto.";
+    else hint = (RUN_ENTRY_COST > 0 ? "Eintritt " + RUN_ENTRY_COST + " Gold" : "Eintritt frei") + " · max. 4:00 Minuten · Beute wird bei Sieg, Tod, Zeit oder Aufgabe immer gesichert. Das Tier selbst bleibt unverletzt. Der Run gibt Goldmünzen (aufs Goldkonto), Waren, Ruhm und XP.";
     start.append(el("p", "run-start__hint", hint));
-    const go = el("button", "run-start__btn", !pick ? "Kein Tier frei" : poor ? "Zu wenig Gold (" + RUN_ENTRY_COST + " nötig)" : "Wildpfad starten · " + RUN_ENTRY_COST + " Gold");
+    const go = el("button", "run-start__btn", !pick ? "Kein Tier frei" : poor ? "Zu wenig Gold" : "Wildpfad starten · " + (RUN_ENTRY_COST > 0 ? RUN_ENTRY_COST + " Gold" : "Eintritt frei"));
     go.type = "button";
     go.id = "run-start-btn";
     go.disabled = !pick || poor;
@@ -12680,9 +12722,7 @@
     if (layoutOpenBtn) layoutOpenBtn.classList.remove("is-on");
     if (layoutEdit) layoutEdit.open = false;
     if (settingsPanel) { settingsPanel.hidden = true; if (settingsOpenBtn) settingsOpenBtn.setAttribute("aria-expanded", "false"); }
-    gold -= RUN_ENTRY_COST;
-    updatePurse(true);
-    saveProgress();
+    if (RUN_ENTRY_COST > 0) { gold -= RUN_ENTRY_COST; updatePurse(true); saveProgress(); }
     runRecord.runs += 1;
     saveRunRecord();
     // Zustand zurücksetzen
@@ -12725,7 +12765,7 @@
     run.autoRationCd = 0;
     run.hudT = 0;
     run.enemy = null;
-    run.bag = { res: {}, gems: 0 };
+    run.bag = { res: {}, gems: 0, gold: 0 };
     run.defeated = 0;
     run.renownEarned = 0;
     run.banked = null;
@@ -13193,6 +13233,9 @@
       const got = {};
       for (let i = 0; i < n; i++) { const k = pickRunLootKey(run.areaIndex); addRunLoot(k, 1); got[k] = (got[k] || 0) + 1; }
       for (const k of Object.keys(got)) parts.push(runResName(k) + " +" + got[k]);
+      const coins = P.runCoinDrop("event", Math.random());
+      run.bag.gold = (run.bag.gold || 0) + coins;
+      parts.push("+" + coins + " Goldmünzen");
       const gems = 1 + (Math.random() < 0.5 ? 1 : 0);
       run.bag.gems += gems;
       parts.push("+" + gems + " Edelstein" + (gems === 1 ? "" : "e"));
@@ -13310,10 +13353,14 @@
     if (id === "chicken") { addRunLoot("ei", 1); got.ei = (got.ei || 0) + 1; }
     if (gemGain > 0) run.bag.gems += gemGain;
     if (id === "cow") runHealFrac(0.05);
+    // Runde 40: Goldmünzen gibt es nur im Run – je nach Gegner (normal, Elite, Boss).
+    const coins = P.runCoinDrop(def.boss ? "boss" : def.elite ? "elite" : "normal", Math.random());
+    run.bag.gold = (run.bag.gold || 0) + coins;
     // Siegbonus: Ruhm, +8 Edelsteine, Goldhaar und Moos (beim Boss), Ei (beim Boss)
     run.renownEarned += 0; // Ruhm oben schon gezählt
     const parts = [];
     for (const k of Object.keys(got)) parts.push(runResName(k) + " +" + got[k]);
+    parts.push("+" + coins + " Goldmünzen");
     if (gemGain > 0) parts.push("+" + gemGain + " Edelstein" + (gemGain === 1 ? "" : "e"));
     if (def.boss) {
       run.renownEarned += 2; // Siegbonus Ruhm
@@ -13335,8 +13382,17 @@
 
   /* ---------- Ende, Banking, Ergebnis ---------- */
   function bankRunLoot() {
-    const bag = run.bag || { res: {}, gems: 0 };
+    const bag = run.bag || { res: {}, gems: 0, gold: 0 };
     const gemsFromBag = bag.gems || 0;
+    // Runde 40: Goldmünzen aus dem Beutel gehen auf das Goldkonto (Stadtbank).
+    const goldCoins = Math.max(0, Math.floor(Number(bag.gold) || 0));
+    bag.gold = 0;
+    if (goldCoins > 0) {
+      gold += goldCoins;
+      goldFromRuns += goldCoins;
+      bankLog.unshift({ amount: goldCoins, balance: gold, at: Date.now() });
+      if (bankLog.length > 5) bankLog.length = 5;
+    }
     let gems = gemsFromBag;
     let overflow = 0;
     const stored = {};
@@ -13387,7 +13443,7 @@
     updatePurse(gems > 0);
     updateHud();
     updateSiteTags();
-    return { gems, gemsFromBag, fromRations, overflow, stored, storedRaw, storedTotal, rationsAtEnd, eggReward: run.eggReward || null };
+    return { gems, gemsFromBag, fromRations, overflow, stored, storedRaw, storedTotal, rationsAtEnd, eggReward: run.eggReward || null, goldCoins };
   }
   function finishRun(outcome) {
     if (!run.active || run.phase === "result") return false;
@@ -13406,13 +13462,12 @@
     }
     saveRunRecord();
     run.banked = bankRunLoot();
-    // Runde 39: Run bringt Gold und Erfahrung (Eintritt wird mit Gold bezahlt).
-    const runGold = 100 + (run.defeated || 0) * 25 + (outcome === "victory" ? 150 : 0);
+    // Runde 40: Das Gold kommt nur aus den im Run gefundenen Münzen (oben eingezahlt).
+    // Erfahrung und Ruhm kommen wie bisher dazu; der Eintritt ist frei.
     const runXp = Math.max(10, Math.round((run.renownEarned || 0) * 8 + (run.defeated || 0) * 15 + (outcome === "victory" ? 100 : 25)));
-    run.goldEarned = runGold;
+    run.goldEarned = run.banked ? (run.banked.goldCoins || 0) : 0;
     run.xpEarned = runXp;
     run.levelUpAfterRun = false;
-    gold += runGold;
     const runXpRes = grantXp(runXp);
     run.levelUpAfterRun = runXpRes.levelsGained > 0;
     saveProgress();
@@ -13424,12 +13479,12 @@
   }
   function renderRunResult() {
     if (!runResultEl) return;
-    const banked = run.banked || { gems: 0, storedTotal: 0, stored: {}, gemsFromBag: 0, fromRations: 0, overflow: 0 };
+    const banked = run.banked || { gems: 0, storedTotal: 0, stored: {}, gemsFromBag: 0, fromRations: 0, overflow: 0, goldCoins: 0 };
     const infos = {
       victory: { title: "Frostriese besiegt!", sub: "Der Wildpfad ist gemeistert. Alle acht Kämpfe und vier Begegnungen liegen hinter dir – die Beute ist gebucht." },
-      dead: { title: "Besiegt – Beute gesichert!", sub: "Dein Tier ruht sich aus. Alles aus dem Beutel ist trotzdem im Lager bzw. Außenlager und in deinen Edelsteinen gelandet." },
+      dead: { title: "Besiegt – Beute gesichert!", sub: "Dein Tier ruht sich aus. Alles aus dem Beutel ist trotzdem im Lager bzw. Außenlager, auf dem Goldkonto und in deinen Edelsteinen gelandet." },
       time: { title: "Die Abendglocke läutet", sub: "Die 4 Minuten sind um. Du kehrst mit dem zurück, was du eingesammelt hast." },
-      quit: { title: "Run aufgegeben – Beute gesichert!", sub: "Du hast umgedreht. Der Beutel wird trotzdem komplett ausgezahlt." },
+      quit: { title: "Run aufgegeben – Beute gesichert!", sub: "Du hast umgedreht. Der Beutel wird trotzdem komplett ausgezahlt – Goldmünzen auf das Goldkonto." },
     };
     const info = infos[run.outcome] || infos.time;
     if (runResultTitleEl) runResultTitleEl.textContent = info.title;
@@ -13438,7 +13493,7 @@
       runResultGridEl.textContent = "";
       const cells = [
         ["Ruhm", "+" + run.renownEarned],
-        ["Gold", "+" + P.fmt(run.goldEarned || 0)],
+        ["Goldmünzen (Goldkonto)", "+" + P.fmt(run.goldEarned || 0)],
         ["Erfahrung", "+" + (run.xpEarned || 0) + " XP" + (run.levelUpAfterRun ? " · Stufenaufstieg!" : "")],
         ["Beute gesamt", banked.storedTotal + " Teile"],
         ["Edelsteine", "+" + banked.gems],
@@ -13466,9 +13521,10 @@
       }
       if (banked.overflow > 0) runResultLootEl.append(el("span", null, "Überlauf (Lager voll oder Außenlager am Maximum): " + banked.overflow + " Teile → +" + banked.overflow + " Edelsteine"));
       if (banked.gemsFromBag > 0) runResultLootEl.append(el("span", null, "Beutel-Edelsteine +" + banked.gemsFromBag));
+      if (banked.goldCoins > 0) runResultLootEl.append(el("span", null, "Goldmünzen +" + P.fmt(banked.goldCoins) + " → Goldkonto (Stadtbank): " + P.fmt(gold)));
       if (banked.fromRations > 0) runResultLootEl.append(el("span", null, "Übrige Rationen: " + banked.fromRations + " → +" + banked.fromRations + " Edelsteine"));
       if (run.eggReward) runResultLootEl.append(el("span", null, "Boss-Bonus: " + run.eggReward));
-      if (!storedKeys.length && !banked.gems) runResultLootEl.append(el("span", null, "Der Beutel war leer – beim nächsten Mal klappt es besser."));
+      if (!storedKeys.length && !banked.gems && !(banked.goldCoins > 0)) runResultLootEl.append(el("span", null, "Der Beutel war leer – beim nächsten Mal klappt es besser."));
       runResultLootEl.append(el("span", "is-gem", "Zusammen +" + banked.gems + " Edelsteine"));
     }
     if (runResultRecordEl) {
@@ -13476,7 +13532,7 @@
     }
     if (runAgainBtn) {
       runAgainBtn.disabled = gold < RUN_ENTRY_COST;
-      runAgainBtn.textContent = gold >= RUN_ENTRY_COST ? "Nochmal (" + RUN_ENTRY_COST + " Gold)" : "Nochmal (" + RUN_ENTRY_COST + " Gold fehlen)";
+      runAgainBtn.textContent = RUN_ENTRY_COST > 0 ? "Nochmal (" + RUN_ENTRY_COST + " Gold)" : "Nochmal starten (Eintritt frei)";
     }
     if (runLeaveBtn) runLeaveBtn.textContent = run.returnScene === "city" ? "Zurück zur Arena" : run.returnScene === "outside" ? "Zurück zu den Außenstellen" : "Zurück zum Hof";
     runResultEl.hidden = false;
@@ -13616,7 +13672,7 @@
     }
     if (runAreaEl) runAreaEl.textContent = (run.areaIndex + 1) + " · " + area.name;
     if (runProgressEl) runProgressEl.textContent = run.defeated + "/" + RUN_FIGHT_TOTAL;
-        if (runBagEl) runBagEl.textContent = runBagCount() + (run.bag.gems ? " (" + run.bag.gems + "◆)" : "");
+        if (runBagEl) runBagEl.textContent = runBagCount() + (run.bag.gems ? " (" + run.bag.gems + "◆)" : "") + (run.bag.gold ? " (" + run.bag.gold + " Goldmünzen)" : "");
     drawRunSymbol(runWishEl, run.wishSym);
     if (runPetNameEl) runPetNameEl.textContent = run.name || "";
     if (runPetJobEl) runPetJobEl.textContent = run.jobLabel || "";
@@ -13855,7 +13911,7 @@
       hasteNext: run.hasteNext,
       timeLeft: Math.round(run.timeLeft * 10) / 10,
       elapsed: Math.round(run.elapsed * 10) / 10,
-      bag: { res: Object.assign({}, run.bag.res), gems: run.bag.gems },
+      bag: { res: Object.assign({}, run.bag.res), gems: run.bag.gems, gold: run.bag.gold || 0 },
       bagCount: runBagCount(),
       renownEarned: run.renownEarned,
       wishSym: run.wishSym,
@@ -14147,6 +14203,7 @@
           return {
             level: pr.level, xp, xpInto: pr.into, xpNeed: pr.need, gold, gems: gemsWallet, keys: dungeonKeys, keyPity, hareKeysFound,
             renown: runRecord.renown, arenaWins: Object.assign({}, arenaWins), dungeonWins: Object.assign({}, dungeonWins),
+            goldFromRuns, bankLog: bankLog.map((e) => Object.assign({}, e)),
             orders: orders.slice(), ordersDone, ownedAnimals: [...ownedAnimals], penIds: penIds.slice(),
             owned: { skins: owned.skins.slice(), gear: owned.gear.slice(), decos: owned.decos.slice(), eggs: owned.eggs.slice() },
             animals: animals.map((a) => a.id), products: Object.fromEntries(prodDefs.map((pr) => [pr.id, resources[pr.id] || 0])),
@@ -14159,8 +14216,9 @@
         buyAnimal(id) { return buyAnimal(id); },
         buySpecial(id) { return buySpecialItem(id); },
         deliverOrder(slot, useSub) { return deliverOrder(slot, useSub); },
-        sellGoods(product, qty) { return sellGoods(product, qty); },
-        exchangeRenown(times) { return exchangeRenownGold(times); },
+        trade(offerId) { return tradeGoods(offerId); },
+        bank() { return { balance: gold, fromRuns: goldFromRuns, log: bankLog.map((e) => Object.assign({}, e)) }; },
+        exchangeRenown(times) { return exchangeRenownGoods(times); },
         resetProgress() { try { localStorage.removeItem(PROGRESS_STORE_KEY); } catch (err) { /* egal */ } return true; },
         openPet(id) {
           openPet(id);

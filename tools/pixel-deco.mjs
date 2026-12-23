@@ -360,7 +360,7 @@ export const PRODUCTS = [
   { id: "milch", animal: "cow", name: "Milch", desc: "Frische Milch von der Bergkuh." },
   { id: "fundstueck", animal: "cat", name: "Fundstück", desc: "Ein glänzendes Fundstück, das die Katze im Gras entdeckt hat." },
   { id: "stock", animal: "dog", name: "Stock", desc: "Ein sauberer Stock, den der Hund angeschleppt hat." },
-  { id: "ei", animal: "chicken", name: "Eier", desc: "Frische Eier, die das Huhn gelegt hat. Am Marktstand gelten sie als Ersatzware für fast jede Bestellung." },
+  { id: "ei", animal: "chicken", name: "Eier", desc: "Frische Eier, die das Huhn gelegt hat. Am Tauschstand gelten sie als Ersatzware für fast jede Bestellung." },
   { id: "wolle", animal: "sheep", name: "Wolle", desc: "Dichte Schafwolle vom Suffolk-Schaf." },
   { id: "trueffel", animal: "pig", name: "Trüffel", desc: "Ein Trüffel, den das Schwein aus dem Boden gewühlt hat." },
   { id: "feinwolle", animal: "alpaca", name: "Feinwolle", desc: "Weiche, feine Wolle vom Alpaka." },

@@ -57,7 +57,7 @@
   }
   const INCUBATOR_GOLD = 750;
 
-  // ---------- Waren & Marktstand ----------
+  // ---------- Waren & Tauschstand (Tauschwert in Waren, kein Geld) ----------
   const PRODUCT_PRICES = {
     ei: 6, milch: 9, fundstueck: 16, stock: 5, wolle: 13, trueffel: 22,
     feinwolle: 19, feder: 16, maehne: 18, moos: 24, goldhaar: 32, ziegenmilch: 10,
@@ -67,6 +67,7 @@
     feinwolle: "Feinwolle", feder: "Pfauenfeder", maehne: "Mähnenhaar", moos: "Moos", goldhaar: "Goldhaar", ziegenmilch: "Ziegenmilch",
   };
   // Ersatzware: Eier ersetzen jede andere Ware, für Eier-Aufträge springt Milch ein.
+  // Ersatzware liefert nur einen Bruchteil der Tauschware (kein Geld im Markt).
   const SUBSTITUTE_RATE = 0.2;
   function substituteFor(product) {
     return product === "ei" ? "milch" : "ei";
@@ -78,24 +79,57 @@
     return PRODUCT_NAMES[product] || product;
   }
   const ORDER_PRODUCTS = ["wolle", "milch", "ei", "trueffel", "feder", "maehne", "moos", "goldhaar", "feinwolle", "ziegenmilch", "fundstueck", "stock"];
+  // Kundenauftrag: Ware gegen eine andere Ware. rewardProduct/rewardQty ist die Tauschware,
+  // subRewardQty ist die deutlich kleinere Menge bei Ersatzware.
   function orderFor(index) {
     const i = Math.max(0, Math.floor(Number(index) || 0));
     const product = ORDER_PRODUCTS[(i * 5 + 1) % ORDER_PRODUCTS.length];
     const qty = 10 + (i % 3) * 5;
-    const reward = Math.max(10, Math.round(productPrice(product) * qty * 2.2));
     const subProduct = substituteFor(product);
-    const subReward = Math.max(1, Math.round(reward * SUBSTITUTE_RATE));
+    let rp = ORDER_PRODUCTS[(i * 7 + 3) % ORDER_PRODUCTS.length];
+    let guard = 0;
+    while ((rp === product || rp === subProduct) && guard < ORDER_PRODUCTS.length) {
+      rp = ORDER_PRODUCTS[(ORDER_PRODUCTS.indexOf(rp) + 1) % ORDER_PRODUCTS.length];
+      guard++;
+    }
+    const rewardValue = productPrice(product) * qty * 1.6;
+    const rewardQty = Math.max(2, Math.round(rewardValue / productPrice(rp)));
+    const subRewardQty = Math.max(1, Math.min(rewardQty - 1, Math.floor(rewardQty * SUBSTITUTE_RATE)));
     return {
-      id: "order-" + i, index: i, product, qty, reward,
-      subProduct, subQty: qty, subReward,
+      id: "order-" + i, index: i, product, qty,
+      rewardProduct: rp, rewardQty,
+      subProduct, subQty: qty, subRewardProduct: rp, subRewardQty,
       title: qty + " " + productName(product),
       subTitle: qty + " " + productName(subProduct),
+      rewardTitle: rewardQty + " " + productName(rp),
+      subRewardTitle: subRewardQty + " " + productName(rp),
     };
   }
-  // freier Verkauf: 1 oder 10 Stück zum Grundpreis
-  function sellValue(product, qty) {
-    const n = Math.max(0, Math.floor(Number(qty) || 0));
-    return n * productPrice(product);
+  // Feste Tauschangebote der Tauschbörse: nur Ware gegen Ware, nie Gold.
+  const TRADES = [
+    { id: "eier-milch", give: "ei", giveQty: 8, get: "milch", getQty: 4 },
+    { id: "milch-wolle", give: "milch", giveQty: 6, get: "wolle", getQty: 3 },
+    { id: "wolle-trueffel", give: "wolle", giveQty: 6, get: "trueffel", getQty: 3 },
+    { id: "feder-moos", give: "feder", giveQty: 6, get: "moos", getQty: 3 },
+    { id: "trueffel-goldhaar", give: "trueffel", giveQty: 6, get: "goldhaar", getQty: 3 },
+    { id: "ziegenmilch-feinwolle", give: "ziegenmilch", giveQty: 8, get: "feinwolle", getQty: 3 },
+  ].map((t) => Object.assign({}, t, {
+    giveValue: productPrice(t.give) * t.giveQty,
+    getValue: productPrice(t.get) * t.getQty,
+    title: t.giveQty + " " + productName(t.give) + " → " + t.getQty + " " + productName(t.get),
+  }));
+  function tradeFor(id) {
+    return TRADES.find((t) => t.id === id) || null;
+  }
+  function applyTrade(trade) {
+    const t = typeof trade === "string" ? tradeFor(trade) : trade;
+    if (!t) return { ok: false, reason: "angebot", text: "Dieses Tauschangebot gibt es nicht." };
+    const giveQty = t.giveQty, getQty = t.getQty;
+    const giveName = productName(t.give), getName = productName(t.get);
+    return {
+      ok: true, id: t.id, giveProduct: t.give, giveQty, getProduct: t.get, getQty,
+      text: giveQty + " " + giveName + " → " + getQty + " " + getName,
+    };
   }
 
   // ---------- Arena ----------
@@ -166,20 +200,20 @@
   // Dungeon-Beute: die stärksten der 50 Ausrüstungsitems (Kraft = Angriff×2 + Verteidigung×1,5 + Tempo×0,8 + Ausdauer + Leben×0,35).
   const DUNGEON_BOSSES = [
     {
-      id: "rottweiler", name: "Blutiger Rottweiler", level: 10, power: 104, xp: 260, renown: 10, gold: 800,
-      drops: ["weisse-maske"], desc: "Ein muskulöser Rottweiler mit Narbe und Stachelhalsband. Der Wächter der ersten Luke.",
+      id: "rottweiler", name: "Blutiger Rottweiler", level: 10, power: 104, xp: 260, renown: 10,
+      drops: ["weisse-maske"], goods: { wolle: 4, trueffel: 2 }, desc: "Ein muskulöser Rottweiler mit Narbe und Stachelhalsband. Der Wächter der ersten Luke.",
     },
     {
-      id: "wyvern", name: "Sumpfwyvern", level: 12, power: 126, xp: 360, renown: 14, gold: 1200,
-      drops: ["hammer"], desc: "Eine schuppige Fantasiekreatur aus den Kanälen unter der Stadt. Schnell und giftig.",
+      id: "wyvern", name: "Sumpfwyvern", level: 12, power: 126, xp: 360, renown: 14,
+      drops: ["hammer"], goods: { feder: 4, goldhaar: 2 }, desc: "Eine schuppige Fantasiekreatur aus den Kanälen unter der Stadt. Schnell und giftig.",
     },
     {
-      id: "knochenmagier", name: "Knochenmagier", level: 15, power: 148, xp: 500, renown: 20, gold: 1800,
-      drops: ["krone", "hexenhut"], desc: "Ein untoter Zauberer, der Knochen tanzen lässt. Sein Goldschatz ist legendär.",
+      id: "knochenmagier", name: "Knochenmagier", level: 15, power: 148, xp: 500, renown: 20,
+      drops: ["krone", "hexenhut"], goods: { goldhaar: 4, moos: 3 }, desc: "Ein untoter Zauberer, der Knochen tanzen lässt. Seine Schätze sind legendär.",
     },
     {
-      id: "schattenfuerst", name: "Schattenfürst", level: 18, power: 165, xp: 700, renown: 30, gold: 3000,
-      drops: ["bratpfanne", "diadem"], desc: "Der Herr der Dunkelheit unter Moosstadt. Der härteste Boss im Dungeon.",
+      id: "schattenfuerst", name: "Schattenfürst", level: 18, power: 165, xp: 700, renown: 30,
+      drops: ["bratpfanne", "diadem"], goods: { goldhaar: 6, moos: 4, trueffel: 3 }, desc: "Der Herr der Dunkelheit unter Moosstadt. Der härteste Boss im Dungeon.",
     },
   ];
   function bossUnlocked(boss, level) {
@@ -200,13 +234,25 @@
     return {
       ok: true, win, power, enemyPower: boss.power, chance: +chance.toFixed(2), roll, firstWin,
       renown: win ? boss.renown : 0, xp: win ? boss.xp : Math.round(boss.xp * 0.2),
-      gold: win ? (firstWin ? boss.gold : Math.round(boss.gold * 0.6)) : 0,
       drops: firstWin ? boss.drops.slice() : [],
+      goods: win && !firstWin ? Object.assign({}, boss.goods) : {},
       rounds, hpLeftPct,
       text: win
-        ? "Boss besiegt in " + rounds + " Runden! Kraft " + power + " gegen " + boss.power + ". " + (firstWin ? "Beute: " + boss.drops.join(", ") + ". " : "Die Beute ist schon geborgen, es gibt Gold und Erfahrung. ")
+        ? "Boss besiegt in " + rounds + " Runden! Kraft " + power + " gegen " + boss.power + ". " + (firstWin ? "Beute: " + boss.drops.join(", ") + ". " : "Die Beute ist schon geborgen, es gibt Waren und Erfahrung. ")
         : "Der Boss war zu stark (" + power + " gegen " + boss.power + "). Der Schlüssel ist verbraucht – stärke dein Tier und komm wieder.",
     };
+  }
+
+  // ---------- Roguelite-Run: Goldmünzen werden nur hier gefunden ----------
+  // Runde 40: Eintritt frei. Münzen liegen im Run (Kämpfe, Elite, Boss, Ereignisse)
+  // und werden am Ende auf das Goldkonto in der Stadt eingezahlt.
+  const RUN_ENTRY_COST = 0;
+  const RUN_COIN_DROPS = { normal: [1, 3], elite: [3, 6], boss: [8, 14], event: [2, 5] };
+  function runCoinDrop(kind, roll) {
+    const range = RUN_COIN_DROPS[kind] || RUN_COIN_DROPS.normal;
+    const r = Math.max(0, Math.min(0.9999, Number.isFinite(roll) ? roll : Math.random()));
+    const span = range[1] - range[0] + 1;
+    return range[0] + Math.min(span - 1, Math.floor(r * span));
   }
 
   // ---------- Besondere Items: 10 aus den 50 Ausrüstungsitems ----------
@@ -223,14 +269,18 @@
     return SPECIAL_SHOP.map((e) => Object.assign({ source: "shop" }, e));
   }
 
-  // ---------- Ruhm-Umtausch (nur Rathaus, nicht Arena) ----------
-  const RENOWN_EXCHANGE = { renown: 10, gold: 500 };
+  // ---------- Ruhm-Umtausch (nur Rathaus): Ruhm gegen Waren, kein Gold ----------
+  const RENOWN_EXCHANGE = { renown: 10, goods: { trueffel: 5, goldhaar: 3 } };
   function exchangeRenown(renown, times) {
     const have = Math.max(0, Math.floor(Number(renown) || 0));
     const n = Math.max(0, Math.floor(Number(times) || 0));
     const use = Math.min(have, n * RENOWN_EXCHANGE.renown);
     const count = Math.floor(use / RENOWN_EXCHANGE.renown);
-    return { ok: count > 0, renownUsed: count * RENOWN_EXCHANGE.renown, goldGain: count * RENOWN_EXCHANGE.gold, count };
+    const goodsGain = {};
+    if (count > 0) {
+      for (const k of Object.keys(RENOWN_EXCHANGE.goods)) goodsGain[k] = RENOWN_EXCHANGE.goods[k] * count;
+    }
+    return { ok: count > 0, renownUsed: count * RENOWN_EXCHANGE.renown, goodsGain, count };
   }
 
   function fmt(n) {
@@ -246,10 +296,12 @@
     TEST_STOCK, DEFAULT_GOLD, DEFAULT_GEMS,
     LEVEL_XP, xpForLevel, levelFromXp, addXp, xpProgress,
     RARITY_PRICE, RARITY_NAME, animalPrice, gearGoldPrice, eggGoldPrice, INCUBATOR_GOLD,
-    PRODUCT_PRICES, PRODUCT_NAMES, SUBSTITUTE_RATE, substituteFor, productPrice, productName, ORDER_PRODUCTS, orderFor, sellValue,
+    PRODUCT_PRICES, PRODUCT_NAMES, SUBSTITUTE_RATE, substituteFor, productPrice, productName, ORDER_PRODUCTS, orderFor,
+    TRADES, tradeFor, applyTrade,
     ARENA_TIERS, ARENA_FIRST_WIN_FACTOR, combatPower, winChance, arenaFight,
     HARE_KEY_LEVEL, HARE_KEY_PITY, HARE_KEY_CHANCE, hareKeyRoll,
     DUNGEON_BOSSES, bossUnlocked, dungeonFight,
+    RUN_ENTRY_COST, RUN_COIN_DROPS, runCoinDrop,
     SPECIAL_SHOP, DUNGEON_ONLY_GEAR, specialShopItems,
     RENOWN_EXCHANGE, exchangeRenown,
     fmt,

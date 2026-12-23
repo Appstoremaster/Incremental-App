@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { Px, C, mulberry32 } from "./pixel-lib.mjs";
 import { makeHouse, grassBlades, flower, flowerPatch, cloverPatch, butterfly } from "./scene-kit.mjs";
 import { ANIMALS, CLIP_INFO, CLIP_LAYOUT, buildAnimations } from "./pixel-animals.mjs";
-import { makeCityBackground, makeTruck, makeCityIcons, buildBirdSheet } from "./pixel-city.mjs";
+import { makeCityBackground, makeTruck, makeCityIcons, buildBirdSheet, TRUCK_EXHAUST } from "./pixel-city.mjs";
 import { PEN, makePenBack, makePenFront } from "./pixel-barn.mjs";
 import { GRASS, makeGrassSheet, DECOS, makeDeco, makeDecoCrate, PRODUCTS, makeProductIcon, makeStorageSprite, makeIncubatorSprite, makeLagerIcon, makeSnowPatch, makeMailbox } from "./pixel-deco.mjs";
 import { buildRunArt } from "./pixel-run.mjs";
@@ -2846,7 +2846,10 @@ function buildPreviewHtml() {
         <li>Stadtboden: grüne Wiesen mit Schnee wie Zuckerguss, Pflasterstraßen aus richtigen Steinen, Laternen an den Straßenrändern</li>
         <li>Rathausuhr: zeigt die aktuelle Uhrzeit, Stunden-, Minuten- und Sekundenzeiger laufen mit</li>
         <li>Musik: unter der Szene drei Hof- und drei Stadt-Varianten des Marktplatz-Themas wählen, dazu „Musik an/aus“ – leise im Hintergrund, Stadt mit seltenen Geräuschen (Kinderlachen, fernes Auto, Tür), Hof mit Vögeln und einzelner Kuhglocke; Lautstärke für Musik und Soundeffekte im Einstellungsmenü, „Musik aus“ schaltet nur die Musik stumm</li>
-        <li>Stadtleben: Sattler bei der Arbeit, Rede am Rathaus, Schwertübung an der Arena, dazu Hund, Katze und Maus</li>
+        <li>Stadtleben: Sattler bei der Arbeit, Rede am Rathaus, Schwertübung an der Arena, dazu Hund, Katze und Maus – die drei laufen auf Straßen und Gassen um Bänke, Laternen und Häuser herum und verschwinden hinter ihnen, statt davor zu laufen</li>
+        <li>Roter Ford F-150: Der Truck hat einen echten Auspuff hinten unten, aus dem beim Fahren die Abgaswolken steigen; auf der Ladefläche stehen Pakete, für jeden Einkauf (Skins, Ausrüstung, Deko, Eier, Brutkasten) eines – zu sehen in der Stadt und auf der Fahrt</li>
+        <li>Fahrt mit Ton: Auf dem Weg zwischen Hof und Stadt brummt der Motor (lauter über den Soundeffekt-Regler), und die Musik des Zielorts läuft ohne Aussetzer weiter</li>
+        <li>Stadtvögel: Sie sitzen auf Dachfirsten, Laternen und dem Arena-Rand und verschwinden beim Fliegen hinter Häusern und Bäumen</li>
         <li>Zurück zum Hof: Klick auf den roten Truck unten am Eingang der Stadt</li>
         <li>Bezahlen mit Edelsteinen: die Zahl oben links zeigt, wie viele du gerade hast</li>
         <li>Gekaufte Skins und Ausrüstung (Hut, Sattelgeschirr, Gürtel, Schuhe) sieht man auf dem Hof am Tier</li>
@@ -2863,9 +2866,10 @@ function buildPreviewHtml() {
     <section class="panel" aria-labelledby="new-title">
       <div class="panel-head">
         <h2 id="new-title">Was sich geändert hat</h2>
-        <p>Runde 33: HUD oben links mit Stein, Holz, Erz, Kiste (Lager) &amp; Hasen-Tooltip · Runde 32: Zaun ganz außen, 12 Bäume &amp; 10 Büsche, Briefkasten frei, einheitlicher Hover, Ausgangs-Schilder, Schornsteinrauch · Runde 31: Ruhigeres Lager, schlankes Hasensymbol, neue Haus- &amp; Scheunen-Grafiken, gemütlichere Farben, Haus-Menü, vier Ausrüstungsplätze &amp; Inventar · Runde 30: Wildpfad-Run mit 4 Gebieten, 6 Gegnern + Boss, Beute und Ruhm · Runde 29: Marktplatz-Thema als Themesong in allen 6 Stücken, weiche Fahrstuhl-Klänge · Runde 28: Einstellungen mit Lautstärkereglern (Sprechblasen in Runde 31 entfernt) · Runde 27: Deko blockiert Tiere, Kollisionsprüfung · Runde 26: ruhigere Tiere, Wegfindung, Einlagern im Stallgehege, zappelnde Beine, neue Pfützen · Runde 25: Hasenlöcher sofort zu, mehr Gras, dünnere Schatten · Runde 24: Wanted-Schild weg, Hasensymbol &amp; neuer Hasen-Takt, Briefkasten, Ziege statt Wolkenkamel, Tiger, Wege &amp; Pfützen · Runde 23: Start mit 1000 Edelsteinen · Runde 22: Layout-Werkstatt · Runde 21: Lager &amp; Tier-Rohstoffe, Brutkasten, Vögel · Runde 20: Laternen verschiebbar</p>
+        <p>Runde 34: Roter Ford F-150 mit Paketen &amp; Auspuff, Motorgeräusch &amp; nahtlose Musik auf der Fahrt, Stadtleben mit Tiefenverdeckung (Tiere, Vögel) · Runde 33: HUD oben links mit Stein, Holz, Erz, Kiste (Lager) &amp; Hasen-Tooltip · Runde 32: Zaun ganz außen, 12 Bäume &amp; 10 Büsche, Briefkasten frei, einheitlicher Hover, Ausgangs-Schilder, Schornsteinrauch · Runde 31: Ruhigeres Lager, schlankes Hasensymbol, neue Haus- &amp; Scheunen-Grafiken, gemütlichere Farben, Haus-Menü, vier Ausrüstungsplätze &amp; Inventar · Runde 30: Wildpfad-Run mit 4 Gebieten, 6 Gegnern + Boss, Beute und Ruhm · Runde 29: Marktplatz-Thema als Themesong in allen 6 Stücken, weiche Fahrstuhl-Klänge · Runde 28: Einstellungen mit Lautstärkereglern (Sprechblasen in Runde 31 entfernt) · Runde 27: Deko blockiert Tiere, Kollisionsprüfung · Runde 26: ruhigere Tiere, Wegfindung, Einlagern im Stallgehege, zappelnde Beine, neue Pfützen · Runde 25: Hasenlöcher sofort zu, mehr Gras, dünnere Schatten · Runde 24: Wanted-Schild weg, Hasensymbol &amp; neuer Hasen-Takt, Briefkasten, Ziege statt Wolkenkamel, Tiger, Wege &amp; Pfützen · Runde 23: Start mit 1000 Edelsteinen · Runde 22: Layout-Werkstatt · Runde 21: Lager &amp; Tier-Rohstoffe, Brutkasten, Vögel · Runde 20: Laternen verschiebbar</p>
       </div>
       <ul class="changes">
+        <li><strong>Runde 34 – Truck, Motor, Musik &amp; Stadtleben:</strong> Der Truck ist jetzt ein roter Ford F-150 (92 × 48 Pixel) mit Crew-Cab, Chromgrill mit blauem Oval, eckigen Radläufen und Sechs-Speichen-Rädern. Der Auspuff ist ein echtes Rohr hinten unten; beim Fahren steigen die Abgaswolken aus dieser Spitze auf und ziehen nach hinten weg. Auf der Ladefläche stehen Pakete: Jeder Einkauf (Skins, Ausrüstung, Deko, Eier oder Brutkasten) legt eines dazu, höchstens fünf – der Truck zeigt sie in der Stadt und auf der Fahrt. Auf der Fahrt läuft die Musik des Zielorts nahtlos weiter (kein Aussetzer, kein Neustart bei Ankunft), und ein Motorbrummen liegt darüber; es folgt dem Soundeffekt-Regler. In der Stadt laufen Hund, Katze und Maus nicht mehr gerade über den unteren Bildrand, sondern auf Wegpunkten durch die Straßen und Gassen und hinter dem Truck hervor bzw. wieder dahinter zurück; mit einer Tiefenkarte verschwinden sie hinter Parkbänken, Ladenecken, Stufen, Laternen und Bäumen, statt davor zu laufen. Ein Hund schaut hinter der Parkbank nur mit dem Kopf hervor, eine Katze huscht hinter der Eierladen-Stufe durch. Vögel sitzen jetzt auch in der Stadt auf Dachfirsten, Laternen und dem Arena-Rand und fliegen hinter Häusern und Bäumen vorbei.<span class="tentative">provisorisch</span></li>
         <li><strong>Runde 33 – HUD oben links:</strong> In der ersten Reihe stehen jetzt Stein, Holz und Erz mit ihrer Menge; fährt man mit der Maus darüber, zeigt der Hinweis den aktuellen Ertrag pro Minute (pro arbeitendem Tier +3, mit zwei Tieren +6; +0, wenn kein Tier eingeteilt ist oder das Tageslimit bzw. Maximum erreicht ist). Daneben sitzt die Kiste für die Tier-Produkte und zeigt die belegten Plätze („Kiste 0 von 1440“); ist das Lager voll, steht dort zusätzlich „Lager voll“, und die Kiste leuchtet rot. Darunter folgen wie bisher die Edelsteine und das Hasensymbol: Es erscheint nur, solange die Hasen weg sind, und zeigt beim Drüberfahren „Die Hasen sind gerade auf Cooldown – sie kommen bald wieder.“ (ohne Zeitangabe).<span class="tentative">provisorisch</span></li>
         <li><strong>Runde 32 – Hofränder, Bäume &amp; Hover:</strong> Der Zaun steht jetzt ganz außen an den Bildrändern – links, rechts und unten –, sodass der Hof die ganze Fläche ausfüllt; Tiere, Gras, Hasen, Deko und Wege nutzen den neuen Platz. In der Layout-Werkstatt gibt es 12 Bäume in vier Formen mit je drei Größen (Schneebaum, Tanne, Birke, Eiche) und 10 verschiedene Büsche (Schneebusch, Beerenbusch, Ilexbusch, Heidebusch, teils in mehreren Größen); Kollisionen richten sich nach der Größe. Der Briefkasten lässt sich wie das Lager mit Maus oder Finger verschieben (auch in der Layout-Werkstatt und im gespeicherten Layout) und öffnet per Klick weiter die Post. Hover ist einheitlich: Tiere, Scheune, Haus, Lager, Brutkasten, Briefkasten und Gehege tragen dieselbe weiße Umrandung mit Schein; beim Gehege ist sie dynamisch und folgt nur den Teilen der Gehegetiere, die über den Gehegerand schauen – die alten Ellipsen sind weg. Das feste Stadtschild ist entfernt; fährt man über den linken Ausgang, erscheint kurz ein Schild „Zur Stadt“, über dem unteren Tor „Zur Mine“, und beides verschwindet sofort beim Wegfahren. Aus dem Schornstein des Hauses steigt bewegter Rauch, der mit demselben Wind wie die Schneeflocken mal nach links, mal nach rechts zieht.<span class="tentative">provisorisch</span></li>
         <li><strong>Runde 31 – Hof, Lager &amp; Ausrüstung:</strong> Das Hasensymbol neben den Edelsteinen ist jetzt ein schlichter kleiner Hase ohne Sanduhr und ohne Zeitangabe im Tooltip; es verschwindet, sobald die Hasen auf dem Feld sind, und ist nur da, solange sie weg sind. Die zufälligen Sprechblasen über den Tieren (Runde 28) sind komplett entfernt. Das Lager für Tier-Produkte fasst jetzt 1440 Teile, und jedes arbeitende Tier liefert nur noch 1 Produkt pro Minute (statt pro Sekunde) – mit zwei Tieren reicht das für 12 Stunden, mit zehn Tieren ist es nach rund 2,5 Stunden voll. Stein, Holz und Erz liegen separat an den Außenstellen (je bis 999.999, kein Ausbau); jede Station sammelt höchstens 300 Rohstoffe pro Tag, ein Rohstoff kommt etwa alle 20 Arbeitssekunden pro Tier, und oben links steht kein „Lager voll“ mehr. Alle Fress-Animationen sind überarbeitet: Gesichter, Augen, Nasen und Münder wandern jetzt als Ganzes mit dem Kopf mit, nichts bleibt mehr hängen oder wird abgeschnitten (Tiger, Schaf, Schwein, Kuh, Hund, Ziege, Moosrind, Pfau, Pferd, Katze, Huhn). Haupthaus und Scheune sind neu gezeichnet (gemütliches Wohnhaus mit warmen Fenstern und Schornstein, rote Gambrel-Scheune mit großen Toren und Heuluke), die Hoftöne sind weicher und winterlicher. Ein Klick aufs Haupthaus öffnet das Haus-Menü: Spielername ändern, Einstellungen öffnen, Platzhalter für den eigenen Charakter und das Inventar aller Tier-Ausrüstung. Im Tier-Fenster sitzen unter der Idle-Animation vier Ausrüstungsplätze nebeneinander (Kopf/Hut, Rücken/Sattelgeschirr, Körper/Gürtel, Füße/Schuhe) mit grauen Platzhalter-Symbolen; Ausrüstung lässt sich hineinziehen oder antippen, darunter steht das scrollbare Inventar für dieses Tier. Der Sattler hat jetzt 55 Teile: 12 Hüte, 11 neue Rückenstücke, die bisherigen Geschirre als Gürtel und Schuhe für alle.<span class="tentative">provisorisch</span></li>
@@ -3349,8 +3353,23 @@ for (const kind of ["stein", "holz", "erz"]) {
   writeFileSync(resolve(root, `assets/pixel/icon-${kind}.png`), makeResIcon(kind).toPNG());
 }
 writeFileSync(resolve(root, "assets/pixel/hares.png"), buildHareSheet().toPNG());
+// Runde 34: Tiefenkarte der Stadt als PNG (Wert 16 Bit in R/G, 0 = Hintergrund)
+function depthToPng(depth, w, h) {
+  const p = new Px(w, h);
+  for (let i = 0; i < w * h; i++) {
+    const d = depth ? depth[i] : 0;
+    p.d[i * 4] = (d >> 8) & 255;
+    p.d[i * 4 + 1] = d & 255;
+    p.d[i * 4 + 2] = 0;
+    p.d[i * 4 + 3] = 255;
+  }
+  return p.toPNG();
+}
 // Runde 11: Stadt Moosstadt, Truck, Vögel, Schilder-Icons
-writeFileSync(resolve(root, "assets/pixel/city-bg.png"), makeCityBackground().scaled(2).toPNG());
+// Runde 34: Stadt zusätzlich mit Tiefenkarte (Verdeckung für Tiere und Vögel)
+const cityBgPx = makeCityBackground();
+writeFileSync(resolve(root, "assets/pixel/city-bg.png"), cityBgPx.scaled(2).toPNG());
+writeFileSync(resolve(root, "assets/pixel/city-depth.png"), depthToPng(cityBgPx.depth, cityBgPx.w, cityBgPx.h));
 const truckImg = makeTruck();
 writeFileSync(resolve(root, "assets/pixel/city-truck.png"), truckImg.toPNG());
 writeFileSync(resolve(root, "assets/pixel/birds.png"), buildBirdSheet().toPNG());
@@ -3538,7 +3557,8 @@ const manifest = {
     ],
     city: {
       bg: "city-bg.png",
-      truck: { src: "city-truck.png", w: truckImg.w, h: truckImg.h },
+      depth: "city-depth.png",
+      truck: { src: "city-truck.png", w: truckImg.w, h: truckImg.h, exhaust: { x: TRUCK_EXHAUST.x, y: TRUCK_EXHAUST.y } },
       hotspots: CITY_HOTSPOTS,
       skins: CITY_SKINS,
       gear: CITY_GEAR,
@@ -3586,7 +3606,7 @@ for (const m of manifestAnimals) {
 }
 console.log("  assets/pixel/outside-bg.png (Außenstellen), chopping-block.png, work-log.png, icon-*.png");
 console.log("  assets/pixel/hares.png (2 Hasen à 4 Frames), icon-gem-*.png (6 Edelsteine)");
-console.log("  assets/pixel/city-bg.png (Stadt Moosstadt), city-truck.png, birds.png, icon-city-*.png, icon-egg-*.png, icon-gem-purse.png");
+console.log("  assets/pixel/city-bg.png (Stadt Moosstadt), city-depth.png (Tiefenkarte), city-truck.png, birds.png, icon-city-*.png, icon-egg-*.png, icon-gem-purse.png");
 console.log("  assets/pixel/pen-back.png, pen-front.png (Stallgehege), mailbox.png (Briefkasten), icon-hares-hint.png (Hasensymbol), puddle.png (Schlammpfütze)");
 console.log("  assets/pixel/grass.png (3×4 Grasstufen), deco-crate.png (Deko-Kiste), " + DECOS.map((d) => "deco-" + d.id + ".png").join(", "));
 console.log("  assets/pixel/run-hain.png, run-klamm.png, run-forst.png, run-frost.png, run-enemies.png (8 Gegner × 8 Frames), run.json");

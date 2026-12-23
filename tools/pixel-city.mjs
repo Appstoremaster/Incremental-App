@@ -310,6 +310,7 @@ function ridge(p, fn, yEnd, cols, snow) {
 function makeCityBackground() {
   const rng = mulberry32(11262026);
   let p = new Px(W, H);
+  p.trackDepth(); // Runde 34: Tiefenkarte für Verdeckung (Stadtleben, Vögel)
 
   /* 1. winter sky + far hills */
   skyBand(p, [[0, "#8fb9d8"], [14, "#9cc3dd"], [28, "#b3d2e6"], [42, "#cbe1ee"], [54, "#dfeef4"], [64, "#edf3ef"], [76, "#f1f4ea"]], 84);
@@ -653,6 +654,7 @@ function makeCityBackground() {
   }
 
   /* 4. Rathaus: big stone steps, pillars, clock gable and flags, left of centre */
+  p.tag = 252;
   const th = { x0: 46, x1: 200, baseY: 236 };
   // soft building shadow to the right (sun from the south-west)
   p.rect(th.x0 + 8, th.baseY - 4, th.x1 - th.x0 + 10, 6, C("#1f2a33", 42));
@@ -814,6 +816,7 @@ function makeCityBackground() {
   p.set(124, 186, C("#f6ead0"));
   p.set(129, 186, C("#f2cf5b"));
   p.set(134, 186, C("#f2cf5b"));
+  p.tag = 0;
 
   /* 5. Arena: round colosseum-style ring, right of centre. Drawn on its own layer
      and placed a bit further left so the gem shop does not cover its right side. */
@@ -905,9 +908,12 @@ function makeCityBackground() {
 
   // put the arena layer into the scene, shifted left by 32 px
   p = mainP;
+  p.tag = 240;
   p.blit(arenaLayerPx, -32, 0);
+  p.tag = 0;
 
   /* 6. Shop corner right: gem shop (deep blue roof, big display window) */
+  p.tag = 226;
   const sh = { x: 536, baseY: 226 };
   p.ellipse(sh.x + 4, sh.baseY + 1, 44, 6, C("#1f2a33", 46));
   // body
@@ -992,8 +998,10 @@ function makeCityBackground() {
   p.rect(579, 186, 5, 2, C("#e0574d"));
   p.rect(580, 188, 3, 1, C("#9e2f38"));
   p.set(581, 189, C("#9e2f38"));
+  p.tag = 0;
 
   /* 7. Sattler left front: leather workshop with round window, horseshoe sign */
+  p.tag = 323;
   const sa = { x: 60, baseY: 322 };
   p.ellipse(sa.x + 4, sa.baseY + 1, 46, 6, C("#1f2a33", 46));
   // body: plaster lower half, timber upper
@@ -1064,8 +1072,10 @@ function makeCityBackground() {
   p.set(24, 289, C("#fff0cc"));
   // little snooze puff on the sign
   p.set(24, 285, C("#ffffff"));
+  p.tag = 0;
 
   /* 8. Eierladen rechts vorn: Runde 14 – ein richtiges Riesenei mit Fenstern, Tür, rosa-roten Sprenkeln und Schnee auf der Spitze */
+  p.tag = 328;
   const eg = { cx: 514, top: 228, baseY: 322, rx: 34 };
   const eggHalf = (y) => {
     const t = Math.min(1, Math.max(0, (y - eg.top) / (eg.baseY - eg.top)));
@@ -1200,9 +1210,11 @@ function makeCityBackground() {
   p.ellipse(488, 322, 12, 3.4, C("#f1f8fb"));
   p.ellipse(543, 326, 11, 3, C("#f1f8fb"));
   p.ellipse(486, 321, 5, 1.6, C("#ffffff"));
+  p.tag = 0;
 
   /* 9. street furniture: lamp posts, snowy pines in planters, benches, snow heaps, edge flames */
   const lamp = (lx, ly) => {
+    p.tag = ly;
     // warm pool of light around the lamp head and a soft glow on the ground
     p.ellipse(lx, ly - 42, 15, 13, C("#ffd978", 26));
     p.ellipse(lx, ly + 1, 13, 4, C("#ffd978", 30));
@@ -1216,11 +1228,13 @@ function makeCityBackground() {
     p.rect(lx - 6, ly - 54, 12, 2, C("#5f4a38"));
     p.rect(lx - 4, ly - 55, 8, 1, C("#f4f9fc"));
     p.rect(lx - 6, ly - 3, 12, 3, C("#3a2f28"));
+    p.tag = 0;
   };
   // Runde 17: Laternen stehen dichter an Straßen und Wegen, nicht mehr mitten auf dem Platz
   lamp(152, 302); lamp(488, 302); lamp(272, 326); lamp(370, 326); lamp(16, 308); lamp(610, 272);
   // snowy pines in wooden planters
   const planterPine = (cx, baseY, h, seed) => {
+    p.tag = baseY;
     const rng2 = mulberry32(seed);
     // planter box
     p.rect(cx - 9, baseY - 9, 18, 10, C("#7a5434"));
@@ -1238,10 +1252,12 @@ function makeCityBackground() {
         p.set(cx + dx, baseY - 10 - h + y, C(col));
       }
     }
+    p.tag = 0;
   };
   planterPine(20, 276, 30, 3); planterPine(622, 276, 30, 9); planterPine(204, 252, 24, 5); planterPine(130, 356, 24, 8); planterPine(390, 356, 24, 6);
   // bench under the left lamp
   const bench = (bx, by) => {
+    p.tag = by + 8;
     p.ellipse(bx, by + 7, 18, 3, C("#1f2a33", 50));
     p.rect(bx - 16, by - 8, 32, 4, C("#8a5a38"));
     p.rect(bx - 16, by - 8, 32, 1, C("#b27e51"));
@@ -1251,15 +1267,18 @@ function makeCityBackground() {
     p.rect(bx + 10, by + 4, 4, 4, C("#4a3a2c"));
     p.rect(bx - 15, by - 9, 12, 2, C("#f7fbfd"));
     p.rect(bx + 3, by - 1, 9, 2, C("#f7fbfd"));
+    p.tag = 0;
   };
   bench(244, 250); bench(214, 342); bench(426, 344);
   // bollards with snow caps along the main street
   for (const [bx, by] of [[297, 318], [343, 318], [291, 344], [349, 344]]) {
+    p.tag = by;
     p.ellipse(bx, by + 1, 5, 1.8, C("#1f2a33", 55));
     p.rect(bx - 3, by - 12, 6, 13, C("#594231"));
     p.rect(bx - 3, by - 12, 2, 13, C("#816148"));
     p.ellipse(bx, by - 12, 3.4, 1.8, C("#f4f9fc"));
     p.set(bx - 1, by - 13, C("#ffffff"));
+    p.tag = 0;
   }
   // snow heaps and footprints along the square
   const drift = (cx, cy, rx, ry) => {
@@ -1287,23 +1306,29 @@ function makeCityBackground() {
   flowerPatch(p, 408, 354, 16, 4, 5, ["#f6f0e2", "#f2cf5b", "#e79ec1"], rng);
   // Runde 17: mehr Gewächse – snowy bushes, trees, firs and grass tufts on the green
   const snowBush = (bx, by, br) => {
+    p.tag = by + 3;
     p.ellipse(bx + 1, by + 1, br + 1, br * 0.7, C("#2c4429"));
     p.ellipse(bx, by, br, br * 0.78, C("#3f6a3a"));
     p.ellipse(bx - br * 0.2, by - br * 0.25, br * 0.72, br * 0.55, C("#5b8a4f"));
     p.ellipse(bx - br * 0.15, by - br * 0.52, br * 0.86, br * 0.36, C("#ffffff"));
     p.ellipse(bx - br * 0.3, by - br * 0.7, br * 0.5, br * 0.22, C("#e6f1f8"));
     p.set(Math.round(bx + br * 0.5), Math.round(by - br * 0.1), C("#8cc06a"));
+    p.tag = 0;
   };
   for (const [bx, by, br] of [[78, 348, 6], [158, 346, 5], [246, 336, 5], [404, 338, 5], [450, 348, 6], [590, 350, 6], [190, 246, 5], [286, 246, 5], [356, 244, 5], [10, 288, 5], [620, 302, 6]]) snowBush(bx, by, br);
   for (const [cx, by, rad, seed] of [[10, 242, 12, 61], [632, 244, 12, 67], [176, 354, 11, 71], [574, 354, 11, 73]]) {
     const spr = makeCityTree(rad, seed);
     p.ellipse(cx + 2, by - 1, rad * 0.7, 2.0, C("#1f321d", 40));
+    p.tag = by;
     p.blit(spr, cx - Math.round(spr.w / 2), by - spr.h + 1);
+    p.tag = 0;
   }
   for (const [fx, fy, fh, fs] of [[92, 354, 18, 13], [250, 354, 16, 17], [444, 354, 18, 19], [626, 214, 18, 23]]) {
     const fir = makeCityFir(fh, fs);
     p.ellipse(fx + 2, fy - 1, fh * 0.18, 1.8, C("#1f321d", 40));
+    p.tag = fy;
     p.blit(fir, Math.round(fx - fir.w / 2), fy - fir.h + 1);
+    p.tag = 0;
   }
   const lawnFree = (x, y) => x > 2 && x < W - 3 && y > 178 && y < H - 2 && !paved[y * W + x];
   grassBlades(p, rng, 1500, 0, 180, W, H, (x, y) => lawnFree(x, y) && rng() < 0.6);
@@ -1412,96 +1437,157 @@ function makeCityHen(p, x, y) {
 }
 
 /* ============================================================
-   Truck (side view, facing left): red pickup with a tree air on the bed
+   Truck (Runde 34): roter Ford F-150, Seitenprofil, Front links.
+   Canvas 92 x 48, Räder stehen auf y = 46. Der Auspuff ist ein
+   echtes Rohr hinten rechts unten (Spitze bei x 90, y 42); Rauch
+   wird erst zur Laufzeit an dieser Stelle gezeichnet.
    ============================================================ */
 
+export const TRUCK_EXHAUST = { x: 90, y: 42 };
+
 function makeTruck() {
-  // canvas 84 x 44; the wheels sit on y = 42 (ground line)
-  const p = new Px(84, 44);
+  const p = new Px(92, 48);
   const r = (x, y, w, h, hex) => p.rect(x, y, w, h, C(hex));
   const s = (x, y, hex) => p.set(x, y, C(hex));
   const e = (cx, cy, rx, ry, hex) => p.ellipse(cx, cy, rx, ry, C(hex));
+  const OUT = "#241a14", RED = "#c63a2f", HI = "#e7604e", LIGHT = "#f28c75", LOW = "#96261f", DEEP = "#701e19";
+  const CHROME = "#d7dde3", CHROME_HI = "#f4f8fb", CHROME_LO = "#8f99a3", DARK = "#241a14";
+  const GLASS = "#8fbcd6", GLASS_HI = "#cfe8f4", GLASS_LO = "#5b8aa6";
 
-  // shadow plate under the truck
-  e(42, 42, 36, 3.4, "#15230f");
+  // Unterboden / Chassis zwischen den Rädern
+  r(16, 37, 64, 3, "#2a2522");
 
-  // cargo bed (right side)
-  r(40, 22, 40, 14, "#b5443a"); // bed side
-  r(40, 22, 40, 2, "#d96a58"); // top rail
-  r(40, 34, 40, 2, "#7e2c28"); // lower rim
-  r(76, 18, 4, 18, "#9c3a32"); // tail post
-  r(76, 18, 4, 2, "#c95a4a");
-  // slats on the bed
-  for (const x of [48, 57, 66]) r(x, 26, 1, 8, "#8f332c");
-  r(42, 26, 32, 1, "#ca5a4a");
-  // crate and a little fir in the bed
-  r(46, 14, 13, 10, "#8a5a38");
-  r(46, 14, 13, 2, "#b27e51");
-  r(46, 14, 2, 10, "#a5713f");
-  r(51, 14, 1, 10, "#5f3d26");
-  r(46, 20, 13, 1, "#5f3d26");
-  s(48, 16, "#e6c792"); s(49, 16, "#e6c792"); s(48, 17, "#b8916c");
-  // mini pine sticking out of the crate
-  for (let y = 2; y <= 14; y++) {
-    const t = (y - 2) / 12;
-    const half = Math.round(1 + t * 4.2);
-    for (let dx = -half; dx <= half; dx++) {
-      const col = dx < -half * 0.2 ? "#7fb08c" : dx > half * 0.4 ? "#3f6a4f" : "#558569";
-      p.set(53 + dx, y, C(dx < 0 && y % 3 === 0 ? "#ffffff" : col));
-    }
+  // Ladefläche (rechts): hohe Bordwand, Sicke, unterer Schatten
+  r(54, 21, 31, 16, RED);
+  r(54, 33, 31, 4, LOW);
+  r(54, 21, 1, 12, LOW);
+  r(54, 19, 31, 2, HI);
+  r(54, 19, 31, 1, LIGHT);
+  r(56, 24, 27, 1, LOW);
+  r(56, 30, 27, 1, "#a82d25");
+  // Schnee auf der Ladekante
+  r(55, 18, 9, 1, "#ffffff");
+  r(69, 18, 6, 1, "#f7fbfd");
+  r(77, 18, 6, 1, "#ffffff");
+  s(59, 17, "#f7fbfd"); s(72, 17, "#f7fbfd");
+
+  // Heck: Rückleuchte, Radlauf-Ecke, Stoßstange
+  r(84, 22, 4, 8, DARK);
+  r(85, 23, 2, 6, "#e8483c");
+  s(85, 23, "#ff8a76");
+  r(85, 28, 2, 1, "#f2a63c");
+  r(84, 30, 3, 5, LOW);
+  r(85, 34, 6, 4, CHROME);
+  r(85, 34, 6, 1, CHROME_HI);
+  r(85, 37, 6, 1, CHROME_LO);
+
+  // Kabine (Crew Cab): Grundkörper, Dach, Schulterlinie
+  r(21, 9, 33, 28, RED);
+  r(21, 33, 33, 4, LOW);
+  r(25, 6, 25, 4, RED);
+  r(26, 5, 23, 1, LIGHT);
+  r(27, 6, 21, 1, HI);
+  r(50, 6, 2, 3, RED);
+  r(52, 8, 2, 3, LOW);
+  // Schnee auf dem Dach
+  r(29, 4, 14, 1, "#ffffff");
+  s(32, 3, "#f7fbfd"); s(39, 3, "#f7fbfd"); s(35, 4, "#e3eef5");
+
+  // Windschutzscheibe (schräge A-Säule) und zwei Seitenfenster
+  for (let y = 9; y <= 20; y++) {
+    const xl = Math.round(26 - (y - 8) * 0.63); // 25 oben, 18 unten
+    r(xl - 1, y, 1, 1, DARK);
+    r(xl, y, 27 - xl, 1, y < 13 ? GLASS_HI : y > 17 ? GLASS_LO : GLASS);
   }
-  r(52, 14, 3, 3, "#6b4a2f");
-  // snow dust on the crate and the top rail
-  r(47, 13, 10, 1, "#ffffff"); s(50, 12, "#eef6fb"); s(55, 13, "#eef6fb");
-  r(60, 21, 12, 1, "#f7fbfd"); s(63, 20, "#ffffff"); s(68, 20, "#ffffff");
-  // tail lights
-  r(79, 30, 3, 4, "#ffd978"); r(80, 31, 1, 2, "#fff6cf");
+  s(22, 18, "#f4fbfe"); s(23, 17, "#f4fbfe");
+  // vordere Tür
+  r(27, 10, 10, 10, DARK);
+  r(28, 11, 8, 8, GLASS);
+  r(28, 11, 8, 2, GLASS_HI);
+  r(28, 17, 8, 2, GLASS_LO);
+  r(30, 13, 2, 2, "#f4fbfe"); s(31, 15, "#bfe0ef");
+  // B-Säule
+  r(37, 9, 2, 12, DARK);
+  // hintere Tür
+  r(39, 10, 11, 10, DARK);
+  r(40, 11, 9, 8, GLASS);
+  r(40, 11, 9, 2, GLASS_HI);
+  r(40, 17, 9, 2, GLASS_LO);
+  r(43, 13, 2, 2, "#f4fbfe"); s(44, 15, "#bfe0ef");
+  // C-Säule
+  r(50, 9, 3, 11, LOW);
+  r(51, 9, 2, 11, RED);
 
-  // cab (left side): boxy, rounded front
-  r(12, 24, 30, 14, "#c2483d");
-  r(12, 24, 30, 2, "#e07868");
-  r(12, 35, 30, 3, "#8a3029");
-  // hood sloping down to the front
-  r(5, 28, 12, 10, "#c2483d");
-  r(5, 28, 12, 2, "#e07868");
-  r(4, 34, 14, 3, "#8a3029");
-  r(6, 37, 10, 2, "#2e241a"); // bumper front
-  // cabin roof
-  r(15, 16, 24, 9, "#c2483d");
-  r(15, 16, 24, 2, "#e07868");
-  r(18, 14, 18, 2, "#c2483d");
-  r(18, 14, 18, 1, "#ef9a86");
-  // snow line on the roof
-  r(19, 13, 14, 1, "#ffffff"); s(22, 12, "#f7fbfd"); s(29, 12, "#f7fbfd"); s(25, 13, "#e3eef5");
-  // windshield (sloped)
-  for (let k = 0; k < 12; k++) r(16 + Math.round(k * 0.32), 18 + k, 2, 1, "#d9eef7");
-  r(18, 19, 8, 7, "#9cc9de"); r(18, 19, 8, 2, "#d9eef7"); r(19, 21, 2, 3, "#f4fbfe");
-  r(17, 19, 1, 7, "#2e241a");
-  // side window
-  r(27, 18, 11, 8, "#2e241a");
-  r(28, 19, 9, 6, "#9cc9de");
-  r(28, 19, 9, 2, "#d9eef7");
-  r(30, 21, 2, 3, "#f4fbfe");
-  // door seam + handle
-  r(26, 18, 1, 19, "#8a3029");
-  r(34, 27, 3, 1, "#2e241a");
-  // headlight
-  r(5, 29, 4, 4, "#2e241a"); r(6, 30, 3, 2, "#ffd978"); s(6, 30, "#fff6cf");
-  // side stripe + little mud splash
-  r(13, 32, 29, 1, "#f0c98a");
-  // wheel arches
+  // Türfugen, Griffe, Außenspiegel
+  r(38, 21, 1, 13, "#8a221d");
+  r(51, 21, 1, 13, "#8a221d");
+  r(32, 22, 3, 1, CHROME_HI);
+  r(45, 22, 3, 1, CHROME_HI);
+  r(17, 16, 4, 3, DARK);
+  r(18, 17, 2, 1, HI);
+
+  // Haube und vorderer Kotflügel
+  r(8, 21, 18, 14, RED);
+  r(8, 33, 18, 4, LOW);
+  r(7, 18, 20, 3, HI);
+  r(7, 18, 20, 1, LIGHT);
+  r(8, 21, 18, 2, HI);
+  r(20, 20, 6, 1, LOW);
+  // F-150-Plakette am vorderen Kotflügel
+  r(29, 26, 6, 2, CHROME_HI);
+  r(30, 27, 4, 1, CHROME_LO);
+
+  // Front: Kühlergrill mit Chromstäben, Scheinwerfer, Stoßstange
+  r(1, 21, 8, 14, DARK);
+  r(2, 22, 6, 12, "#3a3532");
+  r(2, 24, 6, 1, CHROME);
+  r(2, 27, 6, 1, CHROME);
+  r(2, 30, 6, 1, CHROME);
+  r(3, 25, 4, 2, "#243b66");
+  s(4, 25, "#f4f8fb"); s(5, 26, "#f4f8fb"); // Ford-Oval
+  r(4, 19, 7, 4, DARK);
+  r(5, 20, 5, 2, "#ffe7a3");
+  s(5, 20, "#fff6d2");
+  r(9, 20, 1, 2, "#f2a63c");
+  r(1, 34, 11, 4, CHROME);
+  r(1, 34, 11, 1, CHROME_HI);
+  r(1, 37, 11, 1, CHROME_LO);
+  s(3, 38, "#3a3532"); s(4, 38, "#3a3532");
+
+  // Trittbrett unter den Türen
+  r(34, 38, 25, 2, "#39332f");
+  r(34, 38, 25, 1, CHROME_LO);
+
+  // Räder mit dunklem Radlauf
   const wheel = (wx) => {
-    e(wx, 37, 9.4, 9.4, "#2e241a");
-    e(wx, 37, 7.6, 7.6, "#1f1a18");
-    e(wx, 37, 4.4, 4.4, "#b9b3a6");
-    e(wx, 37, 2.4, 2.4, "#6f6a60");
-    s(wx - 2, 33, "#e8e2d4"); s(wx + 2, 33, "#e8e2d4"); s(wx, 41, "#e8e2d4");
+    e(wx, 38, 11.6, 11.6, DEEP);
+    e(wx, 38, 10.4, 10.4, "#1c1714");
+    e(wx, 38, 8.4, 8.4, "#1d1815");
+    e(wx, 38, 6.2, 6.2, "#2a2420");
+    // grobes Profil
+    s(wx - 7, 34, "#3a322c"); s(wx + 7, 34, "#3a322c"); s(wx - 7, 42, "#3a322c"); s(wx + 7, 42, "#3a322c");
+    s(wx - 5, 32, "#3a322c"); s(wx + 5, 32, "#3a322c");
+    // Felge mit sechs Speichen
+    e(wx, 38, 4.7, 4.7, CHROME_LO);
+    e(wx, 38, 3.9, 3.9, "#c9d0d8");
+    r(wx - 1, 35, 2, 6, "#6f7782");
+    r(wx - 3, 37, 6, 2, "#6f7782");
+    s(wx - 2, 36, "#6f7782"); s(wx + 1, 36, "#6f7782");
+    s(wx - 2, 39, "#6f7782"); s(wx + 1, 39, "#6f7782");
+    e(wx, 38, 1.5, 1.5, "#e9edf1");
+    s(wx - 2, 35, CHROME_HI);
   };
-  wheel(20); wheel(62);
-  // exhaust puff behind
-  e(82, 40, 3.2, 2.0, "#dfe9ef", 190);
-  e(85, 37, 2.2, 1.6, "#e9f1f5", 150);
-  p.outline(C("#2a1e15"));
+  wheel(21);
+  wheel(72);
+
+  // Auspuff: Rohr unter dem Heck, Spitze (Blende) bei x 88..90, y 40..43
+  r(80, 41, 9, 2, "#5c646c");
+  r(80, 41, 8, 1, "#aeb7c0");
+  r(88, 40, 3, 4, "#4a5058");
+  r(88, 40, 2, 1, CHROME_HI);
+  r(89, 41, 2, 2, "#14110f");
+
+  p.outline(C(OUT));
   return p;
 }
 

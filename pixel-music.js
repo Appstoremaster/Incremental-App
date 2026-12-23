@@ -859,6 +859,117 @@
     return false;
   }
 
+  /* ---------- Runde 34: Motorengeräusch beim Fahren ----------
+     Eigener Synthese-Loop über den Soundeffekt-Regler: tiefer Sägezahn-Kern,
+     Sub-Oszillator, leicht verstimmte Oktave, tiefes Rollrauschen und ein
+     langsames „Chuggen“ auf dem Tiefpassfilter. Start/Stopp weich geblendet,
+     Pegel (0..1) hebt Tonhöhe und Klangfarbe leicht an. */
+
+  var eng = null; // { gain, lp, lfo, oscs, src, level, on, fadeTimer }
+
+  function buildEngine() {
+    if (eng) return eng;
+    var g = ctx.createGain();
+    g.gain.value = 0.0001;
+    g.connect(sfxBus);
+    var lp = ctx.createBiquadFilter();
+    lp.type = "lowpass";
+    lp.frequency.value = 240;
+    lp.Q.value = 0.9;
+    lp.connect(g);
+    var mk = function (type, freq, vol) {
+      var o = ctx.createOscillator();
+      o.type = type;
+      o.frequency.value = freq;
+      var og = ctx.createGain();
+      og.gain.value = vol;
+      o.connect(og);
+      og.connect(lp);
+      o.start();
+      return o;
+    };
+    var oscs = [mk("sawtooth", 58, 0.34), mk("triangle", 29, 0.5), mk("sawtooth", 116, 0.12)];
+    // unruhiges Nageln: LFO bewegt die Filterfrequenz langsam auf und ab
+    var lfo = ctx.createOscillator();
+    lfo.type = "sine";
+    lfo.frequency.value = 8.5;
+    var lfoGain = ctx.createGain();
+    lfoGain.gain.value = 40;
+    lfo.connect(lfoGain);
+    lfoGain.connect(lp.frequency);
+    lfo.start();
+    // Rollgeräusch (tiefes Rauschen)
+    var src = ctx.createBufferSource();
+    src.buffer = noiseBuf;
+    src.loop = true;
+    var nf = ctx.createBiquadFilter();
+    nf.type = "lowpass";
+    nf.frequency.value = 150;
+    nf.Q.value = 0.6;
+    var ng = ctx.createGain();
+    ng.gain.value = 0.2;
+    src.connect(nf);
+    nf.connect(ng);
+    ng.connect(g);
+    src.start(0, 0.3);
+    eng = { gain: g, lp: lp, lfo: lfo, lfoGain: lfoGain, src: src, oscs: oscs, level: 0.5, on: false, fadeTimer: null };
+    return eng;
+  }
+
+  function engineTargetGain(level) {
+    return 0.4 * (0.75 + 0.25 * level);
+  }
+
+  function applyEngineLevel(level) {
+    if (!eng || !ctx) return;
+    eng.level = Math.max(0, Math.min(1, Number(level) || 0));
+    var f = 42 + eng.level * 38; // 42..80 Hz Grundton
+    var t = ctx.currentTime;
+    try {
+      if (eng.oscs[0].frequency.setTargetAtTime) {
+        eng.oscs[0].frequency.setTargetAtTime(f, t, 0.08);
+        eng.oscs[1].frequency.setTargetAtTime(f * 0.5, t, 0.08);
+        eng.oscs[2].frequency.setTargetAtTime(f * 2.01, t, 0.08);
+        eng.lp.frequency.setTargetAtTime(190 + eng.level * 160, t, 0.1);
+        eng.lfo.frequency.setTargetAtTime(6.5 + eng.level * 5.5, t, 0.1);
+      } else {
+        eng.oscs[0].frequency.value = f;
+        eng.oscs[1].frequency.value = f * 0.5;
+        eng.oscs[2].frequency.value = f * 2.01;
+        eng.lp.frequency.value = 190 + eng.level * 160;
+        eng.lfo.frequency.value = 6.5 + eng.level * 5.5;
+      }
+      if (eng.gain.gain.setTargetAtTime) {
+        eng.gain.gain.setTargetAtTime(eng.on ? engineTargetGain(eng.level) : 0.0001, t, 0.1);
+      }
+    } catch (e) { /* still */ }
+  }
+
+  function startEngine() {
+    if (!ensureCtx()) return false;
+    startTimer();
+    try {
+      if (ctx.state !== "running" && ctx.resume) {
+        var pr = ctx.resume();
+        if (pr && pr.catch) pr.catch(function () {});
+      }
+    } catch (e) { /* still */ }
+    var e = buildEngine();
+    e.on = true;
+    if (e.fadeTimer) { window.clearTimeout(e.fadeTimer); e.fadeTimer = null; }
+    fade(e.gain.gain, engineTargetGain(e.level), 0.35);
+    applyEngineLevel(e.level);
+    return true;
+  }
+
+  function stopEngine() {
+    if (!eng || !ctx) return false;
+    eng.on = false;
+    try { fade(eng.gain.gain, 0.0001, 0.32); } catch (e) { /* still */ }
+    applyEngineLevel(eng.level);
+    return true;
+  }
+
   /* ---------- Öffentliche Schnittstelle ---------- */
 
   function init() {
@@ -973,6 +1084,12 @@
       sfxTarget: sfxTarget,
       musicVolume: st.musicVolume,
       sfxVolume: st.sfxVolume,
+      engine: {
+        running: !!(eng && eng.on),
+        level: eng ? +eng.level.toFixed(2) : 0,
+        gain: eng && ctx ? +eng.gain.gain.value.toFixed(4) : 0,
+        target: eng ? +engineTargetGain(eng.level).toFixed(4) : 0,
+      },
     };
   }
 
@@ -990,6 +1107,9 @@
     setSfxVolume: setSfxVolume,
     ambient: ambient,
     plan: plan,
+    startEngine: function () { return startEngine(); },
+    stopEngine: function () { return stopEngine(); },
+    setEngineLevel: function (level) { applyEngineLevel(level); return eng ? eng.level : 0; },
     playDoorBell: function () {
       if (!ensureCtx()) return false;
       startTimer();

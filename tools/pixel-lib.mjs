@@ -35,6 +35,14 @@ export class Px {
     // active drawing offset (used to move a sprite part, for example a head, as one block)
     this.ox = 0;
     this.oy = 0;
+    // Runde 34: optionale Tiefenkarte (Stadt): Pixel bekommen die Grundlinie ihres Objekts
+    this.tag = 0;
+    this.depth = null;
+  }
+
+  trackDepth() {
+    this.depth = new Uint16Array(this.w * this.h);
+    return this;
   }
 
   inBounds(x, y) {
@@ -52,6 +60,7 @@ export class Px {
       this.d[i + 1] = g;
       this.d[i + 2] = b;
       this.d[i + 3] = 255;
+      if (this.depth && this.tag) this.depth[y * this.w + x] = this.tag;
       return;
     }
     if (a <= 0) return;
@@ -63,6 +72,7 @@ export class Px {
     this.d[i + 1] = Math.round((g * sa + this.d[i + 1] * da * (1 - sa)) / oa);
     this.d[i + 2] = Math.round((b * sa + this.d[i + 2] * da * (1 - sa)) / oa);
     this.d[i + 3] = Math.round(oa * 255);
+    if (this.depth && this.tag && a >= 250) this.depth[y * this.w + x] = this.tag;
   }
 
   opaque(x, y) {

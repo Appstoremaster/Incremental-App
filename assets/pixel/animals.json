@@ -720,10 +720,15 @@
     ],
     "city": {
       "bg": "city-bg.png",
+      "depth": "city-depth.png",
       "truck": {
         "src": "city-truck.png",
-        "w": 84,
-        "h": 44
+        "w": 92,
+        "h": 48,
+        "exhaust": {
+          "x": 90,
+          "y": 42
+        }
       },
       "hotspots": [
         {

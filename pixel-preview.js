@@ -363,6 +363,7 @@
   let cityGateHovered = false;
   const drive = { active: false, to: "city", t: 0, dur: 4.2 };
   let cityBgImg = null, truckImg = null, birdSheet = null;
+  let cityDepthImg = null, cityDepthMap = null; // Runde 34: Tiefenkarte der Stadt (Verdeckung)
   let cityInfo = null, birdInfo = null;
   const birds = [];
   let birdTimer = 8;
@@ -3387,6 +3388,25 @@
     return ((a % n) + n) % n;
   }
 
+  // Runde 34: Motorengeräusch über MoosMusic (eigener Soundeffekt-Loop)
+  function syncEngine(on) {
+    const M = musicApi();
+    if (!M) return;
+    try {
+      if (on) {
+        if (M.startEngine) M.startEngine();
+        if (M.setEngineLevel) M.setEngineLevel(0.4);
+      } else if (M.stopEngine) {
+        M.stopEngine();
+      }
+    } catch (err) { /* Der Motor ist optional – die Fahrt geht auch ohne Ton. */ }
+  }
+  function syncEngineLevel(level) {
+    const M = musicApi();
+    if (!M || !M.setEngineLevel) return;
+    try { M.setEngineLevel(level); } catch (err) { /* still */ }
+  }
+
   function startDrive(to) {
     if (!ready || drive.active) return false;
     if (houseOpen) closeHouseMenu(true);
@@ -3416,6 +3436,7 @@
     drive.dur = to === "city" ? 4.2 : 2.8;
     sceneMode = "drive";
     syncMusicArea();
+    syncEngine(true);
     hoveredId = null;
     hoveredHare = null;
     shedHovered = false; houseHovered = false;
@@ -3440,6 +3461,11 @@
   function updateDrive(dt) {
     if (!drive.active) return;
     drive.t += dt;
+    const prog = Math.min(1, drive.t / drive.dur);
+    // Runde 34: Motor dreht beim Anfahren hoch und geht kurz vor der Ankunft etwas zurück
+    const rev = Math.sin(Math.min(1, prog * 3) * Math.PI / 2);
+    const rollOut = Math.max(0, (prog - 0.72) / 0.28);
+    syncEngineLevel(0.32 + 0.4 * rev - 0.22 * rollOut);
     if (drive.t >= drive.dur) finishDrive();
   }
 
@@ -3449,6 +3475,7 @@
     drive.active = false;
     drive.t = 0;
     if (travelEl) travelEl.hidden = true;
+    syncEngine(false);
     if (to === "city") enterCity();
     else arriveFarm();
   }
@@ -3520,16 +3547,72 @@
     { lane: 127, span: 40, speed: 0.72, phase: 3.3, coat: "#a878d0", coatD: "#7e54a6", hat: "#f6ead0", scarf: "#f2cf5b", kid: true },
     { lane: 137, span: 48, speed: 0.5, phase: 5.2, coat: "#3fa6a0", coatD: "#2a7d78", hat: "#f2cf5b", scarf: "#c7584b", kid: false },
   ];
-  // Streuner: Hund, Katze, Maus laufen ab und zu über den Platz
-  const cityPets = {
-    dog: { timer: 5, active: false, x: 0, y: 0, dir: 1, from: 1, speed: 30, t: 0 },
-    cat: { timer: 11, active: false, x: 0, y: 0, dir: 1, from: 1, speed: 20, t: 0 },
-    mouse: { timer: 8, active: false, x: 0, y: 0, dir: 1, from: 1, speed: 38, t: 0 },
+  // Runde 34: Streuner laufen auf Wegpunkten durch die Straßen und Gassen der Stadt.
+  // Jeder Weg beginnt und endet hinter dem geparkten Truck (dort sind die Tiere verdeckt).
+  // Wegpunkte mit drittem Wert sind kurze Pausen (Schnuppern, Sitzen).
+  const ROUTE_DOG = [
+    [322, 338], [322, 328], [320, 314], [316, 300],
+    [300, 292], [282, 284], [268, 274], [262, 262],
+    [256, 252], [244, 247], [230, 250], [222, 258],   // hinter der Parkbank hindurch
+    [214, 266], [200, 273], [180, 277], [150, 276],
+    [112, 276], [86, 274], [76, 279],
+    [94, 283], [128, 284], [164, 284], [188, 282],
+    [212, 288], [240, 292], [270, 294], [294, 288],
+    [320, 284], [350, 286], [382, 290], [414, 290],
+    [438, 284], [456, 274], [478, 268], [504, 264],
+    [524, 252], [540, 244], [558, 238, 0.8], [576, 240],  // Schnuppern vor dem Laden
+    [586, 252], [574, 264], [552, 270], [524, 274],
+    [494, 280], [464, 284], [438, 290], [414, 294],
+    [388, 294], [362, 300], [344, 300], [332, 304],
+    [324, 314], [322, 328], [322, 338],
+  ];
+  const ROUTE_CAT_WEST = [
+    [322, 338], [322, 328], [320, 314], [314, 302],
+    [298, 296], [278, 292], [254, 286], [232, 282],
+    [212, 278], [190, 278], [168, 280], [140, 276],
+    [112, 272, 1.2], [88, 268], [74, 274], [76, 281],  // Pause vor dem Rathaus
+    [96, 284], [124, 284], [156, 284], [180, 284],
+    [204, 290], [230, 294], [262, 296], [290, 296],
+    [312, 302], [322, 314], [322, 328], [322, 338],
+  ];
+  const ROUTE_CAT_EAST = [
+    [322, 338], [322, 328], [326, 314], [334, 302],
+    [352, 298], [372, 300], [392, 302], [414, 300],
+    [434, 304], [452, 308], [470, 316], [476, 326],  // an der Eierbude vorbei
+    [490, 334], [512, 336], [538, 336], [562, 334],
+    [572, 326], [556, 322], [534, 323], [510, 324],  // hinter Stufe und Korb zurück
+    [486, 322], [470, 314], [452, 304], [436, 296],
+    [414, 294], [392, 296], [366, 298], [344, 298],
+    [330, 304], [322, 316], [322, 328], [322, 338],
+  ];
+  const ROUTE_MOUSE = [
+    [322, 338], [322, 328], [320, 312], [318, 300],
+    [326, 292], [340, 288], [356, 284], [380, 282],
+    [390, 270], [374, 266], [356, 262], [340, 256],
+    [322, 256], [300, 260], [280, 266], [262, 260],
+    [252, 264], [244, 270], [236, 276, 0.5], [244, 284],
+    [260, 288], [278, 290], [296, 296], [310, 302],
+    [318, 312], [322, 328], [322, 338],
+  ];
+  const PET_ROUTES = {
+    dog: [ROUTE_DOG],
+    cat: [ROUTE_CAT_WEST, ROUTE_CAT_EAST],
+    mouse: [ROUTE_MOUSE],
   };
+  // Sitzplätze für Stadtvögel (Dachfirste, Laternen, Arena-Rand)
+  const CITY_PERCHES = [
+    [106, 121], [140, 121], [428, 150], [450, 154],
+    [536, 146], [550, 150], [60, 244], [74, 246], [512, 233], [152, 247],
+  ];
   const PET_LANES = {
-    dog: { y0: 334, y1: 342, speed: 30, min: 7, max: 15 },
-    cat: { y0: 323, y1: 331, speed: 20, min: 8, max: 16 },
-    mouse: { y0: 345, y1: 348, speed: 38, min: 5, max: 11 },
+    dog: { speed: 30, min: 7, max: 15 },
+    cat: { speed: 20, min: 8, max: 16 },
+    mouse: { speed: 38, min: 5, max: 11 },
+  };
+  const cityPets = {
+    dog: { key: "dog", timer: 4, active: false, x: 322, y: 338, dir: 1, speed: 30, t: 0, route: null, routeId: 0, idx: 0, wait: 0, walked: 0, frozen: false },
+    cat: { key: "cat", timer: 7, active: false, x: 322, y: 338, dir: 1, speed: 20, t: 0, route: null, routeId: 0, idx: 0, wait: 0, walked: 0, frozen: false },
+    mouse: { key: "mouse", timer: 5, active: false, x: 322, y: 338, dir: 1, speed: 38, t: 0, route: null, routeId: 0, idx: 0, wait: 0, walked: 0, frozen: false },
   };
 
   function updateCityLife(dt) {
@@ -3541,22 +3624,93 @@
       if (!p.active) {
         p.timer -= dt;
         if (p.timer <= 0) {
+          const routes = PET_ROUTES[key];
+          p.routeId = Math.floor(Math.random() * routes.length);
+          p.route = routes[p.routeId];
           p.active = true;
-          p.from = Math.random() < 0.5 ? 1 : -1;
-          p.dir = p.from;
-          p.x = p.from > 0 ? 96 : 540;
-          p.y = Math.round(cfg.y0 + Math.random() * (cfg.y1 - cfg.y0));
-          p.speed = cfg.speed * (0.85 + Math.random() * 0.3);
-          p.t = 0;
+          p.frozen = false;
+          p.idx = 1;
+          p.x = p.route[0][0];
+          p.y = p.route[0][1];
+          p.speed = cfg.speed * (0.9 + Math.random() * 0.2);
+          p.dir = 1;
+          p.t = 0; p.walked = 0; p.wait = 0;
+          const n = petPoint(p);
+          p.dir = n.x >= p.x ? 1 : -1;
         }
         continue;
       }
+      if (p.frozen) continue;
       p.t += dt;
-      p.x += p.dir * p.speed * dt;
-      if ((p.dir > 0 && p.x > 566) || (p.dir < 0 && p.x < 74)) {
-        p.active = false;
-        p.timer = cfg.min + Math.random() * (cfg.max - cfg.min);
+      if (p.wait > 0) { p.wait = Math.max(0, p.wait - dt); continue; }
+      const n = petPoint(p);
+      const dx = n.x - p.x, dy = n.y - p.y;
+      const dist = Math.hypot(dx, dy);
+      const step = p.speed * dt;
+      if (dist > 0.001 && Math.abs(dx) > 0.4) p.dir = dx > 0 ? 1 : -1;
+      if (dist <= step) {
+        p.x = n.x; p.y = n.y;
+        p.idx++;
+        if (n.wait) p.wait = n.wait;
+        if (p.idx >= p.route.length) {
+          p.active = false;
+          p.frozen = false;
+          p.timer = cfg.min + Math.random() * (cfg.max - cfg.min);
+        }
+      } else {
+        p.x += (dx / dist) * step;
+        p.y += (dy / dist) * step;
       }
+      p.walked += step;
+    }
+  }
+
+  function petPoint(p) {
+    const r = p.route;
+    if (!r || !r.length) return { x: p.x, y: p.y, wait: 0 };
+    const pt = r[Math.min(p.idx, r.length - 1)];
+    return { x: pt[0], y: pt[1], wait: pt[2] || 0 };
+  }
+
+  // Wie stark ist das Tier gerade von Stadtobjekten verdeckt? (0..1, für Prüfung/Hook)
+  function petOcclusion(p) {
+    if (!p.active || !cityDepthMap) return 0;
+    let n = 0, hid = 0;
+    const x = Math.round(p.x), y = Math.round(p.y);
+    for (let yy = y - 9; yy <= y - 1; yy += 2) {
+      for (let xx = x - 6; xx <= x + 6; xx += 2) {
+        const gx = xx, gy = yy;
+        if (gx < 0 || gx >= SW || gy < 0 || gy >= SH) continue;
+        const d = cityDepthMap[gy * SW + gx];
+        if (!d) continue;
+        n++;
+        if (d > p.y) hid++;
+      }
+    }
+    for (let yy = y; yy <= y + 1; yy++) {
+      const gx = Math.max(0, Math.min(SW - 1, x)), gy = Math.max(0, Math.min(SH - 1, yy));
+      const d = cityDepthMap[gy * SW + gx];
+      if (d) { n++; if (d > p.y) hid++; }
+    }
+    return n ? +(hid / n).toFixed(2) : 0;
+  }
+
+  // Runde 34: Tiefenkarte laden (R/G = 16-Bit-Grundlinie, 0 = Hintergrund)
+  function setupCityDepth() {
+    cityDepthMap = null;
+    if (!cityDepthImg) return;
+    try {
+      const c = document.createElement("canvas");
+      c.width = SW; c.height = SH;
+      const g = c.getContext("2d", { willReadFrequently: true });
+      g.imageSmoothingEnabled = false;
+      g.drawImage(cityDepthImg, 0, 0, SW, SH);
+      const d = g.getImageData(0, 0, SW, SH).data;
+      const m = new Uint16Array(SW * SH);
+      for (let i = 0; i < m.length; i++) m[i] = d[i * 4] * 256 + d[i * 4 + 1];
+      cityDepthMap = m;
+    } catch (err) {
+      cityDepthMap = null;
     }
   }
 
@@ -3850,22 +4004,58 @@
     }
   }
 
-  // Hund, Katze, Maus (2-Frame-Trab)
-  function drawPet(key) {
-    const p = cityPets[key];
-    if (!p.active) return;
-    const x = Math.round(p.x);
-    const y = Math.round(p.y);
+  // Runde 34: Hilfsebene in Szenengröße für pixelgenaue Verdeckung
+  let occCanvas = null, occCtx = null;
+  function ensureOccCanvas() {
+    if (occCanvas) return;
+    occCanvas = document.createElement("canvas");
+    occCanvas.width = SW;
+    occCanvas.height = SH;
+    occCtx = occCanvas.getContext("2d", { willReadFrequently: true });
+  }
+  // Zeichnet paint(g) in Szenenpixeln, löscht Pixel hinter Objekten (Tiefe > Grundlinie)
+  // und kopiert das Ergebnis pixelgenau auf die Haupt-Leinwand.
+  function drawDepthMasked(bx, by, bw, bh, baseline, paint) {
+    ensureOccCanvas();
+    bx = Math.max(0, Math.floor(bx)); by = Math.max(0, Math.floor(by));
+    bw = Math.min(SW - bx, Math.ceil(bw)); bh = Math.min(SH - by, Math.ceil(bh));
+    if (bw <= 0 || bh <= 0 || !occCtx) return;
+    occCtx.clearRect(bx, by, bw, bh);
+    occCtx.save();
+    occCtx.imageSmoothingEnabled = false;
+    paint(occCtx);
+    occCtx.restore();
+    if (cityDepthMap) {
+      const img = occCtx.getImageData(bx, by, bw, bh);
+      const d = img.data;
+      for (let yy = 0; yy < bh; yy++) {
+        const row = (by + yy) * SW + bx;
+        for (let xx = 0; xx < bw; xx++) {
+          const i = (yy * bw + xx) * 4;
+          if (d[i + 3] === 0) continue;
+          const dep = cityDepthMap[row + xx];
+          if (dep && dep > baseline) d[i + 3] = 0;
+        }
+      }
+      occCtx.putImageData(img, bx, by);
+    }
+    ctx.drawImage(occCanvas, bx, by, bw, bh, bx * SCALE, by * SCALE, bw * SCALE, bh * SCALE);
+  }
+
+  // malt das Tier in Szenenpixeln (1 px = 1 Einheit) auf eine beliebige Zeichenfläche
+  function paintPet(g, key, p, x, y) {
+    const moving = p.active && p.wait <= 0;
+    const frame = moving ? Math.floor(p.walked / 2.4) % 2 : 0;
     const d = p.dir;
-    const frame = Math.floor(p.t * 9) % 2;
-    ctx.save();
-    ctx.globalAlpha = 0.25;
-    ctx.fillStyle = "#1f2a33";
-    ctx.beginPath();
-    ctx.ellipse(x * SCALE, (y + 1) * SCALE, (key === "dog" ? 8 : key === "cat" ? 6 : 4) * SCALE, 1.4 * SCALE, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-    const mir = (dx, w, yy, h, col) => pxr(d > 0 ? x + dx : x - dx - w + 1, yy, w, h, col);
+    // weicher, pixeliger Schatten
+    g.fillStyle = "rgba(31, 42, 51, 0.25)";
+    const sw = key === "dog" ? 6 : key === "cat" ? 5 : 3;
+    g.fillRect(x - sw, y, sw * 2, 1);
+    g.fillRect(x - sw + 2, y + 1, sw * 2 - 4, 1);
+    const mir = (dx, w, yy, h, col) => {
+      g.fillStyle = col;
+      g.fillRect(d > 0 ? x + dx : x - dx - w + 1, yy, w, h);
+    };
     if (key === "dog") {
       mir(-5, 10, y - 6, 4, "#9a6a3f");
       mir(-5, 10, y - 6, 1, "#b5834f");
@@ -3915,6 +4105,14 @@
       else mir(0, 2, y, 1, "#c9a2a2");
       mir(-4, 2, y - 2, 1, "#d9a2a2");
     }
+  }
+
+  // Hund, Katze, Maus (2-Frame-Trab) – Runde 34 mit Tiefenverdeckung
+  function drawPet(key) {
+    const p = cityPets[key];
+    if (!p || !p.active) return;
+    const x = Math.round(p.x), y = Math.round(p.y);
+    drawDepthMasked(x - 11, y - 13, 23, 18, p.y, (g) => paintPet(g, key, p, x, y));
   }
 
   // offene Tür: schwarzes Inneres + aufgeschlagenes Türblatt (nur bei Hover)
@@ -3983,20 +4181,75 @@
     }
   }
 
+  // Runde 34: Truck-Maße und Auspuffposition aus dem Manifest (Rückfall: 92 × 48)
+  function truckDims() {
+    const t = cityInfo && cityInfo.truck;
+    return { w: (t && t.w) || 92, h: (t && t.h) || 48, ex: (t && t.exhaust) || { x: 90, y: 42 } };
+  }
+  // Wie viele Pakete stehen im Lastbereich? Jeder Einkauf (Skins, Ausrüstung, Deko, Eier,
+  // Brutkasten) legt ein Paket dazu – höchstens fünf, damit die Ladefläche aufgeräumt bleibt.
+  function truckCargoCount() {
+    const n = owned.skins.length + owned.gear.length + owned.decos.length + owned.eggs.length + (incubator.owned ? 1 : 0);
+    return Math.min(5, Math.max(0, n));
+  }
+  // Pakete im Lastbereich; Koordinaten wie im Truck-Bild (Ursprung links oben, 92 × 48).
+  // Wird innerhalb der Truck-Transformation aufgerufen (auch gespiegelt).
+  function drawTruckCargo() {
+    const n = truckCargoCount();
+    if (!n) return;
+    const S = SCALE;
+    const rect = (x, y, w, h, col) => {
+      ctx.fillStyle = col;
+      ctx.fillRect(Math.round(x * S), Math.round(y * S), Math.round(w * S), Math.round(h * S));
+    };
+    const box = (x, y, w, h, body, hi, lo, tape) => {
+      rect(x, y, w, h, "#241a14");
+      rect(x + 1, y + 1, w - 2, h - 2, body);
+      rect(x + 1, y + 1, w - 2, 1, hi);
+      rect(x + 1, y + h - 2, w - 2, 1, lo);
+      if (tape) rect(x + Math.floor(w / 2) - 1, y, 2, h, tape);
+    };
+    if (n >= 1) { // Karton vorn
+      box(56, 11, 11, 8, "#b07b48", "#d09a62", "#8a5c34", "#f2e6d0");
+      rect(58, 14, 3, 2, "#f6ead0");
+    }
+    if (n >= 2) { // Karton Mitte mit Paketband
+      box(68, 12, 11, 7, "#a06a3c", "#c48a56", "#7c5029", null);
+      rect(73, 12, 1, 7, "#5f3d26");
+      rect(68, 15, 11, 1, "#5f3d26");
+    }
+    if (n >= 3) { // kleines rosa Eier-Päckchen oben
+      box(57, 6, 8, 5, "#f4a0b3", "#ffd0da", "#d9758f", "#fff6f2");
+    }
+    if (n >= 4) { // grüne Deko-Schachtel
+      box(70, 7, 9, 5, "#5f8a4c", "#86b46e", "#44683a", "#f2cf5b");
+    }
+    if (n >= 5) { // schmale blaue Rolle hinten
+      box(80, 10, 5, 9, "#4f86d9", "#86b4f2", "#2c5a9c", "#f6ead0");
+    }
+    // Schnee auf den oberen Kanten
+    if (n >= 3) rect(59, 5, 4, 1, "#ffffff");
+    if (n >= 4) rect(72, 6, 4, 1, "#ffffff");
+    if (n >= 5) rect(81, 9, 3, 1, "#ffffff");
+  }
+
   // geparkter Truck unten am Eingang der Stadt (schaut nach rechts, bereit zur Heimfahrt)
   function drawCityParkedTruck() {
     if (!truckImg) return;
     const S = SCALE;
     const cx = 322, groundY = 352;
+    const td = truckDims();
     ctx.fillStyle = "rgba(24, 30, 36, 0.30)";
     ctx.beginPath();
-    ctx.ellipse(cx * S, (groundY - 1) * S, 40 * S, 5 * S, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx * S, (groundY - 1) * S, td.w * 0.45 * S, 5 * S, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.save();
     ctx.imageSmoothingEnabled = false;
-    ctx.translate(Math.round(cx * S), Math.round((groundY - 44) * S));
+    ctx.translate(Math.round(cx * S), Math.round((groundY - td.h) * S));
     ctx.scale(-1, 1);
-    ctx.drawImage(truckImg, -42 * S, 0, 84 * S, 44 * S);
+    ctx.drawImage(truckImg, -td.w / 2 * S, 0, td.w * S, td.h * S);
+    ctx.translate(-td.w / 2 * S, 0);
+    drawTruckCargo();
     ctx.restore();
   }
 
@@ -4051,8 +4304,11 @@
     drawCitySpeaker();
     drawCitySword();
     drawCityDoorOverlay();
+    // Runde 34: Tiere laufen auf Straßen, nach Grundlinie sortiert und von Objekten verdeckt.
+    // Der geparkte Truck steht davor – Tiere verschwinden hinter ihm statt vor ihm zu laufen.
+    const petOrder = Object.values(cityPets).filter((p) => p.active).sort((a, b) => a.y - b.y);
+    for (const p of petOrder) drawPet(p.key);
     drawCityParkedTruck();
-    for (const key of ["mouse", "cat", "dog"]) drawPet(key);
     ctx.restore();
     if (cityFlash > 0) {
       ctx.save();
@@ -4083,19 +4339,23 @@
     const S = SCALE;
     const cx = 296;
     const groundY = 296;
+    const td = truckDims();
     const bounce = Math.round(Math.sin(t * 17) * 1.1);
+    const topY = groundY - td.h + bounce;
     ctx.fillStyle = "rgba(24, 30, 36, 0.32)";
     ctx.beginPath();
-    ctx.ellipse(cx * S, (groundY - 1) * S, 40 * S, 5 * S, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx * S, (groundY - 1) * S, td.w * 0.45 * S, 5 * S, 0, 0, Math.PI * 2);
     ctx.fill();
-    // Qualmwolken hinter dem Auspuff
-    for (let k = 0; k < 6; k++) {
-      const age = wrapMod(t * 1.15 + k / 6, 1);
-      const px = cx - dir * (46 + age * 86);
-      const py = groundY - 20 - age * 15;
-      const sz = 3 + age * 6;
-      ctx.fillStyle = "rgba(238, 243, 246, " + (0.55 * (1 - age)).toFixed(2) + ")";
-      ctx.fillRect(Math.round((px - sz / 2) * S), Math.round((py - sz / 2) * S), Math.round(sz * S), Math.round(sz * S));
+    // Runde 34: Abgaswolken steigen am echten Auspuff (hinten unten) auf und ziehen nach hinten weg
+    const tipX = cx - dir * (td.ex.x - td.w / 2); // Auspuffspitze je nach Fahrtrichtung hinten
+    const tipY = topY + td.ex.y;
+    for (let k = 0; k < 7; k++) {
+      const age = wrapMod(t * 0.95 + k / 7, 1);
+      const px = tipX - dir * (2 + age * 26) + Math.sin(age * 6 + k * 1.7) * 1.5;
+      const py = tipY - 1 - age * 13;
+      const sz = Math.max(1, Math.round(1.2 + age * 3));
+      ctx.fillStyle = "rgba(232, 238, 242, " + (0.55 * (1 - age) * (1 - age)).toFixed(2) + ")";
+      ctx.fillRect(Math.round((px - sz / 2) * S), Math.round((py - sz / 2) * S), sz * S, sz * S);
     }
     // Schneestaub an den Rädern
     for (let k = 0; k < 4; k++) {
@@ -4107,11 +4367,13 @@
     }
     ctx.save();
     ctx.imageSmoothingEnabled = false;
-    ctx.translate(Math.round(cx * S), Math.round((groundY - 42 + bounce) * S));
+    ctx.translate(Math.round(cx * S), Math.round(topY * S));
     // Das Truck-Bild schaut nativ nach links. Runde 14: In die Stadt geht es nach links (unverändert),
     // zurück zum Hof nach rechts (gespiegelt).
     if (dir > 0) ctx.scale(-1, 1);
-    ctx.drawImage(truckImg, -42 * S, 0, 84 * S, 44 * S);
+    ctx.drawImage(truckImg, -td.w / 2 * S, 0, td.w * S, td.h * S);
+    ctx.translate(-td.w / 2 * S, 0);
+    drawTruckCargo();
     ctx.restore();
   }
 
@@ -4254,7 +4516,23 @@
 
   // Setzt einen Vogel selten auf ein Hausdach oder Scheunendach.
   function spawnPerchedBird() {
-    if (!birdInfo || sceneMode !== "farm") return null;
+    if (!birdInfo) return null;
+    // Runde 34: In der Stadt sitzen Vögel auf Dachfirsten, Laternen und dem Arena-Rand.
+    if (sceneMode === "city") {
+      const used = new Set(perched.filter((p) => p.host === "city").map((p) => p.ox + "," + p.oy));
+      const free = CITY_PERCHES.filter((c) => !used.has(c[0] + "," + c[1]));
+      if (!free.length) return null;
+      const c = free[Math.floor(Math.random() * free.length)];
+      const p = {
+        kind: Math.floor(Math.random() * (birdInfo.kinds || 6)),
+        host: "city", ox: c[0], oy: c[1],
+        dir: Math.random() < 0.5 ? 1 : -1,
+        t: 0, life: 7 + Math.random() * 7, phase: Math.random() * 6.28,
+      };
+      perched.push(p);
+      return p;
+    }
+    if (sceneMode !== "farm") return null;
     const hosts = [];
     if (layout.house) hosts.push({ host: "house", spots: [[-30, -114], [4, -117], [34, -110]] });
     if (layout.shed) hosts.push({ host: "shed", spots: [[-12, -59], [12, -61]] });
@@ -4275,6 +4553,7 @@
     return null;
   }
   function perchPos(p) {
+    if (p.host === "city") return { x: p.ox, y: p.oy };
     const o = layout[p.host];
     if (!o) return { x: p.ox, y: 100 };
     return { x: o.ax + p.ox, y: o.ay + p.oy };
@@ -4406,6 +4685,18 @@
       const k = Math.floor(elapsed * 8 + b.phase * 1.4) % 4;
       const ph = [0, 1, 2, 1][k];
       const frame = (b.kind % kinds) * fpk + ph;
+      // Runde 34: In der Stadt verschwinden fliegende Vögel hinter Dächern, Bäumen und Laternen.
+      if (sceneMode === "city") {
+        const bx = Math.round(b.x - fw / 2) - 1, by = Math.round(b.y - fh / 2) - 1;
+        drawDepthMasked(bx, by, fw + 2, fh + 2, b.y, (g) => {
+          g.save();
+          g.translate(Math.round(b.x), Math.round(b.y));
+          if (b.dir < 0) g.scale(-1, 1);
+          g.drawImage(birdSheet, frame * fw, 0, fw, fh, -Math.round(fw / 2), -Math.round(fh / 2), fw, fh);
+          g.restore();
+        });
+        continue;
+      }
       ctx.save();
       ctx.translate(Math.round(b.x * SCALE), Math.round(b.y * SCALE));
       if (b.dir < 0) ctx.scale(-1, 1);
@@ -10504,7 +10795,9 @@
   function musicAreaForScene() {
     if (sceneMode === "run") return "city";
     if (sceneMode === "city") return "city";
-    if (sceneMode === "drive") return "none";
+    // Runde 34: Auf der Fahrt läuft schon die Musik des Zielorts – beim Ankommen
+    // wechselt nichts mehr, der Track läuft nahtlos weiter.
+    if (sceneMode === "drive") return drive.to === "city" ? "city" : "farm";
     return "farm";
   }
   function syncMusicArea() {
@@ -12574,7 +12867,7 @@
       const propDefs = Array.isArray(data.scene.props) ? data.scene.props : [];
       const extraProps = propDefs.filter((p) => p.id !== "shed");
       const out = data.scene.outside || {};
-      const [bgImg, frontImg, shadowSprite, shedSprite, skyMask, cloudsImg, cloudShadowsImg, lightPool, lightHalo, outsideBg, blockSprite, logSprite, hareSprite, cityBg, cityTruck, cityBirds, penBackSprite, penFrontSprite, mailboxSprite, puddleSprite, grassSprite, crateSprite, decoSpriteList, sceneSpriteList, ...rest] = await Promise.all([
+      const [bgImg, frontImg, shadowSprite, shedSprite, skyMask, cloudsImg, cloudShadowsImg, lightPool, lightHalo, outsideBg, blockSprite, logSprite, hareSprite, cityBg, cityDepth, cityTruck, cityBirds, penBackSprite, penFrontSprite, mailboxSprite, puddleSprite, grassSprite, crateSprite, decoSpriteList, sceneSpriteList, ...rest] = await Promise.all([
         loadImage(BASE + data.scene.bg),
         loadImage(BASE + data.scene.front),
         loadImage(BASE + data.scene.shadow),
@@ -12589,6 +12882,7 @@
         out.log ? loadImage(BASE + out.log.src) : Promise.resolve(null),
         data.scene.hares ? loadImage(BASE + data.scene.hares.src) : Promise.resolve(null),
         data.scene.city ? loadImage(BASE + data.scene.city.bg) : Promise.resolve(null),
+        data.scene.city && data.scene.city.depth ? loadImage(BASE + data.scene.city.depth) : Promise.resolve(null),
         data.scene.city && data.scene.city.truck ? loadImage(BASE + data.scene.city.truck.src) : Promise.resolve(null),
         data.scene.city && data.scene.city.birds ? loadImage(BASE + data.scene.city.birds.src) : Promise.resolve(null),
         data.scene.pen ? loadImage(BASE + data.scene.pen.back) : Promise.resolve(null),
@@ -12627,6 +12921,8 @@
       hareSheet = hareSprite;
       hareInfo = data.scene.hares || null;
       cityBgImg = cityBg;
+      cityDepthImg = cityDepth;
+      setupCityDepth();
       truckImg = cityTruck;
       birdSheet = cityBirds;
       cityInfo = data.scene.city || null;
@@ -13226,7 +13522,18 @@
         city() {
           return {
             mode: sceneMode,
-            driving: drive.active ? { to: drive.to, t: +drive.t.toFixed(2), dur: drive.dur } : null,
+            driving: drive.active ? (() => {
+              const M = musicApi();
+              const ms = M && M.state ? M.state() : null;
+              return {
+                to: drive.to, t: +drive.t.toFixed(2), dur: drive.dur,
+                engine: ms ? ms.engine : null,
+                musicArea: ms ? ms.area : null,
+                musicTrack: ms && ms.active ? ms.active.name : null,
+                musicPlaying: !!(ms && ms.playing),
+              };
+            })() : null,
+            depth: !!cityDepthMap,
             cityUiHidden: !!cityUi && cityUi.hidden,
             travelHidden: !!travelEl && travelEl.hidden,
             travelTitle: travelTitle ? travelTitle.textContent : "",
@@ -13234,17 +13541,20 @@
             found: gemsCollected,
             purseHud: resGemsEl ? resGemsEl.textContent : null,
             hoverGate: cityGateHovered,
-            truck: { homeBtn: !!cityHome, x: 322, y: 352 },
+            truck: (() => { const td = truckDims(); return { homeBtn: !!cityHome, x: 322, y: 352, w: td.w, h: td.h, exhaust: td.ex, cargo: truckCargoCount() }; })(),
             door: cityHoverDoor,
             bell: bellPlays,
             clock: cityClockInfo(),
             cityTime: +cityTime.toFixed(2),
             skaters: CITY_SKATERS.map((s) => ({ lane: s.lane, x: +(284 + Math.sin(cityTime * s.speed + s.phase) * s.span).toFixed(1) })),
             people: { saddler: true, speaker: true, arena: true, shop: false, eggs: false },
-            pets: {
-              dog: { active: cityPets.dog.active, x: +cityPets.dog.x.toFixed(1), y: cityPets.dog.y, dir: cityPets.dog.dir },
-              cat: { active: cityPets.cat.active, x: +cityPets.cat.x.toFixed(1), y: cityPets.cat.y, dir: cityPets.cat.dir },
-              mouse: { active: cityPets.mouse.active, x: +cityPets.mouse.x.toFixed(1), y: cityPets.mouse.y, dir: cityPets.mouse.dir },
+            pets: Object.fromEntries(["dog", "cat", "mouse"].map((k) => {
+              const p = cityPets[k];
+              return [k, { active: p.active, x: +p.x.toFixed(1), y: +p.y.toFixed(1), dir: p.dir, route: p.routeId, idx: p.idx, wait: +p.wait.toFixed(2), frozen: p.frozen, occlusion: petOcclusion(p) }];
+            })),
+            birdsCity: {
+              flying: birds.map((b) => ({ x: +b.x.toFixed(1), y: +b.y.toFixed(1), dir: b.dir })),
+              perched: perched.filter((q) => q.host === "city").map((q) => ({ x: q.ox, y: q.oy, kind: q.kind })),
             },
             owned: { skins: owned.skins.slice(), gear: owned.gear.slice(), decos: owned.decos.slice(), eggs: owned.eggs.slice() },
             modal: cityOpen ? {
@@ -13290,6 +13600,44 @@
         },
         skipDrive() {
           return skipDrive();
+        },
+        step(seconds, stepDt) {
+          // Prüfhilfe: Simulation ohne Animationsframe vorspulen (z. B. für Stadtleben/Fahrt)
+          const h = Math.min(0.05, Number(stepDt) || 1 / 60);
+          let left = Math.max(0, Math.min(180, Number(seconds) || 0));
+          let guard = 0;
+          while (left > 1e-6 && guard++ < 6000) {
+            const dt = Math.min(h, left);
+            elapsed += dt;
+            if (run.active) updateRun(dt, true); else update(dt);
+            left -= dt;
+          }
+          drawScene();
+          return { mode: sceneMode, cityTime: +cityTime.toFixed(2), driving: drive.active };
+        },
+        cityPetPlace(key, x, y, dir) {
+          const p = cityPets[key];
+          if (!p) return null;
+          p.active = true; p.frozen = true; p.route = [[x, y]]; p.routeId = -1; p.idx = 0;
+          p.x = x; p.y = y; p.dir = dir === -1 ? -1 : 1; p.wait = 0; p.walked = 0; p.t = 0;
+          drawScene();
+          return { key, x, y, occlusion: petOcclusion(p) };
+        },
+        cityPetStop(key) {
+          const p = cityPets[key];
+          if (!p) return false;
+          p.active = false; p.frozen = false; p.timer = 999;
+          drawScene();
+          return true;
+        },
+        cityDepthAt(x, y) {
+          return cityDepthMap ? cityDepthMap[Math.round(y) * SW + Math.round(x)] : null;
+        },
+        cityBirds(action, n) {
+          if (action === "flock") return callBirds(n || 3);
+          if (action === "perch") { const p = spawnPerchedBird(); return p ? { x: p.ox, y: p.oy } : null; }
+          if (action === "clear") { birds.length = 0; perched.length = 0; return true; }
+          return null;
         },
         music() {
           const M = musicApi();

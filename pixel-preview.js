@@ -239,6 +239,9 @@
   // current press/drag on the scene: { kind: "animal" | "ground", a?, pointerId, startX, startY, offX, offY, moved }
   let dragGesture = null;
   const DRAG_PX = 5;
+  // Runde 35: Beim Hochheben baumeln die Beine langsamer, der Körper wiegt sich sanfter
+  const HELD_FRAME_MS = 130;
+  const HELD_SWING_HZ = 9;
   const petState = { names: {}, jobs: {}, pets: {} };
   const statOverrides = {};
   const debugCells = [];
@@ -1182,7 +1185,8 @@
       if (h.t < 0) continue;
       h.x += h.vx * dt;
       h.y -= h.vy * dt;
-      if (h.t > 1.4) hearts.splice(i, 1);
+      // Runde 35: Absetz-Herzchen leben nur 0,5 s, die alten Herzen weiter 1,4 s
+      if (h.t > (h.life || 1.4)) hearts.splice(i, 1);
     }
   }
 
@@ -1689,16 +1693,35 @@
   }
 
   const HEART = ["01010", "11111", "11111", "01110", "00100"];
+  // Runde 35: kleines Herzchen fürs sanfte Ablegen (3 × 3 Pixel)
+  const HEART_MINI = ["101", "111", "010"];
 
   function drawHearts() {
     if (!hearts.length) return;
     for (const h of hearts) {
       if (h.t < 0) continue;
-      const k = h.t / 1.4;
+      const life = h.life || 1.4;
+      const k = Math.max(0, h.t) / life;
+      ctx.save();
+      if (h.mini) {
+        // Runde 35: kurz aufploppen, sanft nach oben schweben und schnell verblassen
+        const alpha = h.t < 0.05 ? h.t / 0.05 : k > 0.55 ? Math.max(0, 1 - (k - 0.55) / 0.45) : 1;
+        const hx = Math.round(h.x + Math.sin(h.t * 7 + h.seed) * 1.4) - 1;
+        const hy = Math.round(h.y) - 3;
+        ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+        for (let ry = 0; ry < HEART_MINI.length; ry++) {
+          for (let cx = 0; cx < 3; cx++) {
+            if (HEART_MINI[ry][cx] !== "1") continue;
+            ctx.fillStyle = ry === 0 && cx === 0 ? "#ffe1e6" : ry === 1 && cx === 1 ? "#ffb3bd" : "#f58a99";
+            ctx.fillRect((hx + cx) * SCALE, (hy + ry) * SCALE, SCALE, SCALE);
+          }
+        }
+        ctx.restore();
+        continue;
+      }
       const alpha = k < 0.12 ? k / 0.12 : k > 0.6 ? Math.max(0, 1 - (k - 0.6) / 0.4) : 1;
       const hx = Math.round(h.x + Math.sin(h.t * 4 + h.seed) * 2.5) - 2;
       const hy = Math.round(h.y) - 2;
-      ctx.save();
       ctx.globalAlpha = alpha;
       for (let ry = 0; ry < HEART.length; ry++) {
         for (let cx = 0; cx < 5; cx++) {
@@ -2753,6 +2776,90 @@
           px(x + w - 1, s.y - 2, 1, 2, col.c);
         }
       }
+    }
+    c.restore();
+  }
+
+  /* ---------- Runde 35: erschrockene Gesichter beim Hochheben ---------- */
+  // Koordinaten in Frame-Pixeln: [linke obere Ecke, Größe] für die beiden großen Augen,
+  // [x, y, w, h] für den kleinen offenen Mund und [x, y] für den Schweißtropfen.
+  const SCARED_FACES = {
+    cow:     { eyes: [[40, 18, 5], [48, 18, 5]], mouth: [48, 27, 3, 3], sweat: [37, 10] },
+    cat:     { eyes: [[20, 12, 5], [26, 12, 5]], mouth: [25, 18, 2, 2], sweat: [18, 7] },
+    dog:     { eyes: [[27, 12, 5], [33, 12, 5]], mouth: [35, 21, 3, 3], sweat: [26, 6] },
+    chicken: { eyes: [[17, 7, 4], [21, 7, 4]], mouth: null, sweat: [14, 4] },
+    sheep:   { eyes: [[25, 15, 5], [30, 15, 5]], mouth: [30, 20, 3, 3], sweat: [24, 10], brow: "#e6d8bc" },
+    pig:     { eyes: [[30, 13, 4], [34, 13, 4]], mouth: [37, 19, 3, 2], sweat: [28, 9] },
+    alpaca:  { eyes: [[19, 9, 5], [25, 9, 5]], mouth: [25, 14, 3, 2], sweat: [17, 4] },
+    peacock: { eyes: [[36, 11, 4], [40, 11, 4]], mouth: [44, 15, 2, 2], sweat: [35, 8] },
+    horse:   { eyes: [[51, 10, 5], [56, 10, 5]], mouth: [60, 18, 3, 2], sweat: [50, 5], brow: "#a6a6c6" },
+    mosscow: { eyes: [[44, 25, 5], [54, 25, 5]], mouth: [51, 33, 3, 3], sweat: [42, 17] },
+    goat:    { eyes: [[37, 10, 4], [41, 10, 4]], mouth: [43, 16, 3, 2], sweat: [34, 5] },
+    tiger:   { eyes: [[48, 14, 5], [53, 14, 5]], mouth: [55, 21, 3, 3], sweat: [44, 6] },
+  };
+
+  // malt das erschrockene Gesicht im selben lokalen Raster wie drawFrame (Achse am Fußpunkt)
+  function drawScaredFace(c, a, ax, ay, dir, sc, kick, elapsed) {
+    const m = a.meta, face = SCARED_FACES[a.id];
+    if (!m || !face) return;
+    const wc = m.walk || m.idle;
+    const f = ((((kick - wc.start) % wc.count) + wc.count) % wc.count) % 4;
+    // der Walk-Frame wippt um 1 px (by); das Huhn nickt zusätzlich im dritten Frame
+    const dy = [0, -1, 0, -1][f] + (a.id === "chicken" ? [0, 0, 1, 0][f] : 0);
+    c.save();
+    c.imageSmoothingEnabled = false;
+    c.translate(Math.round(ax * sc), Math.round(ay * sc));
+    if (dir < 0) c.scale(-1, 1);
+    const put = (x, y, w, h, col, alpha) => {
+      if (alpha != null) c.globalAlpha = Math.max(0, Math.min(1, alpha));
+      c.fillStyle = col;
+      c.fillRect(Math.round((x - m.axisX) * sc), Math.round((y - m.footY) * sc), Math.max(1, Math.round(w * sc)), Math.max(1, Math.round(h * sc)));
+      if (alpha != null) c.globalAlpha = 1;
+    };
+    const dark = "#2a1d14", white = "#fffdf4", pupilCol = "#1d140e";
+    const browCol = face.brow || dark;
+    const pd = [0, 1, 0, -1][f];
+    face.eyes.forEach(([ex0, ey0, n], i) => {
+      const ex = ex0, ey = ey0 + dy;
+      // großer weißer Augapfel mit dunkler, abgerundeter Umrandung
+      for (let yy = 0; yy < n; yy++) {
+        for (let xx = 0; xx < n; xx++) {
+          if ((xx === 0 || xx === n - 1) && (yy === 0 || yy === n - 1)) continue;
+          put(ex + xx, ey + yy, 1, 1, dark);
+        }
+      }
+      for (let yy = 1; yy < n - 1; yy++) for (let xx = 1; xx < n - 1; xx++) put(ex + xx, ey + yy, 1, 1, white);
+      // winzige Pupille, die ängstlich hin und her zuckt
+      if (n >= 5) put(ex + 2 + pd, ey + 2, 1, 1, pupilCol);
+      else put(ex + 1 + (pd > 0 ? 1 : 0), ey + 2, 1, 1, pupilCol);
+      // sorgenvoll hochgezogene Braue: außen tief, innen hoch
+      const len = n - 2;
+      for (let k = 0; k <= len; k++) {
+        const yo = -1 - Math.round(k * 0.7);
+        const xo = i === 0 ? k - 1 : n - k;
+        put(ex + xo, ey + yo, 1, 1, browCol);
+      }
+    });
+    if (face.mouth) {
+      const [mx0, my0, mw, mh] = face.mouth;
+      const mx = mx0, my = my0 + dy;
+      for (let yy = 0; yy < mh; yy++) {
+        for (let xx = 0; xx < mw; xx++) {
+          if (mw >= 3 && mh >= 3 && (xx === 0 || xx === mw - 1) && (yy === 0 || yy === mh - 1)) continue;
+          put(mx + xx, my + yy, 1, 1, dark);
+        }
+      }
+      if (mw >= 3 && mh >= 3) put(mx + 1, my + 1, 1, 1, "#8f3f3f");
+      else put(mx + mw - 1, my + mh - 1, 1, 1, "#8f3f3f");
+    }
+    // kleiner Schweißtropfen, der seitlich wegspritzt (darf komisch aussehen)
+    if (face.sweat) {
+      const [sx0, sy0] = face.sweat;
+      const prog = (elapsed % 0.9) / 0.9;
+      const alpha = prog < 0.75 ? 0.95 : Math.max(0, (1 - prog) / 0.25) * 0.95;
+      const sx = sx0 - prog * 4, sy = sy0 + dy - prog * 3;
+      put(sx, sy, 2, 2, "#bfeaff", alpha);
+      put(sx, sy, 1, 1, "#ffffff", alpha);
     }
     c.restore();
   }
@@ -8485,14 +8592,16 @@
       const isHeld = a === held;
       if (isHeld) {
         // Runde 26: Das Tier hängt in der Luft, der Schatten bleibt unten, die Beine zappeln
+        // Runde 35: langsameres Bein-Wackeln, sanfteres Wiegen und ein erschrockenes Gesicht
         ctx.save();
         ctx.globalAlpha = 0.62;
         drawShadow(ctx, a.x + 2, a.y, Math.round(a.meta.shadowW * 0.8), SCALE);
         ctx.restore();
         const wc = a.meta.walk || a.meta.idle;
-        const kick = wc.start + (Math.floor((elapsed * 1000) / 65) % wc.count);
-        const drawY = a.y - 9 + Math.round(Math.sin(elapsed * 22) * 0.9);
+        const kick = wc.start + (Math.floor((elapsed * 1000) / HELD_FRAME_MS) % wc.count);
+        const drawY = a.y - 9 + Math.round(Math.sin(elapsed * HELD_SWING_HZ) * 1.1);
         drawFrame(ctx, animalSheet(a.id), a.meta, kick, a.x, drawY, a.dir, SCALE);
+        drawScaredFace(ctx, a, a.x, drawY, a.dir, SCALE, kick, elapsed);
         const gl = equippedGear(a.id);
         if (gl.length) drawGearAt(ctx, a.id, gl, a.x, drawY, a.dir, SCALE);
       } else {
@@ -10233,8 +10342,23 @@
     canvas.style.cursor = mailHov || penHovered || shedHovered || gateHovered || cityGateHovered || incubatorHover || houseHovered ? "pointer" : lampHover || hoverStorage ? "grab" : "default";
   }
 
+  // Runde 35: Nach dem sanften Ablegen schwebt eine halbe Sekunde lang ein kleines Herzchen nach oben
+  function spawnDropHeart(a) {
+    hearts.push({
+      x: a.x + 1,
+      y: a.y - (a.meta.footY || 30) - 2,
+      vx: 0,
+      vy: 16,
+      t: 0,
+      seed: 1.7,
+      life: 0.5,
+      mini: true,
+    });
+  }
+
   function dropAnimal(a, ev) {
     canvas.style.cursor = "default";
+    spawnDropHeart(a);
     if (ev && typeof ev.clientX === "number") {
       const pt = scenePoint(ev);
       // Runde 26: Tier über dem Stallgehege loslassen -> es wohnt jetzt im Stallgehege
@@ -13183,7 +13307,29 @@
           }));
         },
         fx() {
-          return { splashes: splashes.length, elapsed: +elapsed.toFixed(2) };
+          return {
+            splashes: splashes.length,
+            elapsed: +elapsed.toFixed(2),
+            hearts: hearts.map((h) => ({ x: +h.x.toFixed(1), y: +h.y.toFixed(1), t: +h.t.toFixed(2), life: h.life || 1.4, mini: !!h.mini })),
+          };
+        },
+        held() {
+          const a = draggedAnimal();
+          if (!a) return null;
+          const wc = a.meta.walk || a.meta.idle;
+          const frameIdx = Math.floor((elapsed * 1000) / HELD_FRAME_MS) % wc.count;
+          const face = SCARED_FACES[a.id] || null;
+          return {
+            id: a.id,
+            frame: wc.start + frameIdx,
+            frameMs: HELD_FRAME_MS,
+            walkMs: wc.ms,
+            scared: !!face,
+            eyes: face ? face.eyes.length : 0,
+            mouth: !!(face && face.mouth),
+            swingHz: HELD_SWING_HZ,
+            bob: +Math.sin(elapsed * HELD_SWING_HZ).toFixed(2),
+          };
         },
         sky() {
           return {

@@ -556,3 +556,18 @@ export function makeIncubatorSprite() {
   p.outline(C(RIM));
   return p;
 }
+
+// Runde 22: Schneefleck zum Aufstellen in der Layout-Werkstatt
+export function makeSnowPatch() {
+  const p = new Px(44, 14);
+  // weicher Schneefleck mit blauem Rand
+  p.ellipse(22, 8, 19, 4.6, C("#c7dbe8"));
+  p.ellipse(21, 7, 17, 3.8, C("#e8f2f8"));
+  p.ellipse(19, 6, 12, 2.6, C("#ffffff"));
+  p.ellipse(30, 8, 6, 2.2, C("#f4f9fc"));
+  // blaue Schattenpunkte
+  p.set(8, 8, C("#b3cadb")); p.set(14, 10, C("#b3cadb")); p.set(29, 10, C("#b3cadb")); p.set(36, 8, C("#b3cadb"));
+  // kleine Eiskristalle
+  p.set(12, 6, C("#ffffff")); p.set(24, 5, C("#ffffff")); p.set(33, 7, C("#ffffff"));
+  return p;
+}

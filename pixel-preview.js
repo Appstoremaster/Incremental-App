@@ -27,7 +27,7 @@
   let fitTimer = 0;
 
   // Provisorische Funktionen – jeder Schalter lässt sich einzeln entfernen.
-  const TENTATIVE = { jobs: true, markers: true, pet: true, snow: true, debug: true };
+  const TENTATIVE = { jobs: true, markers: true, pet: true, snow: true, debug: true, layout: true };
 
   const petModal = document.getElementById("pet-modal");
   const petCanvas = document.getElementById("pet-canvas");
@@ -117,6 +117,41 @@
   const shopTabs = document.getElementById("shop-tabs");
   const debugRemoveEl = document.getElementById("debug-remove");
   const debugRestoreBtn = document.getElementById("debug-restore");
+  // Runde 22: Layout-Werkstatt (Grafiken aufstellen, Objekte verschieben, Stadt verschieben, Wege bauen)
+  const layoutOpenBtn = document.getElementById("layout-open");
+  const layoutPanel = document.getElementById("layout-panel");
+  const layoutCloseBtn = document.getElementById("layout-close");
+  const layoutTabFarm = document.getElementById("layout-tab-farm");
+  const layoutTabCity = document.getElementById("layout-tab-city");
+  const layoutFarmPane = document.getElementById("layout-farm-pane");
+  const layoutCityPane = document.getElementById("layout-city-pane");
+  const layoutHintEl = document.getElementById("layout-hint");
+  const layoutPickBtn = document.getElementById("layout-pick-btn");
+  const layoutPickThumb = document.getElementById("layout-pick-thumb");
+  const layoutPickLabel = document.getElementById("layout-pick-label");
+  const layoutPickList = document.getElementById("layout-pick-list");
+  const layoutPathTools = document.getElementById("layout-path-tools");
+  const layoutPathDone = document.getElementById("layout-path-done");
+  const layoutPathCancel = document.getElementById("layout-path-cancel");
+  const layoutCustomTools = document.getElementById("layout-custom-tools");
+  const layoutCustomCount = document.getElementById("layout-custom-count");
+  const layoutPathDel = document.getElementById("layout-path-del");
+  const layoutCityHint = document.getElementById("layout-city-hint");
+  const layoutCityRange = document.getElementById("layout-city-range");
+  const layoutCityLeft = document.getElementById("layout-city-left");
+  const layoutCityRight = document.getElementById("layout-city-right");
+  const layoutCityVal = document.getElementById("layout-city-val");
+  const layoutCityGo = document.getElementById("layout-city-go");
+  const layoutCityReset = document.getElementById("layout-city-reset");
+  const layoutSaveBtn = document.getElementById("layout-save");
+  const layoutResetBtn = document.getElementById("layout-reset");
+  const layoutSavedEl = document.getElementById("layout-saved");
+  const layoutJsonEl = document.getElementById("layout-json");
+  const layoutCopyBtn = document.getElementById("layout-copy");
+  const layoutDownloadBtn = document.getElementById("layout-download");
+  const layoutImportBtn = document.getElementById("layout-import-btn");
+  const layoutImportInput = document.getElementById("layout-import");
+  const debugLayoutBtn = document.getElementById("debug-layout");
 
   const JOBS = [
     { id: "work", label: "Arbeiten", desc: "Sammelt langsam Material – auch offline.", hint: "Arbeitet: Bringt langsam Material, auch wenn du weg bist." },
@@ -256,6 +291,15 @@
   const removedIds = new Set();
   const removedPenIds = new Set(); // Runde 21: merkt sich, welche entfernten Tiere im Gehege wohnten
   const REMOVE_STORE_KEY = "mooswinkel-preview-removed-v1";
+  // Runde 22: Layout-Werkstatt
+  const LAYOUT_STORE_KEY = "mooswinkel-preview-layout-v1";
+  const layoutEdit = { open: false, tab: "farm", armed: null, pulled: null, cursor: null, pathDraft: null, dragRow: null, savedAt: 0 };
+  let sceneDecoDefs = []; // Baum, Tanne, Busch, Schneefleck aus dem Manifest
+  const sceneDecoImgs = {};
+  let sceneItems = []; // frei aufgestellte Szene-Grafiken { uid, id, x, y }
+  let sceneItemUid = 1;
+  let cityShiftX = 0; // Runde 22: Stadt horizontal verschoben (Szenenpixel)
+  let editorHover = null;
   let cityCards = []; // Vorschau-Animationen im Stadt-Fenster
   let cityFlash = 0; // kurzer weißer Übergang nach der Ankunft
   let cityGateHovered = false;
@@ -3201,7 +3245,13 @@
 
   function drawCity() {
     if (!cityBgImg) return;
+    ctx.save();
     ctx.imageSmoothingEnabled = false;
+    // Runde 22: Die ganze Stadt laesst sich in der Layout-Werkstatt horizontal verschieben.
+    // Die Randstreifen werden mit dem gegenüberliegenden Bildrand gefüllt.
+    ctx.translate(Math.round(cityShiftX * SCALE), 0);
+    ctx.drawImage(cityBgImg, -CW, 0, CW, CH);
+    ctx.drawImage(cityBgImg, CW, 0, CW, CH);
     ctx.drawImage(cityBgImg, 0, 0, CW, CH);
     drawCityClock();
     drawCitySkaters();
@@ -3211,6 +3261,7 @@
     drawCityDoorOverlay();
     drawCityParkedTruck();
     for (const key of ["mouse", "cat", "dog"]) drawPet(key);
+    ctx.restore();
     if (cityFlash > 0) {
       ctx.save();
       ctx.globalAlpha = Math.min(1, cityFlash / 0.45);
@@ -4619,6 +4670,8 @@
     // Runde 21: Lager-Kisten und der Brutkasten (sobald gekauft) blockieren ebenfalls
     if (layout.storage) { const S = layout.storage; list.push({ x0: S.x - 24, y0: S.y - 14, x1: S.x + 24, y1: S.y + 2 }); }
     if (layout.incubator && incubator.owned) { const I = layout.incubator; list.push({ x0: I.x - 15, y0: I.y - 14, x1: I.x + 15, y1: I.y + 2 }); }
+    // Runde 22: aufge-stellte Baeume und Buesche sind kleine Hindernisse (Schneeflecken nicht)
+    for (const it of sceneItems) if (it.id !== "snow") list.push({ cx: it.x, cy: it.y - 2, rx: 8, ry: 4 });
     return list;
   }
 
@@ -4696,6 +4749,7 @@
     if (sd) layout.storage = { x: sd.x, y: sd.y, w: sd.w, h: sd.h, baseY: sd.baseY };
     const ic = manifest.scene.incubator;
     if (ic) layout.incubator = { x: ic.x, y: ic.y, w: ic.w, h: ic.h, baseY: ic.baseY };
+    layout.extraPaths = []; // Runde 22: in der Layout-Werkstatt gebaute Wege
     staticBlocked.length = 0;
     for (const b of manifest.roam.blocked) {
       if (b.cx != null && !layout.lanterns.some((L) => Math.hypot(L.x - b.cx, L.y - b.cy) < 12)) staticBlocked.push(b);
@@ -4949,6 +5003,12 @@
     const out = [{ pts: main, widths: [17, 14.5, 9], pebbles: 150 }];
     if (branch.length > 1) out.push({ pts: branch, widths: [9.5, 7.5, 4.6], pebbles: 36 });
     if (trail.length > 1) out.push({ pts: trail, widths: [9.5, 7.4, 4.8], pebbles: 60 });
+    // Runde 22: in der Layout-Werkstatt gebaute Wege (Punkte werden weich verbunden)
+    for (const ep of layout.extraPaths || []) {
+      if (!ep || !Array.isArray(ep.pts) || ep.pts.length < 2) continue;
+      const cpts = catmull(ep.pts, 10);
+      out.push({ pts: cpts, widths: [9.5, 7.5, 4.6], pebbles: 28 });
+    }
     return out;
   }
 
@@ -6036,9 +6096,695 @@
     ctx.restore();
   }
 
+  /* ============================================================
+     Runde 22: Layout-Werkstatt (Grafiken aufstellen, Objekte verschieben,
+     Wege bauen, Stadt verschieben, Layout speichern und weitergeben)
+     ============================================================ */
+  const LAYOUT_GROUPS = [
+    {
+      group: "Zum Aufstellen – beliebig oft",
+      items: [
+        { val: "scene:tree", name: "Schneebaum", hint: "Baum mit Schnee auf den Hof setzen", src: "scene-tree.png" },
+        { val: "scene:pine", name: "Tanne", hint: "verschneite Tanne setzen", src: "scene-pine.png" },
+        { val: "scene:bush", name: "Schneebusch", hint: "kleiner Busch setzen", src: "scene-bush.png" },
+        { val: "scene:snow", name: "Schneefleck", hint: "Schneefleck auf die Wiese legen", src: "scene-snow.png" },
+        { val: "tool:path", name: "Neuer Weg", hint: "Wegpunkte in den Hof klicken", src: "" },
+      ],
+    },
+    {
+      group: "Verschieben – ziehen oder anklicken",
+      items: [
+        { val: "move:house", name: "Wohnhaus", hint: "Wege wandern mit", src: "house.png" },
+        { val: "move:shed", name: "Scheune", hint: "Wege wandern mit", src: "shed.png" },
+        { val: "move:pen", name: "Stallgehege", hint: "Gehege verschieben", src: "pen-front.png" },
+        { val: "move:lantern-junction", name: "Laterne Wegkreuzung", hint: "leuchtet an der neuen Stelle", src: "lantern.png" },
+        { val: "move:lantern-gate", name: "Laterne Eingang", hint: "leuchtet an der neuen Stelle", src: "lantern.png" },
+        { val: "move:storage", name: "Lager (Kisten)", hint: "Kisten verschieben", src: "storage.png" },
+        { val: "move:incubator", name: "Brutkasten", hint: "Brutkasten verschieben", src: "incubator.png" },
+      ],
+    },
+  ];
+  const LAYOUT_PICK_DEFAULT = "Grafik oder Weg wählen …";
+
+  function layoutOptionByVal(val) {
+    for (const g of LAYOUT_GROUPS) for (const it of g.items) if (it.val === val) return it;
+    return null;
+  }
+  function sceneDecoDef(id) {
+    for (const d of sceneDecoDefs) if (d.id === id) return d;
+    return null;
+  }
+  function clampNum(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+
+  function sceneItemHitTest(pt) {
+    for (let i = sceneItems.length - 1; i >= 0; i--) {
+      const it = sceneItems[i];
+      const def = sceneDecoDef(it.id);
+      if (!def) continue;
+      if (def.flat) {
+        if (Math.abs(pt.x - it.x) <= def.w / 2 + 3 && Math.abs(pt.y - it.y) <= 10) return it;
+      } else if (pt.x >= it.x - def.w * 0.36 && pt.x <= it.x + def.w * 0.36 && pt.y >= it.y - def.baseY - 4 && pt.y <= it.y + (def.h - def.baseY) + 4) return it;
+    }
+    return null;
+  }
+  function incubatorHitTestEditor(pt) {
+    const I = layout.incubator;
+    if (!I || sceneMode !== "farm") return false;
+    return pt.x >= I.x - I.w / 2 - 2 && pt.x <= I.x + I.w / 2 + 2 && pt.y >= I.y - I.baseY - 2 && pt.y <= I.y + 6;
+  }
+  function incubatorValid(x, y) {
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
+    if (x < 60 || x > 580 || y < 100 || y > 334) return false;
+    const foot = { x0: x - 15, y0: y - 6, x1: x + 15, y1: y + 6 };
+    if (rectsOverlap(foot, GATE_MOUTH)) return false;
+    for (const key of ["house", "shed", "pen"]) {
+      const o = layout[key];
+      if (!o) continue;
+      const sr = solidRect(key, o.ax, o.ay, o.w, BUILD_TOP[key]);
+      if (rectsOverlap(foot, sr)) return false;
+      const ez = entranceZone(key, o.ax, o.ay);
+      if (rectsOverlap(foot, { x0: ez.x0 - 2, y0: ez.y0 - 2, x1: ez.x1 + 2, y1: ez.y1 + 2 })) return false;
+    }
+    const tp = props.find((q) => q.id === "trough");
+    if (tp && rectsOverlap(foot, { x0: tp.x, y0: tp.y + 6, x1: tp.x + tp.w, y1: tp.baseY + 1 })) return false;
+    if (layout.storage) {
+      const St = layout.storage;
+      if (rectsOverlap(foot, { x0: St.x - 27, y0: St.y - 16, x1: St.x + 27, y1: St.y + 3 })) return false;
+    }
+    for (const L of layout.lanterns) {
+      if (rectsOverlap(foot, { x0: L.x - 6, y0: L.y - 10, x1: L.x + 6, y1: L.y + 3 })) return false;
+    }
+    return true;
+  }
+  function commitIncubatorMove(x, y) {
+    if (!layout.incubator) return false;
+    layout.incubator.x = Math.round(x);
+    layout.incubator.y = Math.round(y);
+    syncIncubatorProps();
+    for (const a of animals) if (!stationOfAnimal(a.id) && !inPen(a.id)) clampRoam(a);
+    for (let i = grass.length - 1; i >= 0; i--) {
+      const g = grass[i];
+      if (Math.abs(g.x - layout.incubator.x) < 17 && Math.abs(g.y - layout.incubator.y) < 8) removeGrass(g);
+    }
+    return true;
+  }
+
+  function applyCityShiftDom() {
+    if (cityUi) cityUi.style.setProperty("--city-shift", ((cityShiftX / SW) * 100).toFixed(2) + "%");
+    if (layoutCityRange && document.activeElement !== layoutCityRange) layoutCityRange.value = String(Math.round(cityShiftX));
+    if (layoutCityVal) layoutCityVal.textContent = "Verschiebung: " + Math.round(cityShiftX);
+  }
+  function setCityShift(v, save) {
+    cityShiftX = clampNum(Math.round(v), -90, 90);
+    applyCityShiftDom();
+    redrawNow();
+    if (save) markLayoutSaved();
+  }
+
+  function serializeLayout() {
+    const farm = { buildings: {}, lanterns: {}, storage: null, incubator: null, paths: [], scene: [] };
+    for (const key of ["house", "shed", "pen"]) {
+      const b = layout[key];
+      if (b) farm.buildings[key] = { ax: Math.round(b.ax), ay: Math.round(b.ay) };
+    }
+    for (const L of layout.lanterns) farm.lanterns[L.id] = { x: Math.round(L.x), y: Math.round(L.y) };
+    if (layout.storage) farm.storage = { x: Math.round(layout.storage.x), y: Math.round(layout.storage.y) };
+    if (layout.incubator) farm.incubator = { x: Math.round(layout.incubator.x), y: Math.round(layout.incubator.y) };
+    farm.paths = (layout.extraPaths || []).map((p) => p.pts.map((q) => ({ x: Math.round(q.x), y: Math.round(q.y) })));
+    farm.scene = sceneItems.map((it) => ({ id: it.id, x: Math.round(it.x), y: Math.round(it.y) }));
+    return { app: "mooswinkel", version: 1, farm, city: { shiftX: Math.round(cityShiftX) } };
+  }
+
+  function applyLayoutData(data, opts) {
+    if (!data || typeof data !== "object") return false;
+    const farm = data.farm && typeof data.farm === "object" ? data.farm : {};
+    const build = opts && opts.build;
+    let touched = false;
+    if (farm.buildings && typeof farm.buildings === "object") {
+      for (const key of ["house", "shed", "pen"]) {
+        const b = layout[key], s = farm.buildings[key];
+        if (!b || !s) continue;
+        const ax = Number(s.ax), ay = Number(s.ay);
+        if (!Number.isFinite(ax) || !Number.isFinite(ay)) continue;
+        const th = BUILD_TOP[key];
+        b.ax = Math.round(clampNum(ax, 46 + b.w / 2, 594 - b.w / 2));
+        b.ay = Math.round(clampNum(ay, 40 + th, 338));
+        touched = true;
+      }
+      if (touched) syncBuildingProps();
+    }
+    if (farm.lanterns && typeof farm.lanterns === "object") {
+      let any = false;
+      for (const L of layout.lanterns) {
+        const s = farm.lanterns[L.id];
+        if (!s) continue;
+        const x = Number(s.x), y = Number(s.y);
+        if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+        L.x = Math.round(clampNum(x, 54, 586));
+        L.y = Math.round(clampNum(y, 104, 336));
+        any = true;
+      }
+      if (any) { syncLanternProps(); touched = true; }
+    }
+    if (farm.storage && layout.storage) {
+      const x = Number(farm.storage.x), y = Number(farm.storage.y);
+      if (Number.isFinite(x) && Number.isFinite(y)) {
+        layout.storage.x = Math.round(clampNum(x, 54, 586));
+        layout.storage.y = Math.round(clampNum(y, 104, 320));
+        syncStorageProps();
+        touched = true;
+      }
+    }
+    if (farm.incubator && layout.incubator) {
+      const x = Number(farm.incubator.x), y = Number(farm.incubator.y);
+      if (Number.isFinite(x) && Number.isFinite(y)) {
+        layout.incubator.x = Math.round(clampNum(x, 60, 580));
+        layout.incubator.y = Math.round(clampNum(y, 100, 334));
+        syncIncubatorProps();
+        touched = true;
+      }
+    }
+    if (Array.isArray(farm.paths)) {
+      layout.extraPaths = [];
+      for (const pts of farm.paths) {
+        if (!Array.isArray(pts)) continue;
+        const clean = [];
+        for (const q of pts) {
+          if (!q) continue;
+          const x = Number(q.x), y = Number(q.y);
+          if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+          clean.push({ x: Math.round(clampNum(x, 12, 628)), y: Math.round(clampNum(y, 20, 352)) });
+        }
+        if (clean.length >= 2) layout.extraPaths.push({ pts: clean });
+      }
+    }
+    if (Array.isArray(farm.scene)) {
+      sceneItems = [];
+      sceneItemUid = 1;
+      for (const s of farm.scene) {
+        if (!s || !sceneDecoDef(s.id)) continue;
+        const x = Number(s.x), y = Number(s.y);
+        if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+        sceneItems.push({ uid: sceneItemUid++, id: s.id, x: Math.round(clampNum(x, 16, 624)), y: Math.round(clampNum(y, 22, 352)) });
+      }
+    }
+    if (data.city && Number.isFinite(Number(data.city.shiftX))) {
+      cityShiftX = clampNum(Math.round(Number(data.city.shiftX)), -90, 90);
+      applyCityShiftDom();
+    }
+    if (touched || build) {
+      groundDirty = true;
+      buildGround();
+    }
+    if (opts && opts.runtime) {
+      for (const a of animals) if (!stationOfAnimal(a.id) && !inPen(a.id)) clampRoam(a);
+      for (let i = grass.length - 1; i >= 0; i--) if (grass[i].x < 0) removeGrass(grass[i]);
+      if (penOpen) renderPenModal();
+      refreshDebugRemove();
+    }
+    redrawNow();
+    return true;
+  }
+
+  function markLayoutSaved() {
+    try {
+      localStorage.setItem(LAYOUT_STORE_KEY, JSON.stringify(serializeLayout()));
+      layoutEdit.savedAt = Date.now();
+      if (layoutSavedEl) layoutSavedEl.textContent = "Gespeichert ✓";
+    } catch (err) {
+      if (layoutSavedEl) layoutSavedEl.textContent = "Speichern nicht möglich";
+    }
+    updateLayoutJson();
+  }
+  function loadSavedLayout() {
+    try {
+      const raw = localStorage.getItem(LAYOUT_STORE_KEY);
+      if (!raw) return false;
+      return applyLayoutData(JSON.parse(raw), { build: true });
+    } catch (err) {
+      return false;
+    }
+  }
+  function updateLayoutJson() {
+    if (layoutJsonEl) layoutJsonEl.value = JSON.stringify(serializeLayout(), null, 2);
+  }
+
+  function layoutCloseList() {
+    if (layoutPickList) layoutPickList.hidden = true;
+    if (layoutPickBtn) layoutPickBtn.setAttribute("aria-expanded", "false");
+  }
+  function layoutCancelArmed() {
+    layoutEdit.armed = null;
+    layoutEdit.pulled = null;
+    layoutEdit.pathDraft = null;
+    updateLayoutUi();
+    redrawNow();
+  }
+  function buildLayoutPickList() {
+    if (!layoutPickList) return;
+    layoutPickList.textContent = "";
+    for (const g of LAYOUT_GROUPS) {
+      layoutPickList.append(el("div", "layout-optgroup", g.group));
+      for (const it of g.items) {
+        const b = el("button", "layout-opt");
+        b.type = "button";
+        b.dataset.val = it.val;
+        b.setAttribute("role", "option");
+        if (it.src) {
+          const im = document.createElement("img");
+          im.src = BASE + it.src;
+          im.alt = "";
+          im.width = 26;
+          im.height = 26;
+          b.append(im);
+        } else {
+          b.append(el("span", "layout-opt__plus", "＋"));
+        }
+        const txt = el("span", "layout-opt__txt");
+        txt.append(el("b", null, it.name), el("i", null, it.hint));
+        b.append(txt);
+        b.addEventListener("pointerdown", (ev) => beginLayoutPull(ev, it.val));
+        layoutPickList.append(b);
+      }
+    }
+  }
+  function updateLayoutUi() {
+    if (!layoutPanel) return;
+    layoutPanel.hidden = !layoutEdit.open;
+    if (layoutOpenBtn) layoutOpenBtn.classList.toggle("is-on", layoutEdit.open);
+    document.body.classList.toggle("layout-edit", layoutEdit.open);
+    if (!layoutEdit.open) return;
+    const cityTab = layoutEdit.tab === "city";
+    if (layoutTabFarm) layoutTabFarm.classList.toggle("is-active", !cityTab);
+    if (layoutTabCity) layoutTabCity.classList.toggle("is-active", cityTab);
+    if (layoutFarmPane) layoutFarmPane.hidden = cityTab;
+    if (layoutCityPane) layoutCityPane.hidden = !cityTab;
+    if (layoutCityRange && document.activeElement !== layoutCityRange) layoutCityRange.value = String(Math.round(cityShiftX));
+    if (layoutCityVal) layoutCityVal.textContent = "Verschiebung: " + Math.round(cityShiftX);
+    if (layoutCityHint) layoutCityHint.textContent = sceneMode === "city" ? "Ziehe die Stadt mit der Maus im Bild oder mit dem Regler nach links und rechts." : "Mit „Stadt öffnen“ fährst du in die Stadt; die Verschiebung geht auch hier mit dem Regler.";
+    if (layoutCityGo) layoutCityGo.textContent = sceneMode === "city" ? "Zum Hof" : "Stadt öffnen";
+    const drafting = !!layoutEdit.pathDraft;
+    if (layoutPathTools) layoutPathTools.hidden = !drafting;
+    if (layoutPathDone) layoutPathDone.disabled = !(drafting && layoutEdit.pathDraft.length >= 2);
+    const nPaths = (layout.extraPaths || []).length;
+    if (layoutCustomTools) layoutCustomTools.hidden = nPaths === 0;
+    if (layoutCustomCount) layoutCustomCount.textContent = nPaths === 1 ? "1 eigener Weg" : nPaths + " eigene Wege";
+    const armed = layoutEdit.armed;
+    const opt = armed && armed.kind === "place" ? layoutOptionByVal("scene:" + armed.id) : armed && armed.kind === "move" ? layoutOptionByVal("move:" + armed.id) : armed && armed.kind === "path" ? layoutOptionByVal("tool:path") : null;
+    if (layoutPickLabel) layoutPickLabel.textContent = opt ? opt.name : LAYOUT_PICK_DEFAULT;
+    if (layoutPickThumb) {
+      if (opt && opt.src) { layoutPickThumb.hidden = false; layoutPickThumb.src = BASE + opt.src; }
+      else layoutPickThumb.hidden = true;
+    }
+    if (layoutPickBtn) layoutPickBtn.setAttribute("aria-expanded", layoutPickList && !layoutPickList.hidden ? "true" : "false");
+    if (layoutHintEl) {
+      if (layoutEdit.pulled) layoutHintEl.textContent = "Ziehe die Grafik auf den Hof und lass sie dort los.";
+      else if (armed && armed.kind === "place" && opt) layoutHintEl.textContent = opt.name + " ist in der Hand: Klicke in den Hof, um sie zu setzen. Mit Esc legst du sie zurück.";
+      else if (armed && armed.kind === "move" && opt) layoutHintEl.textContent = opt.name + " verschieben: Klicke auf den Platz im Hof. Mit Esc brichst du ab.";
+      else if (armed && armed.kind === "path") layoutHintEl.textContent = drafting && layoutEdit.pathDraft.length ? "Klicke weitere Wegpunkte in den Hof. „Weg fertig“ schließt den Weg ab." : "Klicke in den Hof, um den ersten Wegpunkt zu setzen.";
+      else layoutHintEl.textContent = "Wähle eine Grafik aus der Liste und ziehe sie auf den Hof – oder klicke sie an und dann in den Hof.";
+    }
+    if (layoutPickList) {
+      layoutPickList.querySelectorAll(".layout-opt").forEach((r) => r.classList.toggle("is-active", !!(opt && r.dataset.val === opt.val)));
+    }
+    updateLayoutJson();
+  }
+  function openLayoutEdit(tab) {
+    if (!ready || !layoutPanel || !TENTATIVE.layout) return false;
+    if (debugOpen) closeDebug();
+    layoutEdit.open = true;
+    layoutEdit.tab = tab || (sceneMode === "city" ? "city" : layoutEdit.tab || "farm");
+    layoutEdit.armed = null;
+    layoutEdit.pulled = null;
+    layoutEdit.pathDraft = null;
+    layoutEdit.cursor = null;
+    if (!layoutPickList.dataset.built) { layoutPickList.dataset.built = "1"; buildLayoutPickList(); }
+    if (layoutSavedEl && !layoutSavedEl.textContent) layoutSavedEl.textContent = "";
+    applyCityShiftDom();
+    updateLayoutUi();
+    redrawNow();
+    return true;
+  }
+  function closeLayoutEdit() {
+    layoutEdit.open = false;
+    layoutEdit.armed = null;
+    layoutEdit.pulled = null;
+    layoutEdit.pathDraft = null;
+    layoutEdit.cursor = null;
+    layoutEdit.dragRow = null;
+    layoutCloseList();
+    canvas.style.cursor = "default";
+    updateLayoutUi();
+    redrawNow();
+  }
+  function layoutEscape() {
+    if (!layoutEdit.open) return false;
+    if (layoutEdit.pulled) { layoutEdit.pulled = null; updateLayoutUi(); redrawNow(); }
+    else if (layoutEdit.armed || layoutEdit.pathDraft) layoutCancelArmed();
+    else closeLayoutEdit();
+    return true;
+  }
+  function selectLayoutValue(val) {
+    layoutEdit.pulled = null;
+    layoutEdit.pathDraft = null;
+    layoutEdit.armed = null;
+    if (val === "tool:path") { layoutEdit.armed = { kind: "path" }; layoutEdit.pathDraft = []; layoutEdit.tab = "farm"; }
+    else if (val.startsWith("scene:")) layoutEdit.armed = { kind: "place", id: val.slice(6) };
+    else if (val.startsWith("move:")) layoutEdit.armed = { kind: "move", id: val.slice(5) };
+    updateLayoutUi();
+    redrawNow();
+  }
+  function layoutCursorFromEvent(ev) {
+    const rect = canvas.getBoundingClientRect();
+    if (!rect || !rect.width || !rect.height) return null;
+    if (ev.clientX < rect.left || ev.clientX > rect.right || ev.clientY < rect.top || ev.clientY > rect.bottom) return null;
+    return { x: ((ev.clientX - rect.left) / rect.width) * SW, y: ((ev.clientY - rect.top) / rect.height) * SH };
+  }
+  function beginLayoutPull(ev, val) {
+    if (ev.pointerType === "mouse" && ev.button !== 0) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    layoutEdit.dragRow = { val, startX: ev.clientX, startY: ev.clientY, active: false, pointerId: ev.pointerId };
+  }
+  function editorPlaceValue(val, x, y, keep) {
+    if (val.startsWith("scene:")) {
+      const id = val.slice(6);
+      const def = sceneDecoDef(id);
+      if (!def) return false;
+      const px = Math.round(clampNum(x, 16, 624));
+      const py = Math.round(clampNum(y, def.flat ? 22 : 28, 352));
+      sceneItems.push({ uid: sceneItemUid++, id, x: px, y: py });
+      markLayoutSaved();
+      redrawNow();
+      return true;
+    }
+    if (val.startsWith("move:")) {
+      const ok = editorMoveUnique(val.slice(5), x, y);
+      if (ok) { layoutEdit.armed = null; markLayoutSaved(); }
+      else if (layoutSavedEl) layoutSavedEl.textContent = "Platz geht nicht";
+      updateLayoutUi();
+      redrawNow();
+      return ok;
+    }
+    return false;
+  }
+  function editorMoveUnique(id, x, y) {
+    if (id === "house" || id === "shed" || id === "pen") {
+      const b = layout[id];
+      if (!b) return false;
+      const th = BUILD_TOP[id];
+      const ax = Math.round(clampNum(x, 46 + b.w / 2, 594 - b.w / 2));
+      const ay = Math.round(clampNum(y, 40 + th, 338));
+      if (!placementValid(id, ax, ay)) return false;
+      commitBuilding(id, ax, ay);
+      return true;
+    }
+    if (id === "lantern-junction" || id === "lantern-gate") {
+      if (!lampById(id)) return false;
+      const px = Math.round(clampNum(x, 54, 586));
+      const py = Math.round(clampNum(y, 104, 336));
+      if (!lampValid(id, px, py)) return false;
+      commitLamp(id, px, py);
+      return true;
+    }
+    if (id === "storage") {
+      const px = Math.round(clampNum(x, 54, 586));
+      const py = Math.round(clampNum(y, 104, 320));
+      if (!storageValid(px, py)) return false;
+      commitStorage(px, py);
+      return true;
+    }
+    if (id === "incubator") {
+      const px = Math.round(clampNum(x, 60, 580));
+      const py = Math.round(clampNum(y, 100, 334));
+      if (!incubatorValid(px, py)) return false;
+      return commitIncubatorMove(px, py);
+    }
+    return false;
+  }
+  function addPathPoint(x, y) {
+    if (!layoutEdit.pathDraft) layoutEdit.pathDraft = [];
+    layoutEdit.pathDraft.push({ x: Math.round(clampNum(x, 12, 628)), y: Math.round(clampNum(y, 20, 352)) });
+    updateLayoutUi();
+    redrawNow();
+  }
+  function finishLayoutPath() {
+    const draft = layoutEdit.pathDraft;
+    if (!draft || draft.length < 2) return false;
+    layout.extraPaths = layout.extraPaths || [];
+    layout.extraPaths.push({ pts: draft.map((q) => ({ x: q.x, y: q.y })) });
+    layoutEdit.pathDraft = null;
+    layoutEdit.armed = null;
+    groundDirty = true;
+    buildGround();
+    markLayoutSaved();
+    updateLayoutUi();
+    redrawNow();
+    return true;
+  }
+  function cancelLayoutPath() {
+    layoutEdit.pathDraft = null;
+    layoutEdit.armed = null;
+    updateLayoutUi();
+    redrawNow();
+  }
+  function deleteLastCustomPath() {
+    if (!layout.extraPaths || !layout.extraPaths.length) return false;
+    layout.extraPaths.pop();
+    groundDirty = true;
+    buildGround();
+    markLayoutSaved();
+    updateLayoutUi();
+    redrawNow();
+    return true;
+  }
+  function editorPointerDown(ev) {
+    if (!layoutEdit.open || !ready) return false;
+    if (modalOpen || petOpen || debugOpen || workOpen || cityOpen || penOpen || decoOpen || storageOpen) return false;
+    const beginCapture = () => { try { canvas.setPointerCapture(ev.pointerId); } catch (err) { /* synthetic */ } };
+    if (sceneMode === "city") {
+      dragGesture = { kind: "cityShift", pointerId: ev.pointerId, startX: ev.clientX, startY: ev.clientY, originX: cityShiftX, moved: false, editor: true };
+      beginCapture();
+      ev.preventDefault();
+      canvas.style.cursor = "ew-resize";
+      return true;
+    }
+    if (sceneMode !== "farm") return false;
+    const pt = scenePoint(ev);
+    if (layoutEdit.armed && layoutEdit.armed.kind === "path") {
+      if (!layoutEdit.pathDraft) layoutEdit.pathDraft = [];
+      addPathPoint(pt.x, pt.y);
+      ev.preventDefault();
+      return true;
+    }
+    if (layoutEdit.armed && layoutEdit.armed.kind === "place") {
+      editorPlaceValue("scene:" + layoutEdit.armed.id, pt.x, pt.y, true);
+      updateLayoutUi();
+      ev.preventDefault();
+      return true;
+    }
+    if (layoutEdit.armed && layoutEdit.armed.kind === "move") {
+      editorPlaceValue("move:" + layoutEdit.armed.id, pt.x, pt.y, false);
+      ev.preventDefault();
+      return true;
+    }
+    const mk = (extra) => {
+      dragGesture = { pointerId: ev.pointerId, startX: ev.clientX, startY: ev.clientY, moved: false, editor: true, ...extra };
+      beginCapture();
+      ev.preventDefault();
+    };
+    const sit = sceneItemHitTest(pt);
+    if (sit) { mk({ kind: "sceneItem", it: sit, offX: sit.x - pt.x, offY: sit.y - pt.y }); canvas.style.cursor = "grab"; return true; }
+    const dec = decoHitTest(pt);
+    if (dec) { mk({ kind: "deco", d: dec, offX: dec.x - pt.x, offY: dec.y - pt.y, ox: dec.x, oy: dec.y, overShed: false, valid: true }); canvas.style.cursor = "grab"; return true; }
+    if (storageHitTest(pt)) {
+      const S = layout.storage;
+      mk({ kind: "storage", offX: S.x - pt.x, offY: S.y - pt.y, ox: S.x, oy: S.y, cur: { x: S.x, y: S.y }, valid: true });
+      canvas.style.cursor = "grab";
+      return true;
+    }
+    if (incubatorHitTestEditor(pt)) {
+      const I = layout.incubator;
+      mk({ kind: "incubator", offX: I.x - pt.x, offY: I.y - pt.y, cur: { x: I.x, y: I.y }, valid: true });
+      canvas.style.cursor = "grab";
+      return true;
+    }
+    const L = lampHitTest(pt);
+    if (L) {
+      mk({ kind: "lamp", id: L.id, offX: L.x - pt.x, offY: L.y - pt.y, ox: L.x, oy: L.y, cur: { x: L.x, y: L.y }, valid: true });
+      canvas.style.cursor = "grab";
+      return true;
+    }
+    const bid = buildingHitTest(pt);
+    if (bid) {
+      const b = layout[bid];
+      mk({ kind: "building", id: bid, offX: b.ax - pt.x, offY: b.ay - pt.y, cur: { ax: b.ax, ay: b.ay }, valid: true });
+      canvas.style.cursor = "grab";
+      return true;
+    }
+    ev.preventDefault();
+    return true;
+  }
+
+  function drawSceneItem(it) {
+    const def = sceneDecoDef(it.id);
+    const img = def ? sceneDecoImgs[it.id] : null;
+    if (!def || !img) return;
+    ctx.imageSmoothingEnabled = false;
+    if (!def.flat) {
+      ctx.save();
+      ctx.globalAlpha = 0.2;
+      ctx.fillStyle = "#132010";
+      ctx.beginPath();
+      ctx.ellipse((it.x + 2) * SCALE, (it.y - 1) * SCALE, def.w * 0.28 * SCALE, 3.4 * SCALE, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.drawImage(img, Math.round((it.x - def.w / 2) * SCALE), Math.round((it.y - def.baseY) * SCALE), def.w * SCALE, def.h * SCALE);
+  }
+  function drawLayoutGhost(val, x, y) {
+    const S = SCALE;
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    const box = (bx, by, bw, bh, valid) => {
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = valid ? "#9be86e" : "#f07a6a";
+      ctx.lineWidth = 2 * S;
+      ctx.setLineDash([4 * S, 3 * S]);
+      ctx.strokeRect(Math.round(bx * S) + S, Math.round(by * S) + S, bw * S - 2 * S, bh * S - 2 * S);
+      ctx.setLineDash([]);
+    };
+    if (val.startsWith("scene:")) {
+      const id = val.slice(6);
+      const def = sceneDecoDef(id), img = sceneDecoImgs[id];
+      if (def && img) {
+        const px = Math.round(clampNum(x, 16, 624)), py = Math.round(clampNum(y, def.flat ? 22 : 28, 352));
+        ctx.globalAlpha = 0.78;
+        ctx.drawImage(img, Math.round((px - def.w / 2) * S), Math.round((py - def.baseY) * S), def.w * S, def.h * S);
+        box(px - def.w / 2, py - def.baseY, def.w, def.h, true);
+      }
+    } else if (val === "move:house" || val === "move:shed" || val === "move:pen") {
+      const id = val.slice(5), b = layout[id], th = BUILD_TOP[id];
+      if (b) {
+        const ax = Math.round(clampNum(x, 46 + b.w / 2, 594 - b.w / 2)), ay = Math.round(clampNum(y, 40 + th, 338));
+        const valid = placementValid(id, ax, ay);
+        const gx = ax - b.w / 2, gy = ay - th;
+        ctx.globalAlpha = 0.72;
+        if (id === "pen") {
+          if (penBackImg) ctx.drawImage(penBackImg, Math.round(gx * S), Math.round(gy * S), b.w * S, b.h * S);
+          if (penFrontImg) ctx.drawImage(penFrontImg, Math.round(gx * S), Math.round(gy * S), b.w * S, b.h * S);
+        } else {
+          const img = id === "house" ? propImgs.house : shedImg || propImgs.shed;
+          if (img) ctx.drawImage(img, Math.round(gx * S), Math.round(gy * S), b.w * S, th * S);
+        }
+        box(gx, gy, b.w, th, valid);
+      }
+    } else if (val === "move:storage") {
+      const St = layout.storage;
+      if (St) {
+        const px = Math.round(clampNum(x, 54, 586)), py = Math.round(clampNum(y, 104, 320));
+        const valid = storageValid(px, py);
+        ctx.globalAlpha = 0.78;
+        if (propImgs.storage) ctx.drawImage(propImgs.storage, Math.round((px - St.w / 2) * S), Math.round((py - St.baseY) * S), St.w * S, St.h * S);
+        box(px - St.w / 2, py - St.baseY, St.w, St.h, valid);
+      }
+    } else if (val === "move:incubator") {
+      const I = layout.incubator;
+      if (I) {
+        const px = Math.round(clampNum(x, 60, 580)), py = Math.round(clampNum(y, 100, 334));
+        const valid = incubatorValid(px, py);
+        ctx.globalAlpha = 0.78;
+        if (propImgs.incubator) ctx.drawImage(propImgs.incubator, Math.round((px - I.w / 2) * S), Math.round((py - I.baseY) * S), I.w * S, I.h * S);
+        box(px - I.w / 2, py - I.baseY, I.w, I.h, valid);
+      }
+    } else if (val === "move:lantern-junction" || val === "move:lantern-gate") {
+      const id = val.slice(5);
+      if (lampById(id)) {
+        const px = Math.round(clampNum(x, 54, 586)), py = Math.round(clampNum(y, 104, 336));
+        const valid = lampValid(id, px, py);
+        ctx.globalAlpha = 0.78;
+        const img = propImgs[id];
+        if (img) ctx.drawImage(img, Math.round((px - 11) * S), Math.round((py - 48) * S), 22 * S, 48 * S);
+        box(px - 11, py - 46, 22, 46, valid);
+      }
+    }
+    ctx.restore();
+  }
+  function drawEditorOverlay() {
+    if (!layoutEdit.open || layoutEdit.tab !== "farm" || sceneMode !== "farm") return;
+    const S = SCALE;
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    if (dragGesture && dragGesture.kind === "incubator" && dragGesture.moved) {
+      const I = layout.incubator;
+      const img = propImgs.incubator;
+      if (I) {
+        const x = dragGesture.cur.x - I.w / 2, y = dragGesture.cur.y - I.baseY;
+        ctx.globalAlpha = 0.78;
+        if (img) ctx.drawImage(img, Math.round(x * S), Math.round(y * S), I.w * S, I.h * S);
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = dragGesture.valid ? "#9be86e" : "#f07a6a";
+        ctx.lineWidth = 2 * S;
+        ctx.setLineDash([4 * S, 3 * S]);
+        ctx.strokeRect(Math.round(x * S) + S, Math.round(y * S) + S, I.w * S - 2 * S, I.h * S - 2 * S);
+        ctx.setLineDash([]);
+      }
+    }
+    if (layoutEdit.pathDraft && layoutEdit.pathDraft.length) {
+      const pts = layoutEdit.pathDraft.slice();
+      if (layoutEdit.cursor) pts.push(layoutEdit.cursor);
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.strokeStyle = "rgba(214, 180, 126, 0.8)";
+      ctx.lineWidth = 7 * S;
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x * S, pts[0].y * S);
+      for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x * S, pts[i].y * S);
+      ctx.stroke();
+      ctx.strokeStyle = "rgba(120, 88, 54, 0.9)";
+      ctx.lineWidth = 2 * S;
+      ctx.setLineDash([5 * S, 4 * S]);
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x * S, pts[0].y * S);
+      for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x * S, pts[i].y * S);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      for (const q of layoutEdit.pathDraft) {
+        ctx.fillStyle = "#fff3cf";
+        ctx.strokeStyle = "#3a2a1c";
+        ctx.lineWidth = 2 * S;
+        ctx.beginPath();
+        ctx.arc(q.x * S, q.y * S, 4 * S, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+    const cur = layoutEdit.cursor;
+    if (cur) {
+      let val = null;
+      if (layoutEdit.pulled) val = layoutEdit.pulled.val;
+      else if (layoutEdit.armed && layoutEdit.armed.kind === "place") val = "scene:" + layoutEdit.armed.id;
+      else if (layoutEdit.armed && layoutEdit.armed.kind === "move") val = "move:" + layoutEdit.armed.id;
+      if (val) drawLayoutGhost(val, cur.x, cur.y);
+    }
+    if (editorHover && editorHover.id) {
+      const it = editorHover;
+      const def = sceneDecoDef(it.id);
+      if (def) {
+        ctx.strokeStyle = "rgba(255, 243, 207, 0.9)";
+        ctx.lineWidth = 1.5 * S;
+        ctx.setLineDash([3 * S, 3 * S]);
+        if (def.flat) ctx.strokeRect(Math.round((it.x - def.w / 2) * S), Math.round((it.y - 8) * S), def.w * S, 16 * S);
+        else ctx.strokeRect(Math.round((it.x - def.w / 2) * S), Math.round((it.y - def.baseY) * S), def.w * S, def.h * S);
+        ctx.setLineDash([]);
+      }
+    }
+    ctx.restore();
+  }
+
   function drawProp(p) {
     const img = p.id === "shed" ? shedImg || propImgs[p.id] : propImgs[p.id];
-    if (!img || p.hidden) return;
+    if (!img || (p.hidden && !(layoutEdit.open && p.id === "incubator"))) return;
     const quiet = modalOpen || petOpen || debugOpen || workOpen || penOpen || decoOpen || storageOpen || cityOpen;
     if (p.id === "shed" && shedHovered && !quiet) {
       drawShedHover();
@@ -6070,6 +6816,7 @@
     drawGroundLayer(); // Runde 16: Wege, Hofflächen und Schatten wandern mit den Gebäuden
     drawClouds();
     drawPuddles(); // Runde 15: Pfützen liegen auf der Wiese und wandern ab und zu
+    for (const it of sceneItems) { const sd = sceneDecoDef(it.id); if (sd && sd.flat) drawSceneItem(it); } // Runde 22: Schneeflecken
     drawHareHoles(); // Runde 19: Hasenlöcher im Boden
     // Runde 12/15: Wanted-Schild am rechten Zaun – nur sichtbar, solange die Hasen nicht da sind
     if (hareState === "away") drawWanted();
@@ -6081,6 +6828,7 @@
     for (const h of hares) items.push({ y: h.y + 0.2, kind: "hare", h });
     for (const g of grass) items.push({ y: g.y, kind: "grass", g });
     for (const d of placedDecos) items.push({ y: d.y + 0.01, kind: "deco", d });
+    for (const it of sceneItems) { const sd = sceneDecoDef(it.id); if (sd && !sd.flat) items.push({ y: it.y - 0.02, kind: "sceneItem", it }); }
     if (penInfo && penBackImg && penFrontImg) {
       // Runde 12: Stallgehege – Rückwand hinter den Gehegetieren, Frontzaun mit Tor davor
       items.push({ y: penInfo.backY, kind: "penBack" });
@@ -6103,6 +6851,10 @@
       }
       if (it.kind === "deco") {
         drawDeco(it.d);
+        continue;
+      }
+      if (it.kind === "sceneItem") {
+        drawSceneItem(it.it);
         continue;
       }
       if (it.kind === "penBack" || it.kind === "penFront") {
@@ -6168,6 +6920,7 @@
     drawBuildingGhost();
     drawLampGhost();
     drawStorageGhost();
+    drawEditorOverlay(); // Runde 22: Layout-Werkstatt (Ghost, Wegvorschau, Markierung)
     drawDragHint();
     drawCrate();
     drawHatchToast();
@@ -7344,6 +8097,7 @@
 
   function openDebug() {
     if (!ready || !TENTATIVE.debug) return;
+    if (layoutEdit.open) closeLayoutEdit();
     if (workOpen) closeWorkSilent();
     if (cityOpen) closeCityPlace(true);
     if (penOpen) closePenSilent();
@@ -7655,13 +8409,28 @@
         openPet(g.a.id);
       }
     } else if (g.kind === "building") {
-      endBuildingDrag(g, ev, allowAction);
+      endBuildingDrag(g, ev, allowAction && !g.editor);
+      if (g.editor && g.moved && g.valid) markLayoutSaved();
     } else if (g.kind === "lamp") {
       endLampDrag(g);
+      if (g.editor && g.moved && g.valid) markLayoutSaved();
     } else if (g.kind === "storage") {
-      endStorageDrag(g, ev, allowAction);
+      endStorageDrag(g, ev, allowAction && !g.editor);
+      if (g.editor && g.moved && g.valid) markLayoutSaved();
     } else if (g.kind === "deco") {
-      endDecoDrag(g, ev, allowAction);
+      endDecoDrag(g, ev, allowAction && !g.editor);
+    } else if (g.kind === "incubator") {
+      canvas.style.cursor = "default";
+      if (g.moved && g.valid) { commitIncubatorMove(g.cur.x, g.cur.y); markLayoutSaved(); }
+      redrawNow();
+    } else if (g.kind === "sceneItem") {
+      canvas.style.cursor = "default";
+      if (g.moved) markLayoutSaved();
+      redrawNow();
+    } else if (g.kind === "cityShift") {
+      canvas.style.cursor = "ew-resize";
+      if (g.moved) markLayoutSaved();
+      redrawNow();
     } else if (g.kind === "crate") {
       canvas.style.cursor = "default";
       if (allowAction && !g.moved) { crateHovered = false; openDeco(); }
@@ -7693,9 +8462,11 @@
       return;
     }
     if (modalOpen || petOpen || debugOpen || workOpen || cityOpen || penOpen || decoOpen || storageOpen) return;
+    if (ev.pointerType === "mouse" && ev.button !== 0) return;
+    // Runde 22: In der Layout-Werkstatt gehen Klicks an den Editor (Objekte ziehen, Stadt schieben, setzen)
+    if (layoutEdit.open && editorPointerDown(ev)) return;
     if (sceneMode !== "farm") return;
     if (dragGesture) return;
-    if (ev.pointerType === "mouse" && ev.button !== 0) return;
     const pt = scenePoint(ev);
     const hit = hitTest(pt);
     const beginCapture = () => {
@@ -7834,6 +8605,9 @@
       else if (g.kind === "lamp") canvas.style.cursor = "grabbing";
       else if (g.kind === "storage") canvas.style.cursor = "grabbing";
       else if (g.kind === "deco") canvas.style.cursor = "grabbing";
+      else if (g.kind === "incubator") canvas.style.cursor = "grabbing";
+      else if (g.kind === "sceneItem") canvas.style.cursor = "grabbing";
+      else if (g.kind === "cityShift") canvas.style.cursor = "ew-resize";
       else if (g.kind === "crate") canvas.style.cursor = "default";
     }
     const pt = scenePoint(ev);
@@ -7852,6 +8626,20 @@
     } else if (g.kind === "deco") {
       dragDecoTo(pt);
       redrawNow();
+    } else if (g.kind === "incubator") {
+      const x = Math.round(clampNum(pt.x + g.offX, 60, 580));
+      const y = Math.round(clampNum(pt.y + g.offY, 100, 334));
+      g.cur = { x, y };
+      g.valid = incubatorValid(x, y);
+      canvas.style.cursor = g.valid ? "grabbing" : "not-allowed";
+      redrawNow();
+    } else if (g.kind === "sceneItem") {
+      g.it.x = Math.round(clampNum(pt.x + g.offX, 16, 624));
+      g.it.y = Math.round(clampNum(pt.y + g.offY, 24, 352));
+      redrawNow();
+    } else if (g.kind === "cityShift") {
+      const dx = ((ev.clientX - g.startX) / Math.max(1, canvas.clientWidth)) * SW;
+      setCityShift(g.originX + dx, false);
     }
   });
 
@@ -7899,6 +8687,23 @@
 
   canvas.addEventListener("mousemove", (ev) => {
     if (modalOpen || petOpen || debugOpen || workOpen || penOpen || decoOpen || storageOpen || cityOpen) return;
+    if (layoutEdit.open) {
+      // Runde 22: In der Layout-Werkstatt kein Tier-Hover, sondern Editor-Zeiger
+      clearHoverAll();
+      const pt = scenePoint(ev);
+      layoutEdit.cursor = pt;
+      if (dragGesture) return;
+      if (sceneMode === "city") { editorHover = null; canvas.style.cursor = "ew-resize"; return; }
+      if (sceneMode !== "farm") { editorHover = null; canvas.style.cursor = "default"; return; }
+      if (layoutEdit.armed || layoutEdit.pulled) { editorHover = null; canvas.style.cursor = "crosshair"; redrawNow(); return; }
+      const sit = sceneItemHitTest(pt);
+      editorHover = sit || null;
+      const hov = sit || incubatorHitTestEditor(pt) || storageHitTest(pt) || lampHitTest(pt) || buildingHitTest(pt) || decoHitTest(pt);
+      canvas.style.cursor = hov ? "grab" : "default";
+      redrawNow();
+      return;
+    }
+    editorHover = null;
     if (sceneMode !== "farm") {
       clearHoverAll();
       canvas.style.cursor = "default";
@@ -7908,9 +8713,59 @@
     updateHover(scenePoint(ev));
   });
   canvas.addEventListener("mouseleave", () => {
+    if (layoutEdit.open) { layoutEdit.cursor = null; editorHover = null; if (!dragGesture) redrawNow(); }
     if (dragGesture) return;
     clearHoverAll();
     canvas.style.cursor = "default";
+  });
+
+  // Runde 22: Grafik aus der Layout-Liste auf den Hof ziehen
+  document.addEventListener("pointermove", (ev) => {
+    const d = layoutEdit.dragRow;
+    if (!d || ev.pointerId !== d.pointerId) return;
+    if (!d.active && Math.hypot(ev.clientX - d.startX, ev.clientY - d.startY) > 6) {
+      d.active = true;
+      layoutEdit.pulled = { val: d.val };
+      layoutEdit.armed = null;
+      layoutEdit.pathDraft = null;
+      layoutCloseList();
+      updateLayoutUi();
+    }
+    if (d.active) {
+      layoutEdit.cursor = layoutCursorFromEvent(ev);
+      redrawNow();
+    }
+  });
+  document.addEventListener("pointerup", (ev) => {
+    const d = layoutEdit.dragRow;
+    if (!d || ev.pointerId !== d.pointerId) return;
+    layoutEdit.dragRow = null;
+    if (d.active) {
+      const c = layoutCursorFromEvent(ev);
+      const val = d.val;
+      layoutEdit.pulled = null;
+      if (c && sceneMode === "farm") {
+        if (val === "tool:path") { selectLayoutValue(val); addPathPoint(c.x, c.y); }
+        else {
+          layoutEdit.armed = val.startsWith("scene:") ? { kind: "place", id: val.slice(6) } : null;
+          editorPlaceValue(val, c.x, c.y, true);
+          updateLayoutUi();
+        }
+      }
+      layoutEdit.cursor = null;
+      redrawNow();
+    } else {
+      layoutCloseList();
+      selectLayoutValue(d.val);
+    }
+  });
+  document.addEventListener("pointercancel", () => {
+    if (!layoutEdit.dragRow) return;
+    layoutEdit.dragRow = null;
+    layoutEdit.pulled = null;
+    layoutEdit.cursor = null;
+    updateLayoutUi();
+    redrawNow();
   });
 
   if (bookLink) bookLink.addEventListener("click", () => openModal(0));
@@ -8102,6 +8957,111 @@
   }
   if (TENTATIVE.debug && debugOpenBtn) {
     debugOpenBtn.addEventListener("click", openDebug);
+    // Runde 22: Layout-Werkstatt – Knöpfe, Liste, Stadt-Regler, Speichern/Weitergeben
+    function hookLayoutUi() {
+      if (layoutOpenBtn) layoutOpenBtn.addEventListener("click", () => {
+        if (layoutEdit.open) closeLayoutEdit();
+        else openLayoutEdit(sceneMode === "city" ? "city" : "farm");
+      });
+      if (layoutCloseBtn) layoutCloseBtn.addEventListener("click", closeLayoutEdit);
+      if (layoutTabFarm) layoutTabFarm.addEventListener("click", () => { layoutEdit.tab = "farm"; layoutCloseList(); updateLayoutUi(); redrawNow(); });
+      if (layoutTabCity) layoutTabCity.addEventListener("click", () => { layoutEdit.tab = "city"; layoutCloseList(); updateLayoutUi(); redrawNow(); });
+      if (layoutPickBtn) layoutPickBtn.addEventListener("click", () => {
+        if (!layoutPickList) return;
+        layoutPickList.hidden = !layoutPickList.hidden;
+        updateLayoutUi();
+      });
+      if (layoutPathDone) layoutPathDone.addEventListener("click", finishLayoutPath);
+      if (layoutPathCancel) layoutPathCancel.addEventListener("click", cancelLayoutPath);
+      if (layoutPathDel) layoutPathDel.addEventListener("click", deleteLastCustomPath);
+      if (layoutCityRange) {
+        layoutCityRange.addEventListener("input", () => setCityShift(Number(layoutCityRange.value), false));
+        layoutCityRange.addEventListener("change", () => { setCityShift(Number(layoutCityRange.value), true); });
+      }
+      if (layoutCityLeft) layoutCityLeft.addEventListener("click", () => setCityShift(cityShiftX - 10, true));
+      if (layoutCityRight) layoutCityRight.addEventListener("click", () => setCityShift(cityShiftX + 10, true));
+      if (layoutCityReset) layoutCityReset.addEventListener("click", () => setCityShift(0, true));
+      if (layoutCityGo) layoutCityGo.addEventListener("click", () => {
+        if (sceneMode === "farm") {
+          startDrive("city");
+          skipDrive();
+        } else if (sceneMode === "city") {
+          leaveCity();
+          skipDrive();
+        }
+        layoutEdit.tab = "city";
+        applyCityShiftDom();
+        updateLayoutUi();
+        redrawNow();
+      });
+      if (layoutSaveBtn) layoutSaveBtn.addEventListener("click", () => {
+        markLayoutSaved();
+        if (layoutSavedEl) layoutSavedEl.textContent = "Im Browser gespeichert ✓";
+      });
+      if (layoutResetBtn) layoutResetBtn.addEventListener("click", () => {
+        if (!window.confirm("Alles auf den Ausgangszustand zurücksetzen? Dein gespeichertes Layout in diesem Browser geht verloren.")) return;
+        try { localStorage.removeItem(LAYOUT_STORE_KEY); } catch (err) { /* egal */ }
+        location.reload();
+      });
+      if (layoutCopyBtn) layoutCopyBtn.addEventListener("click", () => {
+        const txt = layoutJsonEl ? layoutJsonEl.value : JSON.stringify(serializeLayout(), null, 2);
+        const done = (ok) => { if (layoutSavedEl) layoutSavedEl.textContent = ok ? "Kopiert ✓" : "Bitte den Text im Feld markieren und kopieren"; };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(txt).then(() => done(true)).catch(() => { if (layoutJsonEl) { layoutJsonEl.focus(); layoutJsonEl.select(); } done(false); });
+        } else {
+          if (layoutJsonEl) { layoutJsonEl.focus(); layoutJsonEl.select(); }
+          let ok = false;
+          try { ok = document.execCommand && document.execCommand("copy"); } catch (err) { ok = false; }
+          done(!!ok);
+        }
+      });
+      if (layoutDownloadBtn) layoutDownloadBtn.addEventListener("click", () => {
+        try {
+          const blob = new Blob([JSON.stringify(serializeLayout(), null, 2)], { type: "application/json" });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = "mooswinkel-layout.json";
+          document.body.append(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 1500);
+          if (layoutSavedEl) layoutSavedEl.textContent = "Datei heruntergeladen ✓";
+        } catch (err) {
+          if (layoutSavedEl) layoutSavedEl.textContent = "Download nicht möglich";
+        }
+      });
+      if (layoutImportBtn && layoutImportInput) layoutImportBtn.addEventListener("click", () => layoutImportInput.click());
+      if (layoutImportInput) layoutImportInput.addEventListener("change", () => {
+        const file = layoutImportInput.files && layoutImportInput.files[0];
+        if (!file) return;
+        const fr = new FileReader();
+        fr.onload = () => {
+          try {
+            const data = JSON.parse(String(fr.result));
+            if (!applyLayoutData(data, { build: true, runtime: true })) throw new Error("bad");
+            markLayoutSaved();
+            updateLayoutUi();
+            if (layoutSavedEl) layoutSavedEl.textContent = "Layout geladen ✓";
+          } catch (err) {
+            if (layoutSavedEl) layoutSavedEl.textContent = "Datei nicht lesbar";
+          }
+          layoutImportInput.value = "";
+        };
+        fr.readAsText(file);
+      });
+      if (debugLayoutBtn) debugLayoutBtn.addEventListener("click", () => {
+        if (debugOpen) closeDebug();
+        openLayoutEdit(sceneMode === "city" ? "city" : "farm");
+      });
+      document.addEventListener("pointerdown", (ev) => {
+        if (!layoutPickList || layoutPickList.hidden) return;
+        if (ev.target && ev.target.closest && ev.target.closest("#layout-pick")) return;
+        layoutCloseList();
+        updateLayoutUi();
+      }, true);
+    }
+    hookLayoutUi();
     debugModal.querySelectorAll("[data-close-debug]").forEach((el) => el.addEventListener("click", closeDebug));
     debugReset.addEventListener("click", resetStats);
     if (debugRestoreBtn) {
@@ -8144,6 +9104,7 @@
       else if (debugOpen) closeDebug();
       else if (petOpen) closePet();
       else if (modalOpen) closeModal();
+      else if (layoutEscape()) { /* Runde 22: Layout-Werkstatt */ }
       else if (drive.active) skipDrive();
       return;
     }
@@ -8192,7 +9153,7 @@
       const propDefs = Array.isArray(data.scene.props) ? data.scene.props : [];
       const extraProps = propDefs.filter((p) => p.id !== "shed");
       const out = data.scene.outside || {};
-      const [bgImg, frontImg, shadowSprite, shedSprite, skyMask, cloudsImg, cloudShadowsImg, lightPool, lightHalo, outsideBg, blockSprite, logSprite, hareSprite, cityBg, cityTruck, cityBirds, penBackSprite, penFrontSprite, wantedPostSprite, wantedBoardSprite, puddleSprite, grassSprite, crateSprite, decoSpriteList, ...rest] = await Promise.all([
+      const [bgImg, frontImg, shadowSprite, shedSprite, skyMask, cloudsImg, cloudShadowsImg, lightPool, lightHalo, outsideBg, blockSprite, logSprite, hareSprite, cityBg, cityTruck, cityBirds, penBackSprite, penFrontSprite, wantedPostSprite, wantedBoardSprite, puddleSprite, grassSprite, crateSprite, decoSpriteList, sceneSpriteList, ...rest] = await Promise.all([
         loadImage(BASE + data.scene.bg),
         loadImage(BASE + data.scene.front),
         loadImage(BASE + data.scene.shadow),
@@ -8217,6 +9178,7 @@
         data.scene.grass ? loadImage(BASE + data.scene.grass.src) : Promise.resolve(null),
         data.scene.crate ? loadImage(BASE + data.scene.crate.src) : Promise.resolve(null),
         data.scene.decos ? Promise.all(data.scene.decos.map((d) => loadImage(BASE + d.src))) : Promise.resolve([]),
+        data.scene.sceneDecos ? Promise.all(data.scene.sceneDecos.map((d) => loadImage(BASE + d.src))) : Promise.resolve([]),
         ...extraProps.map((p) => loadImage(BASE + p.src)),
         ...data.animals.map((m) => loadImage(BASE + m.sheet)),
       ]);
@@ -8262,6 +9224,10 @@
       for (const d of data.scene.decos || []) decoDefs.push(d);
       for (const k of Object.keys(decoImgs)) delete decoImgs[k];
       decoDefs.forEach((d, i) => { decoImgs[d.id] = (decoSpriteList && decoSpriteList[i]) || null; });
+      // Runde 22: Szene-Grafiken fuer die Layout-Werkstatt
+      sceneDecoDefs = Array.isArray(data.scene.sceneDecos) ? data.scene.sceneDecos : [];
+      for (const k of Object.keys(sceneDecoImgs)) delete sceneDecoImgs[k];
+      sceneDecoDefs.forEach((d, i) => { sceneDecoImgs[d.id] = (sceneSpriteList && sceneSpriteList[i]) || null; });
       penInfo = data.scene.pen || null;
       initPuddles();
       rosterMax = (data.scene.roster && data.scene.roster.max) || 10;
@@ -8278,6 +9244,11 @@
       const sheets = rest.slice(extraProps.length);
       // Runde 16: Layout, dynamische Wege und erstes Gras
       initLayout();
+      // Runde 22: gespeichertes Layout aus diesem Browser anwenden
+      sceneItems = [];
+      sceneItemUid = 1;
+      const hadSavedLayout = loadSavedLayout();
+      applyCityShiftDom();
       initGrass();
       seedSky();
       if (data.scene.shed && shedSprite) {
@@ -8327,6 +9298,7 @@
         a.penTX = a.x;
         a.dir = i % 2 ? -1 : 1;
       });
+      if (hadSavedLayout) for (const a of animals) if (!stationOfAnimal(a.id) && !inPen(a.id)) clampRoam(a);
       loadStatOverrides();
       updateSiteTags();
       setupSkyColMask();
@@ -8858,6 +9830,95 @@
           const a = animalById(id);
           return a ? +(a.jobFlash || 0).toFixed(2) : null;
         },
+        // Runde 22: Layout-Werkstatt
+        layoutEditOpen(tab) {
+          return openLayoutEdit(tab);
+        },
+        layoutEditClose() {
+          closeLayoutEdit();
+          return true;
+        },
+        layoutPanel() {
+          return {
+            open: layoutEdit.open,
+            tab: layoutEdit.tab,
+            panelHidden: !layoutPanel || layoutPanel.hidden,
+            farmHidden: !layoutFarmPane || layoutFarmPane.hidden,
+            cityHidden: !layoutCityPane || layoutCityPane.hidden,
+            pickLabel: layoutPickLabel ? layoutPickLabel.textContent : "",
+            listOpen: !!layoutPickList && !layoutPickList.hidden,
+            options: layoutPickList ? [...layoutPickList.querySelectorAll(".layout-opt")].map((b) => b.dataset.val) : [],
+            hint: layoutHintEl ? layoutHintEl.textContent : "",
+            json: layoutJsonEl ? layoutJsonEl.value : "",
+            saved: layoutSavedEl ? layoutSavedEl.textContent : "",
+            armed: layoutEdit.armed ? { ...layoutEdit.armed } : null,
+            pulled: layoutEdit.pulled ? { ...layoutEdit.pulled } : null,
+            pathDraft: layoutEdit.pathDraft ? layoutEdit.pathDraft.map((q) => ({ x: q.x, y: q.y })) : null,
+            pathToolsHidden: !layoutPathTools || layoutPathTools.hidden,
+            customCount: layoutCustomCount ? layoutCustomCount.textContent : "",
+            cityVal: layoutCityVal ? layoutCityVal.textContent : "",
+            cityRange: layoutCityRange ? Number(layoutCityRange.value) : 0,
+            cityShiftCss: cityUi ? cityUi.style.getPropertyValue("--city-shift") : "",
+            bodyClass: document.body.className,
+            savedStore: (() => { try { return localStorage.getItem(LAYOUT_STORE_KEY); } catch (e) { return null; } })(),
+          };
+        },
+        layoutState() {
+          return {
+            sceneMode,
+            cityShiftX: +cityShiftX.toFixed(1),
+            items: sceneItems.map((it) => ({ uid: it.uid, id: it.id, x: +it.x.toFixed(1), y: +it.y.toFixed(1) })),
+            paths: (layout.extraPaths || []).map((p) => p.pts.map((q) => ({ x: q.x, y: q.y }))),
+            incubator: layout.incubator ? { x: layout.incubator.x, y: layout.incubator.y } : null,
+            storage: layout.storage ? { x: layout.storage.x, y: layout.storage.y } : null,
+            lanterns: layout.lanterns.map((L) => ({ id: L.id, x: L.x, y: L.y })),
+            buildings: {
+              house: { ax: layout.house.ax, ay: layout.house.ay },
+              shed: { ax: layout.shed.ax, ay: layout.shed.ay },
+              pen: { ax: layout.pen.ax, ay: layout.pen.ay },
+            },
+            extraPathsDrawn: groundPaths.length,
+            json: serializeLayout(),
+            saved: (() => { try { return localStorage.getItem(LAYOUT_STORE_KEY); } catch (e) { return null; } })(),
+          };
+        },
+        layoutOptions() {
+          return LAYOUT_GROUPS.flatMap((g) => g.items.map((it) => ({ val: it.val, name: it.name, group: g.group })));
+        },
+        layoutSelect(val) {
+          selectLayoutValue(val);
+          return layoutEdit.armed ? { ...layoutEdit.armed } : null;
+        },
+        layoutPlace(val, x, y) {
+          const ok = editorPlaceValue(val, x, y, false);
+          updateLayoutUi();
+          return ok;
+        },
+        layoutDeleteItem(uid) {
+          const i = sceneItems.findIndex((it) => it.uid === uid);
+          if (i < 0) return false;
+          sceneItems.splice(i, 1);
+          markLayoutSaved();
+          redrawNow();
+          return true;
+        },
+        layoutPathDone() { return finishLayoutPath(); },
+        layoutPathCancel() { cancelLayoutPath(); return true; },
+        layoutPathDeleteLast() { return deleteLastCustomPath(); },
+        layoutCityShift(x) { setCityShift(x, true); return cityShiftX; },
+        layoutTab(tab) { layoutEdit.tab = tab; updateLayoutUi(); redrawNow(); return layoutEdit.tab; },
+        layoutSave() { markLayoutSaved(); return serializeLayout(); },
+        layoutApply(data) {
+          const ok = applyLayoutData(typeof data === "string" ? JSON.parse(data) : data, { build: true, runtime: true });
+          if (ok) { markLayoutSaved(); updateLayoutUi(); }
+          return ok;
+        },
+        layoutItemAt(x, y) {
+          const it = sceneItemHitTest({ x, y });
+          return it ? { uid: it.uid, id: it.id, x: it.x, y: it.y } : null;
+        },
+        layoutIncubatorValid(x, y) { return incubatorValid(x, y); },
+        layoutResetStore() { try { localStorage.removeItem(LAYOUT_STORE_KEY); } catch (e) {} return true; },
         layout() {
           return {
             house: layout.house ? { ...layout.house } : null,

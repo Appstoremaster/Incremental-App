@@ -5,7 +5,7 @@ import { makeHouse, grassBlades, flower, flowerPatch, cloverPatch, butterfly } f
 import { ANIMALS, CLIP_INFO, CLIP_LAYOUT, buildAnimations } from "./pixel-animals.mjs";
 import { makeTownSignpost, makeCityBackground, makeTruck, makeCityIcons, buildBirdSheet } from "./pixel-city.mjs";
 import { PEN, WANTED, makePenBack, makePenFront, makeWantedPost, makeWantedBoard } from "./pixel-barn.mjs";
-import { GRASS, makeGrassSheet, DECOS, makeDeco, makeDecoCrate, PRODUCTS, makeProductIcon, makeStorageSprite, makeIncubatorSprite, makeLagerIcon } from "./pixel-deco.mjs";
+import { GRASS, makeGrassSheet, DECOS, makeDeco, makeDecoCrate, PRODUCTS, makeProductIcon, makeStorageSprite, makeIncubatorSprite, makeLagerIcon, makeSnowPatch } from "./pixel-deco.mjs";
 
 const root = resolve(import.meta.dir, "..");
 const W = 640;
@@ -2193,7 +2193,7 @@ function buildPreviewHtml() {
     <section class="panel" aria-labelledby="hub-title">
       <div class="panel-head">
         <h2 id="hub-title">Der Hof – animiert</h2>
-        <p>12 Tiere · höchstens 10 auf dem Hof, 2 im Stallgehege · Gebäude verschieben mit wandernden Wegen · Gras wächst &amp; wird abgefressen · Futter geben · Sattler mit Sattel, Geschirr &amp; Schuhen · Deko, Kiste &amp; Einlagern in der Scheune · Stadt Moosstadt mit Pflasterstraßen, Schnee-Frosting &amp; großer Skyline · Musik &amp; Atmosphäre (3 Hof-Stücke, 3 Stadt-Stücke, an/aus) · Vögel (auch sitzend und als V-Schwarm) · Lager mit Tier-Rohstoffen (1 pro Sekunde) · Laden-Seiten &amp; Brutkasten · Deko bis an den Zaun · scharfe Auflösung passend zum Gerät · Vollbild für 1920 × 1080</p>
+        <p>12 Tiere · höchstens 10 auf dem Hof, 2 im Stallgehege · Gebäude verschieben mit wandernden Wegen · Gras wächst &amp; wird abgefressen · Futter geben · Sattler mit Sattel, Geschirr &amp; Schuhen · Deko, Kiste &amp; Einlagern in der Scheune · Stadt Moosstadt mit Pflasterstraßen, Schnee-Frosting &amp; großer Skyline · Musik &amp; Atmosphäre (3 Hof-Stücke, 3 Stadt-Stücke, an/aus) · Vögel (auch sitzend und als V-Schwarm) · Lager mit Tier-Rohstoffen (1 pro Sekunde) · Laden-Seiten &amp; Brutkasten · Deko bis an den Zaun · Layout-Werkstatt (Grafiken aufstellen, Stadt verschieben, Wege bauen, Layout speichern) · scharfe Auflösung passend zum Gerät · Vollbild für 1920 × 1080</p>
       </div>
       <div class="stage" id="stage">
         <div class="stage__view" id="stage-view">
@@ -2231,6 +2231,65 @@ function buildPreviewHtml() {
         </div>
         <button class="stage__fs" id="stage-fs" type="button" aria-label="Vollbild öffnen" aria-pressed="false"><span class="stage__fs-label">Vollbild</span></button>
         <button class="stage__fs stage__feed" id="feed-btn" type="button" aria-label="Futter geben – frisches Gras wächst und die Tiere kommen zum Fressen">Futter geben</button>
+        <button class="stage__fs stage__layout-btn" id="layout-open" type="button" aria-label="Layout-Werkstatt öffnen – Grafik auswählen und aufstellen">Layout</button>
+        <div class="layout-panel" id="layout-panel" hidden aria-label="Layout-Werkstatt">
+          <div class="layout-panel__head">
+            <div class="layout-panel__title"><b>Layout-Werkstatt</b><span class="tentative">provisorisch</span></div>
+            <button class="layout-panel__close" id="layout-close" type="button" aria-label="Layout-Werkstatt schließen">×</button>
+          </div>
+          <div class="layout-tabs" role="tablist">
+            <button class="layout-tab is-active" id="layout-tab-farm" type="button" data-layout-tab="farm">Hof</button>
+            <button class="layout-tab" id="layout-tab-city" type="button" data-layout-tab="city">Stadt</button>
+          </div>
+          <div class="layout-panel__body">
+            <div id="layout-farm-pane">
+              <p class="layout-hint" id="layout-hint">Wähle eine Grafik aus der Liste und ziehe sie auf den Hof – oder klicke sie an und dann in den Hof.</p>
+              <div class="layout-pick" id="layout-pick">
+                <button class="layout-pick__btn" id="layout-pick-btn" type="button" aria-haspopup="listbox" aria-expanded="false"><img id="layout-pick-thumb" alt="" width="22" height="22" hidden><span id="layout-pick-label">Grafik oder Weg wählen …</span><span class="layout-pick__arrow" aria-hidden="true">▾</span></button>
+                <div class="layout-pick__list" id="layout-pick-list" role="listbox" hidden></div>
+              </div>
+              <div class="layout-inline" id="layout-path-tools" hidden>
+                <button class="layout-btn layout-btn--go" id="layout-path-done" type="button">Weg fertig</button>
+                <button class="layout-btn" id="layout-path-cancel" type="button">Weg verwerfen</button>
+              </div>
+              <div class="layout-inline" id="layout-custom-tools" hidden>
+                <span class="layout-count" id="layout-custom-count"></span>
+                <button class="layout-btn" id="layout-path-del" type="button">Letzten Weg löschen</button>
+              </div>
+            </div>
+            <div id="layout-city-pane" hidden>
+              <p class="layout-hint" id="layout-city-hint">Ziehe die Stadt mit der Maus oder mit dem Regler nach links und rechts.</p>
+              <div class="layout-shift">
+                <button class="layout-btn" id="layout-city-left" type="button" aria-label="Stadt nach links schieben">◀</button>
+                <input type="range" id="layout-city-range" min="-90" max="90" step="1" value="0" aria-label="Stadt verschieben">
+                <button class="layout-btn" id="layout-city-right" type="button" aria-label="Stadt nach rechts schieben">▶</button>
+              </div>
+              <p class="layout-shift__val" id="layout-city-val">Verschiebung: 0</p>
+              <div class="layout-inline">
+                <button class="layout-btn" id="layout-city-go" type="button">Stadt öffnen</button>
+                <button class="layout-btn" id="layout-city-reset" type="button">Stadt zurücksetzen</button>
+              </div>
+            </div>
+            <div class="layout-sep"></div>
+            <div class="layout-inline">
+              <button class="layout-btn layout-btn--go" id="layout-save" type="button">Speichern</button>
+              <button class="layout-btn" id="layout-reset" type="button">Alles zurücksetzen</button>
+              <span class="layout-saved" id="layout-saved" role="status"></span>
+            </div>
+            <details class="layout-export" id="layout-export">
+              <summary>Zum Weitergeben (JSON)</summary>
+              <p class="layout-hint">Drücke „Kopieren“ und schicke den Text oder die Datei in den Chat. Dann baue ich dein Layout in die nächste Version fest ein.</p>
+              <textarea id="layout-json" rows="4" readonly spellcheck="false" aria-label="Layout als JSON"></textarea>
+              <div class="layout-inline">
+                <button class="layout-btn" id="layout-copy" type="button">Kopieren</button>
+                <button class="layout-btn" id="layout-download" type="button">Als Datei herunterladen</button>
+                <button class="layout-btn" id="layout-import-btn" type="button">Datei laden</button>
+                <input type="file" id="layout-import" accept=".json,application/json" hidden>
+              </div>
+            </details>
+            <p class="layout-hint layout-hint--small">Alles wird automatisch in diesem Browser gespeichert. „Alles zurücksetzen“ stellt den Ausgangszustand wieder her.</p>
+          </div>
+        </div>
       </div>
       <p class="stage-error" id="stage-error" hidden>Die Vorschau konnte nicht geladen werden. Bitte die Seite neu laden.</p>
       <div class="music-picker" id="music-picker" role="group" aria-label="Musik und Atmosphäre">
@@ -2271,6 +2330,8 @@ function buildPreviewHtml() {
         <li>Eierladen: Seiten „Eier kaufen“ und „Brutkasten“ zum Rüberblättern; der Brutkasten wird einmalig gekauft und steht dann auf dem Hof</li>
         <li>Vögel: mehr Arten (Meise, Spatz, Zeisig, Krähe, Taube, Rotkehlchen), manchmal sitzen sie auf Haus- oder Scheunendach, weit hinten zieht ein schwarzer Schwarm in V-Form</li>
         <li>Deko darf überall stehen – auch direkt an den Zaun, nur nicht auf dem Zaun</li>
+        <li>Layout-Werkstatt (Knopf „Layout“ oben rechts): Grafik aus der Liste ziehen oder anklicken und setzen – Schneebaum, Tanne, Schneebusch, Schneefleck, neuer Weg; Häuser, Laternen, Lager und Brutkasten verschieben; im Reiter „Stadt“ die Stadt hin und her schieben</li>
+        <li>Layout speichern: bleibt automatisch in diesem Browser; unter „Zum Weitergeben (JSON)“ kopieren oder als Datei herunterladen und in den Chat schicken</li>
         <li>Klick auf das Tor unten: Außenstellen</li>
         <li>Steinbruch, Holzfällerlager &amp; Erzsteinbruch</li>
         <li>Station anklicken: Tiere zuweisen (max. 2 pro Station)</li>
@@ -2300,7 +2361,7 @@ function buildPreviewHtml() {
         <li>Sattler: jedes Teil verbessert bestimmte Werte und verschlechtert andere – Sättel nur fürs Pferd</li>
         <li>Vögel ziehen ab und zu in kleinen Gruppen über den Himmel; beim Losfahren in die Stadt fliegen sie nicht mit</li>
       </ul>
-      <p class="stage-tip">Tipp: Die Szene wird für deinen Bildschirm in scharfer Auflösung gezeichnet. Mit „Vollbild“ oben rechts in der Szene füllt sie den ganzen Monitor (bei 1920 × 1080 exakt 1920 × 1080 Pixel). Auf dem Handy wird im Querformat gespielt. Die Tiere bleiben zwischendurch stehen, fressen, schlafen oder zeigen, was sie können: Das Huhn pickt, die Katze putzt sich, der Hund leckt sich die Pfote, das Schwein sucht eine Pfütze und suhlt sich (die Pfützen wandern ab und zu über die Wiese), das Schaf ruft „mäh“; gefressen wird an echtem Gras, das verstreut auf der Wiese wächst und nach dem Abfressen woanders neu wächst. Tiere, Deko und Scheune leuchten beim Drüberfahren auf. Ein Klick auf ein Tier öffnet sein Tier-Fenster. Ein Tier lässt sich auch gedrückt halten und mit Maus oder Finger quer über den Hof ziehen; beim Loslassen bleibt es an der neuen Stelle stehen und macht dann normal weiter; lässt du es über der Scheune los, wohnt es ab jetzt im Stallgehege. Zwei Laternen am Weg – an der Weggabelung und am Eingang – leuchten warm auf den Hof; Wolken ziehen über den Himmel und werfen ihre Schatten auf die Wiese. Haus, Scheune und Stallgehege lassen sich mit Maus oder Finger anfassen und an einen anderen Platz schieben – die Wege und Hofflächen wandern mit, und die Tiere weichen ihnen aus. Die Wege bleiben dabei immer verbunden: vom unteren Tor zur Haustür, der Stichweg zur Scheune und der Weg vom Stadttor; steht ein Gebäude im Weg, macht der Weg einen Bogen darum. Sie bleiben dabei immer sichtbar im Hof, versperren keine Eingänge, Tore oder Schilder und dürfen sich nicht überlappen; ein ungültiger Platz wird rot angezeigt und springt zurück. Die zwei Laternen am Weg lassen sich genauso anfassen und verschieben; sie leuchten dann an der neuen Stelle. Zäune und der Trog bleiben fest: Tiere laufen nicht durch sie hindurch. Ein Klick auf die Scheune öffnet das Tier-Buch mit Seiten zum Umblättern, Suche und Steckbriefen. Oben links in der Szene zeigt eine kleine Leiste deine Ressourcen Stein, Holz und Erz. Ein Klick auf die Öffnung des Zauns unten führt zu den Außenstellen: Steinbruch, Holzfällerlager und Erzsteinbruch. Ein Klick auf eine Station öffnet ein Fenster, in dem du bis zu zwei Tiere zuweist und dabei ihre Werte siehst. Zugewiesene Tiere verlassen den Hof und arbeiten draußen: im Steinbruch und im Erzsteinbruch mit der Spitzhacke, im Holzfällerlager mit der Axt am Hackklotz. Bei jedem Treffer fliegen Brocken und eine Zahl „+1“ steigt auf. Ab und zu tut sich zufällig auf der Wiese ein kleines Loch auf – nicht auf einem Weg und nicht bei Tieren oder Gras. Ein Erdhügel wächst, das Loch öffnet sich, die Hasen klettern heraus, hüpfen über die Farm und bleiben, bis du sie antippst; nach ihrem Abgang schließen sich die Löcher wieder. Jeder Hase lässt einen Edelstein aufploppen – Rubin, Saphir, Smaragd, Bernstein, Amethyst und Diamant, der Reihe nach, bei jedem Besuch aufs Neue und ohne Obergrenze. Der Edelstein fliegt als reines Sprite zur Leiste oben links und bringt dort +3; gezählt wird erst, wenn er ankommt. Sobald beide Edelsteine angekommen sind, beginnt der Cooldown für den nächsten Besuch. Wenn du beide antippst, suchen sie sich, Herzen steigen auf und gemeinsam hüpfen sie durch das Tor davon. Oben links unter Stein, Holz und Erz zeigt eine eigene Zeile ein Edelstein-Symbol und die Zahl aller Edelsteine, auch für Dungeons und andere Belohnungen später. Auf dem Hof leben höchstens zehn Tiere; weitere wohnen im geschlossenen Stallgehege rechts neben dem Schuppen. Ein Klick auf das Gehege öffnet die Liste aller Tiere, und du tauschst sie zwischen Hof und Gehege. Im Gehege laufen höchstens zwei Tiere herum – automatisch die mit dem höchsten Level; mit „Anzeigen“ wählst du selbst aus, welche zwei du siehst. Solange die Hasen nicht da sind, steht rechts am Zaun ein altes Wanted-Schild mit zwei Hasen, das ab und zu im Wind schwingt; sobald sie auftauchen, verschwindet es. Der Tiger ist ein legendäres Tier und steht in der Arena ganz oben. Das Alpaka senkt beim Fressen den Kopf. Die dauerhaften Job-Symbole über den Tieren sind weg; nur beim Schlafen erscheint noch „ZZZ“. Im linken Zaun gibt es ein zweites Tor mit einem Schild „STADT“ und einem Pfeil nach links. Ein Klick darauf startet den roten Truck: Er fährt über den Hof, vorbei an verschneiten Hügeln, Wiesen und Bäumen, bis die Stadt Moosstadt auftaucht. Dort sind fünf Orte anklickbar: das Rathaus zeigt deinen ganzen Fortschritt, die Arena eine Rangliste deiner Tiere, der Laden verkauft Skins für Katze, Hund und Pferd, der Sattler besondere Sättel für Pferd, Alpaka und Moosrind, und im Eierladen gibt es Eier. Alles wird mit Edelsteinen bezahlt, die du bei den Hasen findest; die Edelstein-Zahl oben links sinkt beim Kauf. Gekaufte Skins färben das Tier auf dem Hof, gekaufte Sättel liegen sichtbar auf seinem Rücken. Ein Klick auf den roten Truck unten am Eingang der Stadt bringt dich zurück zum Hof. Vögel ziehen außerdem ab und zu in kleinen Gruppen über den Himmel – auf dem Hof, bei den Außenstellen und in der Stadt. <button class="link-btn" id="open-book-link" type="button" aria-haspopup="dialog" aria-controls="animal-modal">Tier-Buch direkt öffnen</button> Im Sattler gibt es jetzt Sättel (nur fürs Pferd), Geschirr und Schuhe für jedes Tier; jedes Teil verbessert bestimmte Werte und verschlechtert andere, angelegte Teile sind direkt am Tier zu sehen. Im Laden kaufst du zusätzlich Deko für den Hof; sie liegt in der Geschenkkiste unten links. Deko kannst du aufstellen und wie Tiere über den Hof ziehen – über der Scheune losgelassen wandert sie zurück in die Kiste. Mit „Futter geben“ oben rechts wachsen bis zu vier frische Grasbüschel, und bis zu vier Tiere laufen hin und fressen sie ab. Jedes Tier sammelt bei der Arbeit einen eigenen Rohstoff: Kuh Milch, Katze Fundstück, Hund Stock, Huhn Samen, Schaf Wolle, Schwein Trüffel, Alpaka Feinwolle, Pfau Feder, Pferd Mähnenhaar, Moosrind Moos, Tiger Goldhaar, Wolkenkamel Wolkenwolle – im Test 1 Stück pro Sekunde. Die Rohstoffe landen im Lager, ein paar Kisten mit Fass und Sack auf dem Hof. Ein Klick auf die Kisten zeigt alles, was gelagert ist; Ziehen verschiebt das Lager. Oben links steht nur, wie viel Lagerkapazität noch frei ist. Im Debug-Menü kannst du Tiere entfernen und zurückholen. Im Eierladen blätterst du zwischen „Eier kaufen“ und „Brutkasten“; gekauft steht der Brutkasten auf dem Hof und zeigt, welches Ei gerade ausbrütet. Vögel setzen sich manchmal aufs Dach, und weit hinten zieht ein schwarzer Schwarm in V-Form; fährst du in die Stadt, fliegen die Vögel nicht mit. Deko darf bis direkt an den Zaun, nur nicht auf den Zaun.</p>
+      <p class="stage-tip">Tipp: Die Szene wird für deinen Bildschirm in scharfer Auflösung gezeichnet. Mit „Vollbild“ oben rechts in der Szene füllt sie den ganzen Monitor (bei 1920 × 1080 exakt 1920 × 1080 Pixel). Auf dem Handy wird im Querformat gespielt. Die Tiere bleiben zwischendurch stehen, fressen, schlafen oder zeigen, was sie können: Das Huhn pickt, die Katze putzt sich, der Hund leckt sich die Pfote, das Schwein sucht eine Pfütze und suhlt sich (die Pfützen wandern ab und zu über die Wiese), das Schaf ruft „mäh“; gefressen wird an echtem Gras, das verstreut auf der Wiese wächst und nach dem Abfressen woanders neu wächst. Tiere, Deko und Scheune leuchten beim Drüberfahren auf. Ein Klick auf ein Tier öffnet sein Tier-Fenster. Ein Tier lässt sich auch gedrückt halten und mit Maus oder Finger quer über den Hof ziehen; beim Loslassen bleibt es an der neuen Stelle stehen und macht dann normal weiter; lässt du es über der Scheune los, wohnt es ab jetzt im Stallgehege. Zwei Laternen am Weg – an der Weggabelung und am Eingang – leuchten warm auf den Hof; Wolken ziehen über den Himmel und werfen ihre Schatten auf die Wiese. Haus, Scheune und Stallgehege lassen sich mit Maus oder Finger anfassen und an einen anderen Platz schieben – die Wege und Hofflächen wandern mit, und die Tiere weichen ihnen aus. Die Wege bleiben dabei immer verbunden: vom unteren Tor zur Haustür, der Stichweg zur Scheune und der Weg vom Stadttor; steht ein Gebäude im Weg, macht der Weg einen Bogen darum. Sie bleiben dabei immer sichtbar im Hof, versperren keine Eingänge, Tore oder Schilder und dürfen sich nicht überlappen; ein ungültiger Platz wird rot angezeigt und springt zurück. Die zwei Laternen am Weg lassen sich genauso anfassen und verschieben; sie leuchten dann an der neuen Stelle. Zäune und der Trog bleiben fest: Tiere laufen nicht durch sie hindurch. Ein Klick auf die Scheune öffnet das Tier-Buch mit Seiten zum Umblättern, Suche und Steckbriefen. Oben links in der Szene zeigt eine kleine Leiste deine Ressourcen Stein, Holz und Erz. Ein Klick auf die Öffnung des Zauns unten führt zu den Außenstellen: Steinbruch, Holzfällerlager und Erzsteinbruch. Ein Klick auf eine Station öffnet ein Fenster, in dem du bis zu zwei Tiere zuweist und dabei ihre Werte siehst. Zugewiesene Tiere verlassen den Hof und arbeiten draußen: im Steinbruch und im Erzsteinbruch mit der Spitzhacke, im Holzfällerlager mit der Axt am Hackklotz. Bei jedem Treffer fliegen Brocken und eine Zahl „+1“ steigt auf. Ab und zu tut sich zufällig auf der Wiese ein kleines Loch auf – nicht auf einem Weg und nicht bei Tieren oder Gras. Ein Erdhügel wächst, das Loch öffnet sich, die Hasen klettern heraus, hüpfen über die Farm und bleiben, bis du sie antippst; nach ihrem Abgang schließen sich die Löcher wieder. Jeder Hase lässt einen Edelstein aufploppen – Rubin, Saphir, Smaragd, Bernstein, Amethyst und Diamant, der Reihe nach, bei jedem Besuch aufs Neue und ohne Obergrenze. Der Edelstein fliegt als reines Sprite zur Leiste oben links und bringt dort +3; gezählt wird erst, wenn er ankommt. Sobald beide Edelsteine angekommen sind, beginnt der Cooldown für den nächsten Besuch. Wenn du beide antippst, suchen sie sich, Herzen steigen auf und gemeinsam hüpfen sie durch das Tor davon. Oben links unter Stein, Holz und Erz zeigt eine eigene Zeile ein Edelstein-Symbol und die Zahl aller Edelsteine, auch für Dungeons und andere Belohnungen später. Auf dem Hof leben höchstens zehn Tiere; weitere wohnen im geschlossenen Stallgehege rechts neben dem Schuppen. Ein Klick auf das Gehege öffnet die Liste aller Tiere, und du tauschst sie zwischen Hof und Gehege. Im Gehege laufen höchstens zwei Tiere herum – automatisch die mit dem höchsten Level; mit „Anzeigen“ wählst du selbst aus, welche zwei du siehst. Solange die Hasen nicht da sind, steht rechts am Zaun ein altes Wanted-Schild mit zwei Hasen, das ab und zu im Wind schwingt; sobald sie auftauchen, verschwindet es. Der Tiger ist ein legendäres Tier und steht in der Arena ganz oben. Das Alpaka senkt beim Fressen den Kopf. Die dauerhaften Job-Symbole über den Tieren sind weg; nur beim Schlafen erscheint noch „ZZZ“. Im linken Zaun gibt es ein zweites Tor mit einem Schild „STADT“ und einem Pfeil nach links. Ein Klick darauf startet den roten Truck: Er fährt über den Hof, vorbei an verschneiten Hügeln, Wiesen und Bäumen, bis die Stadt Moosstadt auftaucht. Dort sind fünf Orte anklickbar: das Rathaus zeigt deinen ganzen Fortschritt, die Arena eine Rangliste deiner Tiere, der Laden verkauft Skins für Katze, Hund und Pferd, der Sattler besondere Sättel für Pferd, Alpaka und Moosrind, und im Eierladen gibt es Eier. Alles wird mit Edelsteinen bezahlt, die du bei den Hasen findest; die Edelstein-Zahl oben links sinkt beim Kauf. Gekaufte Skins färben das Tier auf dem Hof, gekaufte Sättel liegen sichtbar auf seinem Rücken. Ein Klick auf den roten Truck unten am Eingang der Stadt bringt dich zurück zum Hof. Vögel ziehen außerdem ab und zu in kleinen Gruppen über den Himmel – auf dem Hof, bei den Außenstellen und in der Stadt. <button class="link-btn" id="open-book-link" type="button" aria-haspopup="dialog" aria-controls="animal-modal">Tier-Buch direkt öffnen</button> Im Sattler gibt es jetzt Sättel (nur fürs Pferd), Geschirr und Schuhe für jedes Tier; jedes Teil verbessert bestimmte Werte und verschlechtert andere, angelegte Teile sind direkt am Tier zu sehen. Im Laden kaufst du zusätzlich Deko für den Hof; sie liegt in der Geschenkkiste unten links. Deko kannst du aufstellen und wie Tiere über den Hof ziehen – über der Scheune losgelassen wandert sie zurück in die Kiste. Mit „Futter geben“ oben rechts wachsen bis zu vier frische Grasbüschel, und bis zu vier Tiere laufen hin und fressen sie ab. Jedes Tier sammelt bei der Arbeit einen eigenen Rohstoff: Kuh Milch, Katze Fundstück, Hund Stock, Huhn Samen, Schaf Wolle, Schwein Trüffel, Alpaka Feinwolle, Pfau Feder, Pferd Mähnenhaar, Moosrind Moos, Tiger Goldhaar, Wolkenkamel Wolkenwolle – im Test 1 Stück pro Sekunde. Die Rohstoffe landen im Lager, ein paar Kisten mit Fass und Sack auf dem Hof. Ein Klick auf die Kisten zeigt alles, was gelagert ist; Ziehen verschiebt das Lager. Oben links steht nur, wie viel Lagerkapazität noch frei ist. Im Debug-Menü kannst du Tiere entfernen und zurückholen. Im Eierladen blätterst du zwischen „Eier kaufen“ und „Brutkasten“; gekauft steht der Brutkasten auf dem Hof und zeigt, welches Ei gerade ausbrütet. Vögel setzen sich manchmal aufs Dach, und weit hinten zieht ein schwarzer Schwarm in V-Form; fährst du in die Stadt, fliegen die Vögel nicht mit. Deko darf bis direkt an den Zaun, nur nicht auf den Zaun. Der Knopf „Layout“ oben rechts öffnet die Layout-Werkstatt: In der Liste wählst du Schneebaum, Tanne, Schneebusch, Schneefleck oder „Neuer Weg“ und ziehst die Grafik auf den Hof – oder klickst sie an und dann in den Hof. Häuser, Laternen, Lager und Brutkasten kannst du ebenso verschieben. Im Reiter „Stadt“ schiebst du die Stadt nach links und rechts. Dein Layout wird automatisch in diesem Browser gespeichert; mit „Kopieren“ oder „Als Datei herunterladen“ gibst du es mir weiter, damit ich es in die nächste Version einbaue.</p>
       <div class="debug-bar">
         <button class="debug-open" id="debug-open" type="button">Debug: Werte bearbeiten</button>
         <span>Nur Vorschau – hier kannst du die Werte der Tiere im Browser anpassen.</span>
@@ -2310,9 +2371,11 @@ function buildPreviewHtml() {
     <section class="panel" aria-labelledby="new-title">
       <div class="panel-head">
         <h2 id="new-title">Was sich geändert hat</h2>
-        <p>Runde 21: Lager &amp; Tier-Rohstoffe, Tiere entfernen, Brutkasten mit Laden-Seiten, mehr Vögel (sitzend &amp; V-Schwarm), Deko bis an den Zaun · Runde 20: Laternen verschiebbar, Wege bleiben verbunden</p>
+        <p>Runde 22: Layout-Werkstatt – Grafiken aus der Liste aufstellen, Stadt verschieben, Wege bauen, Layout speichern &amp; weitergeben · Runde 21: Lager &amp; Tier-Rohstoffe, Tiere entfernen, Brutkasten, Vögel, Deko bis an den Zaun · Runde 20: Laternen verschiebbar</p>
       </div>
       <ul class="changes">
+        <li><strong>Layout-Werkstatt:</strong> Oben rechts in der Szene gibt es jetzt den Knopf „Layout“ (auch im Debug-Menü). Er öffnet ein kleines Menü über der Szene. Dort ist eine Liste (Dropdown) mit allen Grafiken: Schneebaum, Tanne, Schneebusch und Schneefleck kannst du herausziehen oder anklicken und beliebig oft auf dem Hof platzieren; ein Klick auf „Neuer Weg“ baut mit jedem Klick in den Hof einen eigenen Weg. Wohnhaus, Scheune, Stallgehege, beide Laternen, das Lager und der Brutkasten lassen sich aus der Liste ziehen oder direkt im Bild verschieben (die bekannten Regeln bleiben: nichts überlappen, Wege bleiben verbunden). Im Reiter „Stadt“ schiebst du die ganze Stadt mit der Maus oder dem Regler nach links und rechts.<span class="tentative">provisorisch</span></li>
+        <li><strong>Layout speichern &amp; weitergeben:</strong> Jede Änderung wird automatisch in diesem Browser gespeichert und ist nach dem Neuladen wieder da. Unter „Zum Weitergeben (JSON)“ stehen „Kopieren“ und „Als Datei herunterladen“: Schickst du mir den Text oder die Datei, baue ich dein Layout in der nächsten Runde fest ein. Mit „Datei laden“ holst du ein gespeichertes Layout zurück, mit „Alles zurücksetzen“ gilt wieder der Ausgangszustand.<span class="tentative">provisorisch</span></li>
         <li><strong>Lager &amp; Tier-Rohstoffe:</strong> Jedes der zwölf Tiere sammelt beim Arbeiten (draußen an einer Station oder mit Job „Arbeiten“ auf dem Hof) einen eigenen Rohstoff – Kuh Milch, Katze Fundstück, Hund Stock, Huhn Samen, Schaf Wolle, Schwein Trüffel, Alpaka Feinwolle, Pfau Feder, Pferd Mähnenhaar, Moosrind Moos, Tiger Goldhaar, Wolkenkamel Wolkenwolle. Im Test läuft das mit 1 Stück pro Sekunde. Auf dem Hof steht jetzt ein kleines Lager aus ein paar Kisten mit Fass und Sack: Ein Klick öffnet es und zeigt alle Rohstoffe, Ziehen verschiebt die Kisten wie eine Laterne. Oben links steht nur noch, wie viel Lagerkapazität frei ist (60 Plätze); ist das Lager voll, kommt nichts mehr rein. Auch Stein, Holz und Erz aus den Außenstellen landen im Lager.<span class="tentative">provisorisch</span></li>
         <li><strong>Tiere entfernen (nur für dich):</strong> Im Debug-Menü gibt es unten die Liste „Tiere entfernen“: Mit einem Klick verschwindet ein Tier aus der Farm (auch aus Arbeit und Gehege), mit „Zurückholen“ oder „Alle Tiere zurückholen“ ist es wieder da. Die Auswahl bleibt in diesem Browser gespeichert.<span class="tentative">provisorisch</span></li>
         <li><strong>Brutkasten &amp; Laden-Seiten:</strong> Im Laden blätterst du jetzt mit ‹ › zwischen Seiten um: „Skins“ und „Deko“. Der Eierladen hat die Seiten „Eier kaufen“ und „Brutkasten“. Dort kaufst du einmalig den Brutkasten; danach steht er auf dem Hof, und gekaufte Eier wandern in den Brutkasten, brüten nacheinander aus (ca. 25 Sekunden) und werden als „Geschlüpft“ geführt. Auf dem Hof siehst du am Kasten das Ei im Glasfenster, das Fortschrittsbalken und Glühen zeigen, welches Ei gerade dran ist.<span class="tentative">provisorisch</span></li>
@@ -2602,6 +2665,7 @@ function buildPreviewHtml() {
           <button class="debug-btn debug-btn--ghost" id="debug-city" type="button">Stadt öffnen</button>
           <button class="debug-btn debug-btn--ghost" id="debug-gem" type="button">+3 Edelsteine</button>
           <button class="debug-btn debug-btn--ghost" id="debug-restore" type="button">Alle Tiere zurückholen</button>
+          <button class="debug-btn debug-btn--ghost" id="debug-layout" type="button">Layout-Werkstatt öffnen</button>
           <span class="debug-status" id="debug-status" role="status"></span>
         </div>
         <textarea class="debug-json" id="debug-json" readonly hidden spellcheck="false" aria-label="Werte als JSON"></textarea>
@@ -2736,6 +2800,15 @@ for (const pr of PRODUCTS) {
 writeFileSync(resolve(root, "assets/pixel/icon-lager.png"), makeLagerIcon().toPNG());
 writeFileSync(resolve(root, "assets/pixel/storage.png"), makeStorageSprite().toPNG());
 writeFileSync(resolve(root, "assets/pixel/incubator.png"), makeIncubatorSprite().toPNG());
+// Runde 22: einzelne Szene-Grafiken fuer die Layout-Werkstatt (Baum, Tanne, Busch, Schneefleck)
+const sceneTreePx = makeSnowTree(16, 21);
+const scenePinePx = makePineSnow(54, 9);
+const sceneBushPx = makeSnowBush(10, 7);
+const sceneSnowPx = makeSnowPatch();
+writeFileSync(resolve(root, "assets/pixel/scene-tree.png"), sceneTreePx.toPNG());
+writeFileSync(resolve(root, "assets/pixel/scene-pine.png"), scenePinePx.toPNG());
+writeFileSync(resolve(root, "assets/pixel/scene-bush.png"), sceneBushPx.toPNG());
+writeFileSync(resolve(root, "assets/pixel/scene-snow.png"), sceneSnowPx.toPNG());
 for (const e of CITY_EGGS) {
   writeFileSync(resolve(root, `assets/pixel/${e.icon}`), makeEggIcon(e).toPNG());
 }
@@ -2826,6 +2899,13 @@ const manifest = {
     storage: { src: "storage.png", w: 54, h: 42, baseY: 40, capacity: 60, rate: 1, x: 100, y: 148 },
     incubator: { src: "incubator.png", w: 38, h: 34, baseY: 31, x: 212, y: 186, price: 2, hatchSec: 25 },
     puddle: { src: "puddle.png", w: 38, h: 15 },
+    // Runde 22: frei aufstellbare Szene-Grafiken (Layout-Werkstatt)
+    sceneDecos: [
+      { id: "tree", name: "Schneebaum", src: "scene-tree.png", w: sceneTreePx.w, h: sceneTreePx.h, baseY: sceneTreePx.h - 4 },
+      { id: "pine", name: "Tanne", src: "scene-pine.png", w: scenePinePx.w, h: scenePinePx.h, baseY: scenePinePx.h - 2 },
+      { id: "bush", name: "Schneebusch", src: "scene-bush.png", w: sceneBushPx.w, h: sceneBushPx.h, baseY: sceneBushPx.h - 1 },
+      { id: "snow", name: "Schneefleck", src: "scene-snow.png", w: sceneSnowPx.w, h: sceneSnowPx.h, baseY: sceneSnowPx.h - 5, flat: true },
+    ],
     wanted: {
       post: { src: "wanted-post.png", x: WANTED.x, y: WANTED.y, w: WANTED.w, h: WANTED.h },
       board: { src: "wanted-board.png", x: WANTED.x + WANTED.board.dx, y: WANTED.y + WANTED.board.dy, w: WANTED.board.w, h: WANTED.board.h, pivotX: WANTED.board.pivotX, pivotY: WANTED.board.pivotY },

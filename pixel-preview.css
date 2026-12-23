@@ -4142,3 +4142,203 @@ body.game-mode .stage__feed {
   .breeder-intro__art img { width: 56px; height: 50px; }
   .debug-remove__row { grid-template-columns: minmax(80px, 0.7fr) minmax(0, 1fr) auto; }
 }
+
+/* ============================================================
+   Runde 22: Layout-Werkstatt
+   ============================================================ */
+.stage__layout-btn { right: 208px; }
+body.game-mode .stage__layout-btn { right: calc(6px + env(safe-area-inset-right) + 164px); }
+.stage__layout-btn.is-on { background: #d9ecc9; box-shadow: 0 1px 0 #2e241a; transform: translateY(1px); }
+
+.layout-panel {
+  position: absolute;
+  top: 40px;
+  right: 8px;
+  z-index: 7;
+  width: min(300px, 46%);
+  max-height: calc(100% - 48px);
+  display: flex;
+  flex-direction: column;
+  border: 2px solid #3a2a1c;
+  border-radius: 12px;
+  background: rgba(250, 242, 224, 0.97);
+  color: #3a2a1c;
+  box-shadow: 0 3px 0 #2e241a, 0 8px 18px rgba(20, 14, 8, 0.35);
+  font-size: 0.78rem;
+  overflow: hidden;
+  pointer-events: auto;
+}
+.layout-panel[hidden] { display: none; }
+.layout-panel__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 8px;
+  background: linear-gradient(180deg, #f6e2b8, #edd3a3);
+  border-bottom: 2px solid #c9b48a;
+}
+.layout-panel__title { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; font-size: 0.86rem; }
+.layout-panel__close {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border: 2px solid #4a3a2c;
+  border-radius: 8px;
+  background: #fff7e4;
+  color: #3a2a1c;
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
+.layout-panel__close:hover { background: #f3e2bd; }
+.layout-tabs { display: flex; gap: 4px; padding: 5px 8px 0; }
+.layout-tab {
+  flex: 1 1 0;
+  padding: 4px 6px;
+  border: 2px solid #c9b48a;
+  border-bottom: 0;
+  border-radius: 8px 8px 0 0;
+  background: #f0e4c8;
+  color: #6b5840;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.layout-tab.is-active { background: #fffdf8; color: #3a2a1c; border-color: #3a2a1c; }
+.layout-panel__body {
+  padding: 7px 8px 8px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border-top: 2px solid #3a2a1c;
+  min-height: 0;
+}
+.layout-hint { margin: 0; font-size: 0.72rem; line-height: 1.32; color: #5a4632; }
+.layout-hint--small { font-size: 0.66rem; color: #7c6850; }
+.layout-pick { position: relative; }
+.layout-pick__btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border: 2px solid #8a6a3a;
+  border-radius: 9px;
+  background: #fffdf8;
+  color: #3a2a1c;
+  font: inherit;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+.layout-pick__btn:hover { background: #f7efdd; }
+.layout-pick__btn img { width: 22px; height: 22px; object-fit: contain; image-rendering: pixelated; flex: none; }
+.layout-pick__btn span:first-of-type { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.layout-pick__arrow { flex: none; opacity: 0.7; }
+.layout-pick__list {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(100% + 3px);
+  z-index: 3;
+  max-height: 240px;
+  overflow-y: auto;
+  border: 2px solid #3a2a1c;
+  border-radius: 10px;
+  background: #fffdf8;
+  box-shadow: 0 4px 10px rgba(20, 14, 8, 0.3);
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.layout-pick__list[hidden] { display: none; }
+.layout-optgroup {
+  padding: 4px 5px 2px;
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #8a6a3a;
+}
+.layout-opt {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  padding: 4px 5px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #3a2a1c;
+  font: inherit;
+  text-align: left;
+  cursor: grab;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.layout-opt:hover, .layout-opt:focus-visible { background: #f3e8cf; }
+.layout-opt.is-active { background: #e6f1dc; box-shadow: inset 0 0 0 1px #7fa66a; }
+.layout-opt img { width: 26px; height: 26px; flex: none; object-fit: contain; image-rendering: pixelated; }
+.layout-opt__txt { display: flex; flex-direction: column; min-width: 0; gap: 1px; }
+.layout-opt__txt b { font-size: 0.76rem; line-height: 1.15; }
+.layout-opt__txt i { font-style: normal; font-size: 0.64rem; color: #7c6850; line-height: 1.15; }
+.layout-inline { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.layout-inline[hidden] { display: none; }
+.layout-btn {
+  padding: 4px 9px;
+  border: 2px solid #8a6a3a;
+  border-radius: 8px;
+  background: #fff7e4;
+  color: #3a2a1c;
+  font: inherit;
+  font-weight: 700;
+  font-size: 0.72rem;
+  cursor: pointer;
+  line-height: 1.15;
+}
+.layout-btn:hover { background: #f3e2bd; }
+.layout-btn:active { transform: translateY(1px); }
+.layout-btn--go { background: #e6f1dc; border-color: #5f8a4c; }
+.layout-btn--go:hover { background: #d8e9c9; }
+.layout-btn:disabled { opacity: 0.45; cursor: default; }
+.layout-count { font-size: 0.7rem; color: #6b5840; font-weight: 700; }
+.layout-sep { height: 2px; background: #e0d2b6; border-radius: 2px; margin: 1px 0; }
+.layout-saved { font-size: 0.68rem; color: #5f8a4c; font-weight: 700; }
+.layout-shift { display: flex; align-items: center; gap: 5px; }
+.layout-shift input[type="range"] { flex: 1 1 auto; min-width: 0; accent-color: #6b4f2e; }
+.layout-shift__val { margin: 0; font-size: 0.7rem; color: #6b5840; font-weight: 700; font-variant-numeric: tabular-nums; }
+.layout-export summary { cursor: pointer; font-weight: 700; font-size: 0.74rem; color: #5a4632; padding: 2px 0; }
+.layout-export textarea {
+  width: 100%;
+  margin: 4px 0 5px;
+  padding: 5px 6px;
+  border: 2px solid #c9b48a;
+  border-radius: 8px;
+  background: #fffdf8;
+  color: #3a2a1c;
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 0.62rem;
+  line-height: 1.25;
+  resize: vertical;
+}
+
+/* Stadt-Laenge in der Layout-Werkstatt */
+.city-ui { transform: translateX(var(--city-shift, 0%)); }
+body.layout-edit .city-ui .site,
+body.layout-edit .city-ui .city-home { pointer-events: none; }
+body.layout-edit .layout-panel { pointer-events: auto; }
+
+@media (max-width: 640px) {
+  .stage__layout-btn { right: 184px; }
+  .layout-panel { width: min(270px, 62%); font-size: 0.72rem; }
+}
+@media (orientation: landscape) and (max-height: 540px) {
+  .layout-panel { top: 34px; max-height: calc(100% - 38px); width: min(270px, 44%); }
+  .layout-pick__list { max-height: 170px; }
+}

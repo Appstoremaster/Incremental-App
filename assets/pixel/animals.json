@@ -522,6 +522,41 @@
       "w": 38,
       "h": 15
     },
+    "sceneDecos": [
+      {
+        "id": "tree",
+        "name": "Schneebaum",
+        "src": "scene-tree.png",
+        "w": 48,
+        "h": 53,
+        "baseY": 49
+      },
+      {
+        "id": "pine",
+        "name": "Tanne",
+        "src": "scene-pine.png",
+        "w": 46,
+        "h": 65,
+        "baseY": 63
+      },
+      {
+        "id": "bush",
+        "name": "Schneebusch",
+        "src": "scene-bush.png",
+        "w": 34,
+        "h": 24,
+        "baseY": 23
+      },
+      {
+        "id": "snow",
+        "name": "Schneefleck",
+        "src": "scene-snow.png",
+        "w": 44,
+        "h": 14,
+        "baseY": 9,
+        "flat": true
+      }
+    ],
     "wanted": {
       "post": {
         "src": "wanted-post.png",

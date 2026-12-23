@@ -69,6 +69,18 @@
   // Runde 21: Oben links steht nur noch die freie Lagerkapazität (plus Edelsteine)
   const hudStorageEl = document.getElementById("hud-storage");
   const resLagerEl = document.getElementById("res-lager");
+  // Runde 33: Erste HUD-Reihe mit Stein, Holz, Erz (Hover: Ertrag pro Minute) und Kiste (Lager)
+  const hudRawRow = document.getElementById("hud-raw");
+  const hudRawEls = {
+    stein: document.getElementById("hud-stein"),
+    holz: document.getElementById("hud-holz"),
+    erz: document.getElementById("hud-erz"),
+  };
+  const resRawEls = {
+    stein: document.getElementById("res-stein"),
+    holz: document.getElementById("res-holz"),
+    erz: document.getElementById("res-erz"),
+  };
   const hudGemsEl = document.getElementById("hud-gems");
   const hudHaresEl = document.getElementById("hud-hares");
   const gemEls = Array.from(document.querySelectorAll("#ranch-hud .hud__gem"));
@@ -2111,16 +2123,45 @@
     return Math.max(0, storageCapacity() - storageTotal());
   }
 
-  // Oben links steht nur, wie viele Plätze für Tier-Produkte frei sind – nie „Lager voll“.
+  // Runde 33: Wie viel ein Außenlager gerade pro Minute sammelt (1 Rohstoff pro 20 Arbeitssekunden pro Tier).
+  function rawRatePerMinute(st) {
+    const workers = (assignments[st.id] || []).length;
+    if (!workers) return 0;
+    if ((resources[st.res] || 0) >= RAW_MAX) return 0;
+    if (rawLeftToday(st.res) <= 0) return 0;
+    return Math.round((workers * 60) / RAW_YIELD_SEC);
+  }
+  // Runde 33: Oben links stehen Stein, Holz und Erz, daneben die Kiste (Lager) und darunter die Edelsteine.
   function updateHud() {
+    ensureRawDay();
+    const rawNames = { stein: "Stein", holz: "Holz", erz: "Erz" };
+    for (const st of workStations) {
+      const key = st.res;
+      const itemEl = hudRawEls[key], valueEl = resRawEls[key];
+      if (!itemEl || !valueEl) continue;
+      const count = resources[key] || 0;
+      valueEl.textContent = String(count);
+      const workers = (assignments[st.id] || []).length;
+      const rate = rawRatePerMinute(st);
+      let note;
+      if (count >= RAW_MAX) note = "Maximum erreicht";
+      else if (rawLeftToday(key) <= 0) note = "Tageslimit erreicht";
+      else if (!workers) note = "kein Tier eingeteilt";
+      else note = workers + " von " + ((manifest && manifest.work && manifest.work.maxPerStation) || 2) + " Tieren eingeteilt";
+      const rateTxt = "aktuell +" + rate + " pro Minute";
+      itemEl.title = rawNames[key] + ": " + count + " · " + rateTxt + " (" + note + ") · heute " + (rawDaily[key] || 0) + "/" + RAW_DAILY_LIMIT;
+      itemEl.setAttribute("aria-label", rawNames[key] + ": " + count + " · " + rateTxt + " (" + note + ")");
+    }
     const cap = storageCapacity();
     const used = storageTotal();
     const free = Math.max(0, cap - used);
-    if (resLagerEl) resLagerEl.textContent = free + " frei";
+    const full = free <= 0;
+    // Runde 33: Die Kiste zeigt belegte Plätze („0 von 1440“) und bei vollem Lager zusätzlich „Lager voll“.
+    if (resLagerEl) resLagerEl.textContent = used + " von " + cap + (full ? " · Lager voll" : "");
     if (hudStorageEl) {
-      hudStorageEl.classList.remove("is-full");
-      hudStorageEl.title = "Lager (Tier-Produkte): " + used + " von " + cap + " belegt – " + free + " frei";
-      hudStorageEl.setAttribute("aria-label", "Lager (Tier-Produkte): " + used + " von " + cap + " belegt, " + free + " frei");
+      hudStorageEl.classList.toggle("is-full", full);
+      hudStorageEl.title = "Lager (Tier-Produkte): " + used + " von " + cap + " belegt – " + (full ? "Lager voll" : free + " frei");
+      hudStorageEl.setAttribute("aria-label", "Kiste (Lager für Tier-Produkte): " + used + " von " + cap + (full ? ", Lager voll" : ", " + free + " frei"));
     }
   }
 
@@ -2130,6 +2171,7 @@
       const n = siteSubEls[st.id];
       if (n) n.textContent = st.resName + " · " + ((assignments[st.id] || []).length) + "/2 Tiere · heute " + (rawDaily[st.res] || 0) + "/" + RAW_DAILY_LIMIT;
     }
+    updateHud(); // Runde 33: HUD-Zahlen und Tooltips (Ertrag pro Minute) mit auffrischen
   }
 
   function productOf(animalId) {
@@ -2163,6 +2205,7 @@
         rawLimitNoteT = 2.4;
         floaters.push({ text: "MAX", x, y, t: 0, life: 1.1 });
       }
+      updateHud(); // Runde 33: Tooltip zeigt +0 pro Minute und „Maximum erreicht“
       return false;
     }
     if (rawDaily[key] >= RAW_DAILY_LIMIT) {
@@ -2175,8 +2218,7 @@
     }
     resources[key] = (resources[key] || 0) + 1;
     rawDaily[key] += 1;
-    updateHud();
-    updateSiteTags();
+    updateSiteTags(); // Runde 33: aktualisiert auch die HUD-Tooltips
     floaters.push({ text: RES_FLOAT[key] || "+1", x, y, t: 0, life: 1.2 });
     if (storageOpen) renderStorageModal();
     return true;
@@ -4531,13 +4573,17 @@
     }
   }
 
-  // Runde 31: schlichtes Hasensymbol – sichtbar nur, solange die Hasen weg sind, ohne Zeitangabe
+  // Runde 31/33: schlichtes Hasensymbol – sichtbar nur, solange die Hasen weg sind, ohne Zeitangabe;
+  // beim Drüberfahren erklärt es kurz den Cooldown.
+  const HARE_HINT_TEXT = "Die Hasen sind gerade auf Cooldown – sie kommen bald wieder.";
   function updateHareHint() {
     if (!hudHaresEl) return;
     const away = hareState === "away";
     if (hudHaresEl.hidden === away) hudHaresEl.hidden = !away;
-    if (hudHaresEl.hasAttribute("title")) hudHaresEl.removeAttribute("title");
-    const label = away ? "Hasen kommen bald" : "Hasen sind da";
+    if (away) {
+      if (hudHaresEl.getAttribute("title") !== HARE_HINT_TEXT) hudHaresEl.title = HARE_HINT_TEXT;
+    } else if (hudHaresEl.hasAttribute("title")) hudHaresEl.removeAttribute("title");
+    const label = away ? HARE_HINT_TEXT : "Hasen sind da";
     if (hudHaresEl.getAttribute("aria-label") !== label) hudHaresEl.setAttribute("aria-label", label);
     hudHaresEl.classList.toggle("is-here", !away);
   }
@@ -12870,7 +12916,7 @@
             hover: hoverStorage,
             hud: resLagerEl ? resLagerEl.textContent : null,
             hudTitle: hudStorageEl ? hudStorageEl.title : null,
-            hudFull: false,
+            hudFull: !!(hudStorageEl && hudStorageEl.classList.contains("is-full")),
             raw: { stein: resources.stein || 0, holz: resources.holz || 0, erz: resources.erz || 0 },
             rawDaily: { ...rawDaily },
             rawDailyLimit: RAW_DAILY_LIMIT,
@@ -12884,6 +12930,43 @@
             producing: Object.fromEntries(animals.filter(isProducingAnimal).map((a) => [a.id, productOf(a.id) ? productOf(a.id).id : null])),
             prodList: Object.fromEntries(animals.map((a) => [a.id, productOf(a.id) ? productOf(a.id).id : null])),
             incubatorPropHidden: inc ? !!inc.hidden : null,
+          };
+        },
+        hud() {
+          ensureRawDay();
+          const raw = {};
+          for (const st of workStations) {
+            const itemEl = hudRawEls[st.res], valueEl = resRawEls[st.res];
+            if (!itemEl || !valueEl) continue;
+            raw[st.res] = {
+              text: valueEl.textContent,
+              title: itemEl.title,
+              label: itemEl.getAttribute("aria-label") || "",
+              rate: rawRatePerMinute(st),
+              workers: (assignments[st.id] || []).length,
+              pointerEvents: getComputedStyle(itemEl).pointerEvents,
+            };
+          }
+          const storageName = hudStorageEl ? hudStorageEl.querySelector(".hud__name") : null;
+          return {
+            raw,
+            order: hudRawRow ? [...hudRawRow.querySelectorAll(".hud__item--raw")].map((n) => n.dataset.res) : [],
+            storage: {
+              name: storageName ? storageName.textContent : "",
+              text: resLagerEl ? resLagerEl.textContent : null,
+              title: hudStorageEl ? hudStorageEl.title : null,
+              label: hudStorageEl ? hudStorageEl.getAttribute("aria-label") || "" : "",
+              full: !!(hudStorageEl && hudStorageEl.classList.contains("is-full")),
+              pointerEvents: hudStorageEl ? getComputedStyle(hudStorageEl).pointerEvents : null,
+            },
+            gems: hudGemsEl && resGemsEl ? { text: resGemsEl.textContent, title: hudGemsEl.title, pointerEvents: getComputedStyle(hudGemsEl).pointerEvents } : null,
+            hares: hudHaresEl ? {
+              visible: !hudHaresEl.hidden,
+              title: hudHaresEl.getAttribute("title"),
+              label: hudHaresEl.getAttribute("aria-label") || "",
+              pointerEvents: getComputedStyle(hudHaresEl).pointerEvents,
+            } : null,
+            aria: hudEl ? hudEl.getAttribute("aria-label") : "",
           };
         },
         openStorage() {

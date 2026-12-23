@@ -9407,7 +9407,7 @@
     drawMeadowFrog(367, 240, 0, false, 1, Math.pow(Math.max(0, Math.sin(t * 1.7)), 8));
     drawMeadowFrog(440, 256, 0, false, -1, Math.pow(Math.max(0, Math.sin(t * 1.3 + 2.2)), 8));
     const cycle = 3.2, hopT = 0.85;
-    const spots = [[330, 272], [352, 278], [338, 262]];
+    const spots = [[330, 272], [350, 270], [338, 262]];
     const p = t % cycle;
     const idx = Math.floor(t / cycle) % spots.length;
     const next = (idx + 1) % spots.length;

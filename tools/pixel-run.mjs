@@ -1043,36 +1043,69 @@ function bgWildhub() {
    Runde 41: Brunnenwiese – große Y-Kreuzung mit Brunnen, Fröschen und Apfelbaum
    ============================================================ */
 
-function stampMeadowPath(p, pts, widths, rng, pebbles) {
-  const pos = (t) => {
+function stampMeadowPaths(p, paths, rng, junction) {
+  const pos = (pts, t) => {
     const f = t * (pts.length - 1);
     const seg = Math.min(pts.length - 2, Math.floor(f));
     const lt = f - seg;
     const a = pts[seg], b = pts[seg + 1];
     return [a[0] + (b[0] - a[0]) * lt, a[1] + (b[1] - a[1]) * lt];
   };
-  const [wo, wi, wc] = widths;
-  for (let i = 0; i <= 140; i++) { const [x, y] = pos(i / 140); E(p, x, y - 0.5, wo + 2.4, wo * 0.62 + 1.4, "#5c8d46"); }
-  for (let i = 0; i <= 140; i++) { const [x, y] = pos(i / 140); E(p, x, y, wo, wo * 0.6, "#7a6145"); }
-  for (let i = 0; i <= 140; i++) { const [x, y] = pos(i / 140); E(p, x, y, wi, wi * 0.58, "#a3855d"); }
-  for (let i = 0; i <= 140; i++) { const [x, y] = pos(i / 140); E(p, x + 1, y, wc, wc * 0.56, "#bb9a6e"); }
-  for (let i = 0; i <= 90; i++) {
-    const [x, y] = pos(i / 90);
-    const off = wc * 0.55;
-    E(p, x - off, y, 2.1, 1.2, "#cbb083");
-    E(p, x + off - 1, y, 2.1, 1.2, "#cbb083");
+  // Alle vier Arme zusammen als EINE Wegefläche anlegen: erst Grassäume,
+  // dann Erdkanten, dann Füllungen. So läuft die Kreuzung nahtlos ineinander.
+  for (const pth of paths) {
+    const [wo] = pth.w;
+    for (let i = 0; i <= 150; i++) { const [x, y] = pos(pth.pts, i / 150); E(p, x, y - 0.5, wo + 2.4, wo * 0.62 + 1.4, "#5c8d46"); }
   }
-  for (let i = 0; i < pebbles; i++) {
-    const [x, y] = pos(rng());
-    const px = Math.round(x + (rng() * 2 - 1) * wc * 1.15);
-    const py = Math.round(y + (rng() - 0.5) * wc);
-    S(p, px, py, "#e2d2b4");
-    S(p, px + 1, py + 1, "#94795a");
+  for (const pth of paths) {
+    const [wo] = pth.w;
+    for (let i = 0; i <= 150; i++) { const [x, y] = pos(pth.pts, i / 150); E(p, x, y, wo, wo * 0.6, "#7a6145"); }
   }
-  for (let i = 0; i < 20; i++) {
-    const [x, y] = pos(rng());
-    const side = rng() < 0.5 ? -1 : 1;
-    grassTuft(p, Math.round(x + side * (wo + 2 + rng() * 5)), Math.round(y + (rng() - 0.5) * 4 + 2), i % 2 ? "#5c8f45" : "#6da152", 2);
+  for (const pth of paths) {
+    const [, wi] = pth.w;
+    for (let i = 0; i <= 150; i++) { const [x, y] = pos(pth.pts, i / 150); E(p, x, y, wi, wi * 0.58, "#a3855d"); }
+  }
+  for (const pth of paths) {
+    const [, , wc] = pth.w;
+    for (let i = 0; i <= 150; i++) { const [x, y] = pos(pth.pts, i / 150); E(p, x + 1, y, wc, wc * 0.56, "#bb9a6e"); }
+  }
+  // Kreuzungsmitte zusammenziehen, damit keine einzelnen Bänder überstehen
+  if (junction) {
+    const [jx, jy] = junction;
+    E(p, jx, jy, 15, 8.4, "#a3855d");
+    E(p, jx + 0.6, jy, 10.5, 5.8, "#bb9a6e");
+    E(p, jx + 1, jy - 1, 5, 2.2, "#cbb083");
+  }
+  const nearJ = (x, y) => junction && Math.hypot(x - junction[0], y - junction[1]) < 26;
+  for (const pth of paths) {
+    const [, , wc] = pth.w;
+    for (let i = 0; i <= 80; i++) {
+      const [x, y] = pos(pth.pts, i / 80);
+      if (nearJ(x, y)) continue;
+      const off = wc * 0.55;
+      E(p, x - off, y, 2.1, 1.2, "#cbb083");
+      E(p, x + off - 1, y, 2.1, 1.2, "#cbb083");
+    }
+  }
+  for (const pth of paths) {
+    const [, , wc] = pth.w;
+    for (let i = 0; i < pth.pebbles; i++) {
+      const [x, y] = pos(pth.pts, rng());
+      if (nearJ(x, y)) continue;
+      const px = Math.round(x + (rng() * 2 - 1) * wc * 1.15);
+      const py = Math.round(y + (rng() - 0.5) * wc);
+      S(p, px, py, "#e2d2b4");
+      S(p, px + 1, py + 1, "#94795a");
+    }
+  }
+  for (const pth of paths) {
+    const [wo] = pth.w;
+    for (let i = 0; i < 14; i++) {
+      const [x, y] = pos(pth.pts, rng());
+      if (nearJ(x, y)) continue;
+      const side = rng() < 0.5 ? -1 : 1;
+      grassTuft(p, Math.round(x + side * (wo + 2 + rng() * 5)), Math.round(y + (rng() - 0.5) * 4 + 2), i % 2 ? "#5c8f46" : "#6da152", 2);
+    }
   }
 }
 
@@ -1128,12 +1161,12 @@ function bgMeadow() {
   for (const [sx, sy] of [[604, 140], [584, 158], [562, 178], [544, 198], [522, 214], [500, 228], [482, 240]]) rock(p, sx, sy, 3.2, 2, "#8a8f96", "#bcc1c5", "#666b72");
   // Pfade: von links (Hof) zur Kreuzung, dann Y nach oben, unten und rechts
   const paths = [
-    { pts: [[-8, 238], [58, 240], [124, 239], [184, 237], [232, 236]], w: [10.5, 8.6, 5.8], pebbles: 44 },
-    { pts: [[232, 236], [216, 212], [208, 186], [206, 160], [208, 136], [212, 112]], w: [8.6, 7, 4.8], pebbles: 36 },
-    { pts: [[232, 236], [228, 258], [216, 284], [204, 312], [194, 338], [188, 364]], w: [8.6, 7, 4.8], pebbles: 36 },
-    { pts: [[232, 236], [252, 266], [282, 288], [322, 304], [372, 314], [432, 318], [492, 314], [550, 306], [600, 296], [648, 292]], w: [10, 8.2, 5.4], pebbles: 70 },
+    { pts: [[-10, 238], [52, 240], [112, 239], [166, 237], [214, 236]], w: [10.5, 8.6, 5.8], pebbles: 40 },
+    { pts: [[214, 236], [203, 214], [197, 190], [198, 164], [202, 140], [205, 120]], w: [8.6, 7, 4.8], pebbles: 30 },
+    { pts: [[214, 236], [211, 260], [202, 286], [190, 314], [178, 340], [170, 366]], w: [8.6, 7, 4.8], pebbles: 30 },
+    { pts: [[214, 236], [244, 250], [278, 268], [316, 286], [362, 300], [414, 310], [470, 314], [524, 308], [574, 298], [616, 292], [650, 290]], w: [10, 8.2, 5.4], pebbles: 70 },
   ];
-  for (const pth of paths) stampMeadowPath(p, pth.pts, pth.w, rng, pth.pebbles);
+  stampMeadowPaths(p, paths, rng, [214, 236]);
   const pathDist = (x, y) => {
     let best = 999;
     for (const pth of paths) {
@@ -1252,31 +1285,30 @@ function bgMeadow() {
     R(p, bx + 21, by + 9, 4, 2, "#2f231a");
     if (flip) { R(p, bx - 29, by - 8, 5, 3, "#8a6542"); R(p, bx + 24, by - 8, 5, 3, "#8a6542"); }
   };
-  E(p, 270, 244, 24, 4, "#5a8b45");
-  drawBench(270, 232, false);
-  E(p, 522, 277, 24, 4, "#5a8b45");
-  drawBench(522, 264, true);
-  // Wegweiser an den Ausgängen
-  signpost(p, 174, 172, "#c9a26b", "#6b4a2f");
-  signpost(p, 166, 342, "#c9a26b", "#6b4a2f");
-  signpost(p, 586, 332, "#c9a26b", "#6b4a2f");
-  signpost(p, 54, 278, "#c9a26b", "#6b4a2f");
-  // Walddurchlass oben (künftiger Weg)
-  for (const [x, base, h] of [[236, 128, 62], [254, 120, 44], [168, 122, 52], [148, 116, 38], [300, 126, 66], [322, 120, 46], [344, 116, 38]]) roundTree(p, x, base, h, rng, "#46352a");
-  E(p, 210, 112, 22, 12, "#2f4f3a");
-  E(p, 210, 114, 15, 8, "#3d6047");
-  E(p, 210, 118, 10, 5, "#a3855d");
+  E(p, 274, 251, 23, 3.4, "#5a8b45");
+  drawBench(274, 238, false);
+  E(p, 530, 273, 23, 3.4, "#5a8b45");
+  drawBench(532, 260, true);
+  // Wegweiser an den Ausgängen (jeweils mit Abstand zum Weg)
+  signpost(p, 158, 176, "#c9a26b", "#6b4a2f");
+  signpost(p, 136, 338, "#c9a26b", "#6b4a2f");
+  signpost(p, 590, 284, "#c9a26b", "#6b4a2f");
+  signpost(p, 52, 292, "#c9a26b", "#6b4a2f");
+  // Nordausgang: dunkle Waldschneise, flankiert von zwei sauberen Bäumen
+  E(p, 205, 116, 20, 12, "#2f4f3a");
+  E(p, 205, 118, 13, 8, "#3d6047");
+  E(p, 205, 122, 8, 4.5, "#a3855d");
+  roundTree(p, 164, 130, 54, rng, "#46352a");
+  roundTree(p, 238, 130, 34, rng, "#46352a");
   // Walddurchlass unten: Büsche links und rechts vom Pfad
-  for (const [x, y, r] of [[132, 336, 34], [112, 350, 30], [160, 346, 22], [234, 340, 30], [256, 352, 34], [280, 348, 20]]) {
+  for (const [x, y, r] of [[96, 346, 22], [128, 356, 16], [216, 346, 22], [242, 358, 28], [272, 352, 15]]) {
     E(p, x, y, r, r * 0.62, "#3d6d44");
     E(p, x - r * 0.3, y - r * 0.3, r * 0.6, r * 0.36, "#52854f");
     E(p, x + r * 0.25, y - r * 0.15, r * 0.45, r * 0.3, "#5e9458");
   }
-  // Rahmen-Bäume an den Seiten
-  roundTree(p, 22, 188, 132, rng, "#54402e");
-  roundTree(p, 44, 172, 92, rng, "#4f3b2b");
-  pine(p, 616, 172, 140, "#3c6a4c", "#2f5740", "#4a3528", null);
-  pine(p, 594, 152, 92, "#447353", "#356046", "#4a3528", null);
+  // Rahmen-Bäume an den Seiten (rechts unten, damit der Bach frei bleibt)
+  roundTree(p, 24, 192, 138, rng, "#54402e");
+  pine(p, 644, 272, 100, "#3c6a4c", "#2f5740", "#4a3528", null);
   // Blumenwiese (nicht auf Wegen, am Brunnen, am Bach oder unter dem Baum)
   const flowerCols = [["#fff6e0", "#ffe07a"], ["#ffe27a", "#f0b046"], ["#f6a8c2", "#fff0d0"], ["#a8c8f0", "#ffe07a"]];
   const streamDist = (x, y) => {
@@ -1293,14 +1325,18 @@ function bgMeadow() {
     return best;
   };
   const blocked = (x, y) => {
-    if (x > 256 && x < 382 && y > 72 && y < 214) return true;
-    if (Math.hypot((x - 400) / 104, (y - 248) / 42) < 1) return true;
-    if (x > 242 && x < 298 && y > 242 && y < 282) return true;
-    if (x > 494 && x < 550 && y > 240 && y < 280) return true;
+    if (x > 244 && x < 384 && y > 72 && y < 214) return true; // Apfelbaum
+    if (Math.hypot((x - 400) / 104, (y - 248) / 42) < 1) return true; // Brunnen + Steinkreis
+    if (x > 244 && x < 304 && y > 214 && y < 258) return true; // Bank links
+    if (x > 500 && x < 564 && y > 236 && y < 280) return true; // Bank rechts
+    if (x > 134 && x < 192 && y > 136 && y < 182) return true; // Wegweiser Nord
+    if (x > 112 && x < 172 && y > 298 && y < 342) return true; // Wegweiser Süd
+    if (x > 566 && x < 626 && y > 244 && y < 290) return true; // Wegweiser Ost
+    if (x > 28 && x < 88 && y > 252 && y < 298) return true; // Wegweiser West
+    if (x > 148 && x < 258 && y < 136) return true; // Bäume am Nordausgang
     if (pathDist(x, y) < 13) return true;
     if (streamDist(x, y) < 11) return true;
-    if (x < 110 && y > 300) return true;
-    if (x > 540 && y > 300) return true;
+    if (y > 310 && (x < 148 || (x > 188 && x < 292) || x > 540)) return true; // Büsche unten
     return false;
   };
   for (let i = 0; i < 130; i++) {
@@ -1316,7 +1352,7 @@ function bgMeadow() {
     grassTuft(p, x, y, i % 3 === 0 ? "#5c8f45" : i % 3 === 1 ? "#72a555" : "#a3cf7a", 2);
   }
   // Vordergrund: Blumen und Blätter an den unteren Ecken
-  for (const [x, y, r] of [[18, 352, 40], [48, 360, 30], [612, 352, 42], [578, 362, 26]]) {
+  for (const [x, y, r] of [[16, 358, 32], [44, 368, 22], [612, 358, 40], [574, 368, 22]]) {
     E(p, x, y, r, r * 0.58, "#3b6a43");
     E(p, x - r * 0.28, y - r * 0.26, r * 0.62, r * 0.36, "#4f8550");
     E(p, x + r * 0.2, y - r * 0.2, r * 0.44, r * 0.28, "#5f9959");

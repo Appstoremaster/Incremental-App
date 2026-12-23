@@ -2408,6 +2408,7 @@ function buildPreviewHtml() {
         <li>Ziehen: Tier gedrückt halten, verschieben &amp; loslassen – in der Luft hängt es und zappelt mit den Beinen</li>
         <li>Tier über dem Stallgehege loslassen: es wohnt jetzt im Stallgehege</li>
         <li>Deko-Kiste unten links: anklicken &amp; aufstellen; Deko auf dem Hof ziehen, über der Scheune loslassen = einlagern</li>
+        <li>Deko ist fest: Tiere laufen um Schneemann, Heuballen, Vogelscheuche, Bank, Tannenkasten und Schlitten herum; Deko lässt sich nicht auf Tiere oder Layout-Bäume stellen</li>
         <li>Klick auf die Scheune: Tier-Buch</li>
         <li>Ruhe: Tiere verteilen sich, laufen weniger umher und schlafen länger mit ZZZ; wer im Schlaf angestupst wird, wacht auf</li>
         <li>Tiere finden ihren Weg um Haus, Scheune, Gehege, Laternen und Bäume herum</li>
@@ -2423,7 +2424,7 @@ function buildPreviewHtml() {
         <li>Debug-Menü: „Tiere entfernen“ nimmt Tiere aus der Farm, „Zurückholen“ setzt sie wieder ein</li>
         <li>Eierladen: Seiten „Eier kaufen“ und „Brutkasten“ zum Rüberblättern; der Brutkasten wird einmalig gekauft und steht dann auf dem Hof</li>
         <li>Vögel: mehr Arten (Meise, Spatz, Zeisig, Krähe, Taube, Rotkehlchen), manchmal sitzen sie auf Haus- oder Scheunendach, weit hinten zieht ein schwarzer Schwarm in V-Form</li>
-        <li>Deko darf überall stehen – auch direkt an den Zaun, nur nicht auf dem Zaun</li>
+        <li>Deko darf fast überall stehen – auch direkt an der Zaunlinie, nur nicht auf dem Zaun, auf Tieren oder auf Bäumen und Büschen</li>
         <li>Layout-Werkstatt (Knopf „Layout“ oben rechts): Grafik aus der Liste ziehen oder anklicken und setzen – Schneebaum, Tanne, Schneebusch, Schneefleck, neuer Weg; Häuser, Laternen, Lager und Brutkasten verschieben; im Reiter „Stadt“ die Stadt hin und her schieben</li>
         <li>Layout speichern: bleibt automatisch in diesem Browser; unter „Zum Weitergeben (JSON)“ kopieren oder als Datei herunterladen und in den Chat schicken</li>
         <li>Klick auf das Tor unten: Außenstellen</li>
@@ -2465,9 +2466,10 @@ function buildPreviewHtml() {
     <section class="panel" aria-labelledby="new-title">
       <div class="panel-head">
         <h2 id="new-title">Was sich geändert hat</h2>
-        <p>Runde 26: ruhigere Tiere, Wegfindung, Einlagern im Stallgehege, zappelnde Beine, neue Pfützen · Runde 25: Hasenlöcher sofort zu, mehr Gras, dünnere Schatten · Runde 24: Wanted-Schild weg, Hasensymbol &amp; neuer Hasen-Takt, Briefkasten, Ziege statt Wolkenkamel, Tiger, Wege &amp; Pfützen · Runde 23: Start mit 1000 Edelsteinen · Runde 22: Layout-Werkstatt · Runde 21: Lager &amp; Tier-Rohstoffe, Brutkasten, Vögel · Runde 20: Laternen verschiebbar</p>
+        <p>Runde 27: Deko blockiert Tiere, Kollisionsprüfung · Runde 26: ruhigere Tiere, Wegfindung, Einlagern im Stallgehege, zappelnde Beine, neue Pfützen · Runde 25: Hasenlöcher sofort zu, mehr Gras, dünnere Schatten · Runde 24: Wanted-Schild weg, Hasensymbol &amp; neuer Hasen-Takt, Briefkasten, Ziege statt Wolkenkamel, Tiger, Wege &amp; Pfützen · Runde 23: Start mit 1000 Edelsteinen · Runde 22: Layout-Werkstatt · Runde 21: Lager &amp; Tier-Rohstoffe, Brutkasten, Vögel · Runde 20: Laternen verschiebbar</p>
       </div>
       <ul class="changes">
+        <li><strong>Deko blockiert Tiere:</strong> Aufgestellte Deko ist jetzt fest. Tiere laufen nicht mehr durch Schneemann, Heuballen, Vogelscheuche, Bank, Tannenkasten oder Schlitten, sondern umrunden sie mit der Wegfindung. Deko lässt sich nicht mehr auf ein Tier stellen oder dorthin ziehen; auch Gebäude, Laternen und der Brutkasten dürfen nicht auf Deko geschoben werden. Gras unter Deko verschwindet, und laufende Tiere suchen sich sofort einen neuen Weg. Die Tiere bleiben gleich groß, denn der Hof hat auch mit Deko genug Platz.<span class="tentative">provisorisch</span></li>
         <li><strong>Ruhigere Tiere, Wegfindung &amp; neue Pfützen:</strong> Die Tiere verteilen sich besser, laufen kürzer und seltener umher und schlafen länger (9–15 Sekunden). Wer im Schlaf von einem anderen Tier angestupst wird, wacht auf. Mit einer kleinen Raster-Wegsuche laufen Tiere um Haus, Scheune, Gehege, Laternen und Bäume herum. Hasen laufen ohne Kollision durch die anderen Tiere. Tiere lassen sich jetzt über dem Stallgehege einlagern (nicht mehr über der Scheune) und zappeln beim Ziehen mit den Beinen in der Luft. Die Schlammpfützen haben einen unregelmäßigen Rand, Reflexe und feine Wellen; die zweite ist gespiegelt.<span class="tentative">provisorisch</span></li>
         <li><strong>Hasenlöcher, mehr Gras &amp; dünnere Schatten:</strong> Jedes Hasenloch schließt sich sofort, sobald sein Hase herausgeklettert ist – nicht erst beim Abgang. Auf der Wiese wachsen jetzt bis zu 22 Grasbüschel, gleichmäßig über alle Bereiche verteilt, dazu mehr kleine Grashalme im Hintergrund. Die Schatten von Wohnhaus und Scheune sind deutlich dünner, heller und in derselben Farbe wie die Tierschatten; die dicken dunklen Ränder sind weg.<span class="tentative">provisorisch</span></li>
         <li><strong>Wanted-Schild entfernt, Hasensymbol neu:</strong> Das Wanted-Schild am Zaun ist komplett weg. Oben links neben den Edelsteinen sitzt jetzt ein kleines Hasensymbol: zwei Hasengesichter nebeneinander, ein Herz und eine Sanduhr. Fährt man mit der Maus darüber, zeigt der Hinweis an, wann die Hasen wiederkommen.<span class="tentative">provisorisch</span></li>

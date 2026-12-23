@@ -4909,6 +4909,14 @@
     if (layout.incubator && incubator.owned) { const I = layout.incubator; list.push({ x0: I.x - 15, y0: I.y - 14, x1: I.x + 15, y1: I.y + 2 }); }
     // Runde 22: aufge-stellte Baeume und Buesche sind kleine Hindernisse (Schneeflecken nicht)
     for (const it of sceneItems) if (it.id !== "snow") list.push({ cx: it.x, cy: it.y - 2, rx: 8, ry: 4 });
+    // Runde 27: Aufgestellte Deko blockiert Tiere, Wege und Gras. Die gerade gezogene Deko
+    // erst nach dem Loslassen, damit sie beim Ziehen keine Tiere schiebt.
+    for (const d of placedDecos) {
+      if (dragGesture && dragGesture.kind === "deco" && dragGesture.moved && dragGesture.d === d) continue;
+      const def = decoDef(d.id);
+      if (!def) continue;
+      list.push(decoFoot(d.x, d.y, decoHalfW(def)));
+    }
     return list;
   }
 
@@ -5512,6 +5520,8 @@
       if (L.x > solid.x0 - 8 && L.x < solid.x1 + 8 && L.y > solid.y0 - 8 && L.y < solid.y1 + 8) return false;
       if (L.x > mine.x0 - 5 && L.x < mine.x1 + 5 && L.y > mine.y0 - 5 && L.y < mine.y1 + 5) return false;
     }
+    // Runde 27: Gebaeude nicht auf aufgestellte Deko schieben
+    if (decoBlocksRect(solid, 2)) return false;
     return true;
   }
   function commitBuilding(id, ax, ay) {
@@ -5612,6 +5622,8 @@
       if (x > ez.x0 - 5 && x < ez.x1 + 5 && y > ez.y0 - 5 && y < ez.y1 + 5) return false;
     }
     for (const L of layout.lanterns) if (L.id !== id && Math.hypot(L.x - x, L.y - y) < 28) return false;
+    // Runde 27: Laterne nicht auf Deko stellen
+    if (decoBlocksRect({ x0: x - 5, y0: y - 8, x1: x + 5, y1: y + 3 }, 0)) return false;
     return true;
   }
   function commitLamp(id, x, y) {
@@ -5929,6 +5941,29 @@
     if (y > 345 && x > 262 && x < 378) return false;
     return true;
   }
+  // Runde 27: Tiere nach neuer oder verschobener Deko sofort ausrichten und Wege neu planen
+  function settleDecoObstacles() {
+    for (const a of animals) if (!stationOfAnimal(a.id) && !inPen(a.id)) clampRoam(a);
+    for (const a of animals) {
+      if (stationOfAnimal(a.id) || inPen(a.id) || a.mode !== "walk") continue;
+      const path = findPath(a.x, a.y, a.tx, a.ty);
+      if (path) setAnimalPath(a, path);
+      else startIdle(a);
+    }
+    for (let i = grass.length - 1; i >= 0; i--) if (isBlocked(grass[i].x, grass[i].y, 4)) removeGrass(grass[i]);
+    grassTimer = Math.min(grassTimer, 2.5);
+  }
+  // Prüft, ob ein Rechteck (Gebäude, Laterne, Brutkasten) auf aufgestellter Deko landen würde
+  function decoBlocksRect(rect, margin) {
+    const m = margin || 0;
+    for (const d of placedDecos) {
+      const def = decoDef(d.id);
+      if (!def) continue;
+      const hw = decoHalfW(def);
+      if (rectsOverlap(rect, { x0: d.x - hw - m, y0: d.y - 6 - m, x1: d.x + hw + m, y1: d.y + 4 + m })) return true;
+    }
+    return false;
+  }
   function decoSpotFree(x, y, id, ignore) {
     if (!fenceBaseOk(x, y)) return false;
     const def = decoDef(id);
@@ -5966,6 +6001,17 @@
       const ohw = decoHalfW(od);
       if (rectsOverlap(foot, { x0: d.x - ohw + 2, y0: d.y - 3, x1: d.x + ohw - 2, y1: d.y + 2 })) return false;
     }
+    // Runde 27: Deko nicht auf ein Tier stellen oder dorthin ziehen
+    for (const a of animals) {
+      if (stationOfAnimal(a.id) || inPen(a.id)) continue;
+      if (Math.abs(a.x - x) < hw + a.r + 2 && Math.abs(a.y - y) < 6 + a.r * 0.55) return false;
+    }
+    // Baeume, Tannen und Buesche aus der Layout-Werkstatt nicht ueberdecken (Schneeflecken sind flach)
+    for (const it of sceneItems) {
+      const sd = sceneDecoDef(it.id);
+      if (!sd || sd.flat) continue;
+      if (rectsOverlap(foot, { x0: it.x - 10, y0: it.y - 7, x1: it.x + 10, y1: it.y + 3 })) return false;
+    }
     return true;
   }
   function placeDeco(id) {
@@ -5983,6 +6029,7 @@
   function addPlacedDeco(id, x, y) {
     const d = { uid: decoUid++, id, x, y };
     placedDecos.push(d);
+    settleDecoObstacles();
     return d;
   }
   function storeDeco(d) {
@@ -6008,8 +6055,10 @@
         storeDeco(d);
       } else if (!g.valid) {
         d.x = g.ox; d.y = g.oy;
+        settleDecoObstacles();
       } else {
         d.x = Math.round(d.x); d.y = Math.round(d.y);
+        settleDecoObstacles();
       }
     }
     shedHovered = false;
@@ -6644,6 +6693,8 @@
     for (const L of layout.lanterns) {
       if (rectsOverlap(foot, { x0: L.x - 6, y0: L.y - 10, x1: L.x + 6, y1: L.y + 3 })) return false;
     }
+    // Runde 27: Brutkasten nicht auf Deko schieben
+    if (decoBlocksRect(foot, 2)) return false;
     return true;
   }
   function commitIncubatorMove(x, y) {

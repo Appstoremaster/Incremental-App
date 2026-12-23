@@ -1,0 +1,257 @@
+/* Runde 39: Langzeitspielwert – reine Regeln (ohne DOM), damit sie testbar und im Browser nutzbar sind. */
+(function (root) {
+  "use strict";
+
+  const TEST_STOCK = 999000;
+  const DEFAULT_GOLD = TEST_STOCK;
+  const DEFAULT_GEMS = TEST_STOCK;
+
+  // ---------- Spielerstufe ----------
+  // XP, die man insgesamt braucht, um Stufe n zu erreichen (Index = Stufe).
+  const LEVEL_XP = [0, 0, 120, 300, 520, 780, 1080, 1420, 1800, 2220, 2700, 3240, 3840, 4500, 5220, 6000, 6840, 7740, 8700, 9720, 10800];
+  function xpForLevel(level) {
+    const l = Math.max(1, Math.floor(Number(level) || 1));
+    if (l < LEVEL_XP.length) return LEVEL_XP[l];
+    // Ab Stufe 20: je weitere Stufe 1.200 XP mehr als die vorige Steigerung.
+    let xp = LEVEL_XP[LEVEL_XP.length - 1];
+    let need = 1200;
+    for (let i = 20; i < l; i++) {
+      need += 200;
+      xp += need;
+    }
+    return xp;
+  }
+  function levelFromXp(xp) {
+    const v = Math.max(0, Math.floor(Number(xp) || 0));
+    let l = 1;
+    while (l < 60 && v >= xpForLevel(l + 1)) l++;
+    return l;
+  }
+  function addXp(xp, gain) {
+    const before = Math.max(0, Math.floor(Number(xp) || 0));
+    const after = before + Math.max(0, Math.floor(Number(gain) || 0));
+    const beforeLevel = levelFromXp(before);
+    const afterLevel = levelFromXp(after);
+    return { xp: after, levelBefore: beforeLevel, levelAfter: afterLevel, levelsGained: afterLevel - beforeLevel };
+  }
+  function xpProgress(xp) {
+    const v = Math.max(0, Math.floor(Number(xp) || 0));
+    const level = levelFromXp(v);
+    const base = xpForLevel(level);
+    const next = xpForLevel(level + 1);
+    return { level, xp: v, base, next, into: v - base, need: next - base, pct: Math.min(100, Math.round(((v - base) / Math.max(1, next - base)) * 100)) };
+  }
+
+  // ---------- Preise ----------
+  const RARITY_PRICE = { common: 600, rare: 1800, epic: 5000, legendary: 12000 };
+  const RARITY_NAME = { common: "Häufig", rare: "Selten", epic: "Episch", legendary: "Legendär" };
+  function animalPrice(meta) {
+    if (!meta) return 600;
+    return RARITY_PRICE[meta.rarity] || 600;
+  }
+  function gearGoldPrice(item) {
+    return Math.max(100, Math.round(((item && item.price) || 1) * 300));
+  }
+  function eggGoldPrice(egg) {
+    return Math.max(100, ((egg && egg.price) || 1) * 250);
+  }
+  const INCUBATOR_GOLD = 750;
+
+  // ---------- Waren & Marktstand ----------
+  const PRODUCT_PRICES = {
+    ei: 6, milch: 9, fundstueck: 16, stock: 5, wolle: 13, trueffel: 22,
+    feinwolle: 19, feder: 16, maehne: 18, moos: 24, goldhaar: 32, ziegenmilch: 10,
+  };
+  const PRODUCT_NAMES = {
+    ei: "Eier", milch: "Milch", fundstueck: "Fundstück", stock: "Stock", wolle: "Wolle", trueffel: "Trüffel",
+    feinwolle: "Feinwolle", feder: "Pfauenfeder", maehne: "Mähnenhaar", moos: "Moos", goldhaar: "Goldhaar", ziegenmilch: "Ziegenmilch",
+  };
+  // Ersatzware: Eier ersetzen jede andere Ware, für Eier-Aufträge springt Milch ein.
+  const SUBSTITUTE_RATE = 0.2;
+  function substituteFor(product) {
+    return product === "ei" ? "milch" : "ei";
+  }
+  function productPrice(product) {
+    return PRODUCT_PRICES[product] || 5;
+  }
+  function productName(product) {
+    return PRODUCT_NAMES[product] || product;
+  }
+  const ORDER_PRODUCTS = ["wolle", "milch", "ei", "trueffel", "feder", "maehne", "moos", "goldhaar", "feinwolle", "ziegenmilch", "fundstueck", "stock"];
+  function orderFor(index) {
+    const i = Math.max(0, Math.floor(Number(index) || 0));
+    const product = ORDER_PRODUCTS[(i * 5 + 1) % ORDER_PRODUCTS.length];
+    const qty = 10 + (i % 3) * 5;
+    const reward = Math.max(10, Math.round(productPrice(product) * qty * 2.2));
+    const subProduct = substituteFor(product);
+    const subReward = Math.max(1, Math.round(reward * SUBSTITUTE_RATE));
+    return {
+      id: "order-" + i, index: i, product, qty, reward,
+      subProduct, subQty: qty, subReward,
+      title: qty + " " + productName(product),
+      subTitle: qty + " " + productName(subProduct),
+    };
+  }
+  // freier Verkauf: 1 oder 10 Stück zum Grundpreis
+  function sellValue(product, qty) {
+    const n = Math.max(0, Math.floor(Number(qty) || 0));
+    return n * productPrice(product);
+  }
+
+  // ---------- Arena ----------
+  const ARENA_TIERS = [
+    { id: "hofduell", name: "Hofduell", foe: "Streunender Hahn", level: 1, power: 26, renown: 3, xp: 45, desc: "Ein aufgeregter Hahn verteidigt die Futterkrippe. Der Einstieg für jedes frische Tier." },
+    { id: "kiesgrube", name: "Kiesgruben-Duell", foe: "Kieselkrabbe", level: 3, power: 48, renown: 5, xp: 75, desc: "In der Kiesgrube wartet eine gepanzerte Krabbe mit harter Schale." },
+    { id: "nebelturnier", name: "Nebelturnier", foe: "Nebelkrähe", level: 5, power: 72, renown: 8, xp: 110, desc: "Die Krähe weicht gern aus – hier zählt Tempo mehr als rohe Kraft." },
+    { id: "dornenring", name: "Dornenring", foe: "Dornenwächter", level: 7, power: 98, renown: 12, xp: 150, desc: "Ein knorriger Wächter mit Dornenpanzer. Nur gut ausgerüstete Tiere bestehen hier." },
+    { id: "frostarena", name: "Frostarena", foe: "Frostriese", level: 10, power: 118, renown: 18, xp: 210, desc: "Der Frostriese schlägt hart zurück. Belohnt wird mit viel Ruhm und Erfahrung." },
+    { id: "meisterrunde", name: "Meisterrunde", foe: "Schatten-Champion", level: 14, power: 150, renown: 28, xp: 300, desc: "Die Meisterrunde der Arena. Nur die stärksten Hoftiere mit den besten Items kommen weiter." },
+  ];
+  const ARENA_FIRST_WIN_FACTOR = 2; // Erstsiege geben doppelten Ruhm
+
+  function combatPower(st, level) {
+    const s = st || {};
+    const base = (Number(s.attack) || 0) * 2 + (Number(s.defense) || 0) * 1.5 + (Number(s.health) || 0) * 0.35 + (Number(s.speed) || 0) * 0.8 + (Number(s.stamina) || 1) * 1;
+    const lvlBonus = Math.max(0, (Math.floor(Number(level) || 1) - 1) * 3);
+    return Math.round(base + lvlBonus);
+  }
+  function winChance(power, foePower) {
+    const p = Math.max(1, Number(power) || 1);
+    const f = Math.max(1, Number(foePower) || 1);
+    const c = 0.5 + ((p - f) / f) * 2.2;
+    return Math.max(0.05, Math.min(0.95, c));
+  }
+  function battleReport(win, power, foePower, foeName, rounds, hpLeftPct) {
+    const r = Math.max(3, Math.min(9, rounds));
+    if (win) {
+      return "Sieg in " + r + " Runden! Kraft " + power + " gegen " + foePower + ". " + foeName + " gibt auf, dein Tier behält " + hpLeftPct + " % Leben.";
+    }
+    return "Niederlage nach " + r + " Runden. Kraft " + power + " gegen " + foePower + ". " + foeName + " ist zu stark – stärke dein Tier mit Items oder Levelaufstiegen.";
+  }
+  function arenaFight(opts) {
+    const o = opts || {};
+    const tier = o.tier || ARENA_TIERS[0];
+    const power = combatPower(o.stats, o.level);
+    const chance = winChance(power, tier.power);
+    const roll = Math.max(0, Math.min(0.9999, Number.isFinite(o.roll) ? o.roll : Math.random()));
+    const win = roll < chance;
+    const rounds = 3 + Math.round(Math.abs(power - tier.power) / Math.max(8, tier.power * 0.25));
+    const hpLeftPct = win ? Math.max(8, Math.min(96, Math.round(20 + (o.rollFreeHp != null ? o.rollFreeHp : 0.55) * 60 + (power - tier.power) * 0.2))) : 0;
+    const firstWin = !!(o.firstWin && win);
+    const renown = win ? tier.renown * (firstWin ? ARENA_FIRST_WIN_FACTOR : 1) : 0;
+    const xp = win ? tier.xp : Math.round(tier.xp * 0.25);
+    return {
+      win, power, enemyPower: tier.power, chance: +chance.toFixed(2), roll, renown, xp, firstWin,
+      rounds, hpLeftPct,
+      text: battleReport(win, power, tier.power, tier.foe, rounds, hpLeftPct),
+    };
+  }
+
+  // ---------- Dungeon ----------
+  const HARE_KEY_LEVEL = 10;
+  const HARE_KEY_PITY = 20;
+  const HARE_KEY_CHANCE = 0.12;
+  function hareKeyRoll(opts) {
+    const o = opts || {};
+    const level = Math.max(1, Math.floor(Number(o.level) || 1));
+    const pity = Math.max(0, Math.floor(Number(o.pity) || 0));
+    if (level < HARE_KEY_LEVEL) return { key: false, pityNext: 0, guaranteed: false, eligible: false };
+    const next = pity + 1;
+    const roll = Math.max(0, Math.min(0.9999, Number.isFinite(o.roll) ? o.roll : Math.random()));
+    const guaranteed = next >= HARE_KEY_PITY;
+    const key = guaranteed || roll < HARE_KEY_CHANCE;
+    return { key, pityNext: key ? 0 : next, guaranteed, eligible: true };
+  }
+
+  // Dungeon-Beute: die stärksten der 50 Ausrüstungsitems (Kraft = Angriff×2 + Verteidigung×1,5 + Tempo×0,8 + Ausdauer + Leben×0,35).
+  const DUNGEON_BOSSES = [
+    {
+      id: "rottweiler", name: "Blutiger Rottweiler", level: 10, power: 104, xp: 260, renown: 10, gold: 800,
+      drops: ["weisse-maske"], desc: "Ein muskulöser Rottweiler mit Narbe und Stachelhalsband. Der Wächter der ersten Luke.",
+    },
+    {
+      id: "wyvern", name: "Sumpfwyvern", level: 12, power: 126, xp: 360, renown: 14, gold: 1200,
+      drops: ["hammer"], desc: "Eine schuppige Fantasiekreatur aus den Kanälen unter der Stadt. Schnell und giftig.",
+    },
+    {
+      id: "knochenmagier", name: "Knochenmagier", level: 15, power: 148, xp: 500, renown: 20, gold: 1800,
+      drops: ["krone", "hexenhut"], desc: "Ein untoter Zauberer, der Knochen tanzen lässt. Sein Goldschatz ist legendär.",
+    },
+    {
+      id: "schattenfuerst", name: "Schattenfürst", level: 18, power: 165, xp: 700, renown: 30, gold: 3000,
+      drops: ["bratpfanne", "diadem"], desc: "Der Herr der Dunkelheit unter Moosstadt. Der härteste Boss im Dungeon.",
+    },
+  ];
+  function bossUnlocked(boss, level) {
+    return !!boss && Math.max(1, Math.floor(Number(level) || 1)) >= boss.level;
+  }
+  function dungeonFight(opts) {
+    const o = opts || {};
+    const boss = o.boss || DUNGEON_BOSSES[0];
+    if (!bossUnlocked(boss, o.level)) return { ok: false, reason: "level", text: "Diese Luke öffnet sich erst ab Stufe " + boss.level + "." };
+    if ((Number(o.keys) || 0) < 1) return { ok: false, reason: "key", text: "Kein Dungeonschlüssel. Sammle bei den Hasen ab Stufe 10 Edelsteine – spätestens nach 20 Abgaben gibt es einen Schlüssel." };
+    const power = combatPower(o.stats, o.level);
+    const chance = winChance(power, boss.power);
+    const roll = Math.max(0, Math.min(0.9999, Number.isFinite(o.roll) ? o.roll : Math.random()));
+    const win = roll < chance;
+    const firstWin = win && !o.alreadyBeaten;
+    const rounds = 4 + Math.round(Math.abs(power - boss.power) / Math.max(8, boss.power * 0.22));
+    const hpLeftPct = win ? Math.max(6, Math.min(94, Math.round(16 + (o.rollFreeHp != null ? o.rollFreeHp : 0.5) * 55 + (power - boss.power) * 0.2))) : 0;
+    return {
+      ok: true, win, power, enemyPower: boss.power, chance: +chance.toFixed(2), roll, firstWin,
+      renown: win ? boss.renown : 0, xp: win ? boss.xp : Math.round(boss.xp * 0.2),
+      gold: win ? (firstWin ? boss.gold : Math.round(boss.gold * 0.6)) : 0,
+      drops: firstWin ? boss.drops.slice() : [],
+      rounds, hpLeftPct,
+      text: win
+        ? "Boss besiegt in " + rounds + " Runden! Kraft " + power + " gegen " + boss.power + ". " + (firstWin ? "Beute: " + boss.drops.join(", ") + ". " : "Die Beute ist schon geborgen, es gibt Gold und Erfahrung. ")
+        : "Der Boss war zu stark (" + power + " gegen " + boss.power + "). Der Schlüssel ist verbraucht – stärke dein Tier und komm wieder.",
+    };
+  }
+
+  // ---------- Besondere Items: 10 aus den 50 Ausrüstungsitems ----------
+  // 4 im Laden (Gold, ab Stufe freigeschaltet), 6 nur als Dungeon-Beute.
+  const SPECIAL_SHOP = [
+    { gear: "wikingerhelm", level: 2, gold: 900 },
+    { gear: "monokel", level: 4, gold: 1500 },
+    { gear: "umhang-rot", level: 6, gold: 2400 },
+    { gear: "piratenhut", level: 8, gold: 3600 },
+  ];
+  // Genau die 6 stärksten Artikel, die nicht im Laden verkauft werden (Top 10 insgesamt).
+  const DUNGEON_ONLY_GEAR = ["krone", "bratpfanne", "weisse-maske", "hammer", "hexenhut", "diadem"];
+  function specialShopItems() {
+    return SPECIAL_SHOP.map((e) => Object.assign({ source: "shop" }, e));
+  }
+
+  // ---------- Ruhm-Umtausch (nur Rathaus, nicht Arena) ----------
+  const RENOWN_EXCHANGE = { renown: 10, gold: 500 };
+  function exchangeRenown(renown, times) {
+    const have = Math.max(0, Math.floor(Number(renown) || 0));
+    const n = Math.max(0, Math.floor(Number(times) || 0));
+    const use = Math.min(have, n * RENOWN_EXCHANGE.renown);
+    const count = Math.floor(use / RENOWN_EXCHANGE.renown);
+    return { ok: count > 0, renownUsed: count * RENOWN_EXCHANGE.renown, goldGain: count * RENOWN_EXCHANGE.gold, count };
+  }
+
+  function fmt(n) {
+    const v = Math.round(Number(n) || 0);
+    try {
+      return v.toLocaleString("de-DE");
+    } catch (e) {
+      return String(v).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+    }
+  }
+
+  root.MoosProgression = {
+    TEST_STOCK, DEFAULT_GOLD, DEFAULT_GEMS,
+    LEVEL_XP, xpForLevel, levelFromXp, addXp, xpProgress,
+    RARITY_PRICE, RARITY_NAME, animalPrice, gearGoldPrice, eggGoldPrice, INCUBATOR_GOLD,
+    PRODUCT_PRICES, PRODUCT_NAMES, SUBSTITUTE_RATE, substituteFor, productPrice, productName, ORDER_PRODUCTS, orderFor, sellValue,
+    ARENA_TIERS, ARENA_FIRST_WIN_FACTOR, combatPower, winChance, arenaFight,
+    HARE_KEY_LEVEL, HARE_KEY_PITY, HARE_KEY_CHANCE, hareKeyRoll,
+    DUNGEON_BOSSES, bossUnlocked, dungeonFight,
+    SPECIAL_SHOP, DUNGEON_ONLY_GEAR, specialShopItems,
+    RENOWN_EXCHANGE, exchangeRenown,
+    fmt,
+  };
+})(typeof globalThis !== "undefined" ? globalThis : window);

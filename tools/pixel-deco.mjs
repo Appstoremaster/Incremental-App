@@ -360,7 +360,7 @@ export const PRODUCTS = [
   { id: "milch", animal: "cow", name: "Milch", desc: "Frische Milch von der Bergkuh." },
   { id: "fundstueck", animal: "cat", name: "Fundstück", desc: "Ein glänzendes Fundstück, das die Katze im Gras entdeckt hat." },
   { id: "stock", animal: "dog", name: "Stock", desc: "Ein sauberer Stock, den der Hund angeschleppt hat." },
-  { id: "samen", animal: "chicken", name: "Samen", desc: "Körner und Samen, die das Huhn zusammengepickt hat." },
+  { id: "ei", animal: "chicken", name: "Eier", desc: "Frische Eier, die das Huhn gelegt hat. Am Marktstand gelten sie als Ersatzware für fast jede Bestellung." },
   { id: "wolle", animal: "sheep", name: "Wolle", desc: "Dichte Schafwolle vom Suffolk-Schaf." },
   { id: "trueffel", animal: "pig", name: "Trüffel", desc: "Ein Trüffel, den das Schwein aus dem Boden gewühlt hat." },
   { id: "feinwolle", animal: "alpaca", name: "Feinwolle", desc: "Weiche, feine Wolle vom Alpaka." },
@@ -396,12 +396,13 @@ const PROD_DRAW = {
     p.rect(9, 5, 2, 3, C("#7a5334")); p.rect(11, 4, 2, 1, C("#9a6b44"));
     p.set(4, 10, C("#c09060")); p.set(5, 10, C("#c09060"));
   },
-  samen(p) {
-    // goldene Körner
-    for (const [x, y] of [[5, 6], [9, 5], [7, 10], [11, 10], [4, 11]]) {
-      p.ellipse(x, y, 2.2, 1.6, C("#d9a54a"));
-      p.set(x - 1, y - 1, C("#f5d184")); p.set(x + 1, y + 1, C("#a87a30"));
-    }
+  ei(p) {
+    // cremefarbenes Ei mit Glanzpunkt
+    p.ellipse(8, 9, 4.2, 5.4, C("#f6ecd8"));
+    p.ellipse(7, 7.5, 2.4, 2.6, C("#fffaf0"));
+    p.ellipse(9.6, 11, 2.2, 2.6, C("#dcc8a8"));
+    p.set(6, 4, C("#ffffff")); p.set(5, 5, C("#ffffff"));
+    p.set(7, 10, C("#e3d2b6")); p.set(9, 7, C("#e3d2b6"));
   },
   wolle(p) {
     // flauschiges Wollknäuel

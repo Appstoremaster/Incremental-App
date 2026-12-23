@@ -8,6 +8,7 @@
   <title>Mooswinkel · Animierte Pixel-Art Vorschau</title>
   <link rel="stylesheet" href="pixel-preview.css">
   <script src="pixel-music.js" defer></script>
+  <script src="pixel-progression.js" defer></script>
   <script src="pixel-preview.js" defer></script>
 </head>
 <body>
@@ -20,7 +21,7 @@
     <header class="hero">
       <p class="kicker">Animierte Pixel-Art Vorschau</p>
       <h1>Mooswinkel · Ranch-Hub</h1>
-      <p class="lead">Hinter dem Hof liegen Himmel und sanfte Hügel, Schnee fällt dicht. Oben links siehst du, wie viel Platz im Lager noch frei ist, und darunter die Edelsteine. Neben den Edelsteinen zeigt ein kleiner Hase nur dann, wenn die Hasen gerade nicht auf dem Feld sind – ohne Zeitangabe. Durch das Tor unten kommst du zu Steinbruch, Holzfällerlager und Erzsteinbruch. Die zwei kleinen Hasen kommen aus einem Loch in der Wiese: Antippen lässt einen Edelstein zur Leiste fliegen, +3 pro Hase, zusammen +6. Beim Neuladen sind sie sofort da; danach gilt ein 15-Minuten-Takt mit zwei kurzen Test-Besuchen nach je einer Minute. Auf dem Hof leben höchstens zehn Tiere; die übrigen wohnen im geschlossenen Stallgehege rechts neben dem Schuppen. Das neueste Tier ist der Tiger – ein legendäres Tier; das Wolkenkamel ist durch eine gewöhnliche Ziege ersetzt. Am Weg steht ein kleiner Briefkasten, den du anklicken und mit Fahne und Post öffnen kannst. Links im Zaun steht ein zweites Tor: Ein Klick und der rote Truck fährt mit dir in die Stadt Moosstadt – mit Rathaus, Arena, Laden, Ausstatter und Eierladen. Bezahlt wird dort mit Edelsteinen. Auf dem Hof lassen sich Haus, Scheune und Gehege frei verschieben – die Wege wandern mit. Gras wächst verstreut auf der Wiese und wird von den Tieren abgefressen, der Knopf „Futter geben“ hilft nach. Im Laden gibt es Deko, die in der Geschenkkiste unten links liegt. Jedes Tier sammelt bei der Arbeit einen eigenen Rohstoff; ein paar Kisten auf dem Hof sind das Lager. Im Eierladen gibt es den Brutkasten und Seiten zum Rüberblättern. Und ab und zu ziehen Vögel über den Himmel.</p>
+      <p class="lead">Hinter dem Hof liegen Himmel und sanfte Hügel, Schnee fällt dicht. Oben links siehst du, wie viel Platz im Lager noch frei ist, und darunter die Edelsteine. Neben den Edelsteinen zeigt ein kleiner Hase nur dann, wenn die Hasen gerade nicht auf dem Feld sind – ohne Zeitangabe. Durch das Tor unten kommst du zu Steinbruch, Holzfällerlager und Erzsteinbruch. Die zwei kleinen Hasen kommen aus einem Loch in der Wiese: Antippen lässt einen Edelstein zur Leiste fliegen, +3 pro Hase, zusammen +6. Beim Neuladen sind sie sofort da; danach gilt ein 15-Minuten-Takt mit zwei kurzen Test-Besuchen nach je einer Minute. Auf dem Hof leben höchstens zehn Tiere; die übrigen wohnen im geschlossenen Stallgehege rechts neben dem Schuppen. Das neueste Tier ist der Tiger – ein legendäres Tier; das Wolkenkamel ist durch eine gewöhnliche Ziege ersetzt. Am Weg steht ein kleiner Briefkasten, den du anklicken und mit Fahne und Post öffnen kannst. Links im Zaun steht ein zweites Tor: Ein Klick und der rote Truck fährt mit dir in die Stadt Moosstadt – mit Rathaus, Arena, Laden, Ausstatter und Eierladen. Bezahlt wird mit Gold; Edelsteine gibt es nur für Skins und Deko. Dazu kommen Marktstand, Tierladen und die Dungeon-Luke. Im Testzustand startest du ohne Tiere und mit 999.000 von allem. Auf dem Hof lassen sich Haus, Scheune und Gehege frei verschieben – die Wege wandern mit. Gras wächst verstreut auf der Wiese und wird von den Tieren abgefressen, der Knopf „Futter geben“ hilft nach. Im Laden gibt es Deko, die in der Geschenkkiste unten links liegt. Jedes Tier sammelt bei der Arbeit einen eigenen Rohstoff; ein paar Kisten auf dem Hof sind das Lager. Im Eierladen gibt es den Brutkasten und Seiten zum Rüberblättern. Und ab und zu ziehen Vögel über den Himmel.</p>
       <p class="warn">Vorschau – noch nicht im Spiel eingebaut</p>
     </header>
 
@@ -41,6 +42,8 @@
             </div>
             <div class="hud__row hud__row--gems">
               <div class="hud__item hud__item--gems" data-res="gems" id="hud-gems" title="Edelsteine: 0 – Sorten in der Sammlung: 0 von 6" aria-label="Edelsteine: 0"><img src="assets/pixel/icon-gem-rubin.png" alt="" width="20" height="20"><b id="res-gems">0</b></div>
+              <div class="hud__item hud__item--gold" data-res="gold" id="hud-gold" title="Gold: 0 · Stufe 1" aria-label="Gold: 0"><img src="assets/pixel/icon-gold.png" alt="" width="20" height="20"><b id="res-gold">0</b></div>
+              <div class="hud__item hud__item--level" id="hud-level" title="Spielerstufe 1 – 0 XP"><b id="res-level">Stufe 1</b></div>
               <div class="hud__hares" id="hud-hares" hidden title="Die Hasen sind gerade auf Cooldown – sie kommen bald wieder." aria-label="Die Hasen sind gerade auf Cooldown – sie kommen bald wieder."><img src="assets/pixel/icon-hares-hint.png" alt="" width="24" height="16"></div>
             </div>
           </div>
@@ -63,17 +66,26 @@
             <button class="site city-site" id="city-townhall" data-city="townhall" type="button" style="--x:6.56%;--w:25.31%;--y:18.89%;--h:51.67%" aria-label="Rathaus – Dein Fortschritt">
               <span class="site__tag"><span class="site__title"><img src="assets/pixel/icon-city-townhall.png" alt="" width="20" height="20">Rathaus</span><span class="site__sub">Dein Fortschritt</span></span>
             </button>
-            <button class="site city-site" id="city-arena" data-city="arena" type="button" style="--x:55.94%;--w:21.88%;--y:32.22%;--h:33.33%" aria-label="Arena – Rangliste der Tiere">
-              <span class="site__tag"><span class="site__title"><img src="assets/pixel/icon-city-arena.png" alt="" width="20" height="20">Arena</span><span class="site__sub">Rangliste der Tiere</span></span>
+            <button class="site city-site" id="city-arena" data-city="arena" type="button" style="--x:55.94%;--w:21.88%;--y:32.22%;--h:33.33%" aria-label="Arena – Kämpfe, Ruhm & Runs">
+              <span class="site__tag"><span class="site__title"><img src="assets/pixel/icon-city-arena.png" alt="" width="20" height="20">Arena</span><span class="site__sub">Kämpfe, Ruhm & Runs</span></span>
             </button>
-            <button class="site city-site" id="city-shop" data-city="shop" type="button" style="--x:78.13%;--w:15.63%;--y:36.67%;--h:27.22%" aria-label="Laden – Skins & Deko">
-              <span class="site__tag"><span class="site__title"><img src="assets/pixel/icon-city-shop.png" alt="" width="20" height="20">Laden</span><span class="site__sub">Skins & Deko</span></span>
+            <button class="site city-site" id="city-shop" data-city="shop" type="button" style="--x:78.13%;--w:15.63%;--y:36.67%;--h:27.22%" aria-label="Laden – Skins, Deko & Besonderes">
+              <span class="site__tag"><span class="site__title"><img src="assets/pixel/icon-city-shop.png" alt="" width="20" height="20">Laden</span><span class="site__sub">Skins, Deko & Besonderes</span></span>
             </button>
-            <button class="site city-site" id="city-saddler" data-city="saddler" type="button" style="--x:1.88%;--w:14.69%;--y:65.56%;--h:26.11%" aria-label="Ausstatter – 50 Artikel für alle Tiere">
-              <span class="site__tag"><span class="site__title"><img src="assets/pixel/icon-city-saddler.png" alt="" width="20" height="20">Ausstatter</span><span class="site__sub">50 Artikel für alle Tiere</span></span>
+            <button class="site city-site" id="city-saddler" data-city="saddler" type="button" style="--x:1.88%;--w:14.69%;--y:65.56%;--h:26.11%" aria-label="Ausstatter – 44 Artikel für Gold">
+              <span class="site__tag"><span class="site__title"><img src="assets/pixel/icon-city-saddler.png" alt="" width="20" height="20">Ausstatter</span><span class="site__sub">44 Artikel für Gold</span></span>
             </button>
-            <button class="site city-site" id="city-eggs" data-city="eggs" type="button" style="--x:73.75%;--w:13.75%;--y:61.67%;--h:29.44%" aria-label="Eierladen – Eier für Edelsteine">
-              <span class="site__tag"><span class="site__title"><img src="assets/pixel/icon-city-eggs.png" alt="" width="20" height="20">Eierladen</span><span class="site__sub">Eier für Edelsteine</span></span>
+            <button class="site city-site" id="city-eggs" data-city="eggs" type="button" style="--x:73.75%;--w:13.75%;--y:61.67%;--h:29.44%" aria-label="Eierladen – Eier für Gold">
+              <span class="site__tag"><span class="site__title"><img src="assets/pixel/icon-city-eggs.png" alt="" width="20" height="20">Eierladen</span><span class="site__sub">Eier für Gold</span></span>
+            </button>
+            <button class="site city-site" id="city-markt" data-city="markt" type="button" style="--x:35.31%;--w:13.44%;--y:68.33%;--h:23.89%" aria-label="Marktstand – Waren & Aufträge">
+              <span class="site__tag"><span class="site__title"><img src="assets/pixel/icon-city-markt.png" alt="" width="20" height="20">Marktstand</span><span class="site__sub">Waren & Aufträge</span></span>
+            </button>
+            <button class="site city-site" id="city-tiere" data-city="tiere" type="button" style="--x:19.06%;--w:14.37%;--y:70.00%;--h:22.78%" aria-label="Tierladen – Jedes Tier kaufen">
+              <span class="site__tag"><span class="site__title"><img src="assets/pixel/icon-city-tiere.png" alt="" width="20" height="20">Tierladen</span><span class="site__sub">Jedes Tier kaufen</span></span>
+            </button>
+            <button class="site city-site" id="city-dungeon" data-city="dungeon" type="button" style="--x:51.25%;--w:14.37%;--y:70.00%;--h:22.78%" aria-label="Dungeon-Luke – Bosse & besondere Items">
+              <span class="site__tag"><span class="site__title"><img src="assets/pixel/icon-city-dungeon.png" alt="" width="20" height="20">Dungeon-Luke</span><span class="site__sub">Bosse & besondere Items</span></span>
             </button>
           </div>
           <div class="travel" id="travel" hidden aria-live="polite">
@@ -240,7 +252,8 @@
         <li>Kollision: Haus, Scheune, Trog, Gehege &amp; Laternen blockieren dort, wo sie gerade stehen</li>
         <li>Ressourcen oben links: Stein, Holz und Erz (drüberfahren zeigt den aktuellen Ertrag pro Minute), daneben die Kiste mit den belegten Plätzen im Lager für Tier-Produkte („Lager voll“, sobald sie voll ist) und darunter die Edelsteine; das Hasensymbol daneben zeigt beim Drüberfahren, dass die Hasen gerade auf Cooldown sind</li>
         <li>Lager (Kisten auf dem Hof): anklicken zeigt die Tier-Produkte (Milch, Wolle, Fundstücke …); Stein, Holz und Erz werden an den Außenstellen separat gelagert (je bis 999.999, kein Ausbau)</li>
-        <li>Tiere sammeln beim Arbeiten ihr Produkt: Kuh Milch, Schwein Trüffel, Katze Fundstück, Hund Stock, Huhn Samen, Schaf Wolle, Alpaka Feinwolle, Pfau Feder, Pferd Mähnenhaar, Moosrind Moos, Tiger Goldhaar, Ziege Ziegenmilch – jetzt 1 pro Minute pro Tier; das Lager fasst 1440 Produkte (12 Stunden mit zwei arbeitenden Tieren, mit zehn Tieren ist es nach rund 2,5 Stunden voll)</li>
+        <li>Tiere sammeln beim Arbeiten ihr Produkt: Kuh Milch, Schwein Trüffel, Katze Fundstück, Hund Stock, Huhn Eier, Schaf Wolle, Alpaka Feinwolle, Pfau Feder, Pferd Mähnenhaar, Moosrind Moos, Tiger Goldhaar, Ziege Ziegenmilch – jetzt 1 pro Minute pro Tier; im Testzustand fasst das Lager 999.000 Plätze je Produkt</li>
+        <li><strong>Runde 39 – Langzeitspielwert:</strong> Spielerstufe mit XP, Arena-Kämpfe mit Freischaltung nach Stufe (nur Ruhm, kein Gold, keine Edelsteine), Ruhm-Umtausch im Rathaus, Gold am Marktstand (freier Verkauf + Kundenaufträge, Eier als Ersatzware für ein Fünftel), Tierladen mit festen Goldpreisen für alle 12 Tiere, Dungeon-Luke mit 4 Bossen und 6 starken Beute-Items, 10 besondere Items insgesamt (4 im Laden ab Stufe, 6 nur im Dungeon), 12 Skins und 6 Deko-Stücke nur für Edelsteine, Hasen lassen ab Stufe 10 Dungeonschlüssel fallen (spätestens nach 20 Edelstein-Abgaben), Wildpfad-Run für 200 Gold, Start ohne Tiere mit 999.000 von allem, Debug-Knöpfe für Stufe und Schlüssel</li>
         <li>Debug-Menü: „Tiere entfernen“ nimmt Tiere aus der Farm, „Zurückholen“ setzt sie wieder ein</li>
         <li>Eierladen: Seiten „Eier kaufen“ und „Brutkasten“ zum Rüberblättern; der Brutkasten wird einmalig gekauft und steht dann auf dem Hof</li>
         <li>Vögel: mehr Arten (Meise, Spatz, Zeisig, Krähe, Taube, Rotkehlchen), manchmal sitzen sie auf Haus- oder Scheunendach, weit hinten zieht ein schwarzer Schwarm in V-Form</li>
@@ -673,6 +686,8 @@
           <button class="debug-btn debug-btn--ghost" id="debug-read" type="button">Vögel rufen</button>
           <button class="debug-btn debug-btn--ghost" id="debug-city" type="button">Stadt öffnen</button>
           <button class="debug-btn debug-btn--ghost" id="debug-gem" type="button">+3 Edelsteine</button>
+          <button class="debug-btn debug-btn--ghost" id="debug-level" type="button">Stufe +1 (Test)</button>
+          <button class="debug-btn debug-btn--ghost" id="debug-key" type="button">+1 Dungeonschlüssel</button>
           <button class="debug-btn debug-btn--ghost" id="debug-restore" type="button">Alle Tiere zurückholen</button>
           <button class="debug-btn debug-btn--ghost" id="debug-layout" type="button">Layout-Werkstatt öffnen</button>
           <span class="debug-status" id="debug-status" role="status"></span>

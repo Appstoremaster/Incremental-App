@@ -316,10 +316,7 @@
     ],
     "roster": {
       "max": 10,
-      "penStart": [
-        "chicken",
-        "peacock"
-      ],
+      "penStart": [],
       "penShow": 2
     },
     "pen": {
@@ -437,11 +434,11 @@
         "icon": "icon-prod-stock.png"
       },
       {
-        "id": "samen",
+        "id": "ei",
         "animal": "chicken",
-        "name": "Samen",
-        "desc": "Körner und Samen, die das Huhn zusammengepickt hat.",
-        "icon": "icon-prod-samen.png"
+        "name": "Eier",
+        "desc": "Frische Eier, die das Huhn gelegt hat. Am Marktstand gelten sie als Ersatzware für fast jede Bestellung.",
+        "icon": "icon-prod-ei.png"
       },
       {
         "id": "wolle",
@@ -747,7 +744,7 @@
         {
           "id": "arena",
           "name": "Arena",
-          "sub": "Rangliste der Tiere",
+          "sub": "Kämpfe, Ruhm & Runs",
           "icon": "icon-city-arena.png",
           "x": 358,
           "y": 116,
@@ -757,7 +754,7 @@
         {
           "id": "shop",
           "name": "Laden",
-          "sub": "Skins & Deko",
+          "sub": "Skins, Deko & Besonderes",
           "icon": "icon-city-shop.png",
           "x": 500,
           "y": 132,
@@ -767,7 +764,7 @@
         {
           "id": "saddler",
           "name": "Ausstatter",
-          "sub": "50 Artikel für alle Tiere",
+          "sub": "44 Artikel für Gold",
           "icon": "icon-city-saddler.png",
           "x": 12,
           "y": 236,
@@ -777,12 +774,42 @@
         {
           "id": "eggs",
           "name": "Eierladen",
-          "sub": "Eier für Edelsteine",
+          "sub": "Eier für Gold",
           "icon": "icon-city-eggs.png",
           "x": 472,
           "y": 222,
           "w": 88,
           "h": 106
+        },
+        {
+          "id": "markt",
+          "name": "Marktstand",
+          "sub": "Waren & Aufträge",
+          "icon": "icon-city-markt.png",
+          "x": 226,
+          "y": 246,
+          "w": 86,
+          "h": 86
+        },
+        {
+          "id": "tiere",
+          "name": "Tierladen",
+          "sub": "Jedes Tier kaufen",
+          "icon": "icon-city-tiere.png",
+          "x": 122,
+          "y": 252,
+          "w": 92,
+          "h": 82
+        },
+        {
+          "id": "dungeon",
+          "name": "Dungeon-Luke",
+          "sub": "Bosse & besondere Items",
+          "icon": "icon-city-dungeon.png",
+          "x": 328,
+          "y": 252,
+          "w": 92,
+          "h": 82
         }
       ],
       "skins": [
@@ -811,6 +838,87 @@
           "desc": "Türkis schimmerndes Fell für das Pferd.",
           "price": 1,
           "tint": "#4fd6d0",
+          "alpha": 0.5
+        },
+        {
+          "id": "moosfell",
+          "animal": "cow",
+          "name": "Moosfell",
+          "desc": "Waldgrünes Fell für die Bergkuh.",
+          "price": 2,
+          "tint": "#7fb069",
+          "alpha": 0.45
+        },
+        {
+          "id": "schneehuhn",
+          "animal": "chicken",
+          "name": "Schneehuhn",
+          "desc": "Winterweißes Gefieder für das Huhn.",
+          "price": 2,
+          "tint": "#e8f4ff",
+          "alpha": 0.55
+        },
+        {
+          "id": "abendrot",
+          "animal": "sheep",
+          "name": "Abendrot",
+          "desc": "Warmes Rot für das Schaf.",
+          "price": 2,
+          "tint": "#ff9d7a",
+          "alpha": 0.45
+        },
+        {
+          "id": "gluecksschwein",
+          "animal": "pig",
+          "name": "Glücksschwein",
+          "desc": "Rosa Glitzerfell für das Schwein.",
+          "price": 2,
+          "tint": "#ffb6d9",
+          "alpha": 0.45
+        },
+        {
+          "id": "regenbogen",
+          "animal": "alpaca",
+          "name": "Regenbogen",
+          "desc": "Violett schimmernde Wolle für das Alpaka.",
+          "price": 3,
+          "tint": "#b28dff",
+          "alpha": 0.5
+        },
+        {
+          "id": "schneetiger",
+          "animal": "tiger",
+          "name": "Schneetiger",
+          "desc": "Eisblaues Fell für den Goldtiger.",
+          "price": 3,
+          "tint": "#bfe8ff",
+          "alpha": 0.5
+        },
+        {
+          "id": "goldpfau",
+          "animal": "peacock",
+          "name": "Goldpfau",
+          "desc": "Goldenes Gefieder für den Pfau.",
+          "price": 3,
+          "tint": "#ffd76a",
+          "alpha": 0.45
+        },
+        {
+          "id": "kupferziege",
+          "animal": "goat",
+          "name": "Kupferziege",
+          "desc": "Kupferfarbenes Fell für die Ziege.",
+          "price": 2,
+          "tint": "#e0a060",
+          "alpha": 0.45
+        },
+        {
+          "id": "nachtmoos",
+          "animal": "mosscow",
+          "name": "Nachtmoos",
+          "desc": "Dunkelblaues Fell für das Moosrind.",
+          "price": 3,
+          "tint": "#6a7fb8",
           "alpha": 0.5
         }
       ],

@@ -1632,6 +1632,31 @@ function makeCityIcons() {
     p.set(5, 5, C("#f4a7b8")); p.set(8, 4, C("#e97488")); p.set(6, 8, C("#d9526b")); p.set(9, 7, C("#f4a7b8")); p.set(5, 10, C("#e97488")); p.set(8, 11, C("#d9526b"));
     p.set(5, 3, C("#ffffff"));
   });
+  // Runde 39: Marktstand – gestreiftes Sonnendach über einem Tresen
+  out.markt = icon((p) => {
+    p.rect(2, 5, 10, 2, C("#d9573f")); p.rect(3, 4, 2, 2, C("#f4e3c2")); p.rect(7, 4, 2, 2, C("#f4e3c2")); p.rect(11, 4, 1, 2, C("#f4e3c2"));
+    p.rect(2, 7, 1, 6, C("#8a6240")); p.rect(11, 7, 1, 6, C("#8a6240"));
+    p.rect(3, 9, 8, 4, C("#b98552")); p.rect(3, 9, 8, 1, C("#e0b57a"));
+    p.set(5, 11, C("#ecc25c")); p.set(8, 11, C("#ecc25c"));
+  });
+  // Runde 39: Tierladen – Pfote
+  out.tiere = icon((p) => {
+    p.ellipse(7, 9.5, 4.2, 3.4, C("#d9a56a"));
+    p.ellipse(3, 5.5, 1.6, 1.9, C("#f0c890")); p.ellipse(6, 3.8, 1.6, 1.9, C("#f0c890")); p.ellipse(9, 3.8, 1.6, 1.9, C("#f0c890")); p.ellipse(12, 5.5, 1.6, 1.9, C("#f0c890"));
+    p.set(7, 9, C("#8a5a38"));
+  });
+  // Runde 39: Dungeon-Luke – dunkle Falltür mit Eisenring
+  out.dungeon = icon((p) => {
+    p.rect(2, 4, 10, 8, C("#4a3a2e")); p.rect(3, 5, 8, 6, C("#2a1e17"));
+    p.rect(2, 4, 10, 1, C("#7a5a40")); p.rect(2, 4, 1, 8, C("#6a4c36")); p.rect(11, 4, 1, 8, C("#6a4c36"));
+    p.rect(6, 7, 3, 2, C("#c9b592")); p.set(6, 7, C("#ffe9a8"));
+    p.set(5, 9, C("#8a2f2a")); p.set(8, 9, C("#8a2f2a"));
+  });
+  // Runde 39: Goldmünze
+  out.gold = icon((p) => {
+    p.ellipse(7, 7, 5.2, 5.2, C("#e8b84a")); p.ellipse(7, 7, 3.8, 3.8, C("#ffe38a"));
+    p.ellipse(7, 7, 2.2, 2.2, C("#d99a32")); p.set(5, 4, C("#fff7cc")); p.set(6, 4, C("#fff7cc"));
+  });
   // red truck (for the "Zurück zum Hof" button at the city entrance)
   out.truck = icon((p) => {
     p.rect(1, 6, 8, 4, C("#c2483d")); p.rect(1, 6, 8, 1, C("#e07868"));
@@ -1720,6 +1745,83 @@ function buildBirdSheet() {
   return sheet;
 }
 
+// Runde 39: Gegner-Gesichter für Arena und Dungeon (18×18 Pixel)
+function makeFoeIcons() {
+  const out = {};
+  const icon = (draw) => {
+    const p = new Px(18, 18);
+    draw(p);
+    p.outline(C("#2a1e15"));
+    return p;
+  };
+  const r = (p, x, y, w, h, c) => p.rect(x, y, w, h, C(c));
+  const e = (p, x, y, rx, ry, c) => p.ellipse(x, y, rx, ry, C(c));
+  // Streunender Hahn
+  out.hahn = icon((p) => {
+    e(p, 9, 10, 6, 4.6, "#f4eedf"); e(p, 12, 6, 3, 3, "#f4eedf");
+    r(p, 4, 3, 2, 3, "#d4523e"); r(p, 7, 2, 2, 3, "#d4523e"); r(p, 10, 3, 2, 2, "#a93a2c");
+    r(p, 14, 6, 3, 2, "#e8ad4a"); r(p, 10, 5, 1, 1, "#2c2219"); r(p, 5, 6, 3, 2, "#d9ceb6");
+    r(p, 13, 11, 1, 3, "#c58a34"); r(p, 9, 11, 1, 3, "#c58a34");
+  });
+  // Kieselkrabbe
+  out.krabbe = icon((p) => {
+    e(p, 9, 10, 5.4, 4, "#c9573f"); e(p, 9, 9, 3.4, 2.2, "#e8846a");
+    e(p, 3, 7, 2.4, 2, "#d96a50"); e(p, 15, 7, 2.4, 2, "#d96a50");
+    r(p, 9, 5, 1, 2, "#2a1e15"); r(p, 4, 8, 1, 1, "#2a1e15"); r(p, 13, 8, 1, 1, "#2a1e15");
+    for (const x of [5, 8, 11]) r(p, x, 13, 1, 2, "#8a3a2a");
+  });
+  // Nebelkrähe
+  out.kraehe = icon((p) => {
+    e(p, 9, 9, 5.4, 4.2, "#3b4654"); e(p, 12, 6, 2.8, 2.8, "#4b5868");
+    r(p, 3, 9, 4, 2, "#232b35"); e(p, 9, 9, 3, 2.2, "#5a6a7c");
+    r(p, 14, 6, 3, 2, "#e8ad4a"); r(p, 12, 5, 1, 1, "#f4e3c2"); r(p, 8, 13, 1, 2, "#e8ad4a"); r(p, 11, 13, 1, 2, "#e8ad4a");
+  });
+  // Dornenwächter
+  out.waechter = icon((p) => {
+    e(p, 9, 10, 5.4, 4.6, "#4f7a4a"); e(p, 9, 9, 3.4, 2.8, "#6f9d5e");
+    r(p, 4, 4, 2, 4, "#3a5c38"); r(p, 9, 3, 2, 4, "#3a5c38"); r(p, 13, 6, 2, 3, "#3a5c38");
+    r(p, 6, 9, 1, 1, "#f0c95f"); r(p, 11, 9, 1, 1, "#f0c95f"); r(p, 8, 11, 2, 1, "#2a1e15");
+  });
+  // Frostriese
+  out.riese = icon((p) => {
+    e(p, 9, 8, 4.2, 4.2, "#8fc4e6"); e(p, 9, 13, 5.4, 3, "#5a9bc9");
+    r(p, 6, 7, 1, 2, "#1f3a55"); r(p, 11, 7, 1, 2, "#1f3a55");
+    r(p, 5, 2, 2, 3, "#e6f3fa"); r(p, 11, 2, 2, 3, "#e6f3fa"); r(p, 7, 10, 4, 1, "#2c4f6b");
+  });
+  // Schatten-Champion
+  out.champion = icon((p) => {
+    e(p, 9, 9, 5.4, 5.4, "#5b4a7a"); e(p, 9, 8, 3.4, 3.2, "#2a2138");
+    r(p, 4, 3, 2, 4, "#3f3358"); r(p, 12, 3, 2, 4, "#3f3358");
+    r(p, 6, 8, 2, 1, "#ffd76a"); r(p, 10, 8, 2, 1, "#ffd76a"); r(p, 8, 11, 2, 2, "#8a2f4a");
+  });
+  // Blutiger Rottweiler
+  out.rottweiler = icon((p) => {
+    e(p, 9, 10, 5.4, 4.6, "#7a4a2c"); e(p, 9, 11, 3.6, 2.8, "#a8673e");
+    r(p, 3, 5, 2, 4, "#3a2a1c"); r(p, 13, 5, 2, 4, "#3a2a1c");
+    r(p, 6, 8, 2, 2, "#1c120c"); r(p, 10, 8, 2, 2, "#1c120c");
+    r(p, 7, 12, 4, 2, "#2a1e15"); r(p, 5, 14, 8, 2, "#c2483d"); r(p, 8, 13, 2, 1, "#e8e0d0");
+  });
+  // Sumpfwyvern
+  out.wyvern = icon((p) => {
+    e(p, 9, 9, 5.4, 4.2, "#4f7a4a"); e(p, 11, 6, 3.2, 2.8, "#6f9d5e");
+    r(p, 4, 4, 4, 2, "#3a5c38"); r(p, 3, 6, 2, 2, "#3a5c38");
+    r(p, 12, 5, 1, 1, "#ffd76a"); r(p, 14, 8, 2, 1, "#e8e0d0"); r(p, 7, 12, 5, 1, "#2a1e15"); r(p, 8, 13, 1, 2, "#e8e0d0");
+  });
+  // Knochenmagier
+  out.knochenmagier = icon((p) => {
+    e(p, 9, 9, 5.2, 6, "#6a4a8a"); e(p, 9, 9, 3.6, 3.8, "#f0ead8");
+    r(p, 6, 8, 2, 2, "#2a1e15"); r(p, 10, 8, 2, 2, "#2a1e15"); r(p, 8, 11, 2, 1, "#2a1e15");
+    r(p, 5, 13, 8, 2, "#c9b592"); r(p, 14, 3, 2, 1, "#a96fd0"); r(p, 13, 2, 1, 1, "#e8d4ff");
+  });
+  // Schattenfürst
+  out.schattenfuerst = icon((p) => {
+    e(p, 9, 10, 5.6, 5, "#2a2138"); e(p, 9, 9, 3.4, 3.2, "#3f3358");
+    r(p, 3, 2, 2, 5, "#4a3a5e"); r(p, 13, 2, 2, 5, "#4a3a5e"); r(p, 4, 1, 1, 2, "#8a2f4a"); r(p, 13, 1, 1, 2, "#8a2f4a");
+    r(p, 6, 8, 2, 1, "#ff5a4a"); r(p, 10, 8, 2, 1, "#ff5a4a"); r(p, 8, 11, 2, 2, "#d4a0e8");
+  });
+  return out;
+}
+
 export {
   makeSign,
   stampIcon,
@@ -1729,6 +1831,7 @@ export {
   makeCityBackground,
   makeTruck,
   makeCityIcons,
+  makeFoeIcons,
   buildBirdSheet,
   makeCityHenSheet,
 };

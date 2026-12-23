@@ -1,5 +1,7 @@
 (() => {
   "use strict";
+  // Runde 39: Langzeitspielwert-Regeln (Stufe, Gold, Arena, Dungeon, Markt) aus pixel-progression.js
+  const P = window.MoosProgression;
 
   const SW = 640, SH = 360;
   // pixels per scene pixel; fitStage() picks the best integer value for the current screen
@@ -87,6 +89,13 @@
     erz: document.getElementById("res-erz"),
   };
   const hudGemsEl = document.getElementById("hud-gems");
+  // Runde 39: Gold und Spielerstufe oben links
+  const hudGoldEl = document.getElementById("hud-gold");
+  const resGoldEl = document.getElementById("res-gold");
+  const hudLevelEl = document.getElementById("hud-level");
+  const resLevelEl = document.getElementById("res-level");
+  const debugLevelBtn = document.getElementById("debug-level");
+  const debugKeyBtn = document.getElementById("debug-key");
   const hudHaresEl = document.getElementById("hud-hares");
   const gemEls = Array.from(document.querySelectorAll("#ranch-hud .hud__gem"));
   const debugHaresBtn = document.getElementById("debug-hares");
@@ -299,11 +308,27 @@
   let hareInfo = null;
   let gemsCollected = 0;
   // Runde 11: Stadt Moosstadt, Truck-Fahrt, Beutel & Vögel
-  const GEMS_START = 1000; // Runde 23: Startguthaben, damit sich Items kaufen lassen
+  const GEMS_START = 999000; // Runde 39: Testzustand – 999.000 von allem, Edelsteine nur für Skins und Deko
   let gemsWallet = GEMS_START; // ausgebare Edelsteine: jeder gefundene Hasen-Edelstein bringt +3
   let gemFlies = []; // Runde 18: Edelsteine, die gerade aufploppen oder zur Leiste fliegen
   let hareDelivered = 0; // wie viele Hasen-Edelsteine im aktuellen Besuch schon angekommen sind
   const owned = { skins: [], gear: [], decos: [], eggs: [] };
+  // Runde 39: Fortschritt (gespeichert unter PROGRESS_STORE_KEY)
+  const PROGRESS_STORE_KEY = "mooswinkel-preview-progress-v1";
+  let gold = P.DEFAULT_GOLD;
+  let xp = 0;
+  let dungeonKeys = 0;
+  let keyPity = 0; // Edelstein-Abgaben seit dem letzten Dungeonschlüssel
+  let hareKeysFound = 0;
+  let arenaWins = {};
+  let dungeonWins = {};
+  let orders = [0, 1, 2];
+  let orderNext = 3;
+  let ordersDone = 0;
+  const ownedAnimals = new Set();
+  let progressLoaded = false;
+  let arenaReport = null;
+  let dungeonReport = null;
   // Runde 16: Ausrüstung (Sattel/Geschirr/Schuhe), bewegliche Gebäude, Gras, Deko
   // Runde 37: animalId -> [{ id, x, y }, ...] – höchstens vier frei platzierte Artikel
   const gearEquipped = {};
@@ -2182,7 +2207,9 @@
     return Math.max(0, RAW_DAILY_LIMIT - (rawDaily[key] || 0));
   }
   function storageCapacity() {
-    return (storageDef && storageDef.capacity) || 1440;
+    // Runde 39: Testzustand lagert 999.000 Stück von jedem der 12 Produkte.
+    const base = (storageDef && storageDef.capacity) || 1440;
+    return Math.max(base, P.TEST_STOCK * Math.max(1, prodDefs.length) + base);
   }
   // Runde 31: Ins Lager zählen nur Tier-Produkte; Stein, Holz und Erz liegen separat.
   function storageTotal() {
@@ -2211,7 +2238,7 @@
       const itemEl = hudRawEls[key], valueEl = resRawEls[key];
       if (!itemEl || !valueEl) continue;
       const count = resources[key] || 0;
-      valueEl.textContent = String(count);
+      valueEl.textContent = P.fmt(count);
       const workers = (assignments[st.id] || []).length;
       const rate = rawRatePerMinute(st);
       let note;
@@ -2220,20 +2247,21 @@
       else if (!workers) note = "kein Tier eingeteilt";
       else note = workers + " von " + ((manifest && manifest.work && manifest.work.maxPerStation) || 2) + " Tieren eingeteilt";
       const rateTxt = "aktuell +" + rate + " pro Minute";
-      itemEl.title = rawNames[key] + ": " + count + " · " + rateTxt + " (" + note + ") · heute " + (rawDaily[key] || 0) + "/" + RAW_DAILY_LIMIT;
-      itemEl.setAttribute("aria-label", rawNames[key] + ": " + count + " · " + rateTxt + " (" + note + ")");
+      itemEl.title = rawNames[key] + ": " + P.fmt(count) + " · " + rateTxt + " (" + note + ") · heute " + (rawDaily[key] || 0) + "/" + RAW_DAILY_LIMIT;
+      itemEl.setAttribute("aria-label", rawNames[key] + ": " + P.fmt(count) + " · " + rateTxt + " (" + note + ")");
     }
     const cap = storageCapacity();
     const used = storageTotal();
     const free = Math.max(0, cap - used);
     const full = free <= 0;
     // Runde 33: Die Kiste zeigt belegte Plätze („0 von 1440“) und bei vollem Lager zusätzlich „Lager voll“.
-    if (resLagerEl) resLagerEl.textContent = used + " von " + cap + (full ? " · Lager voll" : "");
+    if (resLagerEl) resLagerEl.textContent = P.fmt(used) + " von " + P.fmt(cap) + (full ? " · Lager voll" : "");
     if (hudStorageEl) {
       hudStorageEl.classList.toggle("is-full", full);
-      hudStorageEl.title = "Lager (Tier-Produkte): " + used + " von " + cap + " belegt – " + (full ? "Lager voll" : free + " frei");
-      hudStorageEl.setAttribute("aria-label", "Kiste (Lager für Tier-Produkte): " + used + " von " + cap + (full ? ", Lager voll" : ", " + free + " frei"));
+      hudStorageEl.title = "Lager (Tier-Produkte): " + P.fmt(used) + " von " + P.fmt(cap) + " belegt – " + (full ? "Lager voll" : P.fmt(free) + " frei");
+      hudStorageEl.setAttribute("aria-label", "Kiste (Lager für Tier-Produkte): " + P.fmt(used) + " von " + P.fmt(cap) + (full ? ", Lager voll" : ", " + P.fmt(free) + " frei"));
     }
+    updateProgressHud();
   }
 
   function updateSiteTags() {
@@ -2598,12 +2626,118 @@
      Runde 11: Stadt Moosstadt, Truck-Fahrt, Beutel & Vögel
      ============================================================ */
 
+  function updateProgressHud() {
+    if (!P) return;
+    const pr = P.xpProgress(xp);
+    if (resGoldEl) resGoldEl.textContent = P.fmt(gold);
+    if (resLevelEl) resLevelEl.textContent = "Stufe " + pr.level;
+    if (hudGoldEl) {
+      const gt = "Gold: " + P.fmt(gold) + " · Stufe " + pr.level + " · " + pr.into + "/" + pr.need + " XP bis Stufe " + (pr.level + 1) + (dungeonKeys ? " · Dungeonschlüssel: " + dungeonKeys : "");
+      hudGoldEl.title = gt;
+      hudGoldEl.setAttribute("aria-label", "Gold: " + P.fmt(gold));
+    }
+    if (hudLevelEl) {
+      const lt = "Spielerstufe " + pr.level + " – " + pr.into + " von " + pr.need + " XP bis Stufe " + (pr.level + 1);
+      hudLevelEl.title = lt;
+      hudLevelEl.setAttribute("aria-label", lt);
+    }
+  }
+
+  function progressSnapshot() {
+    return {
+      v: 1, gold, gems: gemsWallet, xp, keys: dungeonKeys, keyPity, hareKeysFound,
+      arenaWins: Object.assign({}, arenaWins), dungeonWins: Object.assign({}, dungeonWins),
+      orders: orders.slice(), orderNext, ordersDone, ownedAnimals: [...ownedAnimals], penIds: penIds.slice(),
+      owned: { skins: owned.skins.slice(), gear: owned.gear.slice(), decos: owned.decos.slice(), eggs: owned.eggs.slice() },
+      incubatorOwned: !!incubator.owned,
+    };
+  }
+  function saveProgress() {
+    if (!progressLoaded) return;
+    try { localStorage.setItem(PROGRESS_STORE_KEY, JSON.stringify(progressSnapshot())); } catch (err) { /* Speichern ist optional */ }
+  }
+  function applyTestGoods() {
+    for (const k of RAW_KEYS) resources[k] = P.TEST_STOCK;
+    for (const pr of prodDefs) resources[pr.id] = P.TEST_STOCK;
+    rawDaily.stein = 0; rawDaily.holz = 0; rawDaily.erz = 0;
+  }
+  function loadProgress() {
+    let data = null;
+    try {
+      const raw = localStorage.getItem(PROGRESS_STORE_KEY);
+      if (raw) data = JSON.parse(raw);
+    } catch (err) { data = null; }
+    const num = (v, d) => (Number.isFinite(Number(v)) ? Math.max(0, Math.floor(Number(v))) : d);
+    const ids = new Set(manifest.animals.map((m) => m.id));
+    const strList = (a) => (Array.isArray(a) ? a.filter((x) => typeof x === "string") : []);
+    if (data && typeof data === "object") {
+      gold = num(data.gold, P.DEFAULT_GOLD);
+      gemsWallet = num(data.gems, P.DEFAULT_GEMS);
+      xp = num(data.xp, 0);
+      dungeonKeys = num(data.keys, 0);
+      keyPity = Math.min(P.HARE_KEY_PITY - 1, num(data.keyPity, 0));
+      hareKeysFound = num(data.hareKeysFound, 0);
+      arenaWins = data.arenaWins && typeof data.arenaWins === "object" ? Object.assign({}, data.arenaWins) : {};
+      dungeonWins = data.dungeonWins && typeof data.dungeonWins === "object" ? Object.assign({}, data.dungeonWins) : {};
+      orders = Array.isArray(data.orders) && data.orders.length === 3 ? data.orders.map((n) => Math.max(0, Math.floor(Number(n) || 0))) : [0, 1, 2];
+      orderNext = Math.max(3, num(data.orderNext, 3), ...orders.map((n) => n + 1));
+      ordersDone = num(data.ordersDone, 0);
+      ownedAnimals.clear();
+      for (const id of strList(data.ownedAnimals)) if (ids.has(id)) ownedAnimals.add(id);
+      const o = data.owned && typeof data.owned === "object" ? data.owned : {};
+      const setOwned = (key, valid) => { owned[key].length = 0; for (const id of strList(o[key])) if (!valid || valid(id)) owned[key].push(id); };
+      const gearIds = new Set(cityCatalogue().gear.map((g) => g.id));
+      const skinIds = new Set(cityCatalogue().skins.map((s) => s.id));
+      const decoIds = new Set(cityCatalogue().decos.map((d) => d.id));
+      const eggIds = new Set(cityCatalogue().eggs.map((e) => e.id));
+      setOwned("skins", (id) => skinIds.has(id));
+      setOwned("gear", (id) => gearIds.has(id) || DUNGEON_ONLY_GEAR_SET.has(id));
+      setOwned("decos", (id) => decoIds.has(id));
+      setOwned("eggs", (id) => eggIds.has(id));
+      incubator.owned = !!data.incubatorOwned;
+      if (Array.isArray(data.penIds)) penIds = data.penIds.filter((id) => ownedAnimals.has(id) && ids.has(id));
+    } else {
+      // Testzustand: keine Starttiere, 999.000 von allem, alle Preise werden bezahlt.
+      gold = P.DEFAULT_GOLD;
+      gemsWallet = P.DEFAULT_GEMS;
+      xp = 0; dungeonKeys = 0; keyPity = 0; hareKeysFound = 0;
+      arenaWins = {}; dungeonWins = {}; orders = [0, 1, 2]; orderNext = 3; ordersDone = 0;
+      ownedAnimals.clear(); owned.skins.length = 0; owned.gear.length = 0; owned.decos.length = 0; owned.eggs.length = 0;
+      penIds = [];
+    }
+    applyTestGoods();
+    progressLoaded = true;
+  }
+  function spawnOwnedAnimals() {
+    for (const m of manifest.animals) {
+      if (!ownedAnimals.has(m.id) || removedIds.has(m.id) || animalById(m.id)) continue;
+      const a = spawnAnimal(m);
+      if (inPen(m.id)) {
+        const s = penSpot(a);
+        const mid = (s.lo + s.hi) / 2;
+        a.x = mid + (Math.random() - 0.5) * (s.hi - s.lo) * 0.6;
+        a.penTX = a.x;
+      }
+    }
+  }
+  function grantXp(amount) {
+    const res = P.addXp(xp, amount);
+    xp = res.xp;
+    updateProgressHud();
+    return res;
+  }
+  function levelNote(res) {
+    return res && res.levelsGained > 0 ? " Stufenaufstieg: Stufe " + res.levelAfter + "!" : "";
+  }
+  const DUNGEON_ONLY_GEAR_SET = new Set(P.DUNGEON_ONLY_GEAR);
+
   function updatePurse(pulse) {
     if (resGemsEl) resGemsEl.textContent = String(gemsWallet);
+    updateProgressHud();
     if (gemsWallet === 1) {
       if (resGemsEl && resGemsEl.parentElement) resGemsEl.parentElement.setAttribute("aria-label", "Edelsteine: 1");
     } else if (resGemsEl && resGemsEl.parentElement) resGemsEl.parentElement.setAttribute("aria-label", "Edelsteine: " + gemsWallet);
-    if (cityPurse && cityOpen) cityPurse.textContent = "Edelsteine: " + gemsWallet;
+    if (cityPurse && cityOpen) cityPurse.textContent = purseText();
     if (hudGemsEl) {
       const kinds = gemDefs().length || 6;
       hudGemsEl.title = "Edelsteine: " + gemsWallet + " · Sorten in der Sammlung: " + Math.min(gemsCollected, kinds) + " von " + kinds;
@@ -2902,7 +3036,8 @@
   }
 
   function purseText() {
-    return "Edelsteine: " + gemsWallet;
+    const pr = P.xpProgress(xp);
+    return "Stufe " + pr.level + " · " + P.fmt(gold) + " Gold · " + P.fmt(gemsWallet) + " Edelsteine" + (dungeonKeys ? " · " + dungeonKeys + " Dungeonschlüssel" : "");
   }
 
   function setCityNote(text) {
@@ -2962,7 +3097,26 @@
 
   function renderTownhall() {
     ensureRawDay();
-    if (cityHint) cityHint.textContent = "Dein ganzer Fortschritt auf einen Blick.";
+    if (cityHint) cityHint.textContent = "Dein ganzer Fortschritt auf einen Blick. Ruhm kannst du hier im Rathaus in Gold eintauschen – nicht in der Arena.";
+    const pr = P.xpProgress(xp);
+    cityFacts(cityBody, "Spielerfortschritt", [
+      ["Stufe", pr.level + " · " + pr.into + "/" + pr.need + " XP bis Stufe " + (pr.level + 1)],
+      ["Gold", P.fmt(gold)],
+      ["Edelsteine (nur für Skins & Deko)", P.fmt(gemsWallet)],
+      ["Dungeonschlüssel", dungeonKeys + (pr.level < P.HARE_KEY_LEVEL ? " · Hasen-Schlüssel ab Stufe " + P.HARE_KEY_LEVEL : " · nächster Schlüssel spätestens nach " + (P.HARE_KEY_PITY - keyPity) + " Edelstein-Abgaben")],
+      ["Markt-Aufträge erfüllt", ordersDone],
+      ["Arena-Erstsiege", Object.keys(arenaWins).filter((k) => arenaWins[k] > 0).length + " von " + P.ARENA_TIERS.length],
+      ["Dungeon-Bosse besiegt", Object.keys(dungeonWins).filter((k) => dungeonWins[k] > 0).length + " von " + P.DUNGEON_BOSSES.length + " (" + dungeonKeys + " Schlüssel übrig)"],
+    ]);
+    const ex = P.RENOWN_EXCHANGE;
+    const exWrap = el("div", "lt-exchange");
+    exWrap.append(el("p", "lt-desc", "Ruhm-Umtausch (nur Rathaus): " + ex.renown + " Ruhm → " + P.fmt(ex.gold) + " Gold. Du hast " + runRecord.renown + " Ruhm."));
+    const exBtn = el("button", "city-buy lt-renown-btn", ex.renown + " Ruhm → " + P.fmt(ex.gold) + " Gold");
+    exBtn.type = "button";
+    exBtn.disabled = runRecord.renown < ex.renown;
+    exBtn.addEventListener("click", () => exchangeRenownGold(1));
+    exWrap.append(exBtn);
+    cityBody.append(exWrap);
     const cat = cityCatalogue();
     const total = manifest.animals.length;
     const working = workStations.reduce((s, st) => s + ((assignments[st.id] || []).length), 0);
@@ -3027,7 +3181,8 @@
   }
 
   function renderArena() {
-    if (cityHint) cityHint.textContent = "Rangliste der Tiere und Wildpfad-Run: Wähle ein Tier, zahle 6 Edelsteine Eintritt und erkunde vier Gebiete in höchstens 4 Minuten.";
+    if (cityHint) cityHint.textContent = "Arena-Kämpfe geben Ruhm und Erfahrung und werden über deine Spielerstufe freigeschaltet. Der Wildpfad-Run kostet Gold und bringt Gold, Ruhm und XP. Bezahlt wird nicht mit Edelsteinen.";
+    renderArenaPanel(cityBody);
     renderRunHub(cityBody);
     cityBody.append(el("h3", "city-sec", "Rangliste der Tiere"));
     const rows = manifest.animals
@@ -3056,10 +3211,21 @@
   }
 
   const CITY_SHOP_TEXT = {
-    shop: "Skins für deine Tiere und Deko für den Hof – bezahlt wird mit Edelsteinen.",
-    saddler: "Regenschirm, Hüte, Umhänge, Rose, Brillen, Telefon und viele weitere Artikel für alle Tiere. Jeder Artikel verändert die Werte und lässt sich im Tier-Fenster frei auf dem Tier platzieren – bezahlt wird mit Edelsteinen.",
-    eggs: "Eier für deinen Korb und den Brutkasten – bezahlt wird mit Edelsteinen.",
+    shop: "Skins für deine Tiere und Deko für den Hof – bezahlt wird mit Edelsteinen. Edelsteine gibt es nur bei den Hasen.",
+    saddler: "Ausrüstung für alle Tiere – bezahlt wird mit Gold. Sechs der stärksten Artikel gibt es nur im Dungeon; vier weitere besondere Items findest du im Laden unter „Besondere“.",
+    eggs: "Eier für deinen Korb und den Brutkasten – bezahlt wird mit Gold.",
   };
+
+  function priceTag(currency, amount) {
+    const price = el("span", "city-item__price");
+    const im = document.createElement("img");
+    im.src = BASE + (currency === "gold" ? "icon-gold.png" : "icon-gem-rubin.png");
+    im.alt = "";
+    im.width = 16;
+    im.height = 16;
+    price.append(im, el("b", null, P.fmt(amount)), el("span", null, currency === "gold" ? "Gold" : amount === 1 ? "Edelstein" : "Edelsteine"));
+    return price;
+  }
 
   const GEAR_STAT_WORD = { attack: "Angriff", defense: "Verteidigung", health: "Leben", speed: "Tempo", stamina: "Ausdauer" };
 
@@ -3068,9 +3234,10 @@
     for (const item of items) {
       const isOwned = owned.gear.includes(item.id);
       const li = el("li", "city-item city-item--gear" + (isOwned ? " is-owned" : ""));
+      const priceGold = P.gearGoldPrice(item);
       li.dataset.item = item.id;
       li.dataset.kind = "gear";
-      li.dataset.price = String(item.price);
+      li.dataset.price = String(priceGold);
       const art = el("div", "city-item__art city-item__art--gear");
       const im = document.createElement("img");
       im.className = "gear-icon gear-icon--big";
@@ -3090,21 +3257,15 @@
         fxEl.append(el("b", "gear-fx__t " + (v > 0 ? "gear-fx__plus" : "gear-fx__minus"), (v > 0 ? "+" : "−") + Math.abs(v) + " " + (GEAR_STAT_WORD[def.key] || def.label)));
       }
       text.append(fxEl);
-      const price = el("span", "city-item__price");
-      const gem = document.createElement("img");
-      gem.src = BASE + "icon-gem-rubin.png";
-      gem.alt = "";
-      gem.width = 16;
-      gem.height = 16;
-      price.append(gem, el("b", null, String(item.price)), el("span", null, item.price === 1 ? "Edelstein" : "Edelsteine"));
+      const price = priceTag("gold", priceGold);
       const btn = el("button", "city-buy");
       btn.type = "button";
       if (isOwned) {
         btn.textContent = "Im Besitz ✓";
         btn.disabled = true;
         btn.classList.add("city-buy--owned");
-      } else if (gemsWallet < item.price) {
-        btn.textContent = "Zu wenig Edelsteine";
+      } else if (gold < priceGold) {
+        btn.textContent = "Zu wenig Gold";
         btn.disabled = true;
       } else {
         btn.textContent = "Kaufen";
@@ -3115,24 +3276,27 @@
       ul.append(li);
     }
     cityBody.append(ul);
-    cityBody.append(el("p", "city-note", "Gekaufte Artikel liegen in deiner Ausrüstungs-Kiste. Im Tier-Fenster ziehst du sie auf das Tier und bestimmst so den Platz – höchstens vier Artikel pro Tier."));
+    cityBody.append(el("p", "city-note", "Gekaufte Artikel liegen in deiner Ausrüstungs-Kiste. Im Tier-Fenster ziehst du sie auf das Tier und bestimmst so den Platz – höchstens vier Artikel pro Tier. Gold verdienst du am Marktstand mit Tier-Produkten und Aufträgen."));
   }
 
   function renderShop(kind, place) {
     if (cityHint) cityHint.textContent = CITY_SHOP_TEXT[place] || "";
     const cat = cityCatalogue();
     if (kind === "gear") {
-      renderGearShop(cat.gear || []);
+      renderGearShop((cat.gear || []).filter((g) => !DUNGEON_ONLY_GEAR_SET.has(g.id)));
       return;
     }
     const items = cat[kind] || [];
     const ul = el("ul", "city-items");
     for (const item of items) {
       const isOwned = owned[kind].includes(item.id);
+      const priceAmount = kind === "eggs" ? P.eggGoldPrice(item) : item.price;
+      const currency = kind === "eggs" ? "gold" : "gems";
+      const wallet = currency === "gold" ? gold : gemsWallet;
       const li = el("li", "city-item" + (isOwned ? " is-owned" : ""));
       li.dataset.item = item.id;
       li.dataset.kind = kind;
-      li.dataset.price = String(item.price);
+      li.dataset.price = String(priceAmount);
       const art = el("div", "city-item__art");
       if (kind === "eggs") {
         const im = document.createElement("img");
@@ -3151,21 +3315,15 @@
       text.append(el("span", "city-item__name", item.name), el("span", "city-item__desc", item.desc));
       const meta = item.animal ? metaOf(item.animal) : null;
       text.append(el("span", "city-item__for", kind === "eggs" ? "Für deinen Eierkorb" : meta ? meta.role : ""));
-      const price = el("span", "city-item__price");
-      const gem = document.createElement("img");
-      gem.src = BASE + "icon-gem-rubin.png";
-      gem.alt = "";
-      gem.width = 16;
-      gem.height = 16;
-      price.append(gem, el("b", null, String(item.price)), el("span", null, item.price === 1 ? "Edelstein" : "Edelsteine"));
+      const price = priceTag(currency, priceAmount);
       const btn = el("button", "city-buy");
       btn.type = "button";
       if (isOwned) {
         btn.textContent = kind === "eggs" ? "Im Korb ✓" : "Angelegt ✓";
         btn.disabled = true;
         btn.classList.add("city-buy--owned");
-      } else if (gemsWallet < item.price) {
-        btn.textContent = "Zu wenig Edelsteine";
+      } else if (wallet < priceAmount) {
+        btn.textContent = currency === "gold" ? "Zu wenig Gold" : "Zu wenig Edelsteine";
         btn.disabled = true;
       } else {
         btn.textContent = "Kaufen";
@@ -3243,7 +3401,7 @@
 
   // Runde 21: Seiten zum Rüberblättern im Laden
   const CITY_PAGES = {
-    shop: [{ id: "skins", label: "Skins" }, { id: "deco", label: "Deko" }],
+    shop: [{ id: "skins", label: "Skins" }, { id: "deco", label: "Deko" }, { id: "special", label: "Besondere" }],
     eggs: [{ id: "eggs", label: "Eier kaufen" }, { id: "breeder", label: "Brutkasten" }],
   };
   function cityPagesFor(place) {
@@ -3284,12 +3442,13 @@
   function buyIncubator() {
     if (!cityOpen || cityPlace !== "eggs" || cityPage !== 1) return { ok: false, reason: "place" };
     if (incubator.owned) return { ok: false, reason: "owned" };
-    if (gemsWallet < incubator.price) {
-      setCityNote("Zu wenig Edelsteine – sammle erst mehr bei den Hasen.");
+    if (gold < incubator.price) {
+      setCityNote("Zu wenig Gold – verdiene erst Gold am Marktstand.");
       return { ok: false, reason: "poor" };
     }
-    gemsWallet -= incubator.price;
+    gold -= incubator.price;
     incubator.owned = true;
+    saveProgress();
     syncIncubatorProps();
     for (const a of animals) {
       const I = layout.incubator;
@@ -3320,15 +3479,9 @@
       text.append(el("b", "breeder-intro__name", "Brutkasten"), el("span", "city-item__desc", "Ein Holzkasten mit Glasfenster und warmem Lämpchen. Einmal gekauft, steht er auf dem Hof und brütet gekaufte Eier nacheinander aus. Du siehst direkt am Kasten, welches Ei gerade dran ist."));
       const buy = el("button", "city-buy breeder-buy");
       buy.type = "button";
-      if (gemsWallet < price) { buy.textContent = "Zu wenig Edelsteine"; buy.disabled = true; }
+      if (gold < price) { buy.textContent = "Zu wenig Gold"; buy.disabled = true; }
       else { buy.textContent = "Brutkasten kaufen"; buy.dataset.buyIncubator = "1"; buy.addEventListener("click", () => buyIncubator()); }
-      const pr = el("span", "city-item__price");
-      const gem = document.createElement("img");
-      gem.src = BASE + "icon-gem-rubin.png";
-      gem.alt = "";
-      gem.width = 16;
-      gem.height = 16;
-      pr.append(gem, el("b", null, String(price)), el("span", null, price === 1 ? "Edelstein" : "Edelsteine"));
+      const pr = priceTag("gold", price);
       card.append(art, text, pr, buy);
       cityBody.append(card);
       return;
@@ -3403,6 +3556,454 @@
     if (st) st.textContent = "Brütet · noch " + Math.max(0, Math.ceil(incubator.hatchSec - (incubator.progress[id] || 0))) + " s";
   }
 
+  /* ---------- Runde 39: Langzeitspielwert – Arena, Dungeon, Markt, Tierladen, besondere Items ---------- */
+  const ARENA_FOE_ART = { hofduell: "hahn", kiesgrube: "krabbe", nebelturnier: "kraehe", dornenring: "waechter", frostarena: "riese", meisterrunde: "champion" };
+  function foeArtEl(id, boss) {
+    const box = el("div", "lt-foe" + (boss ? " lt-foe--boss" : ""));
+    const im = document.createElement("img");
+    im.src = BASE + "icon-foe-" + id + ".png";
+    im.alt = "";
+    im.width = 40;
+    im.height = 40;
+    im.draggable = false;
+    box.append(im);
+    return box;
+  }
+  function gearNameOf(id) {
+    const g = cityCatalogue().gear.find((x) => x.id === id);
+    return g ? g.name : id;
+  }
+  function petPowerNow(id) {
+    if (!id) return 0;
+    return P.combatPower(statsOf(id), P.xpProgress(xp).level);
+  }
+  function arenaPetLine() {
+    const pick = runEnsurePick();
+    if (!pick) return "Kein Tier – kaufe zuerst eines im Tierladen.";
+    return "Kämpft für dich: " + nameOf(pick) + " · Kraft " + petPowerNow(pick) + " (mit Ausrüstung und Stufe)";
+  }
+
+  function fightArena(tierId, roll) {
+    if (!P) return { ok: false, reason: "rules" };
+    const tier = P.ARENA_TIERS.find((t) => t.id === tierId);
+    if (!tier) return { ok: false, reason: "unknown" };
+    const pr = P.xpProgress(xp);
+    if (pr.level < tier.level) {
+      setCityNote(tier.name + " öffnet sich ab Stufe " + tier.level + " (du bist Stufe " + pr.level + ").");
+      return { ok: false, reason: "level" };
+    }
+    const pick = runEnsurePick();
+    if (!pick) {
+      setCityNote("Kein Tier für den Arena-Kampf – kaufe zuerst eines im Tierladen.");
+      return { ok: false, reason: "pet" };
+    }
+    const already = (arenaWins[tier.id] || 0) > 0;
+    const res = P.arenaFight({ stats: statsOf(pick), level: pr.level, tier, firstWin: !already, roll });
+    const xpRes = grantXp(res.xp);
+    if (res.win) {
+      runRecord.renown += res.renown;
+      arenaWins[tier.id] = (arenaWins[tier.id] || 0) + 1;
+      saveRunRecord();
+    }
+    arenaReport = {
+      tierId: tier.id, foe: tier.foe, pet: nameOf(pick), win: res.win, text: res.text,
+      renown: res.renown, xp: res.xp, levelAfter: xpRes.levelAfter, levelsGained: xpRes.levelsGained, firstWin: res.firstWin,
+    };
+    saveProgress();
+    updateHud();
+    updatePurse(false);
+    if (cityOpen && cityPlace === "arena") renderCityPlace();
+    setCityNote((res.win ? "Sieg! +" + res.renown + " Ruhm, +" + res.xp + " XP" : "Niederlage – +" + res.xp + " XP als Trost") + levelNote(xpRes));
+    redrawNow();
+    return { ok: true, win: res.win, renown: res.renown, xp: res.xp, text: res.text, levelsGained: xpRes.levelsGained };
+  }
+
+  function renderArenaPanel(parent) {
+    const pr = P.xpProgress(xp);
+    parent.append(el("h3", "city-sec", "Arena-Kämpfe · Stufe " + pr.level));
+    const p = el("p", "lt-hint", "Arena-Kämpfe werden mit der Zeit über deine Spielerstufe frei. Sie geben Ruhm und Erfahrung – kein Gold und keine Edelsteine. " + arenaPetLine());
+    parent.append(p);
+    if (arenaReport) {
+      const rep = el("div", "lt-report" + (arenaReport.win ? " is-win" : " is-loss"));
+      rep.append(el("b", null, arenaReport.win ? "Sieg gegen " + arenaReport.foe : "Niederlage gegen " + arenaReport.foe), el("span", null, arenaReport.text));
+      parent.append(rep);
+    }
+    const ul = el("ul", "city-items lt-arena");
+    for (const tier of P.ARENA_TIERS) {
+      const unlocked = pr.level >= tier.level;
+      const wins = arenaWins[tier.id] || 0;
+      const li = el("li", "city-item lt-arena__card" + (unlocked ? "" : " is-locked"));
+      li.dataset.arenaTier = tier.id;
+      const art = foeArtEl(ARENA_FOE_ART[tier.id] || "hahn", false);
+      if (!unlocked) art.classList.add("is-locked");
+      const text = el("div", "city-item__text");
+      text.append(el("span", "city-item__name", tier.name + (wins > 0 ? " · " + wins + " Siege" : "")));
+      text.append(el("span", "city-item__desc", tier.foe + " · Kraft " + tier.power + " · Stufe " + tier.level + " nötig"));
+      text.append(el("span", "lt-desc", tier.desc));
+      const reward = el("span", "lt-reward", "+" + tier.renown + " Ruhm" + (wins > 0 ? "" : " (Erstsieg ×2: +" + tier.renown * P.ARENA_FIRST_WIN_FACTOR + ")") + " · +" + tier.xp + " XP");
+      text.append(reward);
+      const btn = el("button", "city-buy");
+      btn.type = "button";
+      if (!unlocked) { btn.textContent = "Ab Stufe " + tier.level; btn.disabled = true; }
+      else if (!runEnsurePick()) { btn.textContent = "Kein Tier"; btn.disabled = true; }
+      else { btn.textContent = "Kämpfen"; btn.dataset.arenaFight = tier.id; btn.addEventListener("click", () => fightArena(tier.id)); }
+      li.append(art, text, btn);
+      ul.append(li);
+    }
+    parent.append(ul);
+  }
+
+  function fightBoss(bossId, roll) {
+    if (!P) return { ok: false, reason: "rules" };
+    const boss = P.DUNGEON_BOSSES.find((b) => b.id === bossId);
+    if (!boss) return { ok: false, reason: "unknown" };
+    const pr = P.xpProgress(xp);
+    const pick = runEnsurePick();
+    const result = P.dungeonFight({ boss, stats: pick ? statsOf(pick) : {}, level: pr.level, keys: dungeonKeys, alreadyBeaten: (dungeonWins[boss.id] || 0) > 0, roll });
+    if (!result.ok) { setCityNote(result.text); return result; }
+    dungeonKeys -= 1;
+    const xpRes = grantXp(result.xp);
+    const got = [];
+    if (result.win) {
+      dungeonWins[boss.id] = (dungeonWins[boss.id] || 0) + 1;
+      runRecord.renown += result.renown;
+      saveRunRecord();
+      gold += result.gold;
+      for (const gid of result.drops) {
+        if (!owned.gear.includes(gid)) { owned.gear.push(gid); got.push(gid); }
+        else gold += 600;
+      }
+    }
+    const extra = got.length ? " Beute: " + got.map(gearNameOf).join(", ") + "." : "";
+    let reportText = result.text;
+    for (const gid of boss.drops) reportText = reportText.split(gid).join(gearNameOf(gid));
+    dungeonReport = {
+      bossId: boss.id, boss: boss.name, pet: pick ? nameOf(pick) : "", win: result.win, text: reportText + extra,
+      renown: result.renown, xp: result.xp, gold: result.gold, drops: got, levelsGained: xpRes.levelsGained,
+    };
+    saveProgress();
+    updateHud();
+    updatePurse(false);
+    if (cityOpen && cityPlace === "dungeon") renderCityPlace();
+    setCityNote((result.win ? "Boss besiegt!" : "Niederlage im Dungeon.") + extra + levelNote(xpRes));
+    redrawNow();
+    return { ok: true, win: result.win, text: result.text, drops: got, gold: result.gold, xp: result.xp, renown: result.renown, keysLeft: dungeonKeys };
+  }
+
+  function renderDungeon() {
+    const pr = P.xpProgress(xp);
+    if (cityHint) cityHint.textContent = "Die Dungeon-Luke führt zu Bosskämpfen. Jeder Versuch kostet 1 Dungeonschlüssel; Erstsiege bringen die stärksten Items aus dem Dungeon.";
+    const info = el("p", "lt-hint", "Dungeonschlüssel: " + dungeonKeys + " · Stufe " + pr.level + ". " + (pr.level < P.HARE_KEY_LEVEL
+      ? "Hasen lassen ab Stufe " + P.HARE_KEY_LEVEL + " Schlüssel fallen (du bist Stufe " + pr.level + ")."
+      : "Jede Edelstein-Abgabe der Hasen ist ein Versuch: spätestens nach " + P.HARE_KEY_PITY + " Abgaben gibt es sicher einen Schlüssel (aktuell " + keyPity + "/" + P.HARE_KEY_PITY + ").") + " " + arenaPetLine());
+    cityBody.append(info);
+    if (dungeonReport) {
+      const rep = el("div", "lt-report" + (dungeonReport.win ? " is-win" : " is-loss"));
+      rep.append(el("b", null, dungeonReport.win ? "Sieg über " + dungeonReport.boss : "Gescheitert an " + dungeonReport.boss), el("span", null, dungeonReport.text));
+      cityBody.append(rep);
+    }
+    const ul = el("ul", "city-items lt-dungeon");
+    for (const boss of P.DUNGEON_BOSSES) {
+      const unlocked = pr.level >= boss.level;
+      const beaten = (dungeonWins[boss.id] || 0) > 0;
+      const li = el("li", "city-item lt-dungeon__card" + (unlocked ? "" : " is-locked"));
+      li.dataset.boss = boss.id;
+      const art = foeArtEl(boss.id, true);
+      if (!unlocked) art.classList.add("is-locked");
+      if (beaten) art.classList.add("is-beaten");
+      const text = el("div", "city-item__text");
+      text.append(el("span", "city-item__name", boss.name + (beaten ? " · besiegt" : "")));
+      text.append(el("span", "city-item__desc", "Boss · Kraft " + boss.power + " · Stufe " + boss.level + " nötig"));
+      text.append(el("span", "lt-desc", boss.desc));
+      text.append(el("span", "lt-reward", "Beute: " + boss.drops.map((g) => gearNameOf(g) + (owned.gear.includes(g) ? " ✓" : "")).join(", ") + " · +" + boss.gold + " Gold · +" + boss.xp + " XP · +" + boss.renown + " Ruhm"));
+      const btn = el("button", "city-buy");
+      btn.type = "button";
+      if (!unlocked) { btn.textContent = "Ab Stufe " + boss.level; btn.disabled = true; }
+      else if (dungeonKeys < 1) { btn.textContent = "Kein Schlüssel"; btn.disabled = true; }
+      else if (!runEnsurePick()) { btn.textContent = "Kein Tier"; btn.disabled = true; }
+      else { btn.textContent = "Luke öffnen (1 Schlüssel)"; btn.dataset.bossFight = boss.id; btn.addEventListener("click", () => fightBoss(boss.id)); }
+      li.append(art, text, btn);
+      ul.append(li);
+    }
+    cityBody.append(ul);
+  }
+
+  function buySpecialItem(gearId) {
+    const entry = P.SPECIAL_SHOP.find((e) => e.gear === gearId);
+    if (!entry) return { ok: false, reason: "unknown" };
+    const pr = P.xpProgress(xp);
+    if (owned.gear.includes(gearId)) { setCityNote("Das hast du schon."); return { ok: false, reason: "owned" }; }
+    if (pr.level < entry.level) { setCityNote("Dieses besondere Item gibt es ab Stufe " + entry.level + "."); return { ok: false, reason: "level" }; }
+    if (gold < entry.gold) { setCityNote("Zu wenig Gold für dieses besondere Item."); return { ok: false, reason: "poor" }; }
+    gold -= entry.gold;
+    owned.gear.push(gearId);
+    saveProgress();
+    updateHud();
+    updatePurse(true);
+    if (cityOpen && cityPlace === "shop") renderCityPlace();
+    setCityNote(gearNameOf(gearId) + " gekauft! Es liegt in deiner Ausrüstungs-Kiste (" + gearFxText((gearDef(gearId) || {}).fx || {}) + ").");
+    redrawNow();
+    return { ok: true, gear: gearId };
+  }
+
+  function renderSpecialShop() {
+    if (cityHint) cityHint.textContent = "Die 10 besten Ausrüstungsitems: 4 gibt es hier ab einer bestimmten Stufe für Gold, 6 nur als Dungeon-Beute.";
+    const pr = P.xpProgress(xp);
+    cityBody.append(el("h3", "city-sec", "Im Laden – Gold, ab Stufe freigeschaltet"));
+    const ul = el("ul", "city-items");
+    for (const entry of P.specialShopItems()) {
+      const def = gearDef(entry.gear);
+      if (!def) continue;
+      const isOwned = owned.gear.includes(entry.gear);
+      const unlocked = pr.level >= entry.level;
+      const li = el("li", "city-item city-item--gear" + (isOwned ? " is-owned" : "") + (unlocked ? "" : " is-locked"));
+      li.dataset.item = def.id;
+      li.dataset.kind = "special";
+      li.dataset.price = String(entry.gold);
+      const art = el("div", "city-item__art city-item__art--gear");
+      const im = document.createElement("img");
+      im.className = "gear-icon gear-icon--big";
+      im.src = BASE + def.icon;
+      im.alt = "";
+      im.width = 42;
+      im.height = 42;
+      art.append(im);
+      const text = el("div", "city-item__text");
+      text.append(el("span", "city-item__name", def.name), el("span", "city-item__desc", def.desc));
+      text.append(el("span", "city-item__for", "Besonderes Item · ab Stufe " + entry.level));
+      const fxEl = el("span", "gear-fx");
+      for (const sd of STAT_DEFS) {
+        const v = def.fx && def.fx[sd.key];
+        if (!v) continue;
+        fxEl.append(el("b", "gear-fx__t " + (v > 0 ? "gear-fx__plus" : "gear-fx__minus"), (v > 0 ? "+" : "−") + Math.abs(v) + " " + (GEAR_STAT_WORD[sd.key] || sd.label)));
+      }
+      text.append(fxEl);
+      const btn = el("button", "city-buy");
+      btn.type = "button";
+      if (isOwned) { btn.textContent = "Im Besitz ✓"; btn.disabled = true; btn.classList.add("city-buy--owned"); }
+      else if (!unlocked) { btn.textContent = "Ab Stufe " + entry.level; btn.disabled = true; }
+      else if (gold < entry.gold) { btn.textContent = "Zu wenig Gold"; btn.disabled = true; }
+      else { btn.textContent = "Kaufen"; btn.dataset.buySpecial = def.id; btn.addEventListener("click", () => buySpecialItem(def.id)); }
+      li.append(art, text, priceTag("gold", entry.gold), btn);
+      ul.append(li);
+    }
+    cityBody.append(ul);
+    cityBody.append(el("h3", "city-sec", "Nur im Dungeon – Boss-Beute"));
+    const du = el("ul", "city-items");
+    for (const gearId of P.DUNGEON_ONLY_GEAR) {
+      const def = gearDef(gearId);
+      if (!def) continue;
+      const isOwned = owned.gear.includes(gearId);
+      const boss = P.DUNGEON_BOSSES.find((b) => b.drops.includes(gearId));
+      const li = el("li", "city-item city-item--gear" + (isOwned ? " is-owned" : " is-locked"));
+      li.dataset.item = def.id;
+      li.dataset.kind = "dungeon-gear";
+      const art = el("div", "city-item__art city-item__art--gear");
+      const im = document.createElement("img");
+      im.className = "gear-icon gear-icon--big";
+      im.src = BASE + def.icon;
+      im.alt = "";
+      im.width = 42;
+      im.height = 42;
+      art.append(im);
+      const text = el("div", "city-item__text");
+      text.append(el("span", "city-item__name", def.name), el("span", "city-item__desc", def.desc));
+      text.append(el("span", "city-item__for", boss ? "Dungeon-Beute von " + boss.name + " (Stufe " + boss.level + ")" : "Dungeon-Beute"));
+      const fxEl = el("span", "gear-fx");
+      for (const sd of STAT_DEFS) {
+        const v = def.fx && def.fx[sd.key];
+        if (!v) continue;
+        fxEl.append(el("b", "gear-fx__t " + (v > 0 ? "gear-fx__plus" : "gear-fx__minus"), (v > 0 ? "+" : "−") + Math.abs(v) + " " + (GEAR_STAT_WORD[sd.key] || sd.label)));
+      }
+      text.append(fxEl);
+      const btn = el("button", "city-buy");
+      btn.type = "button";
+      btn.textContent = isOwned ? "Aus dem Dungeon ✓" : "Nur im Dungeon";
+      btn.disabled = true;
+      if (isOwned) btn.classList.add("city-buy--owned");
+      li.append(art, text, btn);
+      du.append(li);
+    }
+    cityBody.append(du);
+  }
+
+  function buyAnimal(id) {
+    const meta = metaOf(id);
+    if (!meta) return { ok: false, reason: "unknown" };
+    if (ownedAnimals.has(id) && !removedIds.has(id)) { setCityNote(meta.name + " ist schon auf dem Hof."); return { ok: false, reason: "owned" }; }
+    const price = P.animalPrice(meta);
+    if (gold < price) { setCityNote("Zu wenig Gold – " + meta.name + " kostet " + P.fmt(price) + " Gold."); return { ok: false, reason: "poor" }; }
+    gold -= price;
+    removedIds.delete(id);
+    saveRemovedIds();
+    ownedAnimals.add(id);
+    const goPen = rosterCount() >= rosterMax;
+    if (goPen) { if (!penIds.includes(id)) penIds.push(id); }
+    else penIds = penIds.filter((x) => x !== id);
+    const a = spawnAnimal(meta);
+    if (goPen) { placeInPen(a, true); const s = penSpot(a); const mid = (s.lo + s.hi) / 2; a.x = mid; a.penTX = a.x; }
+    saveProgress();
+    updateHud();
+    updatePurse(true);
+    if (cityOpen && cityPlace === "tiere") renderCityPlace();
+    setCityNote(meta.name + " gekauft für " + P.fmt(price) + " Gold! " + (goPen ? "Der Hof ist voll, darum wohnt es im Stallgehege." : "Es läuft jetzt auf dem Hof."));
+    redrawNow();
+    return { ok: true, animal: id, price, inPen: goPen };
+  }
+
+  function renderAnimalShop() {
+    if (cityHint) cityHint.textContent = "Jedes Tier ist jederzeit frei kaufbar – bezahlt wird mit Gold. Häufig 600, selten 1.800, episch 5.000, legendär 12.000 Gold.";
+    const info = el("p", "lt-hint", "Auf dem Hof: " + rosterCount() + "/" + rosterMax + " · im Stallgehege: " + penIds.length + ". Ist der Hof voll, zieht ein neues Tier automatisch ins Gehege. Dein Gold: " + P.fmt(gold) + ".");
+    cityBody.append(info);
+    const ul = el("ul", "city-items lt-animals");
+    for (const meta of manifest.animals) {
+      const ownedNow = ownedAnimals.has(meta.id) && !removedIds.has(meta.id);
+      const wasRemoved = ownedAnimals.has(meta.id) && removedIds.has(meta.id);
+      const price = P.animalPrice(meta);
+      const li = el("li", "city-item lt-animal" + (ownedNow ? " is-owned" : ""));
+      li.dataset.item = meta.id;
+      li.dataset.kind = "animal";
+      li.dataset.price = String(price);
+      const art = el("div", "city-item__art");
+      const cv = document.createElement("canvas");
+      art.append(cv);
+      makeCityCard(cv, meta);
+      const text = el("div", "city-item__text");
+      text.append(el("span", "city-item__name", meta.name + " · " + (P.RARITY_NAME[meta.rarity] || meta.rarityLabel || "")));
+      text.append(el("span", "city-item__desc", meta.note));
+      text.append(el("span", "city-item__for", "Produkt: " + ((productOf(meta.id) || {}).name || "–") + " · Kraft " + P.combatPower(meta.stats, 1)));
+      const btn = el("button", "city-buy");
+      btn.type = "button";
+      if (ownedNow) { btn.textContent = "Im Besitz ✓"; btn.disabled = true; btn.classList.add("city-buy--owned"); }
+      else if (wasRemoved) { btn.textContent = "Zurückholen"; btn.dataset.buyAnimal = meta.id; btn.addEventListener("click", () => { if (restoreAnimal(meta.id)) { saveProgress(); updateHud(); if (cityOpen && cityPlace === "tiere") renderCityPlace(); setCityNote(meta.name + " ist zurück auf dem Hof."); redrawNow(); } }); }
+      else if (gold < price) { btn.textContent = "Zu wenig Gold"; btn.disabled = true; }
+      else { btn.textContent = "Kaufen"; btn.dataset.buyAnimal = meta.id; btn.addEventListener("click", () => buyAnimal(meta.id)); }
+      li.append(art, text, priceTag("gold", price), btn);
+      ul.append(li);
+    }
+    cityBody.append(ul);
+  }
+
+  function deliverOrder(slot, useSub) {
+    const idx = Math.max(0, Math.min(2, slot | 0));
+    const ord = P.orderFor(orders[idx]);
+    const product = useSub ? ord.subProduct : ord.product;
+    const qty = ord.qty;
+    const reward = useSub ? ord.subReward : ord.reward;
+    if ((resources[product] || 0) < qty) {
+      setCityNote("Zu wenig " + P.productName(product) + " für diesen Auftrag.");
+      return { ok: false, reason: "stock" };
+    }
+    resources[product] -= qty;
+    gold += reward;
+    orders[idx] = orderNext;
+    orderNext += 1;
+    ordersDone += 1;
+    const xpRes = grantXp(useSub ? 8 : 20);
+    saveProgress();
+    updateHud();
+    updatePurse(true);
+    if (cityOpen && cityPlace === "markt") renderCityPlace();
+    setCityNote("Auftrag erfüllt: " + qty + " " + P.productName(product) + (useSub ? " als Ersatzware" : "") + " → +" + P.fmt(reward) + " Gold." + levelNote(xpRes));
+    redrawNow();
+    return { ok: true, product, qty, reward, usedSub: !!useSub };
+  }
+
+  function sellGoods(product, qty) {
+    const n = Math.max(0, Math.floor(Number(qty) || 0));
+    if (!n) return { ok: false, reason: "qty" };
+    if ((resources[product] || 0) < n) {
+      setCityNote("So viel " + P.productName(product) + " hast du nicht im Lager.");
+      return { ok: false, reason: "stock" };
+    }
+    const gain = P.sellValue(product, n);
+    resources[product] -= n;
+    gold += gain;
+    saveProgress();
+    updateHud();
+    updatePurse(true);
+    if (cityOpen && cityPlace === "markt") renderCityPlace();
+    setCityNote(n + " " + P.productName(product) + " verkauft: +" + P.fmt(gain) + " Gold.");
+    redrawNow();
+    return { ok: true, product, qty: n, gain };
+  }
+
+  function renderMarkt() {
+    if (cityHint) cityHint.textContent = "Verkaufe Waren am Marktstand für Gold. Kundenaufträge zahlen mehr als der freie Verkauf. Fehlt die bestellte Ware, kannst du Eier als Ersatzware liefern – aber nur für ein Fünftel des Goldes.";
+    const info = el("p", "lt-hint", "Dein Gold: " + P.fmt(gold) + " · Erfüllte Aufträge: " + ordersDone + ". Gold kommt nur hierher – Edelsteine gibt es nur bei den Hasen und nur für Skins und Deko.");
+    cityBody.append(info);
+    cityBody.append(el("h3", "city-sec", "Kundenaufträge"));
+    const ol = el("ul", "city-items lt-orders");
+    orders.forEach((seed, slot) => {
+      const ord = P.orderFor(seed);
+      const have = resources[ord.product] || 0;
+      const haveSub = resources[ord.subProduct] || 0;
+      const li = el("li", "city-item lt-order");
+      li.dataset.order = String(slot);
+      li.dataset.product = ord.product;
+      const text = el("div", "city-item__text");
+      text.append(el("span", "city-item__name", "Auftrag: " + ord.title));
+      text.append(el("span", "city-item__desc", "Ein Kunde zahlt " + P.fmt(ord.reward) + " Gold. Im Lager: " + P.fmt(have) + " " + P.productName(ord.product) + "."));
+      const subPct = Math.round(P.SUBSTITUTE_RATE * 100);
+      text.append(el("span", "lt-desc", "Ohne die Ware: Ersatzware " + ord.qty + " " + P.productName(ord.subProduct) + " → nur " + P.fmt(ord.subReward) + " Gold (" + subPct + " %). Im Lager: " + P.fmt(haveSub) + "."));
+      const btn = el("button", "city-buy");
+      btn.type = "button";
+      btn.dataset.deliver = String(slot);
+      if (have < ord.qty) { btn.textContent = "Zu wenig " + P.productName(ord.product); btn.disabled = true; }
+      else { btn.textContent = "Liefern (+" + P.fmt(ord.reward) + " Gold)"; btn.addEventListener("click", () => deliverOrder(slot, false)); }
+      const sub = el("button", "city-buy lt-sub");
+      sub.type = "button";
+      sub.dataset.deliverSub = String(slot);
+      if (haveSub < ord.qty) { sub.textContent = "Ersatz: zu wenig " + P.productName(ord.subProduct); sub.disabled = true; }
+      else { sub.textContent = "Ersatz: " + ord.subTitle + " (+" + P.fmt(ord.subReward) + " Gold)"; sub.addEventListener("click", () => deliverOrder(slot, true)); }
+      li.append(text, btn, sub);
+      ol.append(li);
+    });
+    cityBody.append(ol);
+    cityBody.append(el("h3", "city-sec", "Freier Verkauf (Grundpreis)"));
+    const ul = el("ul", "city-items lt-goods");
+    for (const pr of prodDefs) {
+      const stock = resources[pr.id] || 0;
+      const unit = P.productPrice(pr.id);
+      const li = el("li", "city-item lt-good" + (stock > 0 ? "" : " is-locked"));
+      li.dataset.good = pr.id;
+      const art = el("div", "city-item__art lt-good__art");
+      const im = document.createElement("img");
+      im.src = BASE + pr.icon;
+      im.alt = "";
+      im.width = 36;
+      im.height = 36;
+      art.append(im);
+      const text = el("div", "city-item__text");
+      text.append(el("span", "city-item__name", pr.name + " · " + unit + " Gold/Stück"));
+      text.append(el("span", "city-item__desc", "Im Lager: " + P.fmt(stock) + (P.substituteFor(pr.id) === "ei" && pr.id !== "ei" ? " · Eier sind die Ersatzware für diesen Posten." : "")));
+      const b1 = el("button", "city-buy lt-sell", "1 verkaufen (+" + unit + ")");
+      b1.type = "button"; b1.dataset.sell1 = pr.id; b1.disabled = stock < 1;
+      b1.addEventListener("click", () => sellGoods(pr.id, 1));
+      const b10 = el("button", "city-buy lt-sell", "10 verkaufen (+" + P.fmt(unit * 10) + ")");
+      b10.type = "button"; b10.dataset.sell10 = pr.id; b10.disabled = stock < 10;
+      b10.addEventListener("click", () => sellGoods(pr.id, 10));
+      li.append(art, text, b1, b10);
+      ul.append(li);
+    }
+    cityBody.append(ul);
+  }
+
+  function exchangeRenownGold(times) {
+    const r = P.exchangeRenown(runRecord.renown, times || 1);
+    if (!r.ok) { setCityNote("Nicht genug Ruhm für den Umtausch (" + P.RENOWN_EXCHANGE.renown + " Ruhm nötig)."); return { ok: false, reason: "renown" }; }
+    runRecord.renown -= r.renownUsed;
+    gold += r.goldGain;
+    saveRunRecord();
+    saveProgress();
+    updateHud();
+    updatePurse(true);
+    if (cityOpen && cityPlace === "townhall") renderCityPlace();
+    setCityNote("Ruhm eingetauscht: " + r.renownUsed + " Ruhm → +" + P.fmt(r.goldGain) + " Gold. Der Umtausch ist nur im Rathaus, nicht in der Arena.");
+    redrawNow();
+    return { ok: true, renownUsed: r.renownUsed, goldGain: r.goldGain };
+  }
+
   function renderCityPlace() {
     const spot = cityHotspot(cityPlace);
     if (!spot || !cityBody) return;
@@ -3420,9 +4021,12 @@
     const pg = pages.length ? pages[cityPage].id : null;
     if (cityPlace === "townhall") renderTownhall();
     else if (cityPlace === "arena") renderArena();
-    else if (cityPlace === "shop") { if (pg === "deco") renderDecoShop(); else renderShop("skins", "shop"); }
+    else if (cityPlace === "shop") { if (pg === "deco") renderDecoShop(); else if (pg === "special") renderSpecialShop(); else renderShop("skins", "shop"); }
     else if (cityPlace === "saddler") renderShop("gear", "saddler");
     else if (cityPlace === "eggs") { if (pg === "breeder") renderBreederPage(); else renderShop("eggs", "eggs"); }
+    else if (cityPlace === "markt") renderMarkt();
+    else if (cityPlace === "tiere") renderAnimalShop();
+    else if (cityPlace === "dungeon") renderDungeon();
     if (cityPurse) cityPurse.textContent = purseText();
     const dlg = cityModal ? cityModal.querySelector(".modal__dialog") : null;
     if (dlg) dlg.scrollTop = 0;
@@ -3478,16 +4082,25 @@
     const items = cityCatalogue()[kind] || [];
     const item = items.find((d) => d.id === id);
     if (!item) return { ok: false, reason: "unknown" };
+    if (kind === "gear" && DUNGEON_ONLY_GEAR_SET.has(id)) {
+      setCityNote("Diesen Artikel gibt es nur als Dungeon-Beute.");
+      return { ok: false, reason: "dungeon" };
+    }
     if (kind !== "decos" && owned[kind].includes(id)) {
       setCityNote("Das hast du schon.");
       return { ok: false, reason: "owned" };
     }
-    if (gemsWallet < item.price) {
-      setCityNote("Zu wenig Edelsteine – sammle erst mehr bei den Hasen.");
+    const useGold = kind === "gear" || kind === "eggs";
+    const cost = kind === "gear" ? P.gearGoldPrice(item) : kind === "eggs" ? P.eggGoldPrice(item) : item.price;
+    const purse = useGold ? gold : gemsWallet;
+    if (purse < cost) {
+      setCityNote(useGold ? "Zu wenig Gold – verdiene erst Gold am Marktstand." : "Zu wenig Edelsteine – sammle erst mehr bei den Hasen.");
       return { ok: false, reason: "poor" };
     }
-    gemsWallet -= item.price;
+    if (useGold) gold -= cost; else gemsWallet -= cost;
     owned[kind].push(id);
+    saveProgress();
+    updateHud();
     let extra = "";
     if (kind === "eggs") extra = incubator.owned ? " Das Ei liegt in deinem Korb und wandert in den Brutkasten." : " Das Ei liegt in deinem Korb. Mit einem Brutkasten (Seite „Brutkasten“) brütet es auf dem Hof aus.";
     else if (kind === "skins") {
@@ -5414,6 +6027,7 @@
     const tgt = gemHudTarget();
     gemsWallet += GEM_VALUE;
     hareDelivered += 1;
+    handleHareKeyDrop();
     // Funkeln am unteren Rand der Leiste, dort wo der Edelstein ankommt
     for (let n = 0; n < 6; n++) {
       const ang = (n / 6) * Math.PI * 2 + Math.random() * 0.5;
@@ -5436,6 +6050,23 @@
     if (hares.length >= 2 && hares.every((h) => h.tapped) && hareDelivered >= hares.length) {
       scheduleNextHares();
     }
+  }
+
+  // Runde 39: Ab Stufe 10 lassen Hasen beim Edelstein-Abgeben einen Dungeonschlüssel fallen.
+  // Zufällig, aber spätestens nach 20 Abgaben garantiert.
+  function handleHareKeyDrop() {
+    const pr = P.xpProgress(xp);
+    const res = P.hareKeyRoll({ level: pr.level, pity: keyPity, roll: Math.random() });
+    if (!res.eligible) return;
+    keyPity = res.pityNext;
+    if (res.key) {
+      dungeonKeys += 1;
+      hareKeysFound += 1;
+      const tgt = gemHudTarget();
+      floaters.push({ text: "SCHLÜSSEL +1", x: Math.round(tgt.right || 151) + 7, y: Math.round(tgt.y) + 14, t: 0, life: 1.5, col: "#ffe9a8" });
+      updateHud();
+    }
+    saveProgress();
   }
 
   // zeichnet nur das Edelstein-Sprite (7×7 Pixel), optional skaliert fürs Aufploppen
@@ -7393,15 +8024,15 @@
     const used = storageTotal();
     const free = Math.max(0, cap - used);
     const rawNames = { stein: "Stein", holz: "Holz", erz: "Erz" };
-    const rawText = RAW_KEYS.map((k) => rawNames[k] + " " + (resources[k] || 0) + " (heute +" + (rawDaily[k] || 0) + "/" + RAW_DAILY_LIMIT + ")").join(" · ");
-    if (storageHint) storageHint.textContent = "Hier landen die Tier-Produkte: Milch, Wolle, Fundstücke und alles, was die Tiere bei der Arbeit sammeln. Das Lager ist " + used + " von " + cap + " Plätzen belegt, " + free + " sind noch frei. Stein, Holz und Erz werden separat an den Außenstellen gelagert (bis 999.999, je höchstens " + RAW_DAILY_LIMIT + " pro Tag) – aktuell: " + rawText + ".";
+    const rawText = RAW_KEYS.map((k) => rawNames[k] + " " + P.fmt(resources[k] || 0) + " (heute +" + (rawDaily[k] || 0) + "/" + RAW_DAILY_LIMIT + ")").join(" · ");
+    if (storageHint) storageHint.textContent = "Hier landen die Tier-Produkte: Milch, Eier, Wolle, Fundstücke und alles, was die Tiere bei der Arbeit sammeln. Das Lager ist " + P.fmt(used) + " von " + P.fmt(cap) + " Plätzen belegt, " + P.fmt(free) + " sind noch frei. Stein, Holz und Erz werden separat an den Außenstellen gelagert (bis 999.999, je höchstens " + RAW_DAILY_LIMIT + " pro Tag) – aktuell: " + rawText + ".";
     if (storageMeter) {
       storageMeter.textContent = "";
       const bar = el("div", "storage-meter__bar");
       const fill = el("span", "storage-meter__fill" + (free <= 0 ? " is-full" : ""));
       fill.style.width = Math.round((used / Math.max(1, cap)) * 100) + "%";
       bar.append(fill);
-      storageMeter.append(bar, el("span", "storage-meter__text", used + " / " + cap + " belegt · " + free + " frei"));
+      storageMeter.append(bar, el("span", "storage-meter__text", P.fmt(used) + " / " + P.fmt(cap) + " belegt · " + P.fmt(free) + " frei"));
     }
     storageList.textContent = "";
     if (!prodDefs.length) {
@@ -7423,7 +8054,7 @@
       const who = el("div", "work-row__who");
       who.append(el("span", "work-row__name", pr.name), el("span", "work-row__meta", "von " + (meta ? meta.name : pr.animal)));
       if (pr.desc) who.title = pr.desc;
-      const count = el("b", "storage-row__count", String(n));
+      const count = el("b", "storage-row__count", P.fmt(n));
       row.append(thumb, who, count);
       storageList.append(row);
     }
@@ -10100,7 +10731,7 @@
     return true;
   }
   function restoreAnimal(id) {
-    if (!ready || !removedIds.has(id)) return false;
+    if (!ready || !removedIds.has(id) || !ownedAnimals.has(id)) return false;
     const m = metaOf(id);
     if (!m) return false;
     removedIds.delete(id);
@@ -10129,6 +10760,7 @@
     return n;
   }
   function animalWhereNow(id) {
+    if (!ownedAnimals.has(id)) return "nicht gekauft";
     const a = animalById(id);
     if (!a) return "entfernt";
     if (inPen(id)) return "im Stallgehege";
@@ -10156,14 +10788,16 @@
     if (!debugRemoveEl || !manifest) return;
     debugRemoveEl.textContent = "";
     for (const m of manifest.animals) {
-      const gone = removedIds.has(m.id);
-      const row = el("div", "debug-remove__row" + (gone ? " is-removed" : ""));
+      const bought = ownedAnimals.has(m.id);
+      const gone = bought && removedIds.has(m.id);
+      const row = el("div", "debug-remove__row" + (gone ? " is-removed" : bought ? "" : " is-unbought"));
       row.dataset.animal = m.id;
       row.append(el("span", "debug-remove__name", m.name), el("span", "debug-remove__where", animalWhereNow(m.id)));
-      const b = el("button", "debug-btn debug-remove__btn" + (gone ? " debug-btn--ghost" : " debug-remove__btn--remove"));
+      const b = el("button", "debug-btn debug-remove__btn" + (gone || !bought ? " debug-btn--ghost" : " debug-remove__btn--remove"));
       b.type = "button";
       b.dataset.name = m.name;
-      if (gone) { b.textContent = "Zurückholen"; b.dataset.restoreAnimal = m.id; }
+      if (!bought) { b.textContent = "Im Tierladen kaufen"; b.disabled = true; }
+      else if (gone) { b.textContent = "Zurückholen"; b.dataset.restoreAnimal = m.id; }
       else { b.textContent = "Entfernen"; b.dataset.removeAnimal = m.id; }
       row.append(b);
       debugRemoveEl.append(row);
@@ -11163,6 +11797,25 @@
       debugStatus.textContent = "Edelsteine: " + gemsWallet + ".";
     });
   }
+  if (TENTATIVE.debug && debugLevelBtn) {
+    debugLevelBtn.addEventListener("click", () => {
+      const pr = P.xpProgress(xp);
+      xp = Math.max(xp, P.xpForLevel(pr.level + 1));
+      saveProgress();
+      updateHud();
+      updatePurse(false);
+      debugStatus.textContent = "Test: Stufe " + P.levelFromXp(xp) + " erreicht.";
+    });
+  }
+  if (TENTATIVE.debug && debugKeyBtn) {
+    debugKeyBtn.addEventListener("click", () => {
+      dungeonKeys += 1;
+      saveProgress();
+      updateHud();
+      updatePurse(false);
+      debugStatus.textContent = "Test: Dungeonschlüssel " + dungeonKeys + ".";
+    });
+  }
   if (workModal) {
     workModal.querySelectorAll("[data-close-work]").forEach((n) => n.addEventListener("click", closeWork));
   }
@@ -11524,7 +12177,7 @@
   /* ============================================================
      Runde 30: Wildpfad-Run (erste Version)
      ============================================================ */
-  const RUN_ENTRY_COST = 6;
+  const RUN_ENTRY_COST = 200; // Runde 39: Gold statt Edelsteine
   const RUN_TIME_LIMIT = 240;
   const RUN_EVENT_TIME = 10;
   const RUN_STORE_KEY = "mooswinkel-preview-run-v1";
@@ -11581,7 +12234,7 @@
     },
     chicken: {
       special: "Schnabelhagel", specialDesc: "3 Pickser zu je 40 % Schaden.",
-      passive: "+1 Samen nach jedem Sieg.",
+      passive: "+1 Ei nach jedem Sieg.",
     },
     sheep: {
       special: "Wollschild", specialDesc: "Kein Schaden, aber +10 Schild für diesen Kampf.",
@@ -11618,7 +12271,7 @@
   };
 
   const RUN_LOOT_TABLES = [
-    ["holz", "samen", "wolle", "fundstueck", "stock"],
+    ["holz", "ei", "wolle", "fundstueck", "stock"],
     ["stein", "erz", "milch", "ziegenmilch", "stock"],
     ["holz", "moos", "trueffel", "feder", "feinwolle", "maehne"],
     ["erz", "stein", "goldhaar", "wolle", "feinwolle", "maehne", "ziegenmilch"],
@@ -11771,6 +12424,7 @@
   function runPickState(id) {
     const meta = metaOf(id);
     if (!meta) return { ok: false, reason: "Unbekanntes Tier" };
+    if (!animalById(id)) return { ok: false, reason: "Nicht gekauft" };
     if (removedIds.has(id)) return { ok: false, reason: "Entfernt" };
     if (stationOfAnimal(id)) return { ok: false, reason: "Bei der Arbeit" };
     return { ok: true, reason: "" };
@@ -11896,11 +12550,11 @@
     head.append(headText);
     const cost = el("span", "run-hub__cost");
     const gemIcon = document.createElement("img");
-    gemIcon.src = BASE + "icon-gem-rubin.png";
+    gemIcon.src = BASE + "icon-gold.png";
     gemIcon.alt = "";
     gemIcon.width = 16;
     gemIcon.height = 16;
-    cost.append(gemIcon, document.createTextNode("Eintritt " + RUN_ENTRY_COST));
+    cost.append(gemIcon, document.createTextNode("Eintritt " + RUN_ENTRY_COST + " Gold"));
     head.append(cost);
     hub.append(head);
 
@@ -11973,13 +12627,13 @@
       detail.append(el("p", "run-hub__note", "Gerade ist kein Tier für den Wildpfad frei. Tiere, die einer Außenstelle zugeteilt sind, müssen erst zurück auf den Hof."));
     }
     const start = el("div", "run-start");
-    const poor = gemsWallet < RUN_ENTRY_COST;
+    const poor = gold < RUN_ENTRY_COST;
     let hint;
-    if (!pick) hint = "Kein Tier verfügbar – stelle zuerst ein arbeitendes Tier frei.";
-    else if (poor) hint = "Zu wenig Edelsteine. Die Hasen auf dem Hof bringen +3 pro Hase; auch Ruhm und Rekorde bleiben gespeichert.";
-    else hint = "Eintritt " + RUN_ENTRY_COST + " Edelsteine · max. 4:00 Minuten · Beute wird bei Sieg, Tod, Zeit oder Aufgabe immer gesichert. Das Tier selbst bleibt unverletzt.";
+    if (!pick) hint = "Kein Tier verfügbar – kaufe zuerst eines im Tierladen.";
+    else if (poor) hint = "Zu wenig Gold. Verdiene Gold am Marktstand mit Tier-Produkten; auch Ruhm und Rekorde bleiben gespeichert.";
+    else hint = "Eintritt " + RUN_ENTRY_COST + " Gold · max. 4:00 Minuten · Beute wird bei Sieg, Tod, Zeit oder Aufgabe immer gesichert. Das Tier selbst bleibt unverletzt. Der Run gibt Gold, Ruhm und XP.";
     start.append(el("p", "run-start__hint", hint));
-    const go = el("button", "run-start__btn", !pick ? "Kein Tier frei" : poor ? "Zu wenig Edelsteine (" + RUN_ENTRY_COST + " nötig)" : "Wildpfad starten · " + RUN_ENTRY_COST + " Edelsteine");
+    const go = el("button", "run-start__btn", !pick ? "Kein Tier frei" : poor ? "Zu wenig Gold (" + RUN_ENTRY_COST + " nötig)" : "Wildpfad starten · " + RUN_ENTRY_COST + " Gold");
     go.type = "button";
     go.id = "run-start-btn";
     go.disabled = !pick || poor;
@@ -12010,7 +12664,7 @@
     const pick = id || runPick;
     const state = runPickState(pick);
     if (!state.ok) return { ok: false, reason: state.reason || "unavailable" };
-    if (gemsWallet < RUN_ENTRY_COST) return { ok: false, reason: "poor" };
+    if (gold < RUN_ENTRY_COST) return { ok: false, reason: "poor" };
     const b = runBuild(pick);
     if (!b) return { ok: false, reason: "unknown" };
     // Rückkehrziel nur beim ersten Start merken; „Nochmal“ bleibt im Run.
@@ -12026,8 +12680,9 @@
     if (layoutOpenBtn) layoutOpenBtn.classList.remove("is-on");
     if (layoutEdit) layoutEdit.open = false;
     if (settingsPanel) { settingsPanel.hidden = true; if (settingsOpenBtn) settingsOpenBtn.setAttribute("aria-expanded", "false"); }
-    gemsWallet -= RUN_ENTRY_COST;
+    gold -= RUN_ENTRY_COST;
     updatePurse(true);
+    saveProgress();
     runRecord.runs += 1;
     saveRunRecord();
     // Zustand zurücksetzen
@@ -12652,7 +13307,7 @@
     } else if (def.elite) gemGain += 1;
     else if (Math.random() < 0.45) gemGain += 1;
     if (id === "peacock") gemGain += 1;
-    if (id === "chicken") { addRunLoot("samen", 1); got.samen = (got.samen || 0) + 1; }
+    if (id === "chicken") { addRunLoot("ei", 1); got.ei = (got.ei || 0) + 1; }
     if (gemGain > 0) run.bag.gems += gemGain;
     if (id === "cow") runHealFrac(0.05);
     // Siegbonus: Ruhm, +8 Edelsteine, Goldhaar und Moos (beim Boss), Ei (beim Boss)
@@ -12751,6 +13406,16 @@
     }
     saveRunRecord();
     run.banked = bankRunLoot();
+    // Runde 39: Run bringt Gold und Erfahrung (Eintritt wird mit Gold bezahlt).
+    const runGold = 100 + (run.defeated || 0) * 25 + (outcome === "victory" ? 150 : 0);
+    const runXp = Math.max(10, Math.round((run.renownEarned || 0) * 8 + (run.defeated || 0) * 15 + (outcome === "victory" ? 100 : 25)));
+    run.goldEarned = runGold;
+    run.xpEarned = runXp;
+    run.levelUpAfterRun = false;
+    gold += runGold;
+    const runXpRes = grantXp(runXp);
+    run.levelUpAfterRun = runXpRes.levelsGained > 0;
+    saveProgress();
     updateRunHud(true);
     renderRunResult();
     drawScene();
@@ -12773,6 +13438,8 @@
       runResultGridEl.textContent = "";
       const cells = [
         ["Ruhm", "+" + run.renownEarned],
+        ["Gold", "+" + P.fmt(run.goldEarned || 0)],
+        ["Erfahrung", "+" + (run.xpEarned || 0) + " XP" + (run.levelUpAfterRun ? " · Stufenaufstieg!" : "")],
         ["Beute gesamt", banked.storedTotal + " Teile"],
         ["Edelsteine", "+" + banked.gems],
         ["Dauer", runFormatDur(run.elapsed)],
@@ -12808,8 +13475,8 @@
       runResultRecordEl.textContent = "Ruhm gesamt: " + runRecord.renown + " · Touren: " + runRecord.runs + " · Siege: " + runRecord.victories + " · Bestzeit: " + (runRecord.bestTime > 0 ? runFormatDur(runRecord.bestTime) : "–") + ". Das Tier bleibt unverletzt, Ausrüstung und Skins bleiben erhalten.";
     }
     if (runAgainBtn) {
-      runAgainBtn.disabled = gemsWallet < RUN_ENTRY_COST;
-      runAgainBtn.textContent = gemsWallet >= RUN_ENTRY_COST ? "Nochmal (" + RUN_ENTRY_COST + " Edelsteine)" : "Nochmal (" + RUN_ENTRY_COST + " Edelsteine fehlen)";
+      runAgainBtn.disabled = gold < RUN_ENTRY_COST;
+      runAgainBtn.textContent = gold >= RUN_ENTRY_COST ? "Nochmal (" + RUN_ENTRY_COST + " Gold)" : "Nochmal (" + RUN_ENTRY_COST + " Gold fehlen)";
     }
     if (runLeaveBtn) runLeaveBtn.textContent = run.returnScene === "city" ? "Zurück zur Arena" : run.returnScene === "outside" ? "Zurück zu den Außenstellen" : "Zurück zum Hof";
     runResultEl.hidden = false;
@@ -13330,7 +13997,7 @@
       prodByAnimal = {};
       for (const pr of prodDefs) prodByAnimal[pr.animal] = pr;
       incubator.def = data.scene.incubator || null;
-      incubator.price = (data.scene.city && data.scene.city.incubator && data.scene.city.incubator.price) || (incubator.def && incubator.def.price) || 2;
+      incubator.price = P.INCUBATOR_GOLD;
       incubator.hatchSec = (data.scene.city && data.scene.city.incubator && data.scene.city.incubator.hatchSec) || (incubator.def && incubator.def.hatchSec) || 25;
       outsideBgImg = outsideBg;
       blockImg = blockSprite;
@@ -13427,13 +14094,11 @@
         const arr = new Uint8Array(off.width * off.height);
         for (let p = 0, q = 3; p < arr.length; p++, q += 4) arr[p] = px[q];
         alphas[m.id] = { w: off.width, a: arr };
-        if (removedIds.has(m.id)) return; // Runde 21: im Debug-Menü entfernte Tiere
-        const st = m.start;
-        const a = makeAnimalObject(m);
-        animals.push(a);
-        if (st.mode === "walk") startWalk(a);
-        else startIdle(a, true);
+        // Runde 39: Testzustand ohne Starttiere – gekaufte Tiere werden unten aus dem Fortschritt geladen.
       });
+      loadProgress();
+      syncIncubatorProps();
+      spawnOwnedAnimals();
       // Runde 12: Tiere, die im Gehege starten, stehen von Anfang an im geschlossenen Gehege
       // (über die Breite verteilt, damit sie sich nicht überlagern)
       const penStart = animals.filter((a) => inPen(a.id));
@@ -13476,6 +14141,27 @@
         runFast(sec) { return runFast(sec); },
         runLeave() { return leaveRun(); },
         runRecord() { return Object.assign({}, runRecord); },
+        // Runde 39: Hooks für Langzeitspielwert-Tests
+        progress() {
+          const pr = P.xpProgress(xp);
+          return {
+            level: pr.level, xp, xpInto: pr.into, xpNeed: pr.need, gold, gems: gemsWallet, keys: dungeonKeys, keyPity, hareKeysFound,
+            renown: runRecord.renown, arenaWins: Object.assign({}, arenaWins), dungeonWins: Object.assign({}, dungeonWins),
+            orders: orders.slice(), ordersDone, ownedAnimals: [...ownedAnimals], penIds: penIds.slice(),
+            owned: { skins: owned.skins.slice(), gear: owned.gear.slice(), decos: owned.decos.slice(), eggs: owned.eggs.slice() },
+            animals: animals.map((a) => a.id), products: Object.fromEntries(prodDefs.map((pr) => [pr.id, resources[pr.id] || 0])),
+            raw: { stein: resources.stein || 0, holz: resources.holz || 0, erz: resources.erz || 0 },
+            tickets: { arena: arenaReport ? Object.assign({}, arenaReport) : null, dungeon: dungeonReport ? Object.assign({}, dungeonReport) : null },
+          };
+        },
+        arena(tierId, roll) { return fightArena(tierId, roll); },
+        dungeon(bossId, roll) { return fightBoss(bossId, roll); },
+        buyAnimal(id) { return buyAnimal(id); },
+        buySpecial(id) { return buySpecialItem(id); },
+        deliverOrder(slot, useSub) { return deliverOrder(slot, useSub); },
+        sellGoods(product, qty) { return sellGoods(product, qty); },
+        exchangeRenown(times) { return exchangeRenownGold(times); },
+        resetProgress() { try { localStorage.removeItem(PROGRESS_STORE_KEY); } catch (err) { /* egal */ } return true; },
         openPet(id) {
           openPet(id);
         },

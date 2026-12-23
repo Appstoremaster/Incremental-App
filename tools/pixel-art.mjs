@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { Px, C, mulberry32 } from "./pixel-lib.mjs";
 import { makeHouse, grassBlades, flower, flowerPatch, cloverPatch, butterfly } from "./scene-kit.mjs";
 import { ANIMALS, CLIP_INFO, CLIP_LAYOUT, buildAnimations } from "./pixel-animals.mjs";
-import { makeCityBackground, makeTruck, makeCityIcons, buildBirdSheet, TRUCK_EXHAUST } from "./pixel-city.mjs";
+import { makeCityBackground, makeTruck, makeCityIcons, makeFoeIcons, buildBirdSheet, TRUCK_EXHAUST } from "./pixel-city.mjs";
 import { PEN, makePenBack, makePenFront } from "./pixel-barn.mjs";
 import { GRASS, makeGrassSheet, DECOS, makeDeco, makeDecoCrate, PRODUCTS, makeProductIcon, makeStorageSprite, makeIncubatorSprite, makeLagerIcon, makeSnowPatch, makeMailbox } from "./pixel-deco.mjs";
 import { buildRunArt } from "./pixel-run.mjs";
@@ -1891,7 +1891,7 @@ const RADII = {
   alpaca: 10, peacock: 12, horse: 16, mosscow: 16, goat: 11, tiger: 17,
 };
 // Runde 12: Tiere, die im Gehege starten (der Hof ist auf zehn Tiere begrenzt)
-const PEN_START = ["chicken", "peacock"];
+const PEN_START = []; // Runde 39: Start ohne Tiere – jedes Tier wird im Tierladen gekauft
 
 function measureFrames(frames, baseFrames = frames) {
   let footY = 0;
@@ -2034,15 +2034,29 @@ function buildSheet(anims) {
 
 const CITY_HOTSPOTS = [
   { id: "townhall", name: "Rathaus", sub: "Dein Fortschritt", icon: "icon-city-townhall.png", x: 42, y: 68, w: 162, h: 186 },
-  { id: "arena", name: "Arena", sub: "Rangliste der Tiere", icon: "icon-city-arena.png", x: 358, y: 116, w: 140, h: 120 },
-  { id: "shop", name: "Laden", sub: "Skins & Deko", icon: "icon-city-shop.png", x: 500, y: 132, w: 100, h: 98 },
-  { id: "saddler", name: "Ausstatter", sub: "50 Artikel für alle Tiere", icon: "icon-city-saddler.png", x: 12, y: 236, w: 94, h: 94 },
-  { id: "eggs", name: "Eierladen", sub: "Eier für Edelsteine", icon: "icon-city-eggs.png", x: 472, y: 222, w: 88, h: 106 },
+  { id: "arena", name: "Arena", sub: "Kämpfe, Ruhm & Runs", icon: "icon-city-arena.png", x: 358, y: 116, w: 140, h: 120 },
+  { id: "shop", name: "Laden", sub: "Skins, Deko & Besonderes", icon: "icon-city-shop.png", x: 500, y: 132, w: 100, h: 98 },
+  { id: "saddler", name: "Ausstatter", sub: "44 Artikel für Gold", icon: "icon-city-saddler.png", x: 12, y: 236, w: 94, h: 94 },
+  { id: "eggs", name: "Eierladen", sub: "Eier für Gold", icon: "icon-city-eggs.png", x: 472, y: 222, w: 88, h: 106 },
+  // Runde 39: Marktstand, Tierladen und Dungeon-Luke
+  { id: "markt", name: "Marktstand", sub: "Waren & Aufträge", icon: "icon-city-markt.png", x: 226, y: 246, w: 86, h: 86 },
+  { id: "tiere", name: "Tierladen", sub: "Jedes Tier kaufen", icon: "icon-city-tiere.png", x: 122, y: 252, w: 92, h: 82 },
+  { id: "dungeon", name: "Dungeon-Luke", sub: "Bosse & besondere Items", icon: "icon-city-dungeon.png", x: 328, y: 252, w: 92, h: 82 },
 ];
 const CITY_SKINS = [
   { id: "silberpfote", animal: "cat", name: "Silberpfote", desc: "Eisig silbernes Fell für die Katze.", price: 1, tint: "#a8d8ff", alpha: 0.42 },
   { id: "goldpfote", animal: "dog", name: "Goldpfote", desc: "Goldenes Fell für den Hund.", price: 1, tint: "#ffc94a", alpha: 0.48 },
   { id: "nordlicht", animal: "horse", name: "Nordlicht", desc: "Türkis schimmerndes Fell für das Pferd.", price: 1, tint: "#4fd6d0", alpha: 0.5 },
+  // Runde 39: neue Skins – nur mit Edelsteinen kaufbar
+  { id: "moosfell", animal: "cow", name: "Moosfell", desc: "Waldgrünes Fell für die Bergkuh.", price: 2, tint: "#7fb069", alpha: 0.45 },
+  { id: "schneehuhn", animal: "chicken", name: "Schneehuhn", desc: "Winterweißes Gefieder für das Huhn.", price: 2, tint: "#e8f4ff", alpha: 0.55 },
+  { id: "abendrot", animal: "sheep", name: "Abendrot", desc: "Warmes Rot für das Schaf.", price: 2, tint: "#ff9d7a", alpha: 0.45 },
+  { id: "gluecksschwein", animal: "pig", name: "Glücksschwein", desc: "Rosa Glitzerfell für das Schwein.", price: 2, tint: "#ffb6d9", alpha: 0.45 },
+  { id: "regenbogen", animal: "alpaca", name: "Regenbogen", desc: "Violett schimmernde Wolle für das Alpaka.", price: 3, tint: "#b28dff", alpha: 0.5 },
+  { id: "schneetiger", animal: "tiger", name: "Schneetiger", desc: "Eisblaues Fell für den Goldtiger.", price: 3, tint: "#bfe8ff", alpha: 0.5 },
+  { id: "goldpfau", animal: "peacock", name: "Goldpfau", desc: "Goldenes Gefieder für den Pfau.", price: 3, tint: "#ffd76a", alpha: 0.45 },
+  { id: "kupferziege", animal: "goat", name: "Kupferziege", desc: "Kupferfarbenes Fell für die Ziege.", price: 2, tint: "#e0a060", alpha: 0.45 },
+  { id: "nachtmoos", animal: "mosscow", name: "Nachtmoos", desc: "Dunkelblaues Fell für das Moosrind.", price: 3, tint: "#6a7fb8", alpha: 0.5 },
 ];
 // Runde 37: Universelle Ausstattung beim Ausstatter (Vorbild: Pokémon-Musical).
 // Jedes Tier kann jeden Artikel tragen, höchstens vier gleichzeitig, frei platziert.
@@ -2148,6 +2162,7 @@ function buildPreviewHtml() {
   <title>Mooswinkel · Animierte Pixel-Art Vorschau</title>
   <link rel="stylesheet" href="pixel-preview.css">
   <script src="pixel-music.js" defer></script>
+  <script src="pixel-progression.js" defer></script>
   <script src="pixel-preview.js" defer></script>
 </head>
 <body>
@@ -2160,7 +2175,7 @@ function buildPreviewHtml() {
     <header class="hero">
       <p class="kicker">Animierte Pixel-Art Vorschau</p>
       <h1>Mooswinkel · Ranch-Hub</h1>
-      <p class="lead">Hinter dem Hof liegen Himmel und sanfte Hügel, Schnee fällt dicht. Oben links siehst du, wie viel Platz im Lager noch frei ist, und darunter die Edelsteine. Neben den Edelsteinen zeigt ein kleiner Hase nur dann, wenn die Hasen gerade nicht auf dem Feld sind – ohne Zeitangabe. Durch das Tor unten kommst du zu Steinbruch, Holzfällerlager und Erzsteinbruch. Die zwei kleinen Hasen kommen aus einem Loch in der Wiese: Antippen lässt einen Edelstein zur Leiste fliegen, +3 pro Hase, zusammen +6. Beim Neuladen sind sie sofort da; danach gilt ein 15-Minuten-Takt mit zwei kurzen Test-Besuchen nach je einer Minute. Auf dem Hof leben höchstens zehn Tiere; die übrigen wohnen im geschlossenen Stallgehege rechts neben dem Schuppen. Das neueste Tier ist der Tiger – ein legendäres Tier; das Wolkenkamel ist durch eine gewöhnliche Ziege ersetzt. Am Weg steht ein kleiner Briefkasten, den du anklicken und mit Fahne und Post öffnen kannst. Links im Zaun steht ein zweites Tor: Ein Klick und der rote Truck fährt mit dir in die Stadt Moosstadt – mit Rathaus, Arena, Laden, Ausstatter und Eierladen. Bezahlt wird dort mit Edelsteinen. Auf dem Hof lassen sich Haus, Scheune und Gehege frei verschieben – die Wege wandern mit. Gras wächst verstreut auf der Wiese und wird von den Tieren abgefressen, der Knopf „Futter geben“ hilft nach. Im Laden gibt es Deko, die in der Geschenkkiste unten links liegt. Jedes Tier sammelt bei der Arbeit einen eigenen Rohstoff; ein paar Kisten auf dem Hof sind das Lager. Im Eierladen gibt es den Brutkasten und Seiten zum Rüberblättern. Und ab und zu ziehen Vögel über den Himmel.</p>
+      <p class="lead">Hinter dem Hof liegen Himmel und sanfte Hügel, Schnee fällt dicht. Oben links siehst du, wie viel Platz im Lager noch frei ist, und darunter die Edelsteine. Neben den Edelsteinen zeigt ein kleiner Hase nur dann, wenn die Hasen gerade nicht auf dem Feld sind – ohne Zeitangabe. Durch das Tor unten kommst du zu Steinbruch, Holzfällerlager und Erzsteinbruch. Die zwei kleinen Hasen kommen aus einem Loch in der Wiese: Antippen lässt einen Edelstein zur Leiste fliegen, +3 pro Hase, zusammen +6. Beim Neuladen sind sie sofort da; danach gilt ein 15-Minuten-Takt mit zwei kurzen Test-Besuchen nach je einer Minute. Auf dem Hof leben höchstens zehn Tiere; die übrigen wohnen im geschlossenen Stallgehege rechts neben dem Schuppen. Das neueste Tier ist der Tiger – ein legendäres Tier; das Wolkenkamel ist durch eine gewöhnliche Ziege ersetzt. Am Weg steht ein kleiner Briefkasten, den du anklicken und mit Fahne und Post öffnen kannst. Links im Zaun steht ein zweites Tor: Ein Klick und der rote Truck fährt mit dir in die Stadt Moosstadt – mit Rathaus, Arena, Laden, Ausstatter und Eierladen. Bezahlt wird mit Gold; Edelsteine gibt es nur für Skins und Deko. Dazu kommen Marktstand, Tierladen und die Dungeon-Luke. Im Testzustand startest du ohne Tiere und mit 999.000 von allem. Auf dem Hof lassen sich Haus, Scheune und Gehege frei verschieben – die Wege wandern mit. Gras wächst verstreut auf der Wiese und wird von den Tieren abgefressen, der Knopf „Futter geben“ hilft nach. Im Laden gibt es Deko, die in der Geschenkkiste unten links liegt. Jedes Tier sammelt bei der Arbeit einen eigenen Rohstoff; ein paar Kisten auf dem Hof sind das Lager. Im Eierladen gibt es den Brutkasten und Seiten zum Rüberblättern. Und ab und zu ziehen Vögel über den Himmel.</p>
       <p class="warn">Vorschau – noch nicht im Spiel eingebaut</p>
     </header>
 
@@ -2181,6 +2196,8 @@ function buildPreviewHtml() {
             </div>
             <div class="hud__row hud__row--gems">
               <div class="hud__item hud__item--gems" data-res="gems" id="hud-gems" title="Edelsteine: 0 – Sorten in der Sammlung: 0 von 6" aria-label="Edelsteine: 0"><img src="assets/pixel/icon-gem-rubin.png" alt="" width="20" height="20"><b id="res-gems">0</b></div>
+              <div class="hud__item hud__item--gold" data-res="gold" id="hud-gold" title="Gold: 0 · Stufe 1" aria-label="Gold: 0"><img src="assets/pixel/icon-gold.png" alt="" width="20" height="20"><b id="res-gold">0</b></div>
+              <div class="hud__item hud__item--level" id="hud-level" title="Spielerstufe 1 – 0 XP"><b id="res-level">Stufe 1</b></div>
               <div class="hud__hares" id="hud-hares" hidden title="Die Hasen sind gerade auf Cooldown – sie kommen bald wieder." aria-label="Die Hasen sind gerade auf Cooldown – sie kommen bald wieder."><img src="assets/pixel/icon-hares-hint.png" alt="" width="24" height="16"></div>
             </div>
           </div>
@@ -2368,7 +2385,8 @@ function buildPreviewHtml() {
         <li>Kollision: Haus, Scheune, Trog, Gehege &amp; Laternen blockieren dort, wo sie gerade stehen</li>
         <li>Ressourcen oben links: Stein, Holz und Erz (drüberfahren zeigt den aktuellen Ertrag pro Minute), daneben die Kiste mit den belegten Plätzen im Lager für Tier-Produkte („Lager voll“, sobald sie voll ist) und darunter die Edelsteine; das Hasensymbol daneben zeigt beim Drüberfahren, dass die Hasen gerade auf Cooldown sind</li>
         <li>Lager (Kisten auf dem Hof): anklicken zeigt die Tier-Produkte (Milch, Wolle, Fundstücke …); Stein, Holz und Erz werden an den Außenstellen separat gelagert (je bis 999.999, kein Ausbau)</li>
-        <li>Tiere sammeln beim Arbeiten ihr Produkt: Kuh Milch, Schwein Trüffel, Katze Fundstück, Hund Stock, Huhn Samen, Schaf Wolle, Alpaka Feinwolle, Pfau Feder, Pferd Mähnenhaar, Moosrind Moos, Tiger Goldhaar, Ziege Ziegenmilch – jetzt 1 pro Minute pro Tier; das Lager fasst 1440 Produkte (12 Stunden mit zwei arbeitenden Tieren, mit zehn Tieren ist es nach rund 2,5 Stunden voll)</li>
+        <li>Tiere sammeln beim Arbeiten ihr Produkt: Kuh Milch, Schwein Trüffel, Katze Fundstück, Hund Stock, Huhn Eier, Schaf Wolle, Alpaka Feinwolle, Pfau Feder, Pferd Mähnenhaar, Moosrind Moos, Tiger Goldhaar, Ziege Ziegenmilch – jetzt 1 pro Minute pro Tier; im Testzustand fasst das Lager 999.000 Plätze je Produkt</li>
+        <li><strong>Runde 39 – Langzeitspielwert:</strong> Spielerstufe mit XP, Arena-Kämpfe mit Freischaltung nach Stufe (nur Ruhm, kein Gold, keine Edelsteine), Ruhm-Umtausch im Rathaus, Gold am Marktstand (freier Verkauf + Kundenaufträge, Eier als Ersatzware für ein Fünftel), Tierladen mit festen Goldpreisen für alle 12 Tiere, Dungeon-Luke mit 4 Bossen und 6 starken Beute-Items, 10 besondere Items insgesamt (4 im Laden ab Stufe, 6 nur im Dungeon), 12 Skins und 6 Deko-Stücke nur für Edelsteine, Hasen lassen ab Stufe 10 Dungeonschlüssel fallen (spätestens nach 20 Edelstein-Abgaben), Wildpfad-Run für 200 Gold, Start ohne Tiere mit 999.000 von allem, Debug-Knöpfe für Stufe und Schlüssel</li>
         <li>Debug-Menü: „Tiere entfernen“ nimmt Tiere aus der Farm, „Zurückholen“ setzt sie wieder ein</li>
         <li>Eierladen: Seiten „Eier kaufen“ und „Brutkasten“ zum Rüberblättern; der Brutkasten wird einmalig gekauft und steht dann auf dem Hof</li>
         <li>Vögel: mehr Arten (Meise, Spatz, Zeisig, Krähe, Taube, Rotkehlchen), manchmal sitzen sie auf Haus- oder Scheunendach, weit hinten zieht ein schwarzer Schwarm in V-Form</li>
@@ -2801,6 +2819,8 @@ function buildPreviewHtml() {
           <button class="debug-btn debug-btn--ghost" id="debug-read" type="button">Vögel rufen</button>
           <button class="debug-btn debug-btn--ghost" id="debug-city" type="button">Stadt öffnen</button>
           <button class="debug-btn debug-btn--ghost" id="debug-gem" type="button">+3 Edelsteine</button>
+          <button class="debug-btn debug-btn--ghost" id="debug-level" type="button">Stufe +1 (Test)</button>
+          <button class="debug-btn debug-btn--ghost" id="debug-key" type="button">+1 Dungeonschlüssel</button>
           <button class="debug-btn debug-btn--ghost" id="debug-restore" type="button">Alle Tiere zurückholen</button>
           <button class="debug-btn debug-btn--ghost" id="debug-layout" type="button">Layout-Werkstatt öffnen</button>
           <span class="debug-status" id="debug-status" role="status"></span>
@@ -2932,7 +2952,13 @@ const cityIcons = makeCityIcons();
 for (const [id, ic] of Object.entries(cityIcons)) {
   writeFileSync(resolve(root, `assets/pixel/icon-city-${id}.png`), ic.toPNG());
 }
+// Runde 39: Gegner-Gesichter für Arena und Dungeon
+const foeIcons = makeFoeIcons();
+for (const [id, ic] of Object.entries(foeIcons)) {
+  writeFileSync(resolve(root, `assets/pixel/icon-foe-${id}.png`), ic.toPNG());
+}
 writeFileSync(resolve(root, "assets/pixel/icon-gem-purse.png"), makePurseIcon().toPNG());
+if (cityIcons.gold) writeFileSync(resolve(root, "assets/pixel/icon-gold.png"), cityIcons.gold.toPNG());
 // Runde 12: Stallgehege · Runde 24: Wanted-Schild entfernt, Briefkasten und Hasensymbol neu
 writeFileSync(resolve(root, "assets/pixel/pen-back.png"), makePenBack().toPNG());
 writeFileSync(resolve(root, "assets/pixel/pen-front.png"), makePenFront().toPNG());

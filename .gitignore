@@ -1,0 +1,6 @@
+node_modules/
+.check/
+.freebuff/
+.r*-recv.mjs
+.r*-test.js
+*.log

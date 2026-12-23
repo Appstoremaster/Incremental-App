@@ -1,0 +1,2142 @@
+{
+  "scene": {
+    "w": 640,
+    "h": 360,
+    "bg": "ranch-bg.png",
+    "front": "ranch-front.png",
+    "static": "ranch-hub.png",
+    "shadow": "shadow.png",
+    "shed": {
+      "src": "shed.png",
+      "x": 413,
+      "y": 100,
+      "w": 74,
+      "h": 64
+    },
+    "props": [
+      {
+        "id": "house",
+        "kind": "house",
+        "src": "house.png",
+        "x": 247,
+        "y": 44,
+        "w": 150,
+        "h": 124,
+        "baseY": 166
+      },
+      {
+        "id": "shed",
+        "kind": "shed",
+        "src": "shed.png",
+        "x": 413,
+        "y": 100,
+        "w": 74,
+        "h": 64,
+        "baseY": 164
+      },
+      {
+        "id": "trough",
+        "kind": "trough",
+        "src": "trough.png",
+        "x": 419,
+        "y": 161,
+        "w": 36,
+        "h": 20,
+        "baseY": 181
+      },
+      {
+        "id": "lantern-junction",
+        "kind": "lantern",
+        "src": "lantern.png",
+        "x": 285,
+        "y": 196,
+        "w": 22,
+        "h": 48,
+        "baseY": 244,
+        "light": {
+          "x": 296,
+          "y": 207,
+          "r": 64
+        }
+      },
+      {
+        "id": "lantern-gate",
+        "kind": "lantern",
+        "src": "lantern.png",
+        "x": 341,
+        "y": 266,
+        "w": 22,
+        "h": 48,
+        "baseY": 314,
+        "light": {
+          "x": 352,
+          "y": 277,
+          "r": 58
+        }
+      }
+    ],
+    "skyMask": "sky-mask.png",
+    "clouds": {
+      "src": "clouds.png",
+      "frames": [
+        {
+          "x": 4,
+          "y": 4,
+          "w": 66,
+          "h": 22
+        },
+        {
+          "x": 74,
+          "y": 6,
+          "w": 48,
+          "h": 18
+        },
+        {
+          "x": 126,
+          "y": 2,
+          "w": 80,
+          "h": 26
+        }
+      ]
+    },
+    "cloudShadows": {
+      "src": "cloud-shadows.png",
+      "frames": [
+        {
+          "x": 4,
+          "y": 7,
+          "w": 150,
+          "h": 62
+        },
+        {
+          "x": 158,
+          "y": 14,
+          "w": 112,
+          "h": 48
+        },
+        {
+          "x": 274,
+          "y": 2,
+          "w": 190,
+          "h": 72
+        }
+      ]
+    },
+    "lightPool": "light-pool.png",
+    "lightHalo": "light-halo.png",
+    "outside": {
+      "bg": "outside-bg.png",
+      "block": {
+        "src": "chopping-block.png",
+        "x": 301,
+        "y": 256,
+        "w": 42,
+        "h": 18,
+        "baseY": 274
+      },
+      "log": {
+        "src": "work-log.png",
+        "w": 28,
+        "h": 10
+      }
+    },
+    "work": {
+      "maxPerStation": 2,
+      "stations": [
+        {
+          "id": "quarry",
+          "name": "Steinbruch",
+          "res": "stein",
+          "resName": "Stein",
+          "kind": "mine",
+          "clip": "mine",
+          "slots": [
+            {
+              "x": 128,
+              "y": 242,
+              "dir": -1,
+              "impact": {
+                "x": 106,
+                "y": 236
+              }
+            },
+            {
+              "x": 166,
+              "y": 278,
+              "dir": -1,
+              "impact": {
+                "x": 144,
+                "y": 272
+              }
+            }
+          ]
+        },
+        {
+          "id": "wood",
+          "name": "Holzfällerlager",
+          "res": "holz",
+          "resName": "Holz",
+          "kind": "wood",
+          "clip": "chop",
+          "blockImpact": {
+            "x": 322,
+            "y": 254
+          },
+          "slots": [
+            {
+              "x": 294,
+              "y": 276,
+              "dir": 1
+            },
+            {
+              "x": 366,
+              "y": 276,
+              "dir": -1
+            }
+          ]
+        },
+        {
+          "id": "ore",
+          "name": "Erzsteinbruch",
+          "res": "erz",
+          "resName": "Erz",
+          "kind": "mine",
+          "clip": "mine",
+          "slots": [
+            {
+              "x": 520,
+              "y": 246,
+              "dir": 1,
+              "impact": {
+                "x": 546,
+                "y": 240
+              }
+            },
+            {
+              "x": 556,
+              "y": 282,
+              "dir": 1,
+              "impact": {
+                "x": 580,
+                "y": 276
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "hares": {
+      "src": "hares.png",
+      "frameW": 16,
+      "frameH": 16,
+      "footY": 14,
+      "axisX": 8,
+      "colors": 2,
+      "framesPerColor": 4
+    },
+    "gems": [
+      {
+        "id": "rubin",
+        "name": "Rubin",
+        "main": "#e0574d",
+        "light": "#f48a80",
+        "dark": "#9e2f38",
+        "hi": "#ffe1dc",
+        "icon": "icon-gem-rubin.png"
+      },
+      {
+        "id": "saphir",
+        "name": "Saphir",
+        "main": "#4f86d9",
+        "light": "#86b4f2",
+        "dark": "#2c4f9c",
+        "hi": "#e2efff",
+        "icon": "icon-gem-saphir.png"
+      },
+      {
+        "id": "smaragd",
+        "name": "Smaragd",
+        "main": "#3fb26b",
+        "light": "#7ddb9b",
+        "dark": "#1f7048",
+        "hi": "#e0fbea",
+        "icon": "icon-gem-smaragd.png"
+      },
+      {
+        "id": "bernstein",
+        "name": "Bernstein",
+        "main": "#f0a72e",
+        "light": "#ffd070",
+        "dark": "#a8651a",
+        "hi": "#fff4d6",
+        "icon": "icon-gem-bernstein.png"
+      },
+      {
+        "id": "amethyst",
+        "name": "Amethyst",
+        "main": "#996fd8",
+        "light": "#c5a5f2",
+        "dark": "#5e3d9c",
+        "hi": "#f1e6ff",
+        "icon": "icon-gem-amethyst.png"
+      },
+      {
+        "id": "diamant",
+        "name": "Diamant",
+        "main": "#8fdfe8",
+        "light": "#c9f6fa",
+        "dark": "#4f9fb0",
+        "hi": "#ffffff",
+        "icon": "icon-gem-diamant.png"
+      }
+    ],
+    "roster": {
+      "max": 10,
+      "penStart": [
+        "chicken",
+        "peacock"
+      ],
+      "penShow": 2
+    },
+    "pen": {
+      "back": "pen-back.png",
+      "front": "pen-front.png",
+      "x": 506,
+      "y": 130,
+      "w": 86,
+      "h": 50,
+      "baseY": 180,
+      "backY": 130.4,
+      "inner": {
+        "x0": 516,
+        "x1": 582,
+        "y0": 158,
+        "y1": 170
+      }
+    },
+    "grass": {
+      "src": "grass.png",
+      "fw": 16,
+      "fh": 12,
+      "variants": 3,
+      "stages": 4
+    },
+    "decos": [
+      {
+        "id": "snowman",
+        "name": "Schneemann",
+        "desc": "Ein freundlicher Schneemann mit roter Mütze und Schal.",
+        "price": 1,
+        "w": 30,
+        "h": 38,
+        "baseY": 35,
+        "src": "deco-snowman.png"
+      },
+      {
+        "id": "hay",
+        "name": "Heuballen",
+        "desc": "Goldener Heuballen mit Schnur – ein gemütlicher Platz zum Anlehnen.",
+        "price": 1,
+        "w": 34,
+        "h": 26,
+        "baseY": 23,
+        "src": "deco-hay.png"
+      },
+      {
+        "id": "scarecrow",
+        "name": "Vogelscheuche",
+        "desc": "Vogelscheuche mit Strohhut und geflicktem Mantel.",
+        "price": 2,
+        "w": 34,
+        "h": 52,
+        "baseY": 49,
+        "src": "deco-scarecrow.png"
+      },
+      {
+        "id": "bench",
+        "name": "Holzbank",
+        "desc": "Verschneite Gartenbank für eine Pause zwischendurch.",
+        "price": 1,
+        "w": 38,
+        "h": 24,
+        "baseY": 21,
+        "src": "deco-bench.png"
+      },
+      {
+        "id": "planter",
+        "name": "Tannenkasten",
+        "desc": "Holzkasten mit Tannenzweigen und roten Beeren.",
+        "price": 1,
+        "w": 30,
+        "h": 26,
+        "baseY": 23,
+        "src": "deco-planter.png"
+      },
+      {
+        "id": "sled",
+        "name": "Schlitten",
+        "desc": "Alter Holzschlitten mit roten Kufen.",
+        "price": 1,
+        "w": 38,
+        "h": 22,
+        "baseY": 19,
+        "src": "deco-sled.png"
+      }
+    ],
+    "crate": {
+      "src": "deco-crate.png",
+      "w": 46,
+      "h": 42,
+      "x": 10,
+      "y": 302
+    },
+    "puddle": {
+      "src": "puddle.png",
+      "w": 38,
+      "h": 15
+    },
+    "wanted": {
+      "post": {
+        "src": "wanted-post.png",
+        "x": 540,
+        "y": 182,
+        "w": 56,
+        "h": 86
+      },
+      "board": {
+        "src": "wanted-board.png",
+        "x": 549,
+        "y": 193,
+        "w": 46,
+        "h": 54,
+        "pivotX": 23,
+        "pivotY": 1
+      }
+    },
+    "city": {
+      "bg": "city-bg.png",
+      "truck": {
+        "src": "city-truck.png",
+        "w": 84,
+        "h": 44
+      },
+      "hotspots": [
+        {
+          "id": "townhall",
+          "name": "Rathaus",
+          "sub": "Dein Fortschritt",
+          "icon": "icon-city-townhall.png",
+          "x": 42,
+          "y": 68,
+          "w": 162,
+          "h": 186
+        },
+        {
+          "id": "arena",
+          "name": "Arena",
+          "sub": "Rangliste der Tiere",
+          "icon": "icon-city-arena.png",
+          "x": 358,
+          "y": 116,
+          "w": 140,
+          "h": 120
+        },
+        {
+          "id": "shop",
+          "name": "Laden",
+          "sub": "Skins & Deko",
+          "icon": "icon-city-shop.png",
+          "x": 500,
+          "y": 132,
+          "w": 100,
+          "h": 98
+        },
+        {
+          "id": "saddler",
+          "name": "Sattler",
+          "sub": "Sättel, Geschirr & Schuhe",
+          "icon": "icon-city-saddler.png",
+          "x": 12,
+          "y": 236,
+          "w": 94,
+          "h": 94
+        },
+        {
+          "id": "eggs",
+          "name": "Eierladen",
+          "sub": "Eier für Edelsteine",
+          "icon": "icon-city-eggs.png",
+          "x": 472,
+          "y": 222,
+          "w": 88,
+          "h": 106
+        }
+      ],
+      "skins": [
+        {
+          "id": "silberpfote",
+          "animal": "cat",
+          "name": "Silberpfote",
+          "desc": "Eisig silbernes Fell für die Katze.",
+          "price": 1,
+          "tint": "#a8d8ff",
+          "alpha": 0.42
+        },
+        {
+          "id": "goldpfote",
+          "animal": "dog",
+          "name": "Goldpfote",
+          "desc": "Goldenes Fell für den Hund.",
+          "price": 1,
+          "tint": "#ffc94a",
+          "alpha": 0.48
+        },
+        {
+          "id": "nordlicht",
+          "animal": "horse",
+          "name": "Nordlicht",
+          "desc": "Türkis schimmerndes Fell für das Pferd.",
+          "price": 1,
+          "tint": "#4fd6d0",
+          "alpha": 0.5
+        }
+      ],
+      "gear": [
+        {
+          "id": "fellsattel",
+          "animal": "horse",
+          "slot": "saddle",
+          "name": "Fellsattel",
+          "desc": "Weicher Fellsattel für lange Ritte – schnell und ausdauernd, aber ungeschützt.",
+          "price": 1,
+          "col": {
+            "a": "#8a6a48",
+            "b": "#d8b98a",
+            "c": "#5c3c26"
+          },
+          "fx": {
+            "speed": 2,
+            "stamina": 1,
+            "defense": -1
+          }
+        },
+        {
+          "id": "kriegssattel",
+          "animal": "horse",
+          "slot": "saddle",
+          "name": "Kriegssattel",
+          "desc": "Schwerer Sattel mit hoher Lehne: stark und zäh, aber das Pferd wird langsam.",
+          "price": 2,
+          "col": {
+            "a": "#7d2f2a",
+            "b": "#e8c268",
+            "c": "#3a2418"
+          },
+          "fx": {
+            "attack": 2,
+            "defense": 2,
+            "speed": -2
+          }
+        },
+        {
+          "id": "packsattel",
+          "animal": "horse",
+          "slot": "saddle",
+          "name": "Packsattel",
+          "desc": "Breiter Lastsattel: viel Ausdauer und Leben, dafür träge und schwächer im Angriff.",
+          "price": 2,
+          "col": {
+            "a": "#4f6f8a",
+            "b": "#cbb895",
+            "c": "#5a4634"
+          },
+          "fx": {
+            "stamina": 3,
+            "health": 5,
+            "speed": -2,
+            "attack": -1
+          }
+        },
+        {
+          "id": "zuggeschirr",
+          "animal": "horse",
+          "slot": "harness",
+          "name": "Zuggeschirr",
+          "desc": "Lederriemen mit rotem Zugband: mehr Ausdauer und Halt, etwas langsamer.",
+          "price": 1,
+          "col": {
+            "a": "#7a5434",
+            "b": "#c9483d",
+            "c": "#c9a24a"
+          },
+          "fx": {
+            "stamina": 2,
+            "defense": 1,
+            "speed": -1
+          }
+        },
+        {
+          "id": "hufeisen",
+          "animal": "horse",
+          "slot": "shoes",
+          "name": "Hufeisen",
+          "desc": "Eiserne Hufeisen: schneller, aber die Eisen kosten Ausdauer.",
+          "price": 1,
+          "col": {
+            "a": "#aab4bd",
+            "b": "#e6edf2",
+            "c": "#5b6470"
+          },
+          "fx": {
+            "speed": 2,
+            "stamina": -1
+          }
+        },
+        {
+          "id": "winterhufe",
+          "animal": "horse",
+          "slot": "shoes",
+          "name": "Winterhufe",
+          "desc": "Geriffelte Schneehufe: sicher auf Eis, dafür deutlich langsamer.",
+          "price": 1,
+          "col": {
+            "a": "#5f7f96",
+            "b": "#e8f1f6",
+            "c": "#2f3f4a"
+          },
+          "fx": {
+            "defense": 2,
+            "stamina": 1,
+            "speed": -2
+          }
+        },
+        {
+          "id": "kuhgeschirr",
+          "animal": "cow",
+          "slot": "harness",
+          "name": "Kuhgeschirr",
+          "desc": "Solides Zuggeschirr: mehr Ausdauer und Halt, ein wenig langsamer.",
+          "price": 1,
+          "col": {
+            "a": "#6b4a30",
+            "b": "#d8b98a",
+            "c": "#9aa7b3"
+          },
+          "fx": {
+            "stamina": 2,
+            "defense": 1,
+            "speed": -1
+          }
+        },
+        {
+          "id": "lastenjoch",
+          "animal": "cow",
+          "slot": "harness",
+          "name": "Lastenjoch",
+          "desc": "Schweres Joch: viel Ausdauer und Leben, aber die Kuh kommt kaum vom Fleck.",
+          "price": 2,
+          "col": {
+            "a": "#5c3c26",
+            "b": "#8a6a48",
+            "c": "#7a8794"
+          },
+          "fx": {
+            "stamina": 3,
+            "health": 5,
+            "speed": -2
+          }
+        },
+        {
+          "id": "hufschuhe-kuh",
+          "animal": "cow",
+          "slot": "shoes",
+          "name": "Hufschuhe",
+          "desc": "Lederschuhe für die Hufe: schützen die Beine, bremsen aber.",
+          "price": 1,
+          "col": {
+            "a": "#8a6a48",
+            "b": "#c9a36a",
+            "c": "#3a2a1c"
+          },
+          "fx": {
+            "defense": 1,
+            "health": 3,
+            "speed": -1
+          }
+        },
+        {
+          "id": "moosgeschirr",
+          "animal": "mosscow",
+          "slot": "harness",
+          "name": "Moosgeschirr",
+          "desc": "Geschirr mit Moosfell-Futter: sehr zäh und gesund, dafür schwerfällig.",
+          "price": 1,
+          "col": {
+            "a": "#4f6a3a",
+            "b": "#9cc76a",
+            "c": "#c9a24a"
+          },
+          "fx": {
+            "defense": 2,
+            "health": 3,
+            "speed": -2
+          }
+        },
+        {
+          "id": "moosjoch",
+          "animal": "mosscow",
+          "slot": "harness",
+          "name": "Moosjoch",
+          "desc": "Wuchtiges Joch: Ausdauer und Leben satt, Angriff und Tempo leiden.",
+          "price": 2,
+          "col": {
+            "a": "#5c3c26",
+            "b": "#4f6a3a",
+            "c": "#9aa7b3"
+          },
+          "fx": {
+            "stamina": 3,
+            "health": 5,
+            "speed": -2,
+            "attack": -1
+          }
+        },
+        {
+          "id": "mooshufe",
+          "animal": "mosscow",
+          "slot": "shoes",
+          "name": "Mooshufe",
+          "desc": "Gepolsterte Hufkappen: stützen Verteidigung und Ausdauer, langsamer.",
+          "price": 1,
+          "col": {
+            "a": "#6f8f4f",
+            "b": "#b7cf8a",
+            "c": "#3a4a2c"
+          },
+          "fx": {
+            "defense": 1,
+            "stamina": 1,
+            "speed": -1
+          }
+        },
+        {
+          "id": "tragegeschirr",
+          "animal": "alpaca",
+          "slot": "harness",
+          "name": "Tragegeschirr",
+          "desc": "Leichtes Tragegeschirr: hilft bei Ausdauer und Haltung, bremst etwas.",
+          "price": 1,
+          "col": {
+            "a": "#8a5f3c",
+            "b": "#e8c268",
+            "c": "#b8903e"
+          },
+          "fx": {
+            "stamina": 1,
+            "defense": 1,
+            "speed": -1
+          }
+        },
+        {
+          "id": "lastengeschirr",
+          "animal": "alpaca",
+          "slot": "harness",
+          "name": "Lastengeschirr",
+          "desc": "Großes Lastengeschirr: viel Ausdauer und Leben, aber langsam.",
+          "price": 2,
+          "col": {
+            "a": "#6b4a30",
+            "b": "#c9483d",
+            "c": "#b8903e"
+          },
+          "fx": {
+            "stamina": 2,
+            "health": 4,
+            "speed": -2
+          }
+        },
+        {
+          "id": "wollhufe",
+          "animal": "alpaca",
+          "slot": "shoes",
+          "name": "Wollhufe",
+          "desc": "Warme Filzschuhe: flink über den Schnee, aber weniger Schutz.",
+          "price": 1,
+          "col": {
+            "a": "#d8c7a8",
+            "b": "#f5ead4",
+            "c": "#6b5a44"
+          },
+          "fx": {
+            "speed": 2,
+            "defense": -1
+          }
+        },
+        {
+          "id": "hufschuhe-schaf",
+          "animal": "sheep",
+          "slot": "shoes",
+          "name": "Hufschuhe",
+          "desc": "Kleine Hufschuhe: stabiler Stand, dafür etwas gemächlicher.",
+          "price": 1,
+          "col": {
+            "a": "#5b6470",
+            "b": "#8a949c",
+            "c": "#2e3338"
+          },
+          "fx": {
+            "defense": 1,
+            "stamina": 1,
+            "speed": -1
+          }
+        },
+        {
+          "id": "winterschuhe",
+          "animal": "sheep",
+          "slot": "shoes",
+          "name": "Winterschuhe",
+          "desc": "Dicke Winterstiefel: warm und zäh, aber schwerfällig.",
+          "price": 2,
+          "col": {
+            "a": "#8a4a3c",
+            "b": "#e8d2b0",
+            "c": "#3a2a1c"
+          },
+          "fx": {
+            "defense": 2,
+            "health": 4,
+            "speed": -2
+          }
+        },
+        {
+          "id": "trotthufe",
+          "animal": "pig",
+          "slot": "shoes",
+          "name": "Trotthufe",
+          "desc": "Leichte Hufschuhe: flotter unterwegs, aber weniger Schutz.",
+          "price": 1,
+          "col": {
+            "a": "#c98a6a",
+            "b": "#e8b89a",
+            "c": "#5c3c26"
+          },
+          "fx": {
+            "speed": 2,
+            "stamina": 1,
+            "defense": -1
+          }
+        },
+        {
+          "id": "schlammstiefel",
+          "animal": "pig",
+          "slot": "shoes",
+          "name": "Schlammstiefel",
+          "desc": "Robuste Gummistiefel für die Pfütze: viel Schutz, dafür schwer.",
+          "price": 1,
+          "col": {
+            "a": "#7a5a3d",
+            "b": "#a47c54",
+            "c": "#3a2a1c"
+          },
+          "fx": {
+            "defense": 2,
+            "stamina": 1,
+            "speed": -2
+          }
+        },
+        {
+          "id": "wolkengeschirr",
+          "animal": "cloudcamel",
+          "slot": "harness",
+          "name": "Wolkengeschirr",
+          "desc": "Leichtes Geschirr aus Wolkenstoff: ausdauernd und flink, aber flüchtig.",
+          "price": 1,
+          "col": {
+            "a": "#8a94b0",
+            "b": "#e8d9f0",
+            "c": "#c9a24a"
+          },
+          "fx": {
+            "stamina": 2,
+            "speed": 1,
+            "defense": -1
+          }
+        },
+        {
+          "id": "wolkenhufe",
+          "animal": "cloudcamel",
+          "slot": "shoes",
+          "name": "Wolkenhufe",
+          "desc": "Weiche Wolkenpolster: sehr schnell, aber ohne Schutz.",
+          "price": 1,
+          "col": {
+            "a": "#dfe9f5",
+            "b": "#ffffff",
+            "c": "#8aa3c0"
+          },
+          "fx": {
+            "speed": 2,
+            "stamina": 1,
+            "defense": -1
+          }
+        },
+        {
+          "id": "zughundgeschirr",
+          "animal": "dog",
+          "slot": "harness",
+          "name": "Zughund-Geschirr",
+          "desc": "Zuggeschirr mit Bauchriemen: ausdauernd und kampfstark, etwas langsamer.",
+          "price": 1,
+          "col": {
+            "a": "#8a5a3c",
+            "b": "#c9483d",
+            "c": "#9aa7b3"
+          },
+          "fx": {
+            "stamina": 2,
+            "attack": 1,
+            "speed": -1
+          }
+        },
+        {
+          "id": "wachhundgeschirr",
+          "animal": "dog",
+          "slot": "harness",
+          "name": "Wachhund-Geschirr",
+          "desc": "Gepanzertes Geschirr: stark und zäh, aber unbeweglich.",
+          "price": 2,
+          "col": {
+            "a": "#5c3c26",
+            "b": "#e8c268",
+            "c": "#5b6470"
+          },
+          "fx": {
+            "attack": 2,
+            "defense": 1,
+            "speed": -1
+          }
+        },
+        {
+          "id": "pfotenschuhe-hund",
+          "animal": "dog",
+          "slot": "shoes",
+          "name": "Pfotenschuhe",
+          "desc": "Rote Pfotenschuhe: flink und geschützt, kosten etwas Ausdauer.",
+          "price": 1,
+          "col": {
+            "a": "#c9483d",
+            "b": "#e8695c",
+            "c": "#5c3c26"
+          },
+          "fx": {
+            "speed": 2,
+            "defense": 1,
+            "stamina": -1
+          }
+        },
+        {
+          "id": "samtgeschirr",
+          "animal": "cat",
+          "slot": "harness",
+          "name": "Samtgeschirr",
+          "desc": "Schmales Samtgeschirr: flink und geschmeidig, aber schnell müde.",
+          "price": 1,
+          "col": {
+            "a": "#7a4a8a",
+            "b": "#e8c268",
+            "c": "#c9a24a"
+          },
+          "fx": {
+            "speed": 1,
+            "defense": 1,
+            "stamina": -1
+          }
+        },
+        {
+          "id": "pfotenschuhe-katze",
+          "animal": "cat",
+          "slot": "shoes",
+          "name": "Pfötchenschuhe",
+          "desc": "Gepolsterte Pfötchenschuhe: sehr schnell, dafür schutzlos.",
+          "price": 1,
+          "col": {
+            "a": "#7fa6c9",
+            "b": "#c9e0f5",
+            "c": "#3f5a70"
+          },
+          "fx": {
+            "speed": 2,
+            "defense": -1
+          }
+        },
+        {
+          "id": "fusslinge",
+          "animal": "chicken",
+          "slot": "shoes",
+          "name": "Fußlinge",
+          "desc": "Leichte Fußlinge: flinker und trittsicher, pickt aber schwächer.",
+          "price": 1,
+          "col": {
+            "a": "#e0b35c",
+            "b": "#f6da93",
+            "c": "#8a5a2f"
+          },
+          "fx": {
+            "speed": 1,
+            "defense": 1,
+            "attack": -1
+          }
+        },
+        {
+          "id": "gummistiefelchen",
+          "animal": "chicken",
+          "slot": "shoes",
+          "name": "Gummistiefelchen",
+          "desc": "Gelbe Gummistiefelchen: schützen und stärken, bremsen aber.",
+          "price": 1,
+          "col": {
+            "a": "#d6b23c",
+            "b": "#f0d060",
+            "c": "#6b5a2a"
+          },
+          "fx": {
+            "defense": 2,
+            "health": 3,
+            "speed": -1
+          }
+        },
+        {
+          "id": "seidenschuhe",
+          "animal": "peacock",
+          "slot": "shoes",
+          "name": "Seidenschuhe",
+          "desc": "Seidige Schuhe: schneller Schritt, aber weniger Ausdauer.",
+          "price": 1,
+          "col": {
+            "a": "#5b7fb0",
+            "b": "#c9d8f0",
+            "c": "#2f4a6a"
+          },
+          "fx": {
+            "speed": 2,
+            "stamina": -1
+          }
+        },
+        {
+          "id": "federstiefel",
+          "animal": "peacock",
+          "slot": "shoes",
+          "name": "Federstiefel",
+          "desc": "Gefiederte Stiefel: zäh und gesund, aber schwerfällig.",
+          "price": 2,
+          "col": {
+            "a": "#3f8a7a",
+            "b": "#9ad8c4",
+            "c": "#1f4a44"
+          },
+          "fx": {
+            "defense": 2,
+            "health": 4,
+            "speed": -2
+          }
+        },
+        {
+          "id": "jagdgeschirr",
+          "animal": "tiger",
+          "slot": "harness",
+          "name": "Jagdgeschirr",
+          "desc": "Wildes Jagdgeschirr: mehr Angriff und Tempo, aber kaum Schutz.",
+          "price": 2,
+          "col": {
+            "a": "#6b3a24",
+            "b": "#d89a3a",
+            "c": "#c9a24a"
+          },
+          "fx": {
+            "attack": 2,
+            "speed": 1,
+            "defense": -2
+          }
+        },
+        {
+          "id": "leisetatzen",
+          "animal": "tiger",
+          "slot": "shoes",
+          "name": "Leisetatzen",
+          "desc": "Weiche Sohlen: leise und schnell, aber weniger Abwehr.",
+          "price": 1,
+          "col": {
+            "a": "#b07a4e",
+            "b": "#e0b98a",
+            "c": "#3a2a1c"
+          },
+          "fx": {
+            "speed": 2,
+            "attack": 1,
+            "defense": -1
+          }
+        }
+      ],
+      "decos": [
+        {
+          "id": "snowman",
+          "name": "Schneemann",
+          "desc": "Ein freundlicher Schneemann mit roter Mütze und Schal.",
+          "price": 1,
+          "w": 30,
+          "h": 38,
+          "baseY": 35,
+          "src": "deco-snowman.png"
+        },
+        {
+          "id": "hay",
+          "name": "Heuballen",
+          "desc": "Goldener Heuballen mit Schnur – ein gemütlicher Platz zum Anlehnen.",
+          "price": 1,
+          "w": 34,
+          "h": 26,
+          "baseY": 23,
+          "src": "deco-hay.png"
+        },
+        {
+          "id": "scarecrow",
+          "name": "Vogelscheuche",
+          "desc": "Vogelscheuche mit Strohhut und geflicktem Mantel.",
+          "price": 2,
+          "w": 34,
+          "h": 52,
+          "baseY": 49,
+          "src": "deco-scarecrow.png"
+        },
+        {
+          "id": "bench",
+          "name": "Holzbank",
+          "desc": "Verschneite Gartenbank für eine Pause zwischendurch.",
+          "price": 1,
+          "w": 38,
+          "h": 24,
+          "baseY": 21,
+          "src": "deco-bench.png"
+        },
+        {
+          "id": "planter",
+          "name": "Tannenkasten",
+          "desc": "Holzkasten mit Tannenzweigen und roten Beeren.",
+          "price": 1,
+          "w": 30,
+          "h": 26,
+          "baseY": 23,
+          "src": "deco-planter.png"
+        },
+        {
+          "id": "sled",
+          "name": "Schlitten",
+          "desc": "Alter Holzschlitten mit roten Kufen.",
+          "price": 1,
+          "w": 38,
+          "h": 22,
+          "baseY": 19,
+          "src": "deco-sled.png"
+        }
+      ],
+      "eggs": [
+        {
+          "id": "winter",
+          "name": "Winter-Ei",
+          "desc": "Eisblau gesprenkelt – ein Frost-Ei für deinen Korb.",
+          "price": 1,
+          "base": "#e6f3fa",
+          "light": "#ffffff",
+          "shade": "#b9d8ea",
+          "spot": "#8fc4e6",
+          "icon": "icon-egg-winter.png"
+        },
+        {
+          "id": "glueck",
+          "name": "Glücks-Ei",
+          "desc": "Goldgelb gesprenkelt – soll Glück bringen.",
+          "price": 1,
+          "base": "#ffe6a2",
+          "light": "#fff6d6",
+          "shade": "#e6bd62",
+          "spot": "#d98f2e",
+          "icon": "icon-egg-glueck.png"
+        },
+        {
+          "id": "wunder",
+          "name": "Wunder-Ei",
+          "desc": "Violett schimmernd – das teuerste Ei im Laden.",
+          "price": 2,
+          "base": "#f0d4ee",
+          "light": "#fdf0fb",
+          "shade": "#cfa6cd",
+          "spot": "#a96fd0",
+          "icon": "icon-egg-wunder.png"
+        }
+      ],
+      "birds": {
+        "src": "birds.png",
+        "frameW": 16,
+        "frameH": 12,
+        "kinds": 3,
+        "framesPerKind": 3
+      }
+    }
+  },
+  "puddles": [
+    {
+      "x": 284,
+      "y": 266
+    },
+    {
+      "x": 494,
+      "y": 280
+    }
+  ],
+  "roam": {
+    "xMin": 56,
+    "xMax": 584,
+    "yMin": 88,
+    "yMax": 328,
+    "fenceLeft": 42,
+    "fenceRight": 600,
+    "blocked": [
+      {
+        "x0": 250,
+        "y0": 88,
+        "x1": 394,
+        "y1": 166
+      },
+      {
+        "x0": 410,
+        "y0": 96,
+        "x1": 490,
+        "y1": 182
+      },
+      {
+        "x0": 502,
+        "y0": 126,
+        "x1": 596,
+        "y1": 183
+      }
+    ]
+  },
+  "animals": [
+    {
+      "id": "cow",
+      "name": "Kuh",
+      "rarity": "common",
+      "rarityLabel": "Häufig",
+      "role": "Starttier",
+      "note": "Das erste Tier auf dem Hof. Gemütlich, groß und immer hungrig.",
+      "breed": "Mooswinkler Bergkuh",
+      "origin": "Elternhof, hinter dem Wald",
+      "since": "Tag 1 – von Anfang an dabei",
+      "fit": "Ruhen, Vorrat und ein ruhiger Start",
+      "lore": "Die alte Bergkuh stand schon auf der Wiese, als der Hof noch aus einem einzigen Zaunpfahl bestand. Sie kennt jeden Stein beim Namen und teilt ihr Futter nur ungern. Wer sie zweimal am Tag grüßt, hat für den Rest des Tages Glück.",
+      "stats": {
+        "attack": 5,
+        "defense": 4,
+        "health": 95,
+        "speed": 3,
+        "stamina": 7
+      },
+      "defaultJob": "rest",
+      "sheet": "animals/cow.png",
+      "frameW": 60,
+      "frameH": 44,
+      "idle": {
+        "start": 0,
+        "count": 4,
+        "ms": 600
+      },
+      "walk": {
+        "start": 4,
+        "count": 4,
+        "ms": 360
+      },
+      "eat": {
+        "start": 8,
+        "count": 4,
+        "ms": 300
+      },
+      "sleep": {
+        "start": 12,
+        "count": 4,
+        "ms": 880
+      },
+      "special": null,
+      "mine": {
+        "start": 16,
+        "count": 6,
+        "ms": 165
+      },
+      "chop": {
+        "start": 22,
+        "count": 6,
+        "ms": 165
+      },
+      "place": {
+        "start": 28,
+        "count": 6,
+        "ms": 170
+      },
+      "axisX": 23.5,
+      "footY": 40,
+      "shadowW": 36,
+      "ext": {
+        "left": 20,
+        "right": 37
+      },
+      "radius": 15,
+      "start": {
+        "x": 146,
+        "y": 300,
+        "dir": 1,
+        "mode": "walk",
+        "speed": 16
+      }
+    },
+    {
+      "id": "cat",
+      "name": "Katze",
+      "rarity": "common",
+      "rarityLabel": "Häufig",
+      "role": "Fundstücke",
+      "note": "Halb schwarz, halb weiß. Schleicht um die Basis und entdeckt kleine Dinge im Gras.",
+      "breed": "Glückskatze, schwarz-weiß",
+      "origin": "Zugelaufen am Waldrand",
+      "since": "Tag 4 – kam von selbst",
+      "fit": "Mini-Läufe und Fundstücke",
+      "lore": "Niemand hat die Katze hereingeholt. Sie saß eines Morgens auf dem Zaun, halb schwarz, halb weiß, und tat so, als wäre der Hof schon immer ihrer. Sie schläft in der Sonne, verschwindet für ganze Nachmittage und bringt manchmal Dinge mit, die niemand vermisst hat.",
+      "stats": {
+        "attack": 8,
+        "defense": 2,
+        "health": 34,
+        "speed": 9,
+        "stamina": 5
+      },
+      "defaultJob": "run",
+      "sheet": "animals/cat.png",
+      "frameW": 40,
+      "frameH": 36,
+      "idle": {
+        "start": 0,
+        "count": 4,
+        "ms": 600
+      },
+      "walk": {
+        "start": 4,
+        "count": 4,
+        "ms": 360
+      },
+      "eat": {
+        "start": 8,
+        "count": 4,
+        "ms": 300
+      },
+      "sleep": {
+        "start": 12,
+        "count": 4,
+        "ms": 880
+      },
+      "special": {
+        "start": 16,
+        "count": 4,
+        "ms": 290
+      },
+      "mine": {
+        "start": 20,
+        "count": 6,
+        "ms": 165
+      },
+      "chop": {
+        "start": 26,
+        "count": 6,
+        "ms": 165
+      },
+      "place": {
+        "start": 32,
+        "count": 6,
+        "ms": 170
+      },
+      "axisX": 14.5,
+      "footY": 31,
+      "shadowW": 26,
+      "ext": {
+        "left": 14,
+        "right": 23
+      },
+      "radius": 10,
+      "start": {
+        "x": 196,
+        "y": 192,
+        "dir": -1,
+        "mode": "walk",
+        "speed": 24
+      }
+    },
+    {
+      "id": "dog",
+      "name": "Hund",
+      "rarity": "common",
+      "rarityLabel": "Häufig",
+      "role": "Hofwächter",
+      "note": "Läuft am Zaun entlang und passt auf, dass alle Tiere beisammen bleiben.",
+      "breed": "Australian-Shepherd-Mix",
+      "origin": "Vom Nachbarhof",
+      "since": "Tag 2 – als Erster eingezogen",
+      "fit": "Arbeiten, Hofwache und lange Tage",
+      "lore": "Der Hund lief am ersten Morgen dreimal um den ganzen Zaun, bevor er sich setzte. Seitdem ist er nie weiter als ein paar Schritte vom Tor entfernt. Er bellt nur, wenn es etwas zu melden gibt, und schaut dann sofort zu dir, als würde er auf eine Bestätigung warten.",
+      "stats": {
+        "attack": 6,
+        "defense": 3,
+        "health": 52,
+        "speed": 7,
+        "stamina": 8
+      },
+      "defaultJob": "work",
+      "sheet": "animals/dog.png",
+      "frameW": 46,
+      "frameH": 38,
+      "idle": {
+        "start": 0,
+        "count": 4,
+        "ms": 600
+      },
+      "walk": {
+        "start": 4,
+        "count": 4,
+        "ms": 360
+      },
+      "eat": {
+        "start": 8,
+        "count": 4,
+        "ms": 300
+      },
+      "sleep": {
+        "start": 12,
+        "count": 4,
+        "ms": 880
+      },
+      "special": {
+        "start": 16,
+        "count": 4,
+        "ms": 290
+      },
+      "mine": {
+        "start": 20,
+        "count": 6,
+        "ms": 165
+      },
+      "chop": {
+        "start": 26,
+        "count": 6,
+        "ms": 165
+      },
+      "place": {
+        "start": 32,
+        "count": 6,
+        "ms": 170
+      },
+      "axisX": 16.5,
+      "footY": 34,
+      "shadowW": 30,
+      "ext": {
+        "left": 17,
+        "right": 29
+      },
+      "radius": 12,
+      "start": {
+        "x": 446,
+        "y": 244,
+        "dir": -1,
+        "mode": "walk",
+        "speed": 26
+      }
+    },
+    {
+      "id": "chicken",
+      "name": "Huhn",
+      "rarity": "common",
+      "rarityLabel": "Häufig",
+      "role": "Sammlerin",
+      "note": "Pickt im Gras und scharrt nach Samen und Kleinigkeiten.",
+      "breed": "Zwerg-Leghorn, weiß",
+      "origin": "Aus dem Dorfladen",
+      "since": "Tag 5 – mit einem Sack Futter geliefert",
+      "fit": "Arbeiten und Samen sammeln",
+      "lore": "Das Huhn kam in einer Kiste mit Futter und hat die Kiste sofort für sich beansprucht. Es pickt den ganzen Tag im Gras herum und findet dabei mehr, als man erwarten würde. Abends sitzt es immer auf demselben Pfosten und schaut über den Hof.",
+      "stats": {
+        "attack": 2,
+        "defense": 1,
+        "health": 22,
+        "speed": 5,
+        "stamina": 3
+      },
+      "defaultJob": "work",
+      "sheet": "animals/chicken.png",
+      "frameW": 32,
+      "frameH": 30,
+      "idle": {
+        "start": 0,
+        "count": 4,
+        "ms": 600
+      },
+      "walk": {
+        "start": 4,
+        "count": 4,
+        "ms": 360
+      },
+      "eat": {
+        "start": 8,
+        "count": 4,
+        "ms": 200
+      },
+      "sleep": {
+        "start": 12,
+        "count": 4,
+        "ms": 880
+      },
+      "special": null,
+      "mine": {
+        "start": 16,
+        "count": 6,
+        "ms": 165
+      },
+      "chop": {
+        "start": 22,
+        "count": 6,
+        "ms": 165
+      },
+      "place": {
+        "start": 28,
+        "count": 6,
+        "ms": 170
+      },
+      "axisX": 13.5,
+      "footY": 27,
+      "shadowW": 20,
+      "ext": {
+        "left": 13,
+        "right": 19
+      },
+      "radius": 7,
+      "start": {
+        "x": 394,
+        "y": 184,
+        "dir": 1,
+        "mode": "idle",
+        "speed": 22
+      }
+    },
+    {
+      "id": "sheep",
+      "name": "Schaf",
+      "rarity": "common",
+      "rarityLabel": "Häufig",
+      "role": "Wolle",
+      "note": "Drängt sich gern in Gruppen und schläft im Schatten der Basis.",
+      "breed": "Suffolk-Schaf",
+      "origin": "Von der Weide hinter dem Hügel",
+      "since": "Tag 6 – mit der Herde gekommen",
+      "fit": "Ruhen, Wolle und gemütliche Runden",
+      "lore": "Das Schaf hält sich gern in der Nähe der anderen auf. Wenn es unsicher wird, drängt es sich einfach mitten in die Gruppe. Sein dichtes Vlies hält Regen und Schnee ab, und wer es einmal gestreichelt hat, riecht danach den ganzen Tag nach Wiese.",
+      "stats": {
+        "attack": 3,
+        "defense": 4,
+        "health": 62,
+        "speed": 2,
+        "stamina": 6
+      },
+      "defaultJob": "rest",
+      "sheet": "animals/sheep.png",
+      "frameW": 42,
+      "frameH": 36,
+      "idle": {
+        "start": 0,
+        "count": 4,
+        "ms": 600
+      },
+      "walk": {
+        "start": 4,
+        "count": 4,
+        "ms": 360
+      },
+      "eat": {
+        "start": 8,
+        "count": 4,
+        "ms": 300
+      },
+      "sleep": {
+        "start": 12,
+        "count": 4,
+        "ms": 880
+      },
+      "special": {
+        "start": 16,
+        "count": 4,
+        "ms": 290
+      },
+      "mine": {
+        "start": 20,
+        "count": 6,
+        "ms": 165
+      },
+      "chop": {
+        "start": 26,
+        "count": 6,
+        "ms": 165
+      },
+      "place": {
+        "start": 32,
+        "count": 6,
+        "ms": 170
+      },
+      "axisX": 18,
+      "footY": 33,
+      "shadowW": 31,
+      "ext": {
+        "left": 18,
+        "right": 24
+      },
+      "radius": 12,
+      "start": {
+        "x": 118,
+        "y": 240,
+        "dir": 1,
+        "mode": "idle",
+        "speed": 14
+      }
+    },
+    {
+      "id": "pig",
+      "name": "Schwein",
+      "rarity": "common",
+      "rarityLabel": "Häufig",
+      "role": "Wühler",
+      "note": "Wühlt im Boden. Manchmal findet es etwas Glänzendes.",
+      "breed": "Mooswinkler Glücksschwein",
+      "origin": "Aus dem Nachbardorf",
+      "since": "Tag 7 – gegen einen Apfel eingetauscht",
+      "fit": "Arbeiten und Wühlen nach Fundstücken",
+      "lore": "Das Schwein gräbt gern. Meistens findet es nur Wurzeln, aber manchmal auch etwas Glänzendes, das es stolz im Maul herumträgt. Es ist leicht zufriedenzustellen: ein bisschen Futter, ein schattiger Fleck und jemand, der ihm den Rücken kratzt.",
+      "stats": {
+        "attack": 4,
+        "defense": 4,
+        "health": 58,
+        "speed": 4,
+        "stamina": 6
+      },
+      "defaultJob": "work",
+      "sheet": "animals/pig.png",
+      "frameW": 44,
+      "frameH": 34,
+      "idle": {
+        "start": 0,
+        "count": 4,
+        "ms": 600
+      },
+      "walk": {
+        "start": 4,
+        "count": 4,
+        "ms": 360
+      },
+      "eat": {
+        "start": 8,
+        "count": 4,
+        "ms": 300
+      },
+      "sleep": {
+        "start": 12,
+        "count": 4,
+        "ms": 880
+      },
+      "special": {
+        "start": 16,
+        "count": 4,
+        "ms": 290
+      },
+      "mine": {
+        "start": 20,
+        "count": 6,
+        "ms": 165
+      },
+      "chop": {
+        "start": 26,
+        "count": 6,
+        "ms": 165
+      },
+      "place": {
+        "start": 32,
+        "count": 6,
+        "ms": 170
+      },
+      "axisX": 20,
+      "footY": 31,
+      "shadowW": 33,
+      "ext": {
+        "left": 18,
+        "right": 24
+      },
+      "radius": 13,
+      "start": {
+        "x": 534,
+        "y": 300,
+        "dir": -1,
+        "mode": "walk",
+        "speed": 17
+      }
+    },
+    {
+      "id": "alpaca",
+      "name": "Alpaka",
+      "rarity": "rare",
+      "rarityLabel": "Selten",
+      "role": "Stolzierer",
+      "note": "Spaziert über die Wiese und schaut neugierig über den Zaun. Sein kleiner rosa Puschelschwanz wippt hinten.",
+      "breed": "Wolkenwoll-Alpaka",
+      "origin": "Von einer Wanderherde",
+      "since": "Tag 9 – blieb einfach da",
+      "fit": "Ruhen, Spaziergänge und gutes Zuschauen",
+      "lore": "Das Alpaka kam mit einer Wanderherde vorbei und blieb am Zaun stehen. Es schaut gern über den Hof, als würde es alles genau prüfen. Sein kleiner rosa Puschelschwanz wippt bei jedem Schritt. Vor lauter Neugier steckt es manchmal die Nase dort hinein, wo sie nicht hingehört.",
+      "stats": {
+        "attack": 3,
+        "defense": 2,
+        "health": 46,
+        "speed": 6,
+        "stamina": 5
+      },
+      "defaultJob": "rest",
+      "sheet": "animals/alpaca.png",
+      "frameW": 36,
+      "frameH": 46,
+      "idle": {
+        "start": 0,
+        "count": 4,
+        "ms": 600
+      },
+      "walk": {
+        "start": 4,
+        "count": 4,
+        "ms": 360
+      },
+      "eat": {
+        "start": 8,
+        "count": 4,
+        "ms": 300
+      },
+      "sleep": {
+        "start": 12,
+        "count": 4,
+        "ms": 880
+      },
+      "special": null,
+      "mine": {
+        "start": 16,
+        "count": 6,
+        "ms": 165
+      },
+      "chop": {
+        "start": 22,
+        "count": 6,
+        "ms": 165
+      },
+      "place": {
+        "start": 28,
+        "count": 6,
+        "ms": 170
+      },
+      "axisX": 20,
+      "footY": 41,
+      "shadowW": 27,
+      "ext": {
+        "left": 17,
+        "right": 16
+      },
+      "radius": 10,
+      "start": {
+        "x": 506,
+        "y": 204,
+        "dir": -1,
+        "mode": "idle",
+        "speed": 20
+      }
+    },
+    {
+      "id": "peacock",
+      "name": "Pfau",
+      "rarity": "rare",
+      "rarityLabel": "Selten",
+      "role": "Prachtstück",
+      "note": "Schaut zur Seite wie alle anderen. Im Idle öffnet sich sein Schleppenfächer.",
+      "breed": "Blau-grüner Schleierpfau",
+      "origin": "Aus dem Klostergarten",
+      "since": "Tag 10 – als Geschenk gebracht",
+      "fit": "Ruhen und den Hof schmücken",
+      "lore": "Der Pfau weiß genau, dass er schön ist. Im Idle öffnet sich sein Schleppenfächer, und dann bleibt er so stehen, bis alle hinschauen. Sonst ist er ein ruhiger Zeitgenosse, der gern auf erhöhten Plätzen sitzt und das Treiben beobachtet.",
+      "stats": {
+        "attack": 4,
+        "defense": 2,
+        "health": 38,
+        "speed": 5,
+        "stamina": 4
+      },
+      "defaultJob": "rest",
+      "sheet": "animals/peacock.png",
+      "frameW": 56,
+      "frameH": 48,
+      "idle": {
+        "start": 0,
+        "count": 4,
+        "ms": 600
+      },
+      "walk": {
+        "start": 4,
+        "count": 4,
+        "ms": 360
+      },
+      "eat": {
+        "start": 8,
+        "count": 4,
+        "ms": 230
+      },
+      "sleep": {
+        "start": 12,
+        "count": 4,
+        "ms": 880
+      },
+      "special": null,
+      "mine": {
+        "start": 16,
+        "count": 6,
+        "ms": 165
+      },
+      "chop": {
+        "start": 22,
+        "count": 6,
+        "ms": 165
+      },
+      "place": {
+        "start": 28,
+        "count": 6,
+        "ms": 170
+      },
+      "axisX": 28,
+      "footY": 42,
+      "shadowW": 28,
+      "ext": {
+        "left": 24,
+        "right": 24
+      },
+      "radius": 12,
+      "start": {
+        "x": 444,
+        "y": 318,
+        "dir": 1,
+        "mode": "idle",
+        "speed": 18
+      }
+    },
+    {
+      "id": "horse",
+      "name": "Pferd",
+      "rarity": "rare",
+      "rarityLabel": "Selten",
+      "role": "Schnellläufer",
+      "note": "Ein schwarzes Pferd mit glänzendem Fell. Es galoppiert gern über die Wiese.",
+      "breed": "Mooswinkler Rappen",
+      "origin": "Von der großen Koppel im Tal",
+      "since": "Tag 12 – mit Handschlag geholt",
+      "fit": "Mini-Läufe und weite Strecken",
+      "lore": "Das schwarze Pferd ist der schnellste Läufer auf dem Hof. Seine Mähne weht bei jedem Galopp, und über die Wiese zu laufen scheint es nie müde zu werden. Es ist geduldig, aber es läuft am liebsten, wenn der Wind von vorn kommt.",
+      "stats": {
+        "attack": 7,
+        "defense": 5,
+        "health": 78,
+        "speed": 10,
+        "stamina": 9
+      },
+      "defaultJob": "run",
+      "sheet": "animals/horse.png",
+      "frameW": 74,
+      "frameH": 52,
+      "idle": {
+        "start": 0,
+        "count": 4,
+        "ms": 600
+      },
+      "walk": {
+        "start": 4,
+        "count": 4,
+        "ms": 360
+      },
+      "eat": {
+        "start": 8,
+        "count": 4,
+        "ms": 300
+      },
+      "sleep": {
+        "start": 12,
+        "count": 4,
+        "ms": 880
+      },
+      "special": null,
+      "mine": {
+        "start": 16,
+        "count": 6,
+        "ms": 165
+      },
+      "chop": {
+        "start": 22,
+        "count": 6,
+        "ms": 165
+      },
+      "place": {
+        "start": 28,
+        "count": 6,
+        "ms": 170
+      },
+      "axisX": 29,
+      "footY": 47,
+      "shadowW": 34,
+      "ext": {
+        "left": 26,
+        "right": 41
+      },
+      "radius": 16,
+      "start": {
+        "x": 336,
+        "y": 262,
+        "dir": -1,
+        "mode": "walk",
+        "speed": 30
+      }
+    },
+    {
+      "id": "mosscow",
+      "name": "Moosrind",
+      "rarity": "epic",
+      "rarityLabel": "Episch",
+      "role": "Waldriese",
+      "note": "Uraltes Waldrind mit Moosrücken und drei gelben Blüten. Sein Geweih ist symmetrisch.",
+      "breed": "Uraltes Moosrind",
+      "origin": "Aus dem tiefen Wald",
+      "since": "Tag 14 – zwischen den Bäumen gefunden",
+      "fit": "Ruhen, Vorrat und stilles Aushalten",
+      "lore": "Das Moosrind ist uralt und wirkt, als wäre es aus dem Wald selbst entstanden. Moos wächst auf seinem Rücken, drei gelbe Blüten leuchten darauf, und sein Geweih steht vollkommen gleichmäßig. Es bewegt sich langsam, aber nichts bringt es so leicht aus der Ruhe.",
+      "stats": {
+        "attack": 8,
+        "defense": 9,
+        "health": 100,
+        "speed": 2,
+        "stamina": 8
+      },
+      "defaultJob": "rest",
+      "sheet": "animals/mosscow.png",
+      "frameW": 66,
+      "frameH": 48,
+      "idle": {
+        "start": 0,
+        "count": 4,
+        "ms": 600
+      },
+      "walk": {
+        "start": 4,
+        "count": 4,
+        "ms": 360
+      },
+      "eat": {
+        "start": 8,
+        "count": 4,
+        "ms": 300
+      },
+      "sleep": {
+        "start": 12,
+        "count": 4,
+        "ms": 880
+      },
+      "special": null,
+      "mine": {
+        "start": 16,
+        "count": 6,
+        "ms": 165
+      },
+      "chop": {
+        "start": 22,
+        "count": 6,
+        "ms": 165
+      },
+      "place": {
+        "start": 28,
+        "count": 6,
+        "ms": 170
+      },
+      "axisX": 0.5,
+      "footY": 46,
+      "shadowW": 14,
+      "ext": {
+        "left": 4,
+        "right": 66
+      },
+      "radius": 16,
+      "start": {
+        "x": 218,
+        "y": 318,
+        "dir": 1,
+        "mode": "walk",
+        "speed": 13
+      }
+    },
+    {
+      "id": "tiger",
+      "name": "Tiger",
+      "rarity": "legendary",
+      "rarityLabel": "Legendär",
+      "role": "Jäger",
+      "note": "Legendäres Tier mit orangefarbenem Fell, schwarzen Streifen und weißem Bauch. Sein Ringelschwanz wiegt im Takt.",
+      "breed": "Mooswinkler Goldtiger",
+      "origin": "Aus den alten Dschungelruinen",
+      "since": "Tag 30 – als legendäres Tier eingezogen",
+      "fit": "Arena, Kämpfe und starke Aufgaben",
+      "lore": "Der Goldtiger taucht nur selten auf einem Hof auf, und wer ihn einmal gesehen hat, vergisst ihn nicht wieder. Sein Fell leuchtet wie Feuer im Schnee, die schwarzen Streifen laufen wie Wellen über den Rücken. Er ist stark, schnell und stolz – und er wählt selbst, neben wem er liegt.",
+      "stats": {
+        "attack": 10,
+        "defense": 7,
+        "health": 84,
+        "speed": 9,
+        "stamina": 8
+      },
+      "defaultJob": "work",
+      "sheet": "animals/tiger.png",
+      "frameW": 62,
+      "frameH": 46,
+      "idle": {
+        "start": 0,
+        "count": 4,
+        "ms": 600
+      },
+      "walk": {
+        "start": 4,
+        "count": 4,
+        "ms": 360
+      },
+      "eat": {
+        "start": 8,
+        "count": 4,
+        "ms": 300
+      },
+      "sleep": {
+        "start": 12,
+        "count": 4,
+        "ms": 880
+      },
+      "special": null,
+      "mine": {
+        "start": 16,
+        "count": 6,
+        "ms": 165
+      },
+      "chop": {
+        "start": 22,
+        "count": 6,
+        "ms": 165
+      },
+      "place": {
+        "start": 28,
+        "count": 6,
+        "ms": 170
+      },
+      "axisX": 31,
+      "footY": 44,
+      "shadowW": 39,
+      "ext": {
+        "left": 31,
+        "right": 31
+      },
+      "radius": 17,
+      "start": {
+        "x": 398,
+        "y": 226,
+        "dir": -1,
+        "mode": "idle",
+        "speed": 22
+      }
+    },
+    {
+      "id": "cloudcamel",
+      "name": "Wolkenkamel",
+      "rarity": "epic",
+      "rarityLabel": "Episch",
+      "role": "Wolkenreiter",
+      "note": "Wolle wie Wolken und ein Höcker aus Wolken. Sein goldener Stern funkelt im Takt.",
+      "breed": "Wolkenkamel",
+      "origin": "Vom Rand des Himmels",
+      "since": "Tag 16 – auf einer Wolke angereist",
+      "fit": "Ruhen, Fokus und geduldige Aufgaben",
+      "lore": "Sein Vlies sieht aus wie Wolle und fühlt sich an wie eine Wolke. Auf dem Höcker trägt es einen goldenen Stern, der im Takt funkelt. Das Wolkenkamel ist ein ruhiger Träumer: Es schaut oft lange in den Himmel, als würde es auf eine Antwort warten.",
+      "stats": {
+        "attack": 4,
+        "defense": 6,
+        "health": 70,
+        "speed": 3,
+        "stamina": 8
+      },
+      "defaultJob": "rest",
+      "sheet": "animals/cloudcamel.png",
+      "frameW": 50,
+      "frameH": 52,
+      "idle": {
+        "start": 0,
+        "count": 4,
+        "ms": 600
+      },
+      "walk": {
+        "start": 4,
+        "count": 4,
+        "ms": 360
+      },
+      "eat": {
+        "start": 8,
+        "count": 4,
+        "ms": 300
+      },
+      "sleep": {
+        "start": 12,
+        "count": 4,
+        "ms": 880
+      },
+      "special": null,
+      "mine": {
+        "start": 16,
+        "count": 6,
+        "ms": 165
+      },
+      "chop": {
+        "start": 22,
+        "count": 6,
+        "ms": 165
+      },
+      "place": {
+        "start": 28,
+        "count": 6,
+        "ms": 170
+      },
+      "axisX": 24.5,
+      "footY": 47,
+      "shadowW": 30,
+      "ext": {
+        "left": 24,
+        "right": 26
+      },
+      "radius": 12,
+      "start": {
+        "x": 560,
+        "y": 264,
+        "dir": -1,
+        "mode": "idle",
+        "speed": 18
+      }
+    }
+  ]
+}

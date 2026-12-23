@@ -1,0 +1,8014 @@
+(() => {
+  "use strict";
+
+  const SW = 640, SH = 360;
+  // pixels per scene pixel; fitStage() picks the best integer value for the current screen
+  let SCALE = 2, CW = SW * SCALE, CH = SH * SCALE;
+  const BASE = "assets/pixel/";
+  const canvas = document.getElementById("ranch-canvas");
+  const ctx = canvas.getContext("2d");
+  const bookLink = document.getElementById("open-book-link");
+  const modal = document.getElementById("animal-modal");
+  const closeBtn = modal.querySelector(".modal__close");
+  const bookLeft = document.getElementById("book-left");
+  const bookRight = document.getElementById("book-right");
+  const bookLeaf = document.getElementById("book-leaf");
+  const bookPrev = document.getElementById("book-prev");
+  const bookNext = document.getElementById("book-next");
+  const bookInfo = document.getElementById("book-info");
+  const bookSearch = document.getElementById("book-search");
+  const bookSuggest = document.getElementById("book-suggest");
+  const errorEl = document.getElementById("stage-error");
+  const stageEl = document.getElementById("stage");
+  const fsBtn = document.getElementById("stage-fs");
+  const rotateGate = document.getElementById("rotate-gate");
+  const gameMq = window.matchMedia ? window.matchMedia("(orientation: landscape) and (max-height: 540px)") : { matches: false };
+  const portraitMq = window.matchMedia ? window.matchMedia("(orientation: portrait) and (max-width: 600px)") : { matches: false };
+  let fitTimer = 0;
+
+  // Provisorische Funktionen – jeder Schalter lässt sich einzeln entfernen.
+  const TENTATIVE = { jobs: true, markers: true, pet: true, snow: true, debug: true };
+
+  const petModal = document.getElementById("pet-modal");
+  const petCanvas = document.getElementById("pet-canvas");
+  const petTitle = document.getElementById("pet-title");
+  const petBadge = document.getElementById("pet-badge");
+  const petRole = document.getElementById("pet-role");
+  const petNote = document.getElementById("pet-note");
+  const petName = document.getElementById("pet-name");
+  const petStatsEl = document.getElementById("pet-stats");
+  const petJobsEl = document.getElementById("pet-jobs");
+  const petJobHint = document.getElementById("pet-jobhint");
+  const petHeart = document.getElementById("pet-heart");
+  const petCloseBtn = petModal.querySelector(".modal__close");
+  const petPets = document.getElementById("pet-pets");
+
+  const debugModal = document.getElementById("debug-modal");
+  const debugOpenBtn = document.getElementById("debug-open");
+  const debugTable = document.getElementById("debug-table");
+  const debugStatus = document.getElementById("debug-status");
+  const debugCopy = document.getElementById("debug-copy");
+  const debugReset = document.getElementById("debug-reset");
+  const debugJson = document.getElementById("debug-json");
+  const debugCloseBtn = debugModal.querySelector(".modal__close");
+
+  const hudEl = document.getElementById("ranch-hud");
+  const resEls = {
+    stein: document.getElementById("res-stein"),
+    holz: document.getElementById("res-holz"),
+    erz: document.getElementById("res-erz"),
+  };
+  const hudGemsEl = document.getElementById("hud-gems");
+  const gemEls = Array.from(document.querySelectorAll("#ranch-hud .hud__gem"));
+  const debugHaresBtn = document.getElementById("debug-hares");
+  const hubTitle = document.getElementById("hub-title");
+  const areaUi = document.getElementById("area-ui");
+  const areaBack = document.getElementById("area-back");
+  const siteBtns = Array.from(document.querySelectorAll(".area-ui .site"));
+  const siteSubEls = {
+    quarry: document.getElementById("site-sub-quarry"),
+    ore: document.getElementById("site-sub-ore"),
+    wood: document.getElementById("site-sub-wood"),
+  };
+  const workModal = document.getElementById("work-modal");
+  const workTitle = document.getElementById("work-title");
+  const workHint = document.getElementById("work-hint");
+  const workSlots = document.getElementById("work-slots");
+  const workList = document.getElementById("work-list");
+  const workCount = document.getElementById("work-count");
+  const workCloseBtn = workModal ? workModal.querySelector(".modal__close") : null;
+  // Runde 11: Stadt Moosstadt, Truck-Fahrt, Edelsteine und Vögel (Runde 13: eigene Zeile unter den Ressourcen)
+  const resGemsEl = document.getElementById("res-gems");
+  const cityUi = document.getElementById("city-ui");
+  const cityHome = document.getElementById("city-home"); // Runde 14: roter Truck unten am Stadteingang
+  const cityBtns = Array.from(document.querySelectorAll(".city-site"));
+  const cityModal = document.getElementById("city-modal");
+  const cityTitle = document.getElementById("city-title");
+  const cityHint = document.getElementById("city-hint");
+  const cityBody = document.getElementById("city-body");
+  const cityPurse = document.getElementById("city-purse");
+  const cityNote = document.getElementById("city-note");
+  const travelEl = document.getElementById("travel");
+  const travelTitle = document.getElementById("travel-title");
+  const cityCloseBtn = cityModal ? cityModal.querySelector(".modal__close") : null;
+  const debugReadBtn = document.getElementById("debug-read");
+  const debugCityBtn = document.getElementById("debug-city");
+  const debugGemBtn = document.getElementById("debug-gem");
+  // Runde 12: Stallgehege, Roster (max. 10 Tiere auf dem Hof) und Wanted-Poster
+  const penModal = document.getElementById("pen-modal");
+  const penHint = document.getElementById("pen-hint");
+  const penList = document.getElementById("pen-list");
+  const penCount = document.getElementById("pen-count");
+  const penCloseBtn = penModal ? penModal.querySelector(".modal__close") : null;
+  // Runde 16: Futter-Knopf und Deko-Kiste
+  const feedBtn = document.getElementById("feed-btn");
+  // Runde 17: Musik-Auswahl (Hof/Stadt, je 3 Stücke) und An/Aus
+  const musicPickerEl = document.getElementById("music-picker");
+  const musicToggle = document.getElementById("music-toggle");
+  const musicTrackEls = { farm: document.getElementById("music-tracks-farm"), city: document.getElementById("music-tracks-city") };
+  const decoModal = document.getElementById("deco-modal");
+  const decoHint = document.getElementById("deco-hint");
+  const decoList = document.getElementById("deco-list");
+  const decoCloseBtn = decoModal ? decoModal.querySelector(".modal__close") : null;
+
+  const JOBS = [
+    { id: "work", label: "Arbeiten", desc: "Sammelt langsam Material – auch offline.", hint: "Arbeitet: Bringt langsam Material, auch wenn du weg bist." },
+    { id: "rest", label: "Ruhen", desc: "Chillt und erholt sich. Verliert nichts.", hint: "Ruht sich aus. Dabei verliert das Tier nichts." },
+    { id: "run", label: "Mini-Lauf", desc: "Kurzer aktiver Einsatz mit Loot.", hint: "Bereit für einen kurzen Mini-Lauf." },
+  ];
+  // Feste Werte pro Tier. Angriff, Verteidigung, Geschwindigkeit und Ausdauer gehen von 1 bis 10, Leben von 1 bis 100.
+  const STAT_DEFS = [
+    { key: "attack", label: "Angriff", min: 1, max: 10 },
+    { key: "defense", label: "Verteidigung", min: 1, max: 10 },
+    { key: "health", label: "Leben", min: 1, max: 100 },
+    { key: "speed", label: "Geschwindigkeit", min: 1, max: 10 },
+    { key: "stamina", label: "Ausdauer", min: 1, max: 10 },
+  ];
+  const STAT_BY_KEY = Object.fromEntries(STAT_DEFS.map((s) => [s.key, s]));
+  const STAT_STORE_KEY = "mooswinkel.preview.stats.v1";
+
+  let manifest = null;
+  let bg = null, front = null, shadowImg = null;
+  let shedImg = null;
+  let shedAlpha = null;
+  let shedGlow = null;
+  let shedHovered = false;
+  // depth-sorted props (house, shed, trough, lanterns) and the live sky
+  const propImgs = {};
+  let props = [];
+  let skyMaskImg = null, cloudsSheet = null, cloudShadowsSheet = null, lightPoolImg = null, lightHaloImg = null;
+  let clouds = [];
+  let cloudShadows = [];
+  let cloudBuf = null, cloudBufCtx = null;
+  const images = {};
+  const alphas = {};
+  const animals = [];
+  let bookCanvases = [];
+  let bookPage = 0;
+  let bookFlipBusy = false;
+  let bookFlipId = 0;
+  let modalOpen = false;
+  let petOpen = false;
+  let debugOpen = false;
+  let currentPetId = null;
+  let hoveredId = null;
+  // current press/drag on the scene: { kind: "animal" | "ground", a?, pointerId, startX, startY, offX, offY, moved }
+  let dragGesture = null;
+  const DRAG_PX = 5;
+  const petState = { names: {}, jobs: {}, pets: {} };
+  const statOverrides = {};
+  const debugCells = [];
+  const hearts = [];
+  const flakes = [];
+  const splashes = [];
+  // extra idle actions: how often, how long and what a species can do
+  const ACT_ODDS = 0.55;
+  const ACT_TIME = { eat: [3.4, 6], sleep: [5.5, 9], special: [3.2, 5.2] };
+  // Runde 9: Außenstellen, Ressourcen und Arbeits-Animationen
+  let sceneMode = "farm";
+  let gateHovered = false;
+  let outsideBgImg = null, blockImg = null, logImg = null;
+  let outsideInfo = null;
+  let workStations = [];
+  let workOpen = false;
+  let workStationId = null;
+  let workCards = [];
+  const resources = { stein: 0, holz: 0, erz: 0 };
+  // Runde 10: Hasen als zufällige Begegnung und sechs Edelsteine
+  const HARE_EVERY = 900; // 15 Minuten zwischen zwei Besuchen
+  const HARE_FIRST = 25; // erster Besuch zum Anschauen
+  // Runde 19: Hasen kommen aus einem kleinen Loch, das sich zufällig auf der Wiese auftut
+  const HARE_HOLE_DIG = 0.95; // so lange baut sich das Loch auf (Erde fliegt, Loch öffnet sich)
+  const HARE_HOLE_RISE = 0.8; // so lange klettert der Hase aus dem Loch
+  const HARE_X0 = 62, HARE_X1 = 578, HARE_Y0 = 178, HARE_Y1 = 316; // freie Wiese unter den Gebäuden, mit Abstand zum Zaun
+  const HARE_GATE_X = 320, HARE_GATE_Y = 338;
+  // Runde 18: Jeder Hasen-Edelstein ist 3 Edelsteine wert und wird erst gutgeschrieben, wenn er in der Leiste ankommt.
+  const GEM_VALUE = 3;
+  const GEM_POP = 0.36; // Aufploppen über dem Hasen
+  const GEM_FLY = 0.72; // Flug zur Leiste oben links
+  let hares = [];
+  let hareHoles = []; // Runde 19: { x, y, t, seed, closing, closeT, chipT }
+  let hareState = "away"; // away | here | seek | meet | gate | exit
+  let hareTimer = HARE_FIRST;
+  let hareMeetT = 0;
+  let hareHeartT = 0;
+  let hareNextId = 0;
+  let hoveredHare = null;
+  let hareSheet = null;
+  let hareInfo = null;
+  let gemsCollected = 0;
+  // Runde 11: Stadt Moosstadt, Truck-Fahrt, Beutel & Vögel
+  let gemsWallet = 0; // ausgebare Edelsteine: jeder gefundene Hasen-Edelstein bringt +3
+  let gemFlies = []; // Runde 18: Edelsteine, die gerade aufploppen oder zur Leiste fliegen
+  let hareDelivered = 0; // wie viele Hasen-Edelsteine im aktuellen Besuch schon angekommen sind
+  const owned = { skins: [], gear: [], decos: [], eggs: [] };
+  // Runde 16: Ausrüstung (Sattel/Geschirr/Schuhe), bewegliche Gebäude, Gras, Deko
+  const gearEquipped = {}; // animalId -> { saddle: id, harness: id, shoes: id }
+  const layout = { house: null, shed: null, pen: null, lanterns: [] }; // Runde 20: Laternen stehen mit im Layout
+  const staticBlocked = [];
+  let groundCanvas = null;
+  let groundDirty = true;
+  let groundPaths = []; // aktuelle Wege (Punkte) für Gras- und Pfützen-Checks
+  let groundSil = {}; // Silhouetten (alpha) von Haus und Schuppen für Schatten
+  let grassImg = null, grassInfo = null;
+  const grass = []; // { x, y, v, stage, grow, bite }
+  let grassTimer = 0;
+  let feedCooldown = 0;
+  let feedCount = 0;
+  const decoDefs = [];
+  const decoImgs = {};
+  const placedDecos = []; // { uid, id, x, y, baseY }
+  let decoUid = 1;
+  let decoOpen = false;
+  let decoHover = null;
+  let crateImg = null, crateInfo = null;
+  let crateHovered = false;
+  let penShowIds = []; // leer = automatisch die zwei stärksten Gehegetiere
+  let hareVisits = 0;
+  let cityOpen = false; // Fenster eines Stadt-Ortes offen
+  let cityPlace = null; // townhall | arena | shop | saddler | eggs
+  let cityCards = []; // Vorschau-Animationen im Stadt-Fenster
+  let cityFlash = 0; // kurzer weißer Übergang nach der Ankunft
+  let cityGateHovered = false;
+  const drive = { active: false, to: "city", t: 0, dur: 4.2 };
+  let cityBgImg = null, truckImg = null, birdSheet = null;
+  let cityInfo = null, birdInfo = null;
+  const birds = [];
+  let birdTimer = 8;
+  let birdFlocks = 0;
+  // Runde 12: Stallgehege, Roster (max. 10 Tiere auf dem Hof) und Wanted-Poster
+  let penOpen = false;
+  let penHovered = false;
+  let lampHover = null; // Runde 20: Laterne unter dem Zeiger
+  let penCards = [];
+  let penIds = []; // Tiere, die im Gehege wohnen (nicht im Roster auf dem Hof)
+  let rosterMax = 10;
+  let penInfo = null;
+  let penBackImg = null, penFrontImg = null;
+  // Runde 15: neues Wanted-Schild (Pfosten + schwingendes Schild) und wandernde Schlammpfützen
+  let wantedPostImg = null, wantedBoardImg = null, puddleImg = null;
+  const PUDDLE_SPOTS = [
+    { x: 284, y: 266 }, { x: 494, y: 280 }, { x: 152, y: 250 }, { x: 124, y: 208 },
+    { x: 236, y: 214 }, { x: 442, y: 226 }, { x: 570, y: 292 }, { x: 424, y: 302 },
+    { x: 216, y: 300 }, { x: 330, y: 216 }, { x: 92, y: 304 }, { x: 534, y: 308 },
+    { x: 178, y: 318 },
+  ];
+  const puddleState = { list: [], timers: [], movers: [] };
+  const assignments = { quarry: [], ore: [], wood: [] };
+  const workTimers = { quarry: [], ore: [], wood: { t: 0, hit: false } };
+  const chips = [];
+  const floaters = [];
+  const WORK_MS = { mine: 165, chop: 165, place: 170 };
+  const WOOD_REST = 0.35;
+  let snowSeeded = false;
+  let lastT = 0;
+  let elapsed = 0;
+  let failed = false;
+  let ready = false;
+
+  const loadImage = (src) =>
+    new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error("Bild fehlt: " + src));
+      img.src = src;
+    });
+
+  /* ---------- Auflösung & Layout: passt sich an Bildschirm und Handy an ---------- */
+  function fsElement() {
+    return document.fullscreenElement || document.webkitFullscreenElement || null;
+  }
+
+  function updateLayoutMode() {
+    const full = fsElement() === stageEl;
+    const game = !!gameMq.matches;
+    if (stageEl) stageEl.classList.toggle("stage--fill", full || game);
+    document.body.classList.toggle("game-mode", game);
+    if (fsBtn && !fsBtn.hidden) {
+      fsBtn.setAttribute("aria-pressed", full ? "true" : "false");
+      fsBtn.setAttribute("aria-label", full ? "Vollbild beenden" : "Vollbild öffnen");
+      const lab = fsBtn.querySelector(".stage__fs-label");
+      if (lab) lab.textContent = full ? "Vollbild beenden" : "Vollbild";
+    }
+  }
+
+  // Sizes the drawing buffer to the screen: every art pixel becomes S x S device pixels.
+  // Normal page: S = 2 on a 1920 screen (1280 x 720 in the page, exact 1:1).
+  // Fullscreen on 1920 x 1080: S = 3 (1920 x 1080, exact 1:1). Phones with DPR 3 get S = 3 too.
+  function fitStage() {
+    if (!stageEl) return;
+    const dpr = Math.max(1, Math.min(4, window.devicePixelRatio || 1));
+    const fill = stageEl.classList.contains("stage--fill");
+    let cssW, cssH;
+    if (fill) {
+      const availW = Math.max(200, stageEl.clientWidth);
+      const availH = Math.max(120, stageEl.clientHeight);
+      cssW = Math.round(Math.min(availW, (availH * 16) / 9));
+      cssH = Math.round((cssW * 9) / 16);
+      if (cssH > availH) {
+        cssH = availH;
+        cssW = Math.round((cssH * 16) / 9);
+      }
+    } else {
+      cssW = Math.max(200, Math.round(stageEl.clientWidth || 640));
+      cssH = Math.round((cssW * 9) / 16);
+    }
+    canvas.style.width = cssW + "px";
+    canvas.style.height = cssH + "px";
+    const S = Math.max(1, Math.min(6, Math.round((cssW * dpr) / SW) || 1));
+    if (S !== SCALE || canvas.width !== SW * S || canvas.height !== SH * S) {
+      SCALE = S;
+      CW = SW * S;
+      CH = SH * S;
+      canvas.width = CW;
+      canvas.height = CH;
+      glowCache.clear();
+      shedGlow = null;
+      if (ready && !failed) {
+        drawScene();
+        if (modalOpen) for (const card of bookCanvases) drawCard(card);
+        if (petOpen) drawPetCanvas();
+      }
+    }
+  }
+
+  function scheduleFit() {
+    updateLayoutMode();
+    fitStage();
+    if (fitTimer) clearTimeout(fitTimer);
+    fitTimer = setTimeout(() => {
+      fitTimer = 0;
+      updateLayoutMode();
+      fitStage();
+    }, 90);
+  }
+
+  function viewInfo() {
+    const r = canvas.getBoundingClientRect();
+    const s = stageEl ? stageEl.getBoundingClientRect() : null;
+    return {
+      innerW: window.innerWidth,
+      innerH: window.innerHeight,
+      dpr: +(window.devicePixelRatio || 1).toFixed(2),
+      scale: SCALE,
+      canvasW: canvas.width,
+      canvasH: canvas.height,
+      cssW: Math.round(r.width),
+      cssH: Math.round(r.height),
+      left: Math.round(r.left),
+      top: Math.round(r.top),
+      stageW: s ? Math.round(s.width) : 0,
+      stageH: s ? Math.round(s.height) : 0,
+      fill: !!stageEl && stageEl.classList.contains("stage--fill"),
+      game: !!gameMq.matches,
+      portraitGate: !!portraitMq.matches,
+      gateShown: !!rotateGate && getComputedStyle(rotateGate).display !== "none",
+      fsActive: fsElement() === stageEl,
+      fsSupported: !!fsBtn && !fsBtn.hidden,
+      bodyClass: document.body.className,
+    };
+  }
+
+  function bindViewport() {
+    window.addEventListener("resize", scheduleFit);
+    window.addEventListener("orientationchange", () => setTimeout(scheduleFit, 140));
+    if (window.visualViewport) window.visualViewport.addEventListener("resize", scheduleFit);
+    if (window.screen && screen.orientation && screen.orientation.addEventListener) {
+      screen.orientation.addEventListener("change", scheduleFit);
+    }
+    [gameMq, portraitMq].forEach((mq) => {
+      if (mq && mq.addEventListener) mq.addEventListener("change", scheduleFit);
+    });
+    if (fsBtn) {
+      const canFs = !!(document.fullscreenEnabled && stageEl && (stageEl.requestFullscreen || stageEl.webkitRequestFullscreen));
+      if (!canFs) fsBtn.hidden = true;
+      else {
+        fsBtn.addEventListener("click", () => {
+          if (fsElement()) {
+            const exit = document.exitFullscreen || document.webkitExitFullscreen;
+            if (exit) {
+              try {
+                const p = exit.call(document);
+                if (p && p.catch) p.catch(() => {});
+              } catch (err) { /* ignore */ }
+            }
+          } else {
+            const req = stageEl.requestFullscreen || stageEl.webkitRequestFullscreen;
+            try {
+              const p = req.call(stageEl);
+              if (p && p.then) p.then(scheduleFit, () => {});
+            } catch (err) { /* ignore */ }
+          }
+        });
+        document.addEventListener("fullscreenchange", scheduleFit);
+        document.addEventListener("webkitfullscreenchange", scheduleFit);
+      }
+    }
+    scheduleFit();
+  }
+
+  // solid things in the yard: rectangular footprints (house, shed, trough) and round posts (lanterns)
+  function isBlocked(x, y, extra = 0) {
+    for (const b of roamBlocked()) {
+      if (b.x0 != null) {
+        if (x >= b.x0 - extra && x <= b.x1 + extra && y >= b.y0 - extra && y <= b.y1 + extra) return true;
+      } else {
+        const dx = (x - b.cx) / (b.rx + extra);
+        const dy = (y - b.cy) / (b.ry + extra);
+        if (dx * dx + dy * dy < 1) return true;
+      }
+    }
+    return false;
+  }
+
+  function pathBlocked(x0, y0, x1, y1) {
+    const dist = Math.hypot(x1 - x0, y1 - y0);
+    const steps = Math.max(1, Math.ceil(dist / 8));
+    for (let i = 1; i <= steps; i++) {
+      const t = i / steps;
+      if (isBlocked(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, 9)) return true;
+    }
+    return false;
+  }
+
+  function pickTarget(a) {
+    const r = manifest.roam;
+    const left = Math.max(r.xMin, r.fenceLeft || r.xMin);
+    const right = Math.min(r.xMax, r.fenceRight || r.xMax);
+    for (let i = 0; i < 120; i++) {
+      const x = left + 36 + Math.random() * Math.max(20, right - left - 72);
+      const y = r.yMin + 12 + Math.random() * (r.yMax - r.yMin - 24);
+      if (isBlocked(x, y, 14)) continue;
+      const d = Math.hypot(x - a.x, y - a.y);
+      if (d < 45 || d > 190) continue;
+      if (pathBlocked(a.x, a.y, x, y)) continue;
+      if (animals.some((o) => o !== a && !stationOfAnimal(o.id) && !inPen(o.id) && Math.hypot(o.x - x, o.y - y) < a.r + o.r + 12)) continue;
+      // do not walk onto visiting hares
+      if (hares.some((h) => Math.hypot(h.x - x, (h.y - y) * 1.5) < 24)) continue;
+      return { x, y };
+    }
+    return null;
+  }
+
+  // keep animals inside the meadow, inside the side fences and outside solid things
+  // (house, shed, trough, lantern posts). The side limits respect how far the current
+  // facing sprite reaches, so noses and tails never poke through the side fences.
+  function clampRoam(a) {
+    const r = manifest.roam;
+    let lo = r.xMin, hi = r.xMax - 4;
+    const e = a.meta && a.meta.ext;
+    if (e && r.fenceLeft != null && r.fenceRight != null) {
+      const fl = a.dir < 0 ? e.right : e.left;
+      const fr = a.dir < 0 ? e.left : e.right;
+      lo = Math.max(lo, r.fenceLeft + fl + 2);
+      hi = Math.min(hi, r.fenceRight - fr - 2);
+      if (lo > hi) lo = hi = (r.fenceLeft + r.fenceRight) / 2;
+    }
+    a.x = Math.min(hi, Math.max(lo, a.x));
+    a.y = Math.min(r.yMax, Math.max(r.yMin, a.y));
+    // is a point inside any obstacle, using the same body padding as the push-out logic?
+    const blocks = roamBlocked();
+    const insideAny = (x, y) => blocks.some((bb) => bb.x0 != null
+      ? (x > bb.x0 - 11 && x < bb.x1 + 11 && y > bb.y0 - 11 && y < bb.y1 + 11)
+      : Math.hypot((x - bb.cx) / (bb.rx + 11), (y - bb.cy) / (bb.ry + 11)) < 1);
+    const freeAt = (x, y) => x >= lo - 0.01 && x <= hi + 0.01 && y >= r.yMin - 0.01 && y <= r.yMax + 0.01 && !insideAny(x, y);
+    for (let pass = 0; pass < 4; pass++) {
+      let moved = false;
+      for (const b of blocks) {
+        if (b.x0 != null) {
+          const x0 = b.x0 - 11, x1 = b.x1 + 11, y0 = b.y0 - 11, y1 = b.y1 + 11;
+          if (a.x > x0 && a.x < x1 && a.y > y0 && a.y < y1) {
+            moved = true;
+            // nearest edge that lands on free meadow (house and shed zones overlap when padded)
+            const cands = [];
+            if (x0 >= lo - 0.01) cands.push([x0, a.y, a.x - x0]);
+            if (x1 <= hi + 0.01) cands.push([x1, a.y, x1 - a.x]);
+            if (y0 >= r.yMin - 0.01) cands.push([a.x, y0, a.y - y0]);
+            if (y1 <= r.yMax + 0.01) cands.push([a.x, y1, y1 - a.y]);
+            cands.sort((u, v) => u[2] - v[2]);
+            let done = false;
+            for (const c of cands) {
+              if (freeAt(c[0], c[1])) {
+                a.x = c[0];
+                a.y = c[1];
+                done = true;
+                break;
+              }
+            }
+            if (!done) {
+              // fallback: nearest free point on rings around the current spot
+              let best = null, bestD = Infinity;
+              for (let rad = 6; rad <= 60; rad += 4) {
+                for (let k = 0; k < 24; k++) {
+                  const ang = (k / 24) * Math.PI * 2;
+                  const nx = a.x + Math.cos(ang) * rad;
+                  const ny = a.y + Math.sin(ang) * rad;
+                  if (freeAt(nx, ny)) {
+                    const dd = Math.hypot(nx - a.x, ny - a.y);
+                    if (dd < bestD) { bestD = dd; best = [nx, ny]; }
+                  }
+                }
+                if (best) break;
+              }
+              if (best) { a.x = best[0]; a.y = best[1]; }
+            }
+          }
+        } else {
+          const rx = b.rx + 11;
+          const ry = b.ry + 11;
+          const dx = (a.x - b.cx) / rx;
+          const dy = (a.y - b.cy) / ry;
+          const d = Math.hypot(dx, dy);
+          if (d < 1 && d > 0.0001) {
+            a.x = b.cx + (dx / d) * rx;
+            a.y = b.cy + (dy / d) * ry;
+            a.y = Math.min(r.yMax, Math.max(r.yMin, a.y));
+            a.x = Math.min(hi, Math.max(lo, a.x));
+            moved = true;
+          }
+        }
+      }
+      if (!moved) break;
+    }
+  }
+
+  // the animal that is currently held and moved by the pointer, if any
+  function draggedAnimal() {
+    return dragGesture && dragGesture.kind === "animal" && dragGesture.moved ? dragGesture.a : null;
+  }
+
+  // soft separation so animals do not walk through each other
+  function separate() {
+    const Y = 0.55;
+    const held = draggedAnimal();
+    for (let iter = 0; iter < 2; iter++) {
+      for (let i = 0; i < animals.length; i++) {
+        if (stationOfAnimal(animals[i].id) || inPen(animals[i].id)) continue;
+        for (let j = i + 1; j < animals.length; j++) {
+          const a = animals[i];
+          const b = animals[j];
+          if (stationOfAnimal(b.id) || inPen(b.id)) continue;
+          let dx = b.x - a.x;
+          let dy = (b.y - a.y) / Y;
+          let d = Math.hypot(dx, dy);
+          const minD = a.r + b.r;
+          if (d >= minD) continue;
+          if (d < 0.001) {
+            dx = i % 2 ? 1 : -1;
+            dy = 0;
+            d = 1;
+          }
+          const nx = dx / d;
+          const ny = dy / d;
+          const overlap = minD - d;
+          // a dragged animal stays under the pointer; an animal in the middle of an action stays planted; a walking animal steps aside
+          let wa;
+          if (a === held) wa = 0;
+          else if (b === held) wa = 1;
+          else if (a.mode === "act") wa = 0;
+          else if (b.mode === "act") wa = 1;
+          else wa = a.mode === "walk" ? (b.mode === "walk" ? 0.5 : 1) : b.mode === "walk" ? 0 : 0.5;
+          const wb = 1 - wa;
+          a.x -= nx * overlap * wa;
+          a.y -= ny * overlap * wa * Y;
+          b.x += nx * overlap * wb;
+          b.y += ny * overlap * wb * Y;
+        }
+      }
+      // animals politely step aside for the visiting hares so they stay visible and tappable
+      if (hares.length) {
+        for (const a of animals) {
+          if (stationOfAnimal(a.id) || inPen(a.id) || a === held) continue;
+          for (const h of hares) {
+            let dx = a.x - h.x;
+            let dy = (a.y - h.y) / Y;
+            let d = Math.hypot(dx, dy);
+            const minD = Math.min(a.r, 18) * 0.85 + 8;
+            if (d >= minD) continue;
+            if (d < 0.001) {
+              dx = a.x >= h.x ? 1 : -1;
+              dy = 0;
+              d = 1;
+            }
+            const push = minD - d;
+            a.x += (dx / d) * push;
+            a.y += (dy / d) * push * Y;
+          }
+        }
+      }
+      for (const a of animals) if (!stationOfAnimal(a.id) && !inPen(a.id)) clampRoam(a);
+    }
+  }
+
+  function startIdle(a, first) {
+    if (typeof releaseGrass === "function") releaseGrass(a);
+    a.mode = "idle";
+    a.act = null;
+    a.goal = null;
+    a.puddle = -1;
+    a.t = 0;
+    a.idleFor = first ? 1.2 + Math.random() * 2.2 : 1.4 + Math.random() * 2.6;
+  }
+
+  function startWalk(a) {
+    const target = pickTarget(a);
+    if (!target) {
+      startIdle(a);
+      return;
+    }
+    a.tx = target.x;
+    a.ty = target.y;
+    a.mode = "walk";
+    a.act = null;
+    a.goal = null;
+    a.dir = a.tx >= a.x ? 1 : -1;
+    a.t = 0;
+    a.maxWalk = Math.hypot(a.tx - a.x, a.ty - a.y) / a.speed + 2;
+  }
+
+  // which clip is on screen right now (walk, eat, sleep, special or normal idle)
+  function clipOf(a) {
+    const m = a.meta;
+    if (a.mode === "walk") return { name: "walk", clip: m.walk };
+    if (a.mode === "act") {
+      if (a.act === "eat" && m.eat) return { name: "eat", clip: m.eat };
+      if (a.act === "sleep" && m.sleep) return { name: "sleep", clip: m.sleep };
+      if (a.act === "special" && m.special) return { name: "special", clip: m.special };
+      if (a.act === "special" && m.eat) return { name: "eat", clip: m.eat };
+    }
+    return { name: "idle", clip: m.idle };
+  }
+
+  function frameOf(a) {
+    const clip = clipOf(a).clip;
+    return clip.start + (Math.floor((a.t * 1000) / clip.ms) % clip.count);
+  }
+
+  function beginAct(a, act, dur) {
+    a.mode = "act";
+    a.act = act;
+    a.goal = null;
+    a.t = 0;
+    a.actFor = dur;
+    if (act !== "special") a.puddle = -1;
+  }
+
+  function startActivity(a, act) {
+    if (act === "special" && a.id === "pig") {
+      startPigWallow(a);
+      return;
+    }
+    if (act === "eat") {
+      // Runde 16: Tiere gehen zu gewachsenem Gras und fressen es ab
+      if (startGraze(a)) return;
+      startIdle(a, true);
+      return;
+    }
+    const span = ACT_TIME[act] || ACT_TIME.eat;
+    beginAct(a, act, span[0] + Math.random() * (span[1] - span[0]));
+  }
+
+  // pig: trots to one of the puddles, then wallows in it (Runde 15: live positions, die Pfützen wandern)
+  function startPigWallow(a) {
+    const list = puddleList();
+    if (!list.length) {
+      if (!startGraze(a)) startIdle(a, true);
+      return;
+    }
+    // Runde 15: nur Pfützen wählen, die gerade still liegen (sonst läuft das Schwein ins Leere)
+    const sorted = list
+      .map((p, i) => ({ p, i, d: Math.hypot(p.x - a.x, p.y - a.y), moving: !!puddleState.movers[i] }))
+      .filter((s) => !s.moving)
+      .sort((u, v) => u.d - v.d);
+    if (!sorted.length) {
+      if (!startGraze(a)) startIdle(a, true);
+      return;
+    }
+    let target = Math.random() < 0.7 ? sorted[0] : sorted[sorted.length - 1];
+    if (pathBlocked(a.x, a.y, target.p.x, target.p.y)) {
+      target = sorted.find((s) => s !== target && !pathBlocked(a.x, a.y, s.p.x, s.p.y));
+      if (!target) {
+        if (!startGraze(a)) startIdle(a, true);
+        return;
+      }
+    }
+    if (target.d < 5) {
+      a.x = target.p.x;
+      a.y = target.p.y;
+      a.dir = 1;
+      beginAct(a, "special", 5 + Math.random() * 3);
+      a.puddle = target.i;
+      return;
+    }
+    a.tx = target.p.x;
+    a.ty = target.p.y;
+    a.goal = "wallow";
+    a.puddle = target.i;
+    a.mode = "walk";
+    a.act = null;
+    a.dir = a.tx >= a.x ? 1 : -1;
+    a.t = 0;
+    a.maxWalk = target.d / a.speed + 3;
+  }
+
+  function pickActivity(a) {
+    const table = a.meta.special ? [["eat", 0.48], ["sleep", 0.18], ["special", 0.34]] : [["eat", 0.8], ["sleep", 0.2]];
+    let r = Math.random() * table.reduce((s, t) => s + t[1], 0);
+    for (const [name, w] of table) {
+      r -= w;
+      if (r <= 0) return name;
+    }
+    return "eat";
+  }
+
+  function startNext(a) {
+    if (Math.random() < ACT_ODDS) startActivity(a, pickActivity(a));
+    else startWalk(a);
+  }
+
+  function spawnSplash(a) {
+    const side = Math.random() < 0.5 ? -1 : 1;
+    const r = Math.random();
+    splashes.push({
+      x: a.x + side * (9 + Math.random() * 10),
+      y: a.y - 2 - Math.random() * 2,
+      vx: side * (9 + Math.random() * 17),
+      vy: -(25 + Math.random() * 23),
+      t: 0,
+      life: 0.52 + Math.random() * 0.32,
+      col: r < 0.34 ? "#a47c54" : r < 0.68 ? "#7a5a3d" : "#c7dedb",
+    });
+  }
+
+  function update(dt) {
+    updateSky(dt);
+    updateCityLife(dt); // Runde 14: Stadtleben (Zeit, Schlittschuhläufer, Streuner)
+    if (cityFlash > 0) cityFlash = Math.max(0, cityFlash - dt);
+    if (drive.active) updateDrive(dt);
+    const held = draggedAnimal();
+    updatePenAnimals(dt);
+    updatePuddles(dt);
+    updateGrass(dt);
+    if (feedCooldown > 0) feedCooldown = Math.max(0, feedCooldown - dt);
+    for (const a of animals) {
+      if (a === held || stationOfAnimal(a.id) || inPen(a.id)) continue;
+      a.t += dt;
+      if (a.jobFlash > 0) a.jobFlash = Math.max(0, a.jobFlash - dt);
+      if (a.mode === "walk") {
+        const dx = a.tx - a.x;
+        const dy = a.ty - a.y;
+        const dist = Math.hypot(dx, dy);
+        const step = a.speed * dt;
+        if (dist <= step || a.t > a.maxWalk + 6) {
+          if (dist <= step) {
+            a.x = a.tx;
+            a.y = a.ty;
+          }
+          if (a.goal === "graze" && dist <= Math.max(step, 3)) {
+            const g = grassByUid(a.grassUid);
+            if (g && g.stage >= 1) {
+              a.dir = g.x >= a.x ? 1 : -1;
+              beginAct(a, "eat", 30);
+              a.grassUid = g.uid;
+              a.biteT = 0.55;
+              a.puddle = -1;
+            } else {
+              startIdle(a);
+            }
+          } else if (a.goal === "wallow" && dist <= Math.max(step, 3)) {
+            const pd = a.puddle;
+            a.dir = 1;
+            beginAct(a, "special", 5 + Math.random() * 3);
+            a.puddle = pd;
+          } else {
+            startIdle(a);
+          }
+        } else {
+          a.x += (dx / dist) * step;
+          a.y += (dy / dist) * step;
+          if (Math.abs(dx) > 0.6) a.dir = dx > 0 ? 1 : -1;
+        }
+      } else if (a.mode === "act") {
+        if (a.id === "pig" && a.act === "special") {
+          a.splashT = (a.splashT || 0) + dt;
+          while (a.splashT > 0.11) {
+            a.splashT -= 0.11;
+            spawnSplash(a);
+          }
+        }
+        if (a.act === "eat" && a.grassUid != null && a.grassUid >= 0) {
+          // Runde 16: Gras in Bissen abfressen
+          const g = grassByUid(a.grassUid);
+          if (!g || g.stage <= 0) {
+            startIdle(a);
+          } else {
+            a.biteT = (a.biteT || 0) - dt;
+            if (a.biteT <= 0) {
+              a.biteT = 0.62;
+              g.stage -= 1;
+              spawnGrassBits(g);
+              if (g.stage <= 0) {
+                removeGrass(g);
+                startIdle(a);
+              }
+            }
+            if (a.mode === "act" && a.t > 14) startIdle(a);
+          }
+        } else if (a.t >= a.actFor) startIdle(a);
+      } else if (a.t >= a.idleFor) {
+        startNext(a);
+      }
+    }
+    separate();
+    updateWork(dt);
+    updateHareHoles(dt);
+    updateHares(dt);
+    updateGemFlies(dt);
+    updateBirds(dt);
+    if (TENTATIVE.snow) updateSnow(dt);
+    for (let i = splashes.length - 1; i >= 0; i--) {
+      const sp = splashes[i];
+      sp.t += dt;
+      sp.vy += 95 * dt;
+      sp.x += sp.vx * dt;
+      sp.y += sp.vy * dt;
+      if (sp.t > sp.life || sp.y > SH) splashes.splice(i, 1);
+    }
+    for (let i = hearts.length - 1; i >= 0; i--) {
+      const h = hearts[i];
+      h.t += dt;
+      if (h.t < 0) continue;
+      h.x += h.vx * dt;
+      h.y -= h.vy * dt;
+      if (h.t > 1.4) hearts.splice(i, 1);
+    }
+  }
+
+  function drawShadow(c, x, y, w, scale) {
+    const sw = Math.max(14, w);
+    const sh = Math.max(6, Math.round(sw * 0.3));
+    c.drawImage(
+      shadowImg,
+      Math.round((x - sw / 2) * scale),
+      Math.round((y - 1 - sh / 2) * scale),
+      Math.round(sw * scale),
+      Math.round(sh * scale)
+    );
+  }
+
+  function drawFrame(c, img, meta, frame, x, y, dir, scale) {
+    const fw = meta.frameW, fh = meta.frameH, ax = meta.axisX, fy = meta.footY;
+    c.save();
+    c.imageSmoothingEnabled = false;
+    c.translate(Math.round(x * scale), Math.round((y - fy) * scale));
+    if (dir < 0) c.scale(-1, 1);
+    c.drawImage(img, frame * fw, 0, fw, fh, -Math.round(ax * scale), 0, fw * scale, fh * scale);
+    c.restore();
+  }
+
+  /* ---------- Hover-Glanz (provisorisch) ---------- */
+  const GLOW_PAD = 5;
+  const glowCache = new Map();
+
+  function glowSprite(a, frame, dir) {
+    const key = a.id + ":" + frame + ":" + dir;
+    if (glowCache.has(key)) return glowCache.get(key);
+    const m = a.meta, fw = m.frameW, fh = m.frameH, S = SCALE;
+    const sil = document.createElement("canvas");
+    sil.width = fw;
+    sil.height = fh;
+    const sg = sil.getContext("2d");
+    sg.imageSmoothingEnabled = false;
+    sg.drawImage(images[a.id], frame * fw, 0, fw, fh, 0, 0, fw, fh);
+    sg.globalCompositeOperation = "source-in";
+    sg.fillStyle = "#ffffff";
+    sg.fillRect(0, 0, fw, fh);
+
+    const c = document.createElement("canvas");
+    c.width = (fw + GLOW_PAD * 2) * S;
+    c.height = (fh + GLOW_PAD * 2) * S;
+    const g = c.getContext("2d");
+    g.imageSmoothingEnabled = false;
+    const put = (dx, dy, alpha) => {
+      g.save();
+      g.globalAlpha = alpha;
+      if (dir < 0) {
+        g.translate(c.width, 0);
+        g.scale(-1, 1);
+      }
+      g.drawImage(sil, Math.round((GLOW_PAD + dx) * S), Math.round((GLOW_PAD + dy) * S), fw * S, fh * S);
+      g.restore();
+    };
+    // weicher äußerer Schein
+    for (const [dx, dy] of [[-3.5, 0], [3.5, 0], [0, -3.5], [0, 3.5], [-2.5, -2.5], [2.5, -2.5], [-2.5, 2.5], [2.5, 2.5]]) put(dx, dy, 0.15);
+    for (const [dx, dy] of [[-2.4, 0], [2.4, 0], [0, -2.4], [0, 2.4], [-1.7, -1.7], [1.7, -1.7], [-1.7, 1.7], [1.7, 1.7]]) put(dx, dy, 0.27);
+    // feste, leicht dicke weiße Linie direkt um das Model
+    for (let k = 0; k < 12; k++) {
+      const ang = (k / 12) * Math.PI * 2;
+      put(Math.cos(ang) * 1.5, Math.sin(ang) * 1.5, 0.92);
+      put(Math.cos(ang + 0.5) * 1.95, Math.sin(ang + 0.5) * 1.95, 0.5);
+    }
+    glowCache.set(key, c);
+    return c;
+  }
+
+  function drawGlow(a, frame) {
+    const gl = glowSprite(a, frame, a.dir);
+    const m = a.meta;
+    const left = a.dir < 0 ? a.x - (m.frameW - m.axisX) - GLOW_PAD : a.x - m.axisX - GLOW_PAD;
+    ctx.drawImage(gl, Math.round(left * SCALE), Math.round((a.y - m.footY - GLOW_PAD) * SCALE));
+  }
+
+  /* ---------- Scheune als Tier-Buch (Hover-Glanz + Klick) ---------- */
+  function shedHitTest(pt) {
+    if (!manifest || !manifest.scene.shed || !shedAlpha) return false;
+    const s = mainShed();
+    const sx = Math.round(pt.x - s.x);
+    const sy = Math.round(pt.y - s.y);
+    if (sx >= -2 && sy >= -2 && sx < s.w + 2 && sy < s.h + 2) {
+      for (let dy = -2; dy <= 2; dy++) {
+        for (let dx = -2; dx <= 2; dx++) {
+          const px = sx + dx, py = sy + dy;
+          if (px < 0 || py < 0 || px >= s.w || py >= s.h) continue;
+          if (shedAlpha[py * s.w + px] > 40) return true;
+        }
+      }
+    }
+    // Futtertrog vor der Scheune zählt mit (wandert mit der Scheune)
+    const tp = props.find((p) => p.id === "trough");
+    if (tp) return pt.x >= tp.x - 2 && pt.x <= tp.x + tp.w + 2 && pt.y >= tp.y - 2 && pt.y <= tp.baseY + 2;
+    return false;
+  }
+
+  function getShedGlow() {
+    if (shedGlow) return shedGlow;
+    const s = manifest.scene.shed;
+    const S = SCALE, pad = GLOW_PAD;
+    const sil = document.createElement("canvas");
+    sil.width = s.w;
+    sil.height = s.h;
+    const sg = sil.getContext("2d");
+    sg.imageSmoothingEnabled = false;
+    sg.drawImage(shedImg, 0, 0, s.w, s.h);
+    sg.globalCompositeOperation = "source-in";
+    sg.fillStyle = "#ffffff";
+    sg.fillRect(0, 0, s.w, s.h);
+
+    const c = document.createElement("canvas");
+    c.width = (s.w + pad * 2) * S;
+    c.height = (s.h + pad * 2) * S;
+    const g = c.getContext("2d");
+    g.imageSmoothingEnabled = false;
+    const put = (dx, dy, alpha) => {
+      g.globalAlpha = alpha;
+      g.drawImage(sil, Math.round((pad + dx) * S), Math.round((pad + dy) * S), s.w * S, s.h * S);
+    };
+    for (const [dx, dy] of [[-3.5, 0], [3.5, 0], [0, -3.5], [0, 3.5], [-2.5, -2.5], [2.5, -2.5], [-2.5, 2.5], [2.5, 2.5]]) put(dx, dy, 0.15);
+    for (const [dx, dy] of [[-2.4, 0], [2.4, 0], [0, -2.4], [0, 2.4], [-1.7, -1.7], [1.7, -1.7], [-1.7, 1.7], [1.7, 1.7]]) put(dx, dy, 0.27);
+    for (let k = 0; k < 12; k++) {
+      const ang = (k / 12) * Math.PI * 2;
+      put(Math.cos(ang) * 1.5, Math.sin(ang) * 1.5, 0.92);
+      put(Math.cos(ang + 0.5) * 1.95, Math.sin(ang + 0.5) * 1.95, 0.5);
+    }
+    shedGlow = c;
+    return c;
+  }
+
+  function drawShedHover() {
+    const s = manifest.scene.shed;
+    if (!s || !shedImg) return;
+    ctx.drawImage(getShedGlow(), Math.round((s.x - GLOW_PAD) * SCALE), Math.round((s.y - GLOW_PAD) * SCALE));
+    // Scheune danach sauber darüber zeichnen, damit sie nicht weiß überzogen wird
+    ctx.drawImage(shedImg, Math.round(s.x * SCALE), Math.round(s.y * SCALE), s.w * SCALE, s.h * SCALE);
+  }
+
+  /* ---------- Job-Marker, Herzen, Schneeflocken (provisorisch) ---------- */
+  const metaOf = (id) => manifest.animals.find((m) => m.id === id);
+  const nameOf = (id) => {
+    const n = petState.names[id];
+    return n && n.trim() ? n.trim() : metaOf(id).name;
+  };
+  const jobOf = (id) => petState.jobs[id] || metaOf(id).defaultJob || "rest";
+  const petCount = (id) => petState.pets[id] || 0;
+
+  function statsOf(id) {
+    const meta = metaOf(id);
+    const base = (meta && meta.stats) || { attack: 3, defense: 3, health: 50, speed: 5, stamina: 5 };
+    const ov = statOverrides[id] || {};
+    const out = {};
+    for (const def of STAT_DEFS) {
+      const v = ov[def.key];
+      out[def.key] = Number.isFinite(v) ? Math.max(def.min, Math.min(def.max, Math.round(v))) : base[def.key];
+    }
+    // Runde 16: ausgerüstete Teile verbessern und verschlechtern Werte
+    for (const g of equippedGearList(id)) {
+      for (const key of Object.keys(g.fx || {})) {
+        const def = STAT_BY_KEY[key];
+        if (!def) continue;
+        out[key] = Math.max(def.min, Math.min(def.max, Math.round(out[key] + g.fx[key])));
+      }
+    }
+    return out;
+  }
+
+  // Stärke/Level eines Tieres aus den aktuellen Werten (für die zwei Gehegetiere)
+  function levelOf(id) {
+    const st = statsOf(id);
+    const score = st.attack * 2 + st.defense * 2 + st.speed * 1.5 + st.stamina + st.health * 0.25;
+    return Math.max(1, Math.round(score / 10));
+  }
+
+  // Job symbol: only a short flash after closing the animal window, never permanently.
+  // (The old permanent markers looked like red flags, yellow boxes and a lingering "z z".)
+  function drawMarker(a, idx, alpha) {
+    if (!TENTATIVE.jobs) return;
+    if (!(a.jobFlash > 0)) return;
+    if (a.mode === "act" && a.act === "sleep") return; // ZZZ replaces the rest marker
+    const job = jobOf(a.id);
+    const bob = Math.round(Math.sin(elapsed * 2.2 + idx * 1.7) * 1.1);
+    const x = Math.round(a.x) - 5;
+    const y = Math.round(a.y - a.meta.footY - 14) + bob;
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, Math.min(1, alpha == null ? 1 : alpha));
+    const R = (dx, dy, w, h, col) => {
+      ctx.fillStyle = col;
+      ctx.fillRect((x + dx) * SCALE, (y + dy) * SCALE, w * SCALE, h * SCALE);
+    };
+    if (job === "work") {
+      // kleines Stroh-Bündel
+      R(3, 0, 4, 2, "#4a3622");
+      R(1, 2, 8, 7, "#4a3622");
+      R(2, 3, 6, 5, "#e8bd52");
+      R(2, 7, 6, 1, "#b98a3a");
+      R(3, 4, 2, 2, "#f7dc86");
+      R(3, 5, 1, 1, "#8a6a3a");
+    } else if (job === "run") {
+      // kleine rote Fahne
+      R(2, 0, 1, 10, "#3f2f22");
+      R(3, 1, 7, 6, "#4a2a22");
+      R(4, 2, 5, 4, "#d9573f");
+      R(4, 2, 3, 1, "#f08b72");
+    } else {
+      // ruhiges „z z“ beim Ruhen
+      const z = (zx, zy, w, col) => {
+        R(zx, zy + 1, w, 1, "rgba(40, 58, 74, 0.75)");
+        R(zx + 1, zy + 2, w - 2, 1, "rgba(40, 58, 74, 0.75)");
+        R(zx, zy + 3, w, 1, "rgba(40, 58, 74, 0.75)");
+        R(zx, zy, w, 1, col);
+        R(zx + 1, zy + 1, w - 2, 1, col);
+        R(zx, zy + 2, w, 1, col);
+      };
+      z(2, 4, 4, "#f6fbff");
+      z(7, 0, 3, "#eaf4fb");
+    }
+    ctx.restore();
+  }
+
+  const HEART = ["01010", "11111", "11111", "01110", "00100"];
+
+  function drawHearts() {
+    if (!hearts.length) return;
+    for (const h of hearts) {
+      if (h.t < 0) continue;
+      const k = h.t / 1.4;
+      const alpha = k < 0.12 ? k / 0.12 : k > 0.6 ? Math.max(0, 1 - (k - 0.6) / 0.4) : 1;
+      const hx = Math.round(h.x + Math.sin(h.t * 4 + h.seed) * 2.5) - 2;
+      const hy = Math.round(h.y) - 2;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      for (let ry = 0; ry < HEART.length; ry++) {
+        for (let cx = 0; cx < 5; cx++) {
+          if (HEART[ry][cx] !== "1") continue;
+          ctx.fillStyle = ry === 1 && cx === 1 ? "#ffd9dc" : h.big ? "#f0667a" : "#f58a99";
+          ctx.fillRect((hx + cx) * SCALE, (hy + ry) * SCALE, SCALE, SCALE);
+        }
+      }
+      ctx.restore();
+    }
+  }
+
+  function seedFlakes() {
+    let s = 987654321;
+    const rnd = () => {
+      s = (s * 1664525 + 1013904223) >>> 0;
+      return s / 4294967296;
+    };
+    // stronger snowfall: many more flakes, bigger and brighter ones mixed in
+    for (let i = 0; i < 84; i++) {
+      const r = rnd();
+      const big = r > 0.78;
+      const mid = !big && r > 0.28;
+      const depth = 0.5 + rnd() * 0.85;
+      flakes.push({
+        x: rnd() * SW,
+        y: rnd() * SH,
+        fall: (11 + rnd() * 9) * (0.72 + depth * 0.36),
+        size: big ? 3 : mid ? 2 : 1,
+        depth,
+        phase: rnd() * Math.PI * 2,
+        alpha: 0.64 + rnd() * 0.34,
+      });
+    }
+    snowSeeded = true;
+  }
+
+  function updateSnow(dt) {
+    if (!snowSeeded) seedFlakes();
+    // der Wind dreht sich langsam: mal nach links, mal nach rechts
+    const wind = Math.sin(elapsed * 0.21) * 14 + Math.sin(elapsed * 0.09 + 1.3) * 6;
+    for (const f of flakes) {
+      f.x += (wind * f.depth + Math.sin(elapsed * 0.8 + f.phase) * 4) * dt;
+      f.y += f.fall * dt;
+      if (f.y > SH + 3) {
+        f.y = -3;
+        f.x = (f.x + 197 * (0.37 + f.depth)) % SW;
+      }
+      if (f.x < -6) f.x += SW + 12;
+      else if (f.x > SW + 6) f.x -= SW + 12;
+    }
+  }
+
+  function drawSnow() {
+    if (!snowSeeded) return;
+    for (const f of flakes) {
+      ctx.fillStyle = "rgba(250, 252, 255, " + f.alpha.toFixed(2) + ")";
+      const x = Math.round(f.x), y = Math.round(f.y);
+      if (f.size >= 3) {
+        // big flakes are little snow stars so they do not look like square blocks
+        ctx.fillRect((x + 1) * SCALE, y * SCALE, SCALE, 3 * SCALE);
+        ctx.fillRect(x * SCALE, (y + 1) * SCALE, 3 * SCALE, SCALE);
+      } else {
+        ctx.fillRect(x * SCALE, y * SCALE, f.size * SCALE, f.size * SCALE);
+      }
+    }
+  }
+
+  /* ---------- small effects for the extra idle actions ---------- */
+  const Z_BIG = ["11111", "00010", "00100", "01000", "11111"];
+  const Z_SMALL = ["1111", "0010", "0100", "1111"];
+  const GLYPH_M = ["101", "111", "101", "101", "101"];
+  const GLYPH_A = ["010", "101", "111", "101", "101"];
+  const GLYPH_H = ["101", "101", "111", "101", "101"];
+  const topCache = {};
+
+  // topmost opaque row of a clip in sprite coordinates (for placing ZZZ and speech bubbles)
+  function clipTop(a, name) {
+    const key = a.id + ":" + name;
+    if (topCache[key] != null) return topCache[key];
+    const clip = a.meta[name];
+    const al = alphas[a.id];
+    let top = 0;
+    if (clip && al) {
+      const fx = clip.start * a.meta.frameW;
+      let found = -1;
+      for (let y = 0; y < a.meta.frameH && found < 0; y++) {
+        for (let x = 0; x < a.meta.frameW; x++) {
+          if (al.a[y * al.w + fx + x] > 40) {
+            found = y;
+            break;
+          }
+        }
+      }
+      top = Math.max(0, found);
+    }
+    topCache[key] = top;
+    return top;
+  }
+
+  function drawPixGlyph(rows, x, y, color, shadow) {
+    if (shadow) {
+      ctx.fillStyle = shadow;
+      for (let ry = 0; ry < rows.length; ry++) {
+        for (let cx = 0; cx < rows[ry].length; cx++) {
+          if (rows[ry][cx] === "1") ctx.fillRect((x + cx + 1) * SCALE, (y + ry + 1) * SCALE, SCALE, SCALE);
+        }
+      }
+    }
+    ctx.fillStyle = color;
+    for (let ry = 0; ry < rows.length; ry++) {
+      for (let cx = 0; cx < rows[ry].length; cx++) {
+        if (rows[ry][cx] === "1") ctx.fillRect((x + cx) * SCALE, (y + ry) * SCALE, SCALE, SCALE);
+      }
+    }
+  }
+
+  // floating ZZZ over a sleeping animal: slowly fades out and comes back
+  function drawSleepZ(a) {
+    const top = Math.round(a.y - a.meta.footY + clipTop(a, "sleep"));
+    const dir = a.dir > 0 ? 1 : -1;
+    const bx = Math.round(a.x + dir * 4 - 2);
+    const by = top - 9;
+    const drift = Math.round(Math.sin(elapsed * 0.9 + a.x * 0.05) * 1.2);
+    const phase = elapsed * 1.9 + a.x * 0.03;
+    ctx.globalAlpha = 0.12 + 0.88 * (0.5 + 0.5 * Math.sin(phase));
+    drawPixGlyph(Z_BIG, bx, by + 5 + drift, "#f8fcff", "rgba(38,52,66,0.8)");
+    ctx.globalAlpha = 0.12 + 0.88 * (0.5 + 0.5 * Math.sin(phase + 1.4));
+    drawPixGlyph(Z_SMALL, bx + 6, by + 1 - Math.round(drift * 0.6), "#eef7fd", "rgba(38,52,66,0.8)");
+    ctx.globalAlpha = 1;
+  }
+
+  // what an eating animal finds on the ground in front of its mouth
+  function drawSnack(a, clip) {
+    const m = a.meta;
+    const idx = Math.floor((a.t * 1000) / clip.ms) % clip.count;
+    const dir = a.dir;
+    const localX = m.frameW + 1;
+    const gx = Math.round(a.x + (dir > 0 ? localX - m.axisX : -(localX - m.axisX)));
+    const gy = Math.round(a.y);
+    const px = (dx, dy, w, h, col) => {
+      ctx.fillStyle = col;
+      ctx.fillRect((gx + dx) * SCALE, (gy + dy) * SCALE, w * SCALE, h * SCALE);
+    };
+    if (a.id === "cloudcamel") {
+      // nibbles a tiny cloud
+      const puff = [0, 1, 0, 1][idx];
+      const cy = gy - 4 - puff;
+      const cp = (dx, dy, w, col) => {
+        ctx.fillStyle = col;
+        ctx.fillRect((gx + dx) * SCALE, (cy + dy) * SCALE, w * SCALE, SCALE);
+      };
+      cp(-3, 0, 7, "#d3e1ef");
+      cp(-2, -1, 5, "#f5f9fc");
+      cp(-1, -2, 3, "#ffffff");
+      cp(-4, 1, 3, "#c2d4e6");
+      cp(2, 1, 3, "#c2d4e6");
+      ctx.fillStyle = "rgba(255,255,255,0.85)";
+      ctx.fillRect((gx + 4) * SCALE, (cy - 2 - puff) * SCALE, SCALE, SCALE);
+    } else if (a.id === "chicken" || a.id === "peacock") {
+      // seeds and a little grass tuft; seeds vanish one by one
+      px(-2, -1, 1, 2, "#4f7a40");
+      px(-1, -2, 1, 3, "#6f9c55");
+      px(1, -1, 1, 2, "#4f7a40");
+      px(0, -2, 1, 3, "#8fbe6e");
+      const seeds = [[-5, 0], [-8, 1], [5, 0]];
+      seeds.forEach(([sx, sy], i) => {
+        if (i < idx) return;
+        px(sx, sy, 2, 1, "#f4d581");
+        px(sx + 1, sy + 1, 1, 1, "#7a5a2f");
+      });
+    } else if (a.id === "pig") {
+      // roots in the grass: a small patch of earth
+      px(-3, -1, 6, 2, "#6b523a");
+      px(-2, -2, 3, 1, "#8a6a4b");
+      px(-1, -1, 1, 1, "#cbb895");
+      px(4, -2, 1, 2, "#6f9c55");
+      px(3, -3, 1, 2, "#8fbe6e");
+    } else {
+      // grass tuft with a dark rim so it stands out; gets nibbled shorter
+      const ht = [4, 3, 4, 3][idx];
+      px(-4, -ht + 1, 1, ht, "#33502e");
+      px(-3, -ht + 1, 1, ht, "#5f8a4c");
+      px(-2, -ht, 1, ht + 1, "#7fae5c");
+      px(-1, -ht + 1, 1, ht, "#33502e");
+      px(0, -ht - 1, 1, ht + 2, "#a5cc79");
+      px(0, -ht - 1, 1, 1, "#c9e49b");
+      px(1, -ht, 1, ht + 1, "#6f9c55");
+      px(2, -ht + 1, 1, ht, "#33502e");
+      px(3, -ht, 1, ht + 1, "#8fbe6e");
+      px(4, -ht + 1, 1, ht, "#33502e");
+      if (idx === 2 || idx === 3) {
+        px(-8, -2, 1, 1, "#a5cc79");
+        px(-9, -1, 1, 1, "#5f8a4c");
+      }
+    }
+  }
+
+  // little speech bubble "MÄH" over the bleating sheep
+  function drawBleat(a) {
+    const top = Math.round(a.y - a.meta.footY + clipTop(a, "special"));
+    const bx = Math.round(a.x + (a.dir > 0 ? 3 : -18));
+    const by = top - 16 + Math.round(Math.sin(elapsed * 6 + a.x) * 1.0);
+    ctx.globalAlpha = 0.22 + 0.78 * (0.5 + 0.5 * Math.sin(elapsed * 3.4 + a.x * 0.05));
+    const B = (dx, dy, w, h, col) => {
+      ctx.fillStyle = col;
+      ctx.fillRect((bx + dx) * SCALE, (by + dy) * SCALE, w * SCALE, h * SCALE);
+    };
+    B(1, 0, 13, 10, "#4a3622");
+    B(0, 1, 15, 8, "#4a3622");
+    B(1, 1, 13, 8, "#fbf4e2");
+    B(5, 10, 3, 1, "#4a3622");
+    B(6, 11, 1, 1, "#4a3622");
+    B(6, 10, 1, 1, "#fbf4e2");
+    drawPixGlyph(GLYPH_M, bx + 2, by + 3, "#3b2a1c");
+    drawPixGlyph(GLYPH_A, bx + 6, by + 3, "#3b2a1c");
+    drawPixGlyph(GLYPH_H, bx + 10, by + 3, "#3b2a1c");
+    ctx.fillStyle = "#3b2a1c";
+    ctx.fillRect((bx + 6) * SCALE, (by + 1) * SCALE, SCALE, SCALE);
+    ctx.fillRect((bx + 8) * SCALE, (by + 1) * SCALE, SCALE, SCALE);
+    ctx.globalAlpha = 1;
+  }
+
+  function drawSplashes() {
+    if (!splashes.length) return;
+    for (const s of splashes) {
+      const k = s.t / s.life;
+      ctx.globalAlpha = k > 0.7 ? Math.max(0, 1 - (k - 0.7) / 0.3) : 1;
+      ctx.fillStyle = s.col;
+      const sz = k > 0.5 ? 1 : 2;
+      ctx.fillRect(Math.round(s.x) * SCALE, Math.round(s.y) * SCALE, sz * SCALE, sz * SCALE);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  /* ---------- Runde 9: Außenstellen, Ressourcen und Arbeit ---------- */
+  const RES_FLOAT = { stein: "+1 STEIN", holz: "+1 HOLZ", erz: "+1 ERZ" };
+  const CHIP_COLS = {
+    stein: ["#d6dadd", "#b7bcc0", "#8e949a", "#6b7077"],
+    erz: ["#a8f0ea", "#5fd0d8", "#8b8496", "#f6cf86", "#e8a04f", "#6f6878"],
+    holz: ["#e0b87a", "#c99a5e", "#8a6544", "#f0d5a4"],
+  };
+  // tiny 3x5 pixel font for the floating "+1 ..." texts
+  const FONT3 = {
+    "+": ["000", "010", "111", "010", "000"],
+    "1": ["010", "110", "010", "010", "111"],
+    S: ["011", "100", "010", "001", "110"],
+    T: ["111", "010", "010", "010", "010"],
+    E: ["111", "100", "110", "100", "111"],
+    I: ["111", "010", "010", "010", "111"],
+    N: ["101", "111", "111", "101", "101"],
+    H: ["101", "101", "111", "101", "101"],
+    O: ["010", "101", "101", "101", "010"],
+    L: ["100", "100", "100", "100", "111"],
+    Z: ["111", "001", "010", "100", "111"],
+    R: ["110", "101", "110", "101", "101"],
+    A: ["010", "101", "111", "101", "101"],
+    B: ["110", "101", "110", "101", "110"],
+    C: ["011", "100", "100", "100", "011"],
+    D: ["110", "101", "101", "101", "110"],
+    F: ["111", "100", "110", "100", "100"],
+    G: ["011", "100", "101", "101", "011"],
+    J: ["001", "001", "001", "101", "010"],
+    K: ["101", "101", "110", "101", "101"],
+    M: ["101", "111", "111", "101", "101"],
+    P: ["110", "101", "110", "100", "100"],
+    Q: ["010", "101", "101", "111", "011"],
+    U: ["101", "101", "101", "101", "111"],
+    V: ["101", "101", "101", "101", "010"],
+    W: ["101", "101", "111", "111", "101"],
+    X: ["101", "101", "010", "101", "101"],
+    Y: ["101", "101", "010", "010", "010"],
+  };
+
+  function stationById(id) {
+    return workStations.find((s) => s.id === id) || null;
+  }
+
+  function animalById(id) {
+    return animals.find((a) => a.id === id) || null;
+  }
+
+  // which station an animal currently works at (or null on the farm)
+  function stationOfAnimal(id) {
+    for (const st of workStations) {
+      const list = assignments[st.id];
+      const i = list ? list.indexOf(id) : -1;
+      if (i >= 0) return { station: st, slot: i };
+    }
+    return null;
+  }
+
+  function gateHitTest(pt) {
+    return pt.x >= 262 && pt.x <= 378 && pt.y >= 314 && pt.y <= 358;
+  }
+
+  function updateHud(key, pulse) {
+    const n = resEls[key];
+    if (n) n.textContent = String(resources[key] || 0);
+    if (pulse && hudEl) {
+      const item = hudEl.querySelector('[data-res="' + key + '"]');
+      if (item) {
+        item.classList.remove("hud__item--gain");
+        void item.offsetWidth;
+        item.classList.add("hud__item--gain");
+      }
+    }
+  }
+
+  function updateSiteTags() {
+    for (const st of workStations) {
+      const n = siteSubEls[st.id];
+      if (n) n.textContent = st.resName + " · " + ((assignments[st.id] || []).length) + "/2 Tiere";
+    }
+  }
+
+  function addResource(key, x, y) {
+    resources[key] = (resources[key] || 0) + 1;
+    // Runde 12: kein Blinken mehr in der HUD – die Zahl steigt still
+    updateHud(key, false);
+    floaters.push({ text: RES_FLOAT[key] || "+1", x, y, t: 0, life: 1.2 });
+  }
+
+  function spawnChips(key, x, y, n) {
+    const cols = CHIP_COLS[key] || CHIP_COLS.stein;
+    const count = n || 6;
+    for (let i = 0; i < count; i++) {
+      const ang = -Math.PI * (0.16 + Math.random() * 0.68);
+      const sp = 24 + Math.random() * 34;
+      chips.push({
+        x: x + (Math.random() - 0.5) * 9,
+        y: y + (Math.random() - 0.5) * 5,
+        vx: Math.cos(ang) * sp,
+        vy: Math.sin(ang) * sp,
+        t: 0,
+        life: 0.45 + Math.random() * 0.4,
+        col: cols[(Math.random() * cols.length) | 0],
+        size: Math.random() < 0.32 ? 2 : 1,
+      });
+    }
+  }
+
+  function resetStationTimers(stId) {
+    const st = stationById(stId);
+    if (!st) return;
+    if (st.kind === "wood") {
+      workTimers.wood.t = 0;
+      workTimers.wood.hit = false;
+    } else {
+      workTimers[stId] = (assignments[stId] || []).map((_, i) => ({ t: i * 0.48, hit: false }));
+    }
+  }
+
+  function assignAnimal(stId, animalId) {
+    const st = stationById(stId);
+    const a = animalById(animalId);
+    if (!st || !a) return false;
+    const list = assignments[stId];
+    const max = (manifest && manifest.work && manifest.work.maxPerStation) || 2;
+    if (!list || list.length >= max) return false;
+    if (stationOfAnimal(animalId)) return false;
+    if (inPen(animalId)) return false;
+    list.push(animalId);
+    // the animal leaves the farm and its current action stops
+    dragGesture = null;
+    hoveredId = null;
+    hoveredHare = null;
+    shedHovered = false;
+    gateHovered = false;
+    penHovered = false;
+    canvas.style.cursor = "default";
+    a.splashT = 0;
+    startIdle(a);
+    resetStationTimers(stId);
+    updateSiteTags();
+    if (workOpen) renderWorkModal();
+    redrawNow();
+    return true;
+  }
+
+  function unassignAnimal(stId, animalId) {
+    const list = assignments[stId];
+    if (!list) return false;
+    const i = list.indexOf(animalId);
+    if (i < 0) return false;
+    list.splice(i, 1);
+    const a = animalById(animalId);
+    if (a) {
+      a.mode = "idle";
+      a.act = null;
+      a.goal = null;
+      a.puddle = -1;
+      a.t = 0;
+      a.idleFor = 1.4 + Math.random() * 2;
+      clampRoam(a);
+    }
+    resetStationTimers(stId);
+    updateSiteTags();
+    if (workOpen) renderWorkModal();
+    redrawNow();
+    return true;
+  }
+
+  function updateWork(dt) {
+    if (!manifest || !workStations.length) return;
+    for (const st of workStations) {
+      const list = assignments[st.id] || [];
+      if (!list.length) {
+        if (st.kind === "wood") workTimers.wood.t = 0;
+        continue;
+      }
+      if (st.kind === "wood") {
+        const wt = workTimers.wood;
+        const placeDur = (6 * WORK_MS.place) / 1000;
+        const chopDur = (6 * WORK_MS.chop) / 1000;
+        const total = placeDur + chopDur + WOOD_REST;
+        const tImpact = placeDur + (4 * WORK_MS.chop) / 1000;
+        const prev = wt.t;
+        wt.t += dt;
+        if (prev < tImpact && wt.t >= tImpact) {
+          const im = st.blockImpact || { x: 322, y: 254 };
+          addResource(st.res, im.x, im.y - 34);
+          spawnChips(st.res, im.x, im.y, 7);
+          // a couple of split log pieces jump off the block
+          for (const off of [-10, 9]) {
+            chips.push({ x: im.x + off, y: im.y - 2, vx: off * 1.8, vy: -46 - Math.random() * 12, t: 0, life: 0.6, col: "#e0b87a", size: 2 });
+          }
+        }
+        if (wt.t >= total) wt.t -= total;
+      } else {
+        const timers = workTimers[st.id] || (workTimers[st.id] = []);
+        const cyc = (6 * WORK_MS.mine) / 1000;
+        const tImpact = (4 * WORK_MS.mine) / 1000;
+        for (let i = 0; i < list.length; i++) {
+          const w = timers[i] || (timers[i] = { t: i * 0.48, hit: false });
+          w.t += dt;
+          if (w.t >= cyc) {
+            w.t -= cyc;
+            w.hit = false;
+          }
+          if (!w.hit && w.t >= tImpact) {
+            w.hit = true;
+            const slot = st.slots[i];
+            const im = slot.impact || { x: slot.x + slot.dir * 22, y: slot.y - 6 };
+            addResource(st.res, slot.x + (i === 0 ? -4 : 16), slot.y - (i === 0 ? 48 : 54));
+            spawnChips(st.res, im.x, im.y, 6);
+          }
+          if (w.t < tImpact * 0.5) w.hit = false;
+        }
+      }
+    }
+    for (let i = chips.length - 1; i >= 0; i--) {
+      const c = chips[i];
+      c.t += dt;
+      c.vy += 150 * dt;
+      c.x += c.vx * dt;
+      c.y += c.vy * dt;
+      if (c.t >= c.life) chips.splice(i, 1);
+    }
+    for (let i = floaters.length - 1; i >= 0; i--) {
+      const f = floaters[i];
+      f.t += dt;
+      if (f.t >= f.life) floaters.splice(i, 1);
+    }
+  }
+
+  function workerView(st, slot, a) {
+    const m = a.meta;
+    const idleIdx = (f) => Math.floor((f * 1000) / m.idle.ms) % m.idle.count;
+    if (st.kind === "wood") {
+      const t = workTimers.wood.t;
+      const placeDur = (6 * WORK_MS.place) / 1000;
+      const chopDur = (6 * WORK_MS.chop) / 1000;
+      const two = (assignments.wood || []).length > 1;
+      if (slot === 0) {
+        if (t < placeDur) {
+          const clip = m.place || m.idle;
+          return { name: m.place ? "place" : "idle", clip, idx: Math.min(clip.count - 1, Math.floor((t * 1000) / WORK_MS.place)) };
+        }
+        if (!two && m.chop && t < placeDur + chopDur) {
+          return { name: "chop", clip: m.chop, idx: Math.min(m.chop.count - 1, Math.floor(((t - placeDur) * 1000) / WORK_MS.chop)) };
+        }
+        return { name: "idle", clip: m.idle, idx: idleIdx(elapsed + slot * 0.37) };
+      }
+      if (m.chop && t >= placeDur && t < placeDur + chopDur) {
+        return { name: "chop", clip: m.chop, idx: Math.min(m.chop.count - 1, Math.floor(((t - placeDur) * 1000) / WORK_MS.chop)) };
+      }
+      return { name: "idle", clip: m.idle, idx: idleIdx(elapsed + slot * 0.37) };
+    }
+    const clip = m.mine || m.idle;
+    const timer = (workTimers[st.id] && workTimers[st.id][slot]) || { t: 0 };
+    const ms = m.mine ? WORK_MS.mine : clip.ms;
+    return { name: m.mine ? "mine" : "idle", clip, idx: Math.floor((timer.t * 1000) / ms) % clip.count };
+  }
+
+  function woodLogOnBlock() {
+    if (!(assignments.wood || []).length) return false;
+    const t = workTimers.wood.t;
+    const placeDur = (6 * WORK_MS.place) / 1000;
+    const tImpact = placeDur + (4 * WORK_MS.chop) / 1000;
+    return t >= placeDur * 0.72 && t < tImpact;
+  }
+
+  function drawFloatText(text, cx, y, alpha, col) {
+    const glyphs = [];
+    let w = 0;
+    for (const ch of text) {
+      if (ch === " ") {
+        glyphs.push(null);
+        w += 3;
+        continue;
+      }
+      const g = FONT3[ch];
+      if (!g) continue;
+      glyphs.push(g);
+      w += 4;
+    }
+    w -= 1;
+    const x0 = Math.round(cx - w / 2);
+    const yy = Math.round(y);
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    // small dark plaque so the text stays readable over snow and stone
+    ctx.fillStyle = "rgba(28, 20, 14, 0.78)";
+    ctx.fillRect((x0 - 3) * SCALE, (yy - 2) * SCALE, (w + 6) * SCALE, 9 * SCALE);
+    ctx.fillStyle = "#2a1e15";
+    let ox = x0;
+    for (const g of glyphs) {
+      if (!g) {
+        ox += 3;
+        continue;
+      }
+      for (let ry = 0; ry < 5; ry++) for (let rx = 0; rx < 3; rx++) if (g[ry][rx] === "1") ctx.fillRect((ox + rx + 1) * SCALE, (yy + ry + 1) * SCALE, SCALE, SCALE);
+      ox += 4;
+    }
+    ctx.fillStyle = col || "#fff3cf";
+    ox = x0;
+    for (const g of glyphs) {
+      if (!g) {
+        ox += 3;
+        continue;
+      }
+      for (let ry = 0; ry < 5; ry++) for (let rx = 0; rx < 3; rx++) if (g[ry][rx] === "1") ctx.fillRect((ox + rx) * SCALE, (yy + ry) * SCALE, SCALE, SCALE);
+      ox += 4;
+    }
+    ctx.restore();
+  }
+
+  function drawChips() {
+    if (!chips.length) return;
+    for (const c of chips) {
+      const k = c.t / c.life;
+      ctx.globalAlpha = k > 0.72 ? Math.max(0, 1 - (k - 0.72) / 0.28) : 1;
+      const s = c.size;
+      ctx.fillStyle = c.col;
+      ctx.fillRect(Math.round(c.x) * SCALE, Math.round(c.y) * SCALE, s * SCALE, s * SCALE);
+      if (s > 1) {
+        ctx.fillStyle = "rgba(30, 22, 16, 0.55)";
+        ctx.fillRect(Math.round(c.x) * SCALE, (Math.round(c.y) + s - 1) * SCALE, s * SCALE, SCALE);
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function drawFloaters() {
+    for (const f of floaters) {
+      const k = f.t / f.life;
+      const alpha = k > 0.7 ? Math.max(0, 1 - (k - 0.7) / 0.3) : 1;
+      const y = f.y - Math.round(Math.min(1, k * 1.15) * 16);
+      drawFloatText(f.text, f.x, y, alpha, f.col);
+    }
+  }
+
+  /* ============================================================
+     Runde 11: Stadt Moosstadt, Truck-Fahrt, Beutel & Vögel
+     ============================================================ */
+
+  function updatePurse(pulse) {
+    if (resGemsEl) resGemsEl.textContent = String(gemsWallet);
+    if (gemsWallet === 1) {
+      if (resGemsEl && resGemsEl.parentElement) resGemsEl.parentElement.setAttribute("aria-label", "Edelsteine: 1");
+    } else if (resGemsEl && resGemsEl.parentElement) resGemsEl.parentElement.setAttribute("aria-label", "Edelsteine: " + gemsWallet);
+    if (cityPurse && cityOpen) cityPurse.textContent = "Edelsteine: " + gemsWallet;
+    if (hudGemsEl) {
+      const kinds = gemDefs().length || 6;
+      hudGemsEl.title = "Edelsteine: " + gemsWallet + " · Sorten in der Sammlung: " + Math.min(gemsCollected, kinds) + " von " + kinds;
+    }
+    if (pulse) {
+      if (hudEl) {
+        const item = hudEl.querySelector('[data-res="gems"]');
+        if (item) {
+          item.classList.remove("hud__item--gain");
+          void item.offsetWidth;
+          item.classList.add("hud__item--gain");
+        }
+      }
+    }
+  }
+
+  function cityGateHitTest(pt) {
+    return pt.x >= 4 && pt.x <= 72 && pt.y >= 158 && pt.y <= 260;
+  }
+
+  /* ---------- Skins (Fellfarbe) & Sättel ---------- */
+  const skinCache = new Map();
+
+  function skinDefFor(animalId) {
+    const list = cityCatalogue().skins;
+    for (const id of owned.skins) {
+      const def = list.find((d) => d.id === id && d.animal === animalId);
+      if (def) return def;
+    }
+    return null;
+  }
+
+  /* ---------- Runde 16: Ausrüstung (Sattel, Geschirr, Schuhe) ---------- */
+  function gearDef(id) {
+    return cityCatalogue().gear.find((g) => g.id === id) || null;
+  }
+
+  function gearInSlot(animalId, slot) {
+    const eq = gearEquipped[animalId];
+    const def = eq && eq[slot] ? gearDef(eq[slot]) : null;
+    return def && def.animal === animalId ? def : null;
+  }
+
+  function equippedGear(animalId) {
+    const out = [];
+    for (const slot of ["saddle", "harness", "shoes"]) {
+      const def = gearInSlot(animalId, slot);
+      if (def) out.push(def);
+    }
+    return out;
+  }
+
+  function equippedGearList(animalId) {
+    return equippedGear(animalId);
+  }
+
+  function equipGear(id, on) {
+    const def = gearDef(id);
+    if (!def || !owned.gear.includes(id)) return false;
+    const animalId = def.animal;
+    gearEquipped[animalId] = gearEquipped[animalId] || {};
+    const cur = gearEquipped[animalId][def.slot];
+    if (on === false || cur === id) gearEquipped[animalId][def.slot] = null;
+    else gearEquipped[animalId][def.slot] = id;
+    return true;
+  }
+
+  function gearFxText(fx) {
+    const parts = [];
+    for (const def of STAT_DEFS) {
+      const v = fx && fx[def.key];
+      if (!v) continue;
+      const short = { attack: "Angriff", defense: "Verteid.", health: "Leben", speed: "Tempo", stamina: "Ausdauer" }[def.key];
+      parts.push((v > 0 ? "+" : "−") + Math.abs(v) + " " + short);
+    }
+    return parts.join(", ");
+  }
+
+  // Positionen relativ zur Standachse: h = Geschirr, s = Schuhe, saddle = Sattel
+  const GEAR_POS = {
+    cow: { h: { x: -12, y: -29, w: 24, h: 4, drop: 9 }, s: { xs: [-12, 1], y: -2, w: 5 } },
+    cat: { h: { x: -6, y: -22, w: 16, h: 3, drop: 6 }, s: { xs: [-6, 11], y: -1, w: 4 } },
+    dog: { h: { x: -11, y: -24, w: 20, h: 3, drop: 7 }, s: { xs: [-14, 2], y: -1, w: 5 } },
+    chicken: { s: { xs: [-4, 2], y: -1, w: 4 } },
+    sheep: { s: { xs: [-11, 7], y: -2, w: 5 } },
+    pig: { s: { xs: [-13, 3], y: -2, w: 5 } },
+    alpaca: { h: { x: -14, y: -25, w: 17, h: 3, drop: 8 }, s: { xs: [-8, 1], y: -2, w: 5 } },
+    peacock: { s: { xs: [-3, 3], y: -1, w: 4 } },
+    horse: { saddle: { x: -13, y: -35, w: 17, h: 5 }, h: { x: -16, y: -28, w: 24, h: 4, drop: 9 }, s: { xs: [-19, 2], y: -2, w: 6 } },
+    mosscow: { h: { x: -15, y: -31, w: 25, h: 4, drop: 9 }, s: { xs: [-19, 3], y: -2, w: 6 } },
+    tiger: { h: { x: -12, y: -29, w: 22, h: 4, drop: 9 }, s: { xs: [-18, 1], y: -2, w: 6 } },
+    cloudcamel: { h: { x: -12, y: -30, w: 21, h: 4, drop: 9 }, s: { xs: [-15, 3], y: -2, w: 6 } },
+  };
+
+  // malt die ausgerüsteten Teile eines Tieres; (ax, ay) ist die Standachse, dir spiegelt wie drawFrame
+  function drawGearAt(c, id, list, ax, ay, dir, sc) {
+    if (!c || !list || !list.length) return;
+    const pos = GEAR_POS[id] || {};
+    c.save();
+    c.imageSmoothingEnabled = false;
+    c.translate(Math.round(ax * sc), Math.round(ay * sc));
+    if (dir < 0) c.scale(-1, 1);
+    const px = (lx, ly, lw, lh, col) => {
+      c.fillStyle = col;
+      c.fillRect(Math.round(lx * sc), Math.round(ly * sc), Math.max(1, Math.round(lw * sc)), Math.max(1, Math.round(lh * sc)));
+    };
+    for (const g of list) {
+      if (!g) continue;
+      const col = g.col || {};
+      if (g.slot === "saddle") {
+        const p = pos.saddle || { x: -8, y: -33, w: 16, h: 5 };
+        px(p.x + 1, p.y, p.w - 2, p.h, col.a);
+        px(p.x + 1, p.y + 1, p.w - 2, 2, "rgba(255,255,255,0.18)");
+        px(p.x + 1, p.y + p.h, p.w - 2, 2, col.a);
+        px(p.x, p.y + 1, 1, p.h, col.a);
+        px(p.x + p.w - 1, p.y + 1, 1, p.h, col.a);
+        px(p.x + 1, p.y + p.h + 1, p.w - 2, 1, col.b);
+        px(p.x, p.y + p.h, 1, 2, col.b);
+        px(p.x + p.w - 1, p.y + p.h, 1, 2, col.b);
+        px(p.x + 2, p.y - 2, p.w - 4, 3, col.c);
+        px(p.x + 3, p.y - 1, p.w - 6, 1, "rgba(255,255,255,0.22)");
+        px(p.x + p.w - 3, p.y - 3, 2, 2, col.b);
+        px(p.x + 2, p.y - 3, 2, 1, col.b);
+        px(p.x + 4, p.y + p.h + 2, 1, 3, col.c);
+        px(p.x + 3, p.y + p.h + 4, 3, 1, col.b);
+      } else if (g.slot === "harness") {
+        const h = pos.h || { x: -8, y: -24, w: 16, h: 3, drop: 6 };
+        px(h.x, h.y, h.w, h.h, col.a);
+        px(h.x, h.y, h.w, 1, col.b);
+        px(h.x, h.y + h.h - 1, h.w, 1, "rgba(0,0,0,0.28)");
+        px(h.x + h.w - 3, h.y + h.h, 2, h.drop, col.a);
+        px(h.x + h.w - 3, h.y + h.h, 1, h.drop, col.b);
+        px(h.x + Math.round(h.w / 2) - 1, h.y, 2, 2, col.c);
+        px(h.x + Math.round(h.w / 2) - 1, h.y, 1, 1, "rgba(255,255,255,0.55)");
+      } else if (g.slot === "shoes") {
+        const s = pos.s || { xs: [-6, 4], y: -2, w: 5 };
+        const w = s.w || 5;
+        for (const x of s.xs) {
+          px(x, s.y - 3, w, 4, col.a);
+          px(x, s.y - 3, w, 1, col.b);
+          px(x, s.y, w, 1, col.c);
+          px(x + w - 1, s.y - 2, 1, 2, col.c);
+        }
+      }
+    }
+    c.restore();
+  }
+
+  function tintedSheet(animalId, skin) {
+    const key = animalId + ":" + skin.id;
+    if (skinCache.has(key)) return skinCache.get(key);
+    const src = images[animalId];
+    const c = document.createElement("canvas");
+    c.width = src.naturalWidth || src.width;
+    c.height = src.naturalHeight || src.height;
+    const g = c.getContext("2d");
+    g.imageSmoothingEnabled = false;
+    g.drawImage(src, 0, 0);
+    g.globalCompositeOperation = "source-atop";
+    g.globalAlpha = skin.alpha;
+    g.fillStyle = skin.tint;
+    g.fillRect(0, 0, c.width, c.height);
+    skinCache.set(key, c);
+    return c;
+  }
+
+  function animalSheet(id) {
+    const sk = skinDefFor(id);
+    return sk ? tintedSheet(id, sk) : images[id];
+  }
+
+  /* ---------- Katalog & Geldbeutel ---------- */
+  function cityCatalogue() {
+    const c = cityInfo || {};
+    return { skins: c.skins || [], gear: c.gear || [], decos: c.decos || [], eggs: c.eggs || [] };
+  }
+
+  function cityHotspot(id) {
+    return ((cityInfo && cityInfo.hotspots) || []).find((h) => h.id === id) || null;
+  }
+
+  function purseText() {
+    return "Edelsteine: " + gemsWallet;
+  }
+
+  function setCityNote(text) {
+    if (cityNote) cityNote.textContent = text;
+  }
+
+  /* ---------- Stadt-Fenster: Rathaus, Arena, Läden ---------- */
+  function makeCityCard(cv, meta, opts) {
+    cv.width = meta.frameW * 2;
+    cv.height = meta.frameH * 2;
+    const card = {
+      canvas: cv,
+      meta,
+      img: (opts && opts.img) || animalSheet(meta.id),
+      clip: meta.idle,
+      gear: (opts && opts.gear) || (opts && opts.saddle ? [opts.saddle] : null),
+    };
+    cityCards.push(card);
+    drawCityCard(card);
+    return card;
+  }
+
+  function drawCityCard(card) {
+    card.drawn = (card.drawn || 0) + 1;
+    const c = card.canvas.getContext("2d");
+    const { meta, img, clip } = card;
+    const fw = meta.frameW, fh = meta.frameH;
+    c.imageSmoothingEnabled = false;
+    c.clearRect(0, 0, card.canvas.width, card.canvas.height);
+    const sw = Math.max(14, meta.shadowW);
+    const sh = Math.max(6, Math.round(sw * 0.3));
+    c.drawImage(shadowImg, Math.round((meta.axisX - sw / 2) * 2), Math.round((meta.footY - 1 - sh / 2) * 2), Math.round(sw * 2), Math.round(sh * 2));
+    const idx = Math.floor((elapsed * 1000) / clip.ms) % clip.count;
+    const frame = clip.start + idx;
+    c.drawImage(img, frame * fw, 0, fw, fh, 0, 0, fw * 2, fh * 2);
+    if (card.gear && card.gear.length) drawGearAt(c, meta.id, card.gear, meta.axisX, meta.footY, 1, 2);
+  }
+
+  function cityFacts(parent, title, rows) {
+    parent.append(el("h3", "city-sec", title));
+    const dl = el("dl", "city-facts");
+    for (const [k, v] of rows) {
+      const row = el("div", "city-fact");
+      row.append(el("dt", null, k), el("dd", null, String(v)));
+      dl.append(row);
+    }
+    parent.append(dl);
+  }
+
+  function renderTownhall() {
+    if (cityHint) cityHint.textContent = "Dein ganzer Fortschritt auf einen Blick.";
+    const cat = cityCatalogue();
+    const total = manifest.animals.length;
+    const working = workStations.reduce((s, st) => s + ((assignments[st.id] || []).length), 0);
+    const pets = Object.values(petState.pets || {}).reduce((s, n) => s + (Number(n) || 0), 0);
+    cityFacts(cityBody, "Hof", [
+      ["Tiere auf dem Hof", rosterCount() + " von " + total],
+      ["Im Stallgehege", penIds.length],
+      ["Tiere bei der Arbeit", working + " von " + rosterCount()],
+      ["Streicheleinheiten", pets],
+      ["Hasen-Besuche", hareVisits],
+    ]);
+    cityFacts(cityBody, "Ressourcen", [
+      ["Stein", resources.stein || 0],
+      ["Holz", resources.holz || 0],
+      ["Erz", resources.erz || 0],
+    ]);
+    cityFacts(cityBody, "Edelsteine", [
+      ["Gefunden", gemsCollected],
+      ["Edelsteine", gemsWallet],
+      ["Ausgegeben", Math.max(0, gemsCollected * GEM_VALUE - gemsWallet)],
+      ["Sorten in der Sammlung", Math.min(gemsCollected, gemDefs().length) + " von " + gemDefs().length],
+    ]);
+    cityFacts(cityBody, "Ausstattung aus der Stadt", [
+      ["Skins", owned.skins.length + " von " + cat.skins.length],
+      ["Ausrüstung", owned.gear.length + " von " + cat.gear.length],
+      ["Deko", owned.decos.length + " von " + cat.decos.length + " (auf dem Hof: " + placedDecos.length + ")"],
+      ["Eier im Korb", owned.eggs.length + " von " + cat.eggs.length],
+    ]);
+    if (workStations.length) {
+      cityFacts(cityBody, "Außenstellen", workStations.map((st) => [st.name, (assignments[st.id] || []).length + " von 2 Tieren"]));
+    }
+    if (owned.eggs.length) {
+      const basket = el("p", "city-basket");
+      basket.append(el("span", "city-basket__label", "Dein Eierkorb:"));
+      for (const id of owned.eggs) {
+        const item = cat.eggs.find((d) => d.id === id);
+        if (!item) continue;
+        const tag = el("span", "city-basket__egg");
+        const im = document.createElement("img");
+        im.src = BASE + item.icon;
+        im.alt = "";
+        im.width = 24;
+        im.height = 24;
+        tag.append(im, el("span", null, item.name));
+        basket.append(tag);
+      }
+      cityBody.append(basket);
+    }
+  }
+
+  function renderArena() {
+    if (cityHint) cityHint.textContent = "Wer ist auf dem Hof der Stärkste? Kämpfe und Turniere in der Arena kommen im nächsten Schritt.";
+    const rows = manifest.animals
+      .map((m) => {
+        const st = statsOf(m.id);
+        const score = Math.round(st.attack * 2 + st.defense * 2 + st.speed * 1.5 + st.stamina + st.health * 0.25);
+        return { m, st, score };
+      })
+      .sort((a, b) => b.score - a.score || a.m.name.localeCompare(b.m.name, "de"));
+    const ol = el("ol", "city-rank");
+    rows.forEach((r, i) => {
+      const meta = r.m;
+      const li = el("li", "city-rank__row" + (i < 3 ? " city-rank__row--top city-rank__row--p" + (i + 1) : ""));
+      li.append(el("span", "city-rank__place", String(i + 1)));
+      const art = el("div", "city-rank__art");
+      const cv = document.createElement("canvas");
+      art.append(cv);
+      makeCityCard(cv, meta);
+      const who = el("div", "city-rank__who");
+      who.append(el("span", "city-rank__name", nameOf(meta.id)), el("span", "city-rank__sub", meta.breed || meta.role));
+      const line = el("span", "city-rank__stats", "Angriff " + r.st.attack + " · Verteid. " + r.st.defense + " · Leben " + r.st.health + " · Tempo " + r.st.speed + " · Ausdauer " + r.st.stamina);
+      li.append(art, who, line, el("span", "city-rank__score", String(r.score)));
+      ol.append(li);
+    });
+    cityBody.append(ol);
+  }
+
+  const CITY_SHOP_TEXT = {
+    shop: "Skins für deine Tiere und Deko für den Hof – bezahlt wird mit Edelsteinen.",
+    saddler: "Sättel, Geschirr und Schuhe für deine Tiere. Jedes Teil verbessert etwas und hat einen Haken – bezahlt wird mit Edelsteinen.",
+    eggs: "Eier für deinen Korb – bezahlt wird mit Edelsteinen.",
+  };
+
+  const GEAR_STAT_WORD = { attack: "Angriff", defense: "Verteidigung", health: "Leben", speed: "Tempo", stamina: "Ausdauer" };
+  const GEAR_SLOT_WORD = { saddle: "Sattel", harness: "Geschirr", shoes: "Schuhe" };
+
+  function renderShop(kind, place) {
+    if (cityHint) cityHint.textContent = CITY_SHOP_TEXT[place] || "";
+    const cat = cityCatalogue();
+    const items = kind === "gear" ? cat.gear : cat[kind] || [];
+    const ul = el("ul", "city-items");
+    for (const item of items) {
+      const isOwned = owned[kind].includes(item.id);
+      const li = el("li", "city-item" + (isOwned ? " is-owned" : ""));
+      li.dataset.item = item.id;
+      li.dataset.kind = kind;
+      li.dataset.price = String(item.price);
+      if (kind === "gear") { li.dataset.slot = item.slot; li.dataset.animal = item.animal; }
+      const art = el("div", "city-item__art");
+      if (kind === "eggs") {
+        const im = document.createElement("img");
+        im.src = BASE + item.icon;
+        im.alt = "";
+        im.width = 48;
+        im.height = 48;
+        art.append(im);
+      } else {
+        const cv = document.createElement("canvas");
+        art.append(cv);
+        const meta = metaOf(item.animal);
+        if (meta) {
+          if (kind === "skins") makeCityCard(cv, meta, { img: tintedSheet(item.animal, item) });
+          else makeCityCard(cv, meta, { gear: [item] });
+        }
+      }
+      const text = el("div", "city-item__text");
+      text.append(el("span", "city-item__name", item.name), el("span", "city-item__desc", item.desc));
+      const meta = item.animal ? metaOf(item.animal) : null;
+      if (kind === "gear" && meta) {
+        text.append(el("span", "city-item__for", "Für: " + meta.name + " · " + (GEAR_SLOT_WORD[item.slot] || item.slot)));
+        const fxEl = el("span", "gear-fx");
+        for (const def of STAT_DEFS) {
+          const v = item.fx && item.fx[def.key];
+          if (!v) continue;
+          fxEl.append(el("b", "gear-fx__t " + (v > 0 ? "gear-fx__plus" : "gear-fx__minus"), (v > 0 ? "+" : "−") + Math.abs(v) + " " + (GEAR_STAT_WORD[def.key] || def.label)));
+        }
+        text.append(fxEl);
+      } else {
+        text.append(el("span", "city-item__for", kind === "eggs" ? "Für deinen Eierkorb" : meta ? meta.role : ""));
+      }
+      const price = el("span", "city-item__price");
+      const gem = document.createElement("img");
+      gem.src = BASE + "icon-gem-rubin.png";
+      gem.alt = "";
+      gem.width = 16;
+      gem.height = 16;
+      price.append(gem, el("b", null, String(item.price)), el("span", null, item.price === 1 ? "Edelstein" : "Edelsteine"));
+      const btn = el("button", "city-buy");
+      btn.type = "button";
+      if (kind === "gear") {
+        const inSlot = gearInSlot(item.animal, item.slot);
+        const equipped = !!inSlot && inSlot.id === item.id;
+        li.classList.toggle("is-equipped", equipped);
+        if (equipped) {
+          li.classList.add("is-owned");
+          btn.textContent = "Ablegen";
+          btn.classList.add("city-buy--owned");
+          btn.dataset.unequip = "1";
+          btn.title = "Ablegen – die Werte gehen auf die Grundwerte zurück";
+          btn.addEventListener("click", () => {
+            equipGear(item.id, false);
+            setCityNote(item.name + " abgelegt.");
+            renderCityPlace();
+            redrawNow();
+          });
+        } else if (isOwned) {
+          li.classList.add("is-owned");
+          btn.textContent = "Anlegen";
+          btn.dataset.equip = "1";
+          btn.title = "Anlegen – ersetzt das Teil im selben Platz";
+          btn.addEventListener("click", () => {
+            equipGear(item.id, true);
+            setCityNote(item.name + " angelegt: " + gearFxText(item.fx) + ".");
+            renderCityPlace();
+            redrawNow();
+          });
+        } else if (gemsWallet < item.price) {
+          btn.textContent = "Zu wenig Edelsteine";
+          btn.disabled = true;
+        } else {
+          btn.textContent = "Kaufen";
+          btn.dataset.buy = "1";
+          btn.addEventListener("click", () => buyCityItem(kind, item.id));
+        }
+      } else if (isOwned) {
+        btn.textContent = kind === "eggs" ? "Im Korb ✓" : "Angelegt ✓";
+        btn.disabled = true;
+        btn.classList.add("city-buy--owned");
+      } else if (gemsWallet < item.price) {
+        btn.textContent = "Zu wenig Edelsteine";
+        btn.disabled = true;
+      } else {
+        btn.textContent = "Kaufen";
+        btn.dataset.buy = "1";
+        btn.addEventListener("click", () => buyCityItem(kind, item.id));
+      }
+      li.append(art, text, price, btn);
+      ul.append(li);
+    }
+    cityBody.append(ul);
+    if (kind === "eggs" && owned.eggs.length) {
+      const basket = el("p", "city-basket");
+      basket.append(el("span", "city-basket__label", "Dein Korb:"));
+      for (const id of owned.eggs) {
+        const it = items.find((d) => d.id === id);
+        if (!it) continue;
+        const tag = el("span", "city-basket__egg");
+        const im = document.createElement("img");
+        im.src = BASE + it.icon;
+        im.alt = "";
+        im.width = 24;
+        im.height = 24;
+        tag.append(im, el("span", null, it.name));
+        basket.append(tag);
+      }
+      cityBody.append(basket);
+    }
+    // Runde 16: im Laden gibt es zusätzlich Deko für den Hof
+    if (place === "shop") {
+      cityBody.append(el("h3", "city-sec", "Deko für den Hof"));
+      const du = el("ul", "city-items");
+      for (const item of cat.decos) {
+        const ownedN = owned.decos.filter((x) => x === item.id).length;
+        const li = el("li", "city-item city-item--deco" + (ownedN ? " is-owned" : ""));
+        li.dataset.item = item.id;
+        li.dataset.kind = "decos";
+        li.dataset.price = String(item.price);
+        const art = el("div", "city-item__art");
+        const im = document.createElement("img");
+        im.src = BASE + item.src;
+        im.alt = "";
+        im.width = item.w * 2;
+        im.height = item.h * 2;
+        art.append(im);
+        const text = el("div", "city-item__text");
+        text.append(el("span", "city-item__name", item.name), el("span", "city-item__desc", item.desc));
+        text.append(el("span", "city-item__for", ownedN ? "Im Besitz: " + ownedN + " · liegt in der Deko-Kiste" : "Deko für den Hof · landet in der Deko-Kiste"));
+        const price = el("span", "city-item__price");
+        const gem = document.createElement("img");
+        gem.src = BASE + "icon-gem-rubin.png";
+        gem.alt = "";
+        gem.width = 16;
+        gem.height = 16;
+        price.append(gem, el("b", null, String(item.price)), el("span", null, item.price === 1 ? "Edelstein" : "Edelsteine"));
+        const btn = el("button", "city-buy");
+        btn.type = "button";
+        if (gemsWallet < item.price) {
+          btn.textContent = "Zu wenig Edelsteine";
+          btn.disabled = true;
+        } else {
+          btn.textContent = "Kaufen";
+          btn.dataset.buy = "1";
+          btn.addEventListener("click", () => buyCityItem("decos", item.id));
+        }
+        li.append(art, text, price, btn);
+        du.append(li);
+      }
+      cityBody.append(du);
+    }
+  }
+
+  function renderCityPlace() {
+    const spot = cityHotspot(cityPlace);
+    if (!spot || !cityBody) return;
+    if (cityTitle) cityTitle.textContent = spot.name;
+    cityBody.textContent = "";
+    cityCards = [];
+    if (cityPlace === "townhall") renderTownhall();
+    else if (cityPlace === "arena") renderArena();
+    else if (cityPlace === "shop") renderShop("skins", "shop");
+    else if (cityPlace === "saddler") renderShop("gear", "saddler");
+    else if (cityPlace === "eggs") renderShop("eggs", "eggs");
+    if (cityPurse) cityPurse.textContent = purseText();
+    const dlg = cityModal ? cityModal.querySelector(".modal__dialog") : null;
+    if (dlg) dlg.scrollTop = 0;
+  }
+
+  function openCityPlace(id) {
+    if (!ready || sceneMode !== "city" || !cityModal) return false;
+    const spot = cityHotspot(id);
+    if (!spot) return false;
+    if (modalOpen) closeBookSilent();
+    if (petOpen) {
+      petOpen = false;
+      petModal.hidden = true;
+      currentPetId = null;
+    }
+    if (debugOpen) {
+      debugOpen = false;
+      debugModal.hidden = true;
+    }
+    if (workOpen) closeWorkSilent();
+    if (penOpen) closePenSilent();
+    cityPlace = id;
+    cityOpen = true;
+    cityHoverDoor = null; // Runde 14: offene Tür schließt mit dem Fenster
+    if (id === "eggs") playDoorBell(); // Runde 14: Klingel beim Betreten des Eierladens
+    cityModal.hidden = false;
+    setCityNote("");
+    renderCityPlace();
+    syncBodyLock();
+    if (cityCloseBtn) cityCloseBtn.focus({ preventScroll: true });
+    return true;
+  }
+
+  function closeCityPlace(silent) {
+    if (!cityOpen) return;
+    cityOpen = false;
+    cityPlace = null;
+    cityCards = [];
+    if (cityModal) cityModal.hidden = true;
+    syncBodyLock();
+    if (!silent && cityHome) cityHome.focus({ preventScroll: true });
+  }
+
+  function buyCityItem(kind, id) {
+    if (!cityOpen) return { ok: false, reason: "closed" };
+    if (kind === "saddles") kind = "gear";
+    const expect = kind === "skins" || kind === "decos" ? "shop" : kind === "gear" ? "saddler" : kind === "eggs" ? "eggs" : null;
+    if (cityPlace !== expect) return { ok: false, reason: "place" };
+    const items = cityCatalogue()[kind] || [];
+    const item = items.find((d) => d.id === id);
+    if (!item) return { ok: false, reason: "unknown" };
+    if (kind !== "decos" && owned[kind].includes(id)) {
+      setCityNote("Das hast du schon.");
+      return { ok: false, reason: "owned" };
+    }
+    if (gemsWallet < item.price) {
+      setCityNote("Zu wenig Edelsteine – sammle erst mehr bei den Hasen.");
+      return { ok: false, reason: "poor" };
+    }
+    gemsWallet -= item.price;
+    owned[kind].push(id);
+    let extra = "";
+    if (kind === "eggs") extra = " Das Ei liegt in deinem Korb.";
+    else if (kind === "skins") {
+      const meta = metaOf(item.animal);
+      extra = meta ? " " + meta.name + " trägt jetzt den neuen Skin." : "";
+    } else if (kind === "gear") {
+      equipGear(id, true);
+      const meta = metaOf(item.animal);
+      extra = " " + (meta ? meta.name : "Das Tier") + " legt es an: " + gearFxText(item.fx) + ". Im Sattler kannst du es wieder ablegen.";
+    } else if (kind === "decos") {
+      extra = " Es liegt jetzt in der Deko-Kiste auf dem Hof.";
+    }
+    renderCityPlace();
+    updatePurse(true);
+    setCityNote(item.name + " gekauft!" + extra);
+    redrawNow();
+    return { ok: true, item };
+  }
+
+  /* ---------- Truck-Fahrt (Hof <-> Stadt) ---------- */
+  const TRAVEL_SKY = [
+    [0, "#7ba9cf"], [30, "#8fb9d8"], [58, "#aecde0"], [82, "#cfe0e8"], [102, "#e6eef0"], [120, "#eef3f1"],
+  ];
+  function wrapMod(a, n) {
+    return ((a % n) + n) % n;
+  }
+
+  function startDrive(to) {
+    if (!ready || drive.active) return false;
+    if (to === "city" && sceneMode !== "farm") return false;
+    if (to === "farm" && sceneMode !== "city") return false;
+    if (cityOpen) closeCityPlace(true);
+    if (modalOpen) closeBookSilent();
+    if (petOpen) {
+      petOpen = false;
+      petModal.hidden = true;
+      currentPetId = null;
+    }
+    if (debugOpen) {
+      debugOpen = false;
+      debugModal.hidden = true;
+    }
+    if (workOpen) closeWorkSilent();
+    drive.active = true;
+    drive.to = to;
+    drive.t = 0;
+    drive.dur = to === "city" ? 4.2 : 2.8;
+    sceneMode = "drive";
+    syncMusicArea();
+    hoveredId = null;
+    hoveredHare = null;
+    shedHovered = false;
+    gateHovered = false;
+    cityGateHovered = false;
+    cityHoverDoor = null;
+    dragGesture = null;
+    canvas.style.cursor = "pointer";
+    if (areaUi) areaUi.hidden = true;
+    if (cityUi) cityUi.hidden = true;
+    if (travelEl) {
+      travelEl.hidden = false;
+      travelEl.classList.toggle("travel--back", to === "farm");
+    }
+    if (travelTitle) travelTitle.textContent = to === "city" ? "Unterwegs nach Moosstadt …" : "Zurück nach Mooswinkel …";
+    if (hubTitle) hubTitle.textContent = to === "city" ? "Unterwegs nach Moosstadt" : "Zurück zum Hof";
+    syncBodyLock();
+    redrawNow();
+    return true;
+  }
+
+  function updateDrive(dt) {
+    if (!drive.active) return;
+    drive.t += dt;
+    if (drive.t >= drive.dur) finishDrive();
+  }
+
+  function finishDrive() {
+    if (!drive.active) return;
+    const to = drive.to;
+    drive.active = false;
+    drive.t = 0;
+    if (travelEl) travelEl.hidden = true;
+    if (to === "city") enterCity();
+    else arriveFarm();
+  }
+
+  function skipDrive() {
+    if (!drive.active) return false;
+    drive.t = drive.dur;
+    finishDrive();
+    redrawNow();
+    return true;
+  }
+
+  function enterCity() {
+    sceneMode = "city";
+    syncMusicArea();
+    cityFlash = 0.45;
+    hoveredId = null;
+    hoveredHare = null;
+    shedHovered = false;
+    gateHovered = false;
+    cityGateHovered = false;
+    cityHoverDoor = null;
+    canvas.style.cursor = "default";
+    if (cityUi) cityUi.hidden = false;
+    if (hubTitle) hubTitle.textContent = "Moosstadt – die Stadt";
+    updatePurse(false);
+    syncBodyLock();
+    redrawNow();
+  }
+
+  function arriveFarm() {
+    sceneMode = "farm";
+    syncMusicArea();
+    cityFlash = 0.35;
+    cityHoverDoor = null;
+    if (cityUi) cityUi.hidden = true;
+    if (hubTitle) hubTitle.textContent = "Der Hof – animiert";
+    canvas.style.cursor = "default";
+    updatePurse(false);
+    syncBodyLock();
+    redrawNow();
+  }
+
+  function leaveCity() {
+    if (sceneMode !== "city") return;
+    if (cityOpen) closeCityPlace(true);
+    startDrive("farm");
+  }
+
+  /* ---------- Runde 14: Stadtleben, Türen, Klingel, geparkter Truck (Laufzeit) ---------- */
+  let cityTime = 0;
+  let cityHoverDoor = null;
+  let bellPlays = 0;
+  let bellCtx = null;
+  // Türbereiche in Szenenkoordinaten (640×360), abgestimmt auf city-bg.png
+  const CITY_DOORS = {
+    townhall: { x0: 105, y0: 198, x1: 143, y1: 236 },
+    arena: { x0: 419, y0: 206, x1: 456, y1: 237 },
+    shop: { x0: 552, y0: 183, x1: 566, y1: 226 },
+    saddler: { x0: 48, y0: 282, x1: 66, y1: 317 },
+    eggs: { x0: 501, y0: 281, x1: 526, y1: 323 },
+  };
+  // sechs Schlittschuhläufer auf dem zugefrorenen See (Szene: Mitte 284,152)
+  // Runde 17: der See liegt 16 px weiter hinten (Mitte 284,136) – die Spuren wandern mit
+  const CITY_SKATERS = [
+    { lane: 130, span: 46, speed: 0.55, phase: 0.3, coat: "#c7584b", coatD: "#9c4036", hat: "#f6ead0", scarf: "#f2cf5b", kid: false },
+    { lane: 141, span: 30, speed: 0.45, phase: 2.1, coat: "#4f86d9", coatD: "#2c4f9c", hat: "#f2cf5b", scarf: "#f6ead0", kid: false },
+    { lane: 134, span: 56, speed: 0.62, phase: 4.0, coat: "#5f8a4c", coatD: "#456d3b", hat: "#c7584b", scarf: "#f6ead0", kid: false },
+    { lane: 145, span: 26, speed: 0.85, phase: 1.2, coat: "#e6bb58", coatD: "#b98d3e", hat: "#c7584b", scarf: "#ffffff", kid: true },
+    { lane: 127, span: 40, speed: 0.72, phase: 3.3, coat: "#a878d0", coatD: "#7e54a6", hat: "#f6ead0", scarf: "#f2cf5b", kid: true },
+    { lane: 137, span: 48, speed: 0.5, phase: 5.2, coat: "#3fa6a0", coatD: "#2a7d78", hat: "#f2cf5b", scarf: "#c7584b", kid: false },
+  ];
+  // Streuner: Hund, Katze, Maus laufen ab und zu über den Platz
+  const cityPets = {
+    dog: { timer: 5, active: false, x: 0, y: 0, dir: 1, from: 1, speed: 30, t: 0 },
+    cat: { timer: 11, active: false, x: 0, y: 0, dir: 1, from: 1, speed: 20, t: 0 },
+    mouse: { timer: 8, active: false, x: 0, y: 0, dir: 1, from: 1, speed: 38, t: 0 },
+  };
+  const PET_LANES = {
+    dog: { y0: 334, y1: 342, speed: 30, min: 7, max: 15 },
+    cat: { y0: 323, y1: 331, speed: 20, min: 8, max: 16 },
+    mouse: { y0: 345, y1: 348, speed: 38, min: 5, max: 11 },
+  };
+
+  function updateCityLife(dt) {
+    cityTime += dt;
+    if (sceneMode !== "city") return;
+    for (const key of ["dog", "cat", "mouse"]) {
+      const p = cityPets[key];
+      const cfg = PET_LANES[key];
+      if (!p.active) {
+        p.timer -= dt;
+        if (p.timer <= 0) {
+          p.active = true;
+          p.from = Math.random() < 0.5 ? 1 : -1;
+          p.dir = p.from;
+          p.x = p.from > 0 ? 96 : 540;
+          p.y = Math.round(cfg.y0 + Math.random() * (cfg.y1 - cfg.y0));
+          p.speed = cfg.speed * (0.85 + Math.random() * 0.3);
+          p.t = 0;
+        }
+        continue;
+      }
+      p.t += dt;
+      p.x += p.dir * p.speed * dt;
+      if ((p.dir > 0 && p.x > 566) || (p.dir < 0 && p.x < 74)) {
+        p.active = false;
+        p.timer = cfg.min + Math.random() * (cfg.max - cfg.min);
+      }
+    }
+  }
+
+  // kleiner Pixel-Rechteck-Pinsel in Szenenkoordinaten
+  function pxr(x, y, w, h, col) {
+    const S = SCALE;
+    ctx.fillStyle = col;
+    ctx.fillRect(Math.round(x) * S, Math.round(y) * S, Math.round(w) * S, Math.round(h) * S);
+  }
+
+  function playDoorBell() {
+    bellPlays += 1;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!bellCtx) bellCtx = new AC();
+      if (bellCtx.state === "suspended") {
+        const res = bellCtx.resume();
+        if (res && res.catch) res.catch(() => {});
+      }
+      // Runde 17: Kuhglocke statt Praxis-Klingel – zwei weiche, tiefe Schläge ("klonk – dong") mit
+      // unharmonischen Teiltönen, leichtem Anschlag-Thump und langem, warmem Nachschwingen.
+      const now = bellCtx.currentTime + 0.02;
+      [0, 0.34].forEach((dt, i) => {
+        const base = i === 0 ? 552 : 522;
+        const vol = i === 0 ? 0.15 : 0.09;
+        const dur = i === 0 ? 1.7 : 1.15;
+        for (const [ratio, gain, type] of [[1, 1, "triangle"], [1.51, 0.5, "sine"], [2.34, 0.3, "sine"], [3.11, 0.14, "triangle"], [4.08, 0.06, "sine"]]) {
+          const osc = bellCtx.createOscillator();
+          const g = bellCtx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(base * ratio * 1.02, now + dt);
+          osc.frequency.exponentialRampToValueAtTime(base * ratio, now + dt + 0.1);
+          g.gain.setValueAtTime(0.0001, now + dt);
+          g.gain.exponentialRampToValueAtTime(vol * gain, now + dt + 0.009);
+          g.gain.exponentialRampToValueAtTime(0.0001, now + dt + dur);
+          osc.connect(g);
+          g.connect(bellCtx.destination);
+          osc.start(now + dt);
+          osc.stop(now + dt + dur + 0.05);
+        }
+        // weicher Klöppel-Anschlag (dumpfer Thump, kein helles Klirren)
+        const th = bellCtx.createOscillator();
+        const tg = bellCtx.createGain();
+        th.type = "square";
+        th.frequency.setValueAtTime(150, now + dt);
+        th.frequency.exponentialRampToValueAtTime(90, now + dt + 0.035);
+        tg.gain.setValueAtTime(0.0001, now + dt);
+        tg.gain.exponentialRampToValueAtTime(0.045, now + dt + 0.004);
+        tg.gain.exponentialRampToValueAtTime(0.0001, now + dt + 0.055);
+        th.connect(tg);
+        tg.connect(bellCtx.destination);
+        th.start(now + dt);
+        th.stop(now + dt + 0.08);
+      });
+    } catch (err) {
+      // Der Ton ist optional – die Stadt funktioniert auch ohne Audio.
+    }
+  }
+
+  function cityDoorHit(id, sx, sy) {
+    const d = CITY_DOORS[id];
+    if (!d) return false;
+    return sx >= d.x0 && sx <= d.x1 && sy >= d.y0 && sy <= d.y1;
+  }
+
+  function bindCityDoor(btn) {
+    const id = btn.dataset.city;
+    btn.addEventListener("pointermove", (ev) => {
+      if (sceneMode !== "city" || drive.active) return;
+      const spot = cityHotspot(id);
+      if (!spot) return;
+      const r = btn.getBoundingClientRect();
+      if (!r.width || !r.height) return;
+      const sx = spot.x + ((ev.clientX - r.left) / r.width) * spot.w;
+      const sy = spot.y + ((ev.clientY - r.top) / r.height) * spot.h;
+      const over = cityDoorHit(id, sx, sy);
+      if (over && cityHoverDoor !== id) {
+        cityHoverDoor = id;
+        redrawNow();
+      } else if (!over && cityHoverDoor === id) {
+        cityHoverDoor = null;
+        redrawNow();
+      }
+      btn.style.cursor = over ? "pointer" : "";
+    });
+    btn.addEventListener("pointerleave", () => {
+      btn.style.cursor = "";
+      if (cityHoverDoor === id) {
+        cityHoverDoor = null;
+        redrawNow();
+      }
+    });
+  }
+
+  function drawSkater(sk) {
+    const S = SCALE;
+    const t = cityTime * sk.speed + sk.phase;
+    const x = Math.round(284 + Math.sin(t) * sk.span);
+    const y = Math.round(sk.lane + Math.sin(cityTime * 3.1 + sk.phase) * 0.8);
+    const dir = Math.cos(t) >= 0 ? 1 : -1;
+    const bob = Math.sin(cityTime * 6.4 + sk.phase * 3) > 0.2 ? 1 : 0;
+    const h = sk.kid ? 8 : 11;
+    const top = y - h - bob;
+    ctx.save();
+    ctx.globalAlpha = 0.25;
+    ctx.fillStyle = "#16303f";
+    ctx.beginPath();
+    ctx.ellipse(x * S, (y + 1) * S, 5 * S, 1.5 * S, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    // Schlittschuhe
+    pxr(x - 2, y, 4, 1, "#e9eef2");
+    pxr(dir > 0 ? x - 3 : x, y + 1, 4, 1, "#7a8b96");
+    // Beine
+    pxr(x - 2, top + h - 3, 2, 3, "#2f3b4a");
+    pxr(x + 1, top + h - 3, 2, 3, "#2f3b4a");
+    // Mantel
+    pxr(x - 3, top + 3, 6, h - 5, sk.coat);
+    pxr(dir > 0 ? x + 1 : x - 3, top + 3, 2, h - 5, sk.coatD);
+    // Schal, flattert nach hinten
+    pxr(x - 2, top + 3, 4, 1, sk.scarf);
+    pxr(x - dir * 4 - 1, top + 3, 3, 1, sk.scarf);
+    pxr(x - dir * 5 - 1, top + 4, 2, 1, sk.scarf);
+    // Arme zum Balancehalten
+    pxr(x - 5, top + 5 + bob, 2, 2, sk.coat);
+    pxr(x + 3, top + 5, 2, 2, sk.coatD);
+    // Kopf und Mütze
+    pxr(x - 2, top, 4, 3, "#f0c9a4");
+    pxr(x - 2, top - 1, 4, 2, sk.hat);
+    pxr(x - 1, top - 2, 2, 1, sk.hat);
+    if (sk.kid) pxr(x - 1, top - 3, 2, 1, "#ffffff");
+  }
+
+  function drawCitySkaters() {
+    for (const sk of CITY_SKATERS) drawSkater(sk);
+  }
+
+  // Sattler: Person sattelt ein Pferd (Szene um x 150, Boden y 333)
+  function drawCitySattler() {
+    const t = cityTime;
+    const S = SCALE;
+    ctx.save();
+    ctx.fillStyle = "rgba(31, 42, 51, 0.22)";
+    ctx.beginPath();
+    ctx.ellipse(153 * S, 333 * S, 28 * S, 3 * S, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    const headBob = Math.round(Math.sin(t * 1.3) * 1.4);
+    const swish = Math.round(Math.sin(t * 2.1) * 1.6);
+    // Schweif
+    pxr(131, 306, 2, 9, "#4a3424");
+    pxr(129, 312 + swish, 2, 5, "#3a281c");
+    pxr(128, 317 + swish, 2, 3, "#2e2018");
+    // Beine
+    pxr(135, 318, 4, 14, "#7a5636");
+    pxr(136, 331, 3, 2, "#3a281c");
+    pxr(142, 319, 4, 14, "#6b4a2f");
+    pxr(143, 332, 3, 2, "#2e2018");
+    pxr(157, 318, 4, 14, "#7a5636");
+    pxr(158, 331, 3, 2, "#3a281c");
+    pxr(163, 318, 4, 14, "#6b4a2f");
+    pxr(164, 332, 3, 2, "#2e2018");
+    // Rumpf
+    pxr(134, 303, 32, 17, "#8a6340");
+    pxr(134, 303, 32, 3, "#a1774d");
+    pxr(136, 317, 28, 3, "#6f4f32");
+    pxr(161, 305, 5, 13, "#7a5636");
+    // Hals und Kopf
+    const hx = 172, hy = 288 + headBob;
+    pxr(162, 296, 8, 12, "#8a6340");
+    pxr(164, 292, 7, 8, "#966d47");
+    pxr(hx, hy, 11, 9, "#966d47");
+    pxr(hx, hy, 11, 2, "#ad8256");
+    pxr(hx + 8, hy + 5, 7, 5, "#ad8256");
+    pxr(hx + 13, hy + 6, 2, 2, "#2e2018");
+    pxr(hx + 12, hy + 8, 2, 1, "#7a5a3d");
+    pxr(hx + 5, hy + 2, 2, 2, "#2e2018");
+    pxr(hx + 4, hy - 2, 2, 3, "#8a6340");
+    pxr(hx + 8, hy - 3, 2, 4, "#7a5636");
+    pxr(hx - 1, hy - 1, 3, 7, "#4a3424");
+    // Mähne
+    for (let i = 0; i < 5; i++) pxr(163 + i, 291 + i + (i % 2 ? 0 : 1), 3, 3, "#3a281c");
+    // Satteldecke (rot mit Goldrand), Sattel und Gurt
+    pxr(141, 302, 20, 4, "#c2483d");
+    pxr(141, 302, 20, 1, "#e6bb58");
+    pxr(141, 306, 20, 2, "#9c3a32");
+    pxr(147, 306, 3, 15, "#5a3a22");
+    pxr(143, 299, 16, 3, "#5a3a22");
+    pxr(144, 299, 14, 1, "#8a6544");
+    pxr(150, 299, 2, 2, "#d9b06a"); // Steigbügel oben
+    pxr(149, 306, 1, 8, "#3a281c");
+    pxr(148, 314, 4, 2, "#c9ced6");
+    // Person links daneben, reicht mit beiden Händen zur Satteldecke
+    const reach = Math.sin(t * 1.7) * 2.4;
+    const handX = 141 + Math.round(Math.sin(t * 1.7) * 1.2);
+    const handY = 304 + Math.round(reach);
+    pxr(119, 324, 4, 8, "#3b2f2a");
+    pxr(125, 324, 4, 8, "#3b2f2a");
+    pxr(118, 330, 6, 2, "#2a211d");
+    pxr(124, 330, 6, 2, "#2a211d");
+    pxr(120, 314, 8, 11, "#5a5148");
+    pxr(119, 302, 10, 13, "#4f7a45");
+    pxr(119, 302, 10, 2, "#6a9a5b");
+    pxr(126, 304, 3, 11, "#3f6537");
+    pxr(128, 304, 3, 4, "#f2e6d0");
+    for (let i = 0; i <= 14; i++) {
+      const f = i / 14;
+      pxr(130 + (handX - 130) * f, 306 + (handY - 306) * f, 2, 2, i < 4 ? "#4f7a45" : "#f0c9a4");
+    }
+    pxr(handX, handY - 1, 3, 3, "#f0c9a4");
+    pxr(handX + 2, handY, 3, 2, "#6b4a2f");
+    pxr(handX + 4, handY + 1, 2, 2, "#e6bb58");
+    // Kopf und Kappe
+    pxr(121, 293, 7, 7, "#f0c9a4");
+    pxr(120, 296, 1, 3, "#e2b48c");
+    pxr(127, 295, 2, 2, "#2e2018");
+    pxr(119, 289, 10, 4, "#7a5636");
+    pxr(124, 288, 8, 2, "#8a6340");
+    pxr(120, 292, 8, 1, "#5a3a22");
+  }
+
+  // Rathaus: Redner am Pult (Szene um x 206, Boden y 265)
+  function drawCitySpeaker() {
+    const t = cityTime;
+    const S = SCALE;
+    ctx.save();
+    ctx.fillStyle = "rgba(31, 42, 51, 0.22)";
+    ctx.beginPath();
+    ctx.ellipse(206 * S, 265 * S, 20 * S, 3 * S, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    // Redner: blauer Mantel, goldener Schal, graue Haare
+    pxr(202, 232, 9, 20, "#2f4f86");
+    pxr(202, 232, 9, 3, "#e6bb58");
+    pxr(209, 235, 2, 17, "#24406e");
+    pxr(204, 224, 6, 8, "#f0c9a4");
+    pxr(204, 224, 6, 2, "#d8dde2");
+    pxr(203, 226, 1, 4, "#c9ced6");
+    pxr(208, 227, 2, 3, "#c9ced6");
+    pxr(208, 228, 1, 1, "#2e2018");
+    pxr(206, 231, 3, 1, "#8a4b3a");
+    // winkender Arm
+    if (Math.sin(t * 2.6) > 0.1) {
+      pxr(210, 225, 2, 7, "#2f4f86");
+      pxr(211, 219, 2, 6, "#f0c9a4");
+      pxr(212, 216, 3, 4, "#f0c9a4");
+      pxr(215, 214, 2, 3, "#f0c9a4");
+    } else {
+      pxr(210, 234, 5, 2, "#2f4f86");
+      pxr(214, 233, 4, 2, "#f0c9a4");
+      pxr(217, 232, 2, 2, "#f0c9a4");
+    }
+    // Rednerpult aus Holz mit rotem Banner und Goldstreifen
+    pxr(194, 249, 24, 16, "#8a5a38");
+    pxr(192, 245, 28, 4, "#a87447");
+    pxr(192, 245, 28, 1, "#c99662");
+    pxr(194, 250, 24, 2, "#5a3a22");
+    pxr(203, 254, 7, 9, "#c2483d");
+    pxr(204, 256, 5, 1, "#f2cf5b");
+    pxr(204, 259, 5, 1, "#f2cf5b");
+    pxr(196, 250, 2, 15, "#7a4c2e");
+    pxr(214, 250,2, 15, "#7a4c2e");
+    // Mikrofon und Redemanuskript
+    pxr(205, 243, 1, 3, "#3a3f47");
+    pxr(204, 241, 3, 2, "#5b6470");
+    pxr(197, 246, 6, 3, "#f6ead0");
+    // Sprechbläschen
+    const d = Math.floor((t * 2.2) % 3);
+    for (let i = 0; i <= d; i++) pxr(217 + i * 4, 225 - i * 2, 2, 2, i === d ? "#ffffff" : "#f2cf5b");
+  }
+
+  // Arena: Person schwingt und prüft ihr Schwert (Szene um x 412, Boden y 272)
+  function drawCitySword() {
+    const t = cityTime;
+    const S = SCALE;
+    const gy = 272, cx = 412;
+    ctx.save();
+    ctx.fillStyle = "rgba(31, 42, 51, 0.22)";
+    ctx.beginPath();
+    ctx.ellipse(cx * S, (gy + 1) * S, 10 * S, 2.4 * S, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    // Beine und Stiefel
+    pxr(cx - 3, gy - 8, 3, 8, "#4a3a2c");
+    pxr(cx + 1, gy - 8, 3, 8, "#4a3a2c");
+    pxr(cx - 4, gy - 2, 4, 2, "#2e2018");
+    pxr(cx + 1, gy - 2, 4, 2, "#2e2018");
+    // rote Tunika mit Goldgürtel
+    pxr(cx - 4, gy - 19, 9, 12, "#c2483d");
+    pxr(cx - 4, gy - 19, 9, 2, "#e07868");
+    pxr(cx + 2, gy - 17, 3, 10, "#9c3a32");
+    pxr(cx - 4, gy - 10, 9, 2, "#e6bb58");
+    pxr(cx - 1, gy - 10, 2, 2, "#fff3c4");
+    // Kopf mit Helm
+    pxr(cx - 3, gy - 27, 7, 8, "#f0c9a4");
+    pxr(cx - 4, gy - 29, 9, 4, "#8a8f98");
+    pxr(cx - 4, gy - 26, 1, 5, "#6f757e");
+    pxr(cx + 2, gy - 25, 2, 2, "#2e2018");
+    pxr(cx - 1, gy - 22, 3, 1, "#8a4b3a");
+    // linke Hand an der Hüfte
+    pxr(cx - 6, gy - 14, 3, 2, "#c2483d");
+    pxr(cx - 7, gy - 12, 3, 2, "#f0c9a4");
+    // Schwertarm: schwingt auf und ab
+    const a = -1.12 + Math.sin(t * 2.2) * 0.52 + Math.sin(t * 0.9) * 0.16;
+    const sx = cx + 4, sy = gy - 18;
+    const bx = Math.cos(a), by = Math.sin(a);
+    for (let i = 0; i <= 8; i++) pxr(sx + bx * i, sy + by * i, 2, 2, i < 3 ? "#c2483d" : "#f0c9a4");
+    const handX = sx + bx * 9, handY = sy + by * 9;
+    // Klinge
+    for (let i = 0; i <= 17; i++) {
+      pxr(handX + bx * i - 0.5, handY + by * i - 0.5, 2, 2, i > 2 ? (i % 5 === 0 ? "#ffffff" : "#d9e2ea") : "#8a939c");
+    }
+    const tipX = handX + bx * 18, tipY = handY + by * 18;
+    // goldene Parierstange quer zur Klinge
+    const gx = -by, gy2 = bx;
+    for (let k = -3; k <= 3; k++) pxr(handX + gx * k - 0.5, handY + gy2 * k - 0.5, 2, 2, "#e6bb58");
+    pxr(handX - bx * 3 - 0.5, handY - by * 3 - 0.5, 2, 2, "#b88a3a");
+    // Funkeln an der Schwertspitze
+    const tw = 0.5 + 0.5 * Math.sin(t * 6.5);
+    if (tw > 0.3) {
+      pxr(tipX - 0.5, tipY - 0.5, 2, 2, "#ffffff");
+      if (tw > 0.68) {
+        pxr(tipX - 2, tipY - 0.5, 1, 2, "#fff3c4");
+        pxr(tipX + 2, tipY - 0.5, 1, 2, "#fff3c4");
+        pxr(tipX - 0.5, tipY - 2.5, 2, 1, "#fff3c4");
+        pxr(tipX - 0.5, tipY + 2, 2, 1, "#fff3c4");
+      }
+    }
+  }
+
+  // Hund, Katze, Maus (2-Frame-Trab)
+  function drawPet(key) {
+    const p = cityPets[key];
+    if (!p.active) return;
+    const x = Math.round(p.x);
+    const y = Math.round(p.y);
+    const d = p.dir;
+    const frame = Math.floor(p.t * 9) % 2;
+    ctx.save();
+    ctx.globalAlpha = 0.25;
+    ctx.fillStyle = "#1f2a33";
+    ctx.beginPath();
+    ctx.ellipse(x * SCALE, (y + 1) * SCALE, (key === "dog" ? 8 : key === "cat" ? 6 : 4) * SCALE, 1.4 * SCALE, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    const mir = (dx, w, yy, h, col) => pxr(d > 0 ? x + dx : x - dx - w + 1, yy, w, h, col);
+    if (key === "dog") {
+      mir(-5, 10, y - 6, 4, "#9a6a3f");
+      mir(-5, 10, y - 6, 1, "#b5834f");
+      mir(-1, 4, y - 7, 4, "#9a6a3f");
+      mir(-1, 4, y - 4, 2, "#f2e6d0");
+      mir(2, 4, y - 9, 4, "#9a6a3f");
+      mir(5, 3, y - 8, 2, "#b5834f");
+      mir(7, 1, y - 8, 1, "#2e241a");
+      mir(2, 1, y - 10, 2, "#6f4826");
+      mir(3, 1, y - 9, 1, "#2e241a");
+      mir(3, 2, y - 5, 1, "#c94f4f");
+      if (frame === 0) {
+        mir(-5, 2, y - 2, 2, "#6f4826");
+        mir(2, 2, y - 2, 2, "#6f4826");
+      } else {
+        mir(-6, 2, y - 3, 2, "#6f4826");
+        mir(3, 2, y - 3, 2, "#6f4826");
+      }
+      mir(-7, 2, y - 8 - frame, 2, "#b5834f");
+      mir(-8, 1, y - 7 - frame, 2, "#9a6a3f");
+    } else if (key === "cat") {
+      mir(-4, 8, y - 5, 3, "#8a8f98");
+      mir(-4, 8, y - 5, 1, "#a9aeb6");
+      mir(3, 3, y - 7, 3, "#8a8f98");
+      mir(3, 1, y - 8, 1, "#8a8f98");
+      mir(5, 1, y - 8, 1, "#8a8f98");
+      mir(5, 1, y - 6, 1, "#4a4f57");
+      mir(6, 1, y - 5, 1, "#f4c7c0");
+      mir(-4, 6, y - 4, 1, "#c9ced6");
+      if (frame === 0) {
+        mir(-3, 2, y - 2, 2, "#71767f");
+        mir(2, 2, y - 2, 2, "#71767f");
+      } else {
+        mir(-4, 2, y - 3, 2, "#71767f");
+        mir(3, 2, y - 3, 2, "#71767f");
+      }
+      mir(-6, 2, y - 7 + frame, 1, "#8a8f98");
+      mir(-7, 1, y - 9 + frame, 2, "#8a8f98");
+      mir(3, 1, y - 4, 1, "#c94f4f");
+    } else {
+      mir(-2, 5, y - 3, 3, "#9a9fa8");
+      mir(2, 3, y - 4, 3, "#b2b7bf");
+      mir(2, 1, y - 5, 2, "#d9a2a2");
+      mir(5, 1, y - 3, 1, "#2e241a");
+      mir(3, 1, y - 3, 1, "#1f1a18");
+      if (frame === 0) mir(-1, 2, y, 1, "#c9a2a2");
+      else mir(0, 2, y, 1, "#c9a2a2");
+      mir(-4, 2, y - 2, 1, "#d9a2a2");
+    }
+  }
+
+  // offene Tür: schwarzes Inneres + aufgeschlagenes Türblatt (nur bei Hover)
+  function drawCityDoorOverlay() {
+    const id = cityHoverDoor;
+    if (!id || cityOpen || !CITY_DOORS[id]) return;
+    const S = SCALE;
+    const fr = (x, y, w, h, col) => pxr(x, y, w, h, col);
+    const fillArch = (cx, topY, baseY, w, col) => {
+      const r = w / 2;
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.moveTo((cx - r) * S, baseY * S);
+      ctx.lineTo((cx - r) * S, (topY + r) * S);
+      ctx.arc(cx * S, (topY + r) * S, r * S, Math.PI, 0);
+      ctx.lineTo((cx + r) * S, baseY * S);
+      ctx.closePath();
+      ctx.fill();
+    };
+    const poly = (pts, col) => {
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.moveTo(pts[0][0] * S, pts[0][1] * S);
+      for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0] * S, pts[i][1] * S);
+      ctx.closePath();
+      ctx.fill();
+    };
+    if (id === "townhall") {
+      fillArch(123.5, 201, 236, 29, "#07090b");
+      fr(109, 230, 29, 6, "#15171b");
+      // Türblatt nach innen links aufgeschlagen
+      poly([[108.5, 204], [116, 208], [116, 234], [108.5, 236]], "#6b4a2f");
+      poly([[109.5, 206], [114, 209], [114, 233], [109.5, 234]], "#8a6544");
+      fr(112, 219, 2, 2, "#e6bb58");
+    } else if (id === "arena") {
+      fillArch(437.5, 209, 238, 34, "#07090b");
+      fr(421, 232, 33, 5, "#15171b");
+      // hochgezogenes Fallgitter oben
+      for (let gx = 423; gx <= 451; gx += 5) fr(gx, 209, 2, 10, "#4a535e");
+      fr(422, 216, 31, 2, "#5b6470");
+      fr(422, 211, 31, 1, "#39414b");
+      // schräge Lichtschlitze im Dunkeln
+      fr(430, 222, 2, 12, "#10141a");
+      fr(440, 222, 2, 12, "#10141a");
+    } else if (id === "shop") {
+      fillArch(558.5, 187, 225, 12, "#07090b");
+      fr(553, 221, 11, 4, "#15171b");
+      poly([[553, 189], [557, 191], [557, 223], [553, 225]], "#a87447");
+      poly([[554, 191], [556, 192], [556, 222], [554, 223]], "#c99662");
+      fr(555, 206, 1, 2, "#e6bb58");
+    } else if (id === "saddler") {
+      fillArch(57, 286, 317, 16, "#07090b");
+      fr(49, 312, 16, 5, "#15171b");
+      poly([[48.5, 288], [54, 291], [54, 315], [48.5, 317]], "#8a5a36");
+      poly([[49.5, 290], [52.5, 292], [52.5, 314], [49.5, 315]], "#b27e51");
+      fr(50, 292, 1, 21, "#96663d");
+      fr(52, 302, 1, 2, "#e6bb58");
+    } else if (id === "eggs") {
+      fillArch(514, 288, 322, 20, "#07090b");
+      fr(504, 317, 21, 5, "#15171b");
+      // rosa Türblatt nach innen rechts aufgeschlagen
+      poly([[523.5, 290], [516, 294], [516, 320], [523.5, 323]], "#e78da3");
+      poly([[522.5, 292], [517, 296], [517, 319], [522.5, 321]], "#f4a0b3");
+      poly([[521.5, 296], [518, 299], [518, 318], [521.5, 319]], "#b98352");
+      fr(519, 307, 1, 2, "#ecc25c");
+    }
+  }
+
+  // geparkter Truck unten am Eingang der Stadt (schaut nach rechts, bereit zur Heimfahrt)
+  function drawCityParkedTruck() {
+    if (!truckImg) return;
+    const S = SCALE;
+    const cx = 322, groundY = 352;
+    ctx.fillStyle = "rgba(24, 30, 36, 0.30)";
+    ctx.beginPath();
+    ctx.ellipse(cx * S, (groundY - 1) * S, 40 * S, 5 * S, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.translate(Math.round(cx * S), Math.round((groundY - 44) * S));
+    ctx.scale(-1, 1);
+    ctx.drawImage(truckImg, -42 * S, 0, 84 * S, 44 * S);
+    ctx.restore();
+  }
+
+  // Runde 17: Rathausuhr – zeigt die aktuelle Uhrzeit, die Zeiger wandern mit (Sekundenzeiger rot)
+  function drawCityClock() {
+    const S = SCALE, cx = 125, cy = 116;
+    const now = new Date();
+    const sec = now.getSeconds() + now.getMilliseconds() / 1000;
+    const min = now.getMinutes() + sec / 60;
+    const hr = (now.getHours() % 12) + min / 60;
+    const hand = (angle, len, w, col) => {
+      const dx = Math.sin(angle) * len, dy = -Math.cos(angle) * len;
+      ctx.strokeStyle = col;
+      ctx.lineWidth = w * S;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo((cx - dx * 0.18) * S, (cy - dy * 0.18) * S);
+      ctx.lineTo((cx + dx) * S, (cy + dy) * S);
+      ctx.stroke();
+    };
+    ctx.save();
+    hand((hr / 12) * Math.PI * 2, 5.2, 2.0, "#3a2a1c");
+    hand((min / 60) * Math.PI * 2, 7.9, 1.5, "#3a2a1c");
+    hand((sec / 60) * Math.PI * 2, 8.5, 0.7, "#b5523b");
+    ctx.fillStyle = "#c9973f";
+    ctx.beginPath();
+    ctx.arc(cx * S, cy * S, 1.7 * S, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function cityClockInfo() {
+    const d = new Date();
+    const p2 = (n) => String(n).padStart(2, "0");
+    const hr = (d.getHours() % 12) + d.getMinutes() / 60;
+    return { h: d.getHours(), m: d.getMinutes(), s: d.getSeconds(), label: p2(d.getHours()) + ":" + p2(d.getMinutes()), hourAngle: +(hr / 12 * 360).toFixed(1), minAngle: +((d.getMinutes() + d.getSeconds() / 60) / 60 * 360).toFixed(1), secAngle: +((d.getSeconds() + d.getMilliseconds() / 1000) / 60 * 360).toFixed(1) };
+  }
+
+  function drawCity() {
+    if (!cityBgImg) return;
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(cityBgImg, 0, 0, CW, CH);
+    drawCityClock();
+    drawCitySkaters();
+    drawCitySattler();
+    drawCitySpeaker();
+    drawCitySword();
+    drawCityDoorOverlay();
+    drawCityParkedTruck();
+    for (const key of ["mouse", "cat", "dog"]) drawPet(key);
+    if (cityFlash > 0) {
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, cityFlash / 0.45);
+      ctx.fillStyle = "#f7fbfd";
+      ctx.fillRect(0, 0, CW, CH);
+      ctx.restore();
+    }
+  }
+
+  function drawTravelPine(x, baseY, h, seed) {
+    const S = SCALE;
+    ctx.fillStyle = "#5a4030";
+    ctx.fillRect((x - 1) * S, (baseY - 5) * S, 3 * S, 6 * S);
+    for (let r = 0; r < h; r++) {
+      const t = r / h;
+      const half = Math.round(h * 0.26 * (0.2 + 0.8 * t) * (0.72 + 0.28 * Math.abs(Math.sin(r * 0.55 + seed))));
+      const y = baseY - 5 - h + r;
+      let col = r % 3 === 0 ? "#3f6a4f" : "#558569";
+      if (r < h * 0.3 || (((r + seed * 3) % 7) < 2 && ((r + seed) % 3) === 0)) col = r < h * 0.2 ? "#f4f9fc" : "#dceaf1";
+      ctx.fillStyle = col;
+      ctx.fillRect((x - half) * S, y * S, (half * 2 + 1) * S, S);
+    }
+  }
+
+  function drawTravelTruck(dir, t) {
+    if (!truckImg) return;
+    const S = SCALE;
+    const cx = 296;
+    const groundY = 296;
+    const bounce = Math.round(Math.sin(t * 17) * 1.1);
+    ctx.fillStyle = "rgba(24, 30, 36, 0.32)";
+    ctx.beginPath();
+    ctx.ellipse(cx * S, (groundY - 1) * S, 40 * S, 5 * S, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Qualmwolken hinter dem Auspuff
+    for (let k = 0; k < 6; k++) {
+      const age = wrapMod(t * 1.15 + k / 6, 1);
+      const px = cx - dir * (46 + age * 86);
+      const py = groundY - 20 - age * 15;
+      const sz = 3 + age * 6;
+      ctx.fillStyle = "rgba(238, 243, 246, " + (0.55 * (1 - age)).toFixed(2) + ")";
+      ctx.fillRect(Math.round((px - sz / 2) * S), Math.round((py - sz / 2) * S), Math.round(sz * S), Math.round(sz * S));
+    }
+    // Schneestaub an den Rädern
+    for (let k = 0; k < 4; k++) {
+      const age = wrapMod(t * 1.9 + k / 4, 1);
+      const px = cx - dir * (30 + age * 54);
+      const py = groundY - 2 - age * 7;
+      ctx.fillStyle = "rgba(244, 249, 252, " + (0.7 * (1 - age)).toFixed(2) + ")";
+      ctx.fillRect(Math.round(px * S), Math.round(py * S), 2 * S, 2 * S);
+    }
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.translate(Math.round(cx * S), Math.round((groundY - 42 + bounce) * S));
+    // Das Truck-Bild schaut nativ nach links. Runde 14: In die Stadt geht es nach links (unverändert),
+    // zurück zum Hof nach rechts (gespiegelt).
+    if (dir > 0) ctx.scale(-1, 1);
+    ctx.drawImage(truckImg, -42 * S, 0, 84 * S, 44 * S);
+    ctx.restore();
+  }
+
+  function drawTravel() {
+    const S = SCALE;
+    const toCity = drive.to === "city";
+    // Runde 14: Der Hof liegt rechts, die Stadt links – Hinfahrt nach links, Rückfahrt nach rechts.
+    const dir = toCity ? -1 : 1;
+    const sc = drive.t * 195;
+    const t = drive.t;
+    let y0 = 0;
+    for (const [yEnd, col] of TRAVEL_SKY) {
+      ctx.fillStyle = col;
+      ctx.fillRect(0, y0 * S, CW, (yEnd - y0) * S);
+      y0 = yEnd;
+    }
+    // blasse Wintersonne
+    const sunX = 500, sunY = 44;
+    for (const [r, col] of [[13, "#fff6da"], [8, "#ffe9ae"]]) {
+      ctx.fillStyle = col;
+      for (let dy = -r; dy <= r; dy++) {
+        const half = Math.round(Math.sqrt(Math.max(0, 1 - (dy / r) * (dy / r))) * r);
+        ctx.fillRect((sunX - half) * S, (sunY + dy) * S, half * 2 * S, S);
+      }
+    }
+    // ferne und mittlere Hügel
+    const hill = (baseY, amp, wave, col, rim, speed, fillTo) => {
+      for (let x = 0; x < SW; x++) {
+        const k = x + dir * sc * speed;
+        const h = Math.round(amp * Math.sin(k / wave) + amp * 0.42 * Math.sin(k / (wave * 0.41) + 1.6));
+        const top = baseY - h;
+        ctx.fillStyle = col;
+        ctx.fillRect(x * S, top * S, S, (fillTo - top) * S);
+        ctx.fillStyle = rim;
+        ctx.fillRect(x * S, top * S, S, 2 * S);
+      }
+    };
+    hill(104, 15, 74, "#a3c0cc", "#e7f1f5", 0.2, 150);
+    hill(132, 10, 48, "#8eab9b", "#eef5f2", 0.42, 182);
+    // Schneefeld
+    ctx.fillStyle = "#dde8ee";
+    ctx.fillRect(0, 150 * S, CW, 210 * S);
+    for (let i = 0; i < 9; i++) {
+      const y = 172 + i * 24;
+      const off = wrapMod(-dir * sc * 0.55 + i * 97, SW + 160) - 80;
+      ctx.fillStyle = i % 2 ? "#d0dee7" : "#e7f0f5";
+      ctx.fillRect(off * S, y * S, 150 * S, 2 * S);
+      ctx.fillRect((wrapMod(off + 260, SW + 160) - 80) * S, (y + 7) * S, 110 * S, 2 * S);
+    }
+    // kleine Schneehügel am Wegesrand
+    for (let i = 0; i < 12; i++) {
+      const x = wrapMod(i * 67 - dir * sc * 0.7, SW + 100) - 50;
+      const y = 162 + ((i * 41) % 54);
+      ctx.fillStyle = "rgba(160, 190, 205, 0.45)";
+      ctx.fillRect((x - 7) * S, (y + 2) * S, 14 * S, 2 * S);
+      ctx.fillStyle = "#f6fafc";
+      ctx.fillRect((x - 5) * S, y * S, 10 * S, 2 * S);
+      ctx.fillRect((x - 2) * S, (y - 1) * S, 5 * S, S);
+    }
+    // verschneite Bäume im Mittelgrund
+    for (let i = 0; i < 12; i++) {
+      const x = Math.round(wrapMod(i * 61 - dir * sc * 1.05 + 23, SW + 130) - 65);
+      const by = 160 + ((i * 53) % 20);
+      drawTravelPine(x, by, 30 + ((i * 29) % 26), i);
+    }
+    // Straße
+    ctx.fillStyle = "#6a717a";
+    ctx.fillRect(0, 232 * S, CW, 76 * S);
+    ctx.fillStyle = "#5e656d";
+    ctx.fillRect(0, 250 * S, CW, 10 * S);
+    ctx.fillRect(0, 280 * S, CW, 10 * S);
+    ctx.fillStyle = "#7d858d";
+    ctx.fillRect(0, 232 * S, CW, 2 * S);
+    // Mittellinie zieht vorbei
+    ctx.fillStyle = "#f2e8c8";
+    const period = 56;
+    const dOff = wrapMod(-dir * sc * 1.6, period);
+    for (let x = dOff - period; x < SW + period; x += period) ctx.fillRect(x * S, 266 * S, 28 * S, 4 * S);
+    // Schneeränder an der Straße
+    ctx.fillStyle = "#f4f9fc";
+    for (let x = 0; x < SW; x++) {
+      const k = x + dir * sc * 1.3;
+      const h1 = 2 + Math.round(1.6 + 1.6 * Math.sin(k / 17) + 1 * Math.sin(k / 5.3));
+      const h2 = 2 + Math.round(1.6 + 1.6 * Math.sin(k / 21 + 2) + 1 * Math.sin(k / 6.1));
+      ctx.fillRect(x * S, (232 - h1) * S, S, Math.max(1, h1) * S);
+      ctx.fillRect(x * S, 308 * S, S, Math.max(1, h2) * S);
+    }
+    // Vordergrund-Schneewehe
+    ctx.fillStyle = "#f2f8fb";
+    ctx.fillRect(0, 310 * S, CW, 50 * S);
+    for (let i = 0; i < 8; i++) {
+      const x = wrapMod(i * 97 - dir * sc * 1.75, SW + 120) - 60;
+      const y = 318 + ((i * 37) % 30);
+      ctx.fillStyle = "#dbe8ef";
+      ctx.fillRect(x * S, y * S, 34 * S, 2 * S);
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect((x + 8) * S, (y - 2) * S, 16 * S, 2 * S);
+    }
+    // Truck
+    drawTravelTruck(dir, t);
+    // Ankunft und Abfahrt: weicher Weiß-Übergang
+    const rem = drive.dur - drive.t;
+    const fade = Math.max(rem < 0.55 ? 1 - rem / 0.55 : 0, drive.t < 0.3 ? 1 - drive.t / 0.3 : 0);
+    if (fade > 0) {
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, fade);
+      ctx.fillStyle = "#f7fbfd";
+      ctx.fillRect(0, 0, CW, CH);
+      ctx.restore();
+    }
+  }
+
+  /* ---------- Vögel: kleine Gruppen ziehen über den Himmel ---------- */
+  const BIRD_DY = [0, 6, -6, 11, -11];
+
+  function spawnFlock(n) {
+    if (!birdInfo) return 0;
+    const dir = Math.random() < 0.5 ? 1 : -1;
+    const kind = Math.floor(Math.random() * birdInfo.kinds);
+    const count = Math.max(1, Math.min(5, n || 2 + Math.floor(Math.random() * 3)));
+    const leaderX = dir > 0 ? -16 : SW + 16;
+    const baseY = 22 + Math.random() * 46;
+    const speed = 40 + Math.random() * 22;
+    const ph0 = Math.random() * 6.28;
+    for (let i = 0; i < count; i++) {
+      birds.push({
+        x: leaderX - dir * i * 11,
+        y: baseY,
+        baseY: baseY + BIRD_DY[Math.min(i, 4)],
+        dir, speed, kind, phase: ph0 + i * 0.55, amp: 2.2,
+      });
+    }
+    birdFlocks += 1;
+    return count;
+  }
+
+  function updateBirds(dt) {
+    if (!birdInfo) return;
+    birdTimer -= dt;
+    if (birdTimer <= 0) {
+      spawnFlock();
+      birdTimer = 11 + Math.random() * 19;
+    }
+    for (let i = birds.length - 1; i >= 0; i--) {
+      const b = birds[i];
+      b.x += b.dir * b.speed * dt;
+      b.y = b.baseY + Math.sin(elapsed * 2.1 + b.phase) * b.amp;
+      if (b.x < -28 || b.x > SW + 28) birds.splice(i, 1);
+    }
+  }
+
+  function callBirds(n) {
+    if (!birdInfo || !birdSheet) return 0;
+    return spawnFlock(n);
+  }
+
+  function drawBirds() {
+    if (!birdSheet || !birdInfo || !birds.length) return;
+    const fw = birdInfo.frameW, fh = birdInfo.frameH, fpk = birdInfo.framesPerKind, kinds = birdInfo.kinds;
+    ctx.imageSmoothingEnabled = false;
+    for (const b of birds) {
+      const k = Math.floor(elapsed * 8 + b.phase * 1.4) % 4;
+      const ph = [0, 1, 2, 1][k];
+      const frame = (b.kind % kinds) * fpk + ph;
+      ctx.save();
+      ctx.translate(Math.round(b.x * SCALE), Math.round(b.y * SCALE));
+      if (b.dir < 0) ctx.scale(-1, 1);
+      ctx.drawImage(birdSheet, frame * fw, 0, fw, fh, -Math.round((fw * SCALE) / 2), -Math.round((fh * SCALE) / 2), fw * SCALE, fh * SCALE);
+      ctx.restore();
+    }
+  }
+
+  /* ---------- Runde 10: Hasen, Edelsteine und kleine Romanze ---------- */
+  function gemDefs() {
+    return (manifest && manifest.scene && Array.isArray(manifest.scene.gems) && manifest.scene.gems) || [];
+  }
+
+  function updateGemsHud(pulse) {
+    const gems = gemDefs();
+    const kinds = gems.length || 6;
+    gemEls.forEach((elm, i) => {
+      const have = i < gemsCollected;
+      elm.classList.toggle("is-have", have);
+      const g = gems[i];
+      elm.title = g ? g.name + (have ? " – in der Sammlung" : " – noch nicht gefunden") : "";
+      if (pulse === i) {
+        elm.classList.remove("hud__gem--gain");
+        void elm.offsetWidth;
+        elm.classList.add("hud__gem--gain");
+      }
+    });
+    // Runde 13: Die Leiste zeigt Symbol + Anzahl der Edelsteine; die Sorten stehen im Titel.
+    if (hudGemsEl) hudGemsEl.title = "Edelsteine: " + gemsWallet + " · Sorten in der Sammlung: " + Math.min(gemsCollected, kinds) + " von " + kinds;
+  }
+
+  function spawnHarePuff(h, gem) {
+    const cols = gem ? [gem.light, gem.hi, gem.main, "#ffffff"] : ["#8fbe6e", "#cfe6b0", "#f6fbff", "#e9dcb9"];
+    const n = gem ? 10 : 6;
+    for (let i = 0; i < n; i++) {
+      const ang = -Math.PI * (0.15 + Math.random() * 0.7);
+      const sp = 18 + Math.random() * (gem ? 38 : 24);
+      chips.push({
+        x: h.x + (Math.random() - 0.5) * 10,
+        y: h.y - 3 - Math.random() * 5,
+        vx: Math.cos(ang) * sp,
+        vy: Math.sin(ang) * sp,
+        t: 0,
+        life: 0.45 + Math.random() * 0.45,
+        col: cols[(Math.random() * cols.length) | 0],
+        size: Math.random() < 0.35 ? 2 : 1,
+      });
+    }
+  }
+
+  // Runde 19: Zufälliger Platz für ein Hasenloch – nicht auf Wegen, nicht bei Tieren, Gras, Pfützen oder Deko
+  function hareSpawnFree(x, y, relaxed) {
+    if (x < HARE_X0 || x > HARE_X1 || y < HARE_Y0 || y > HARE_Y1) return false;
+    if (isBlocked(x, y, 15)) return false;
+    if (pointNearPaths(x, y, 12)) return false;
+    for (const z of fixedZones()) if (x > z.x0 - 16 && x < z.x1 + 16 && y > z.y0 - 16 && y < z.y1 + 16) return false;
+    for (const key of ["house", "shed", "pen"]) {
+      const o = layout[key];
+      if (!o) continue;
+      const ez = entranceZone(key, o.ax, o.ay);
+      if (x > ez.x0 - 10 && x < ez.x1 + 10 && y > ez.y0 - 10 && y < ez.y1 + 10) return false;
+    }
+    if (relaxed) return true;
+    for (const pd of puddleState.list) if (Math.hypot(pd.x - x, pd.y - y) < 30) return false;
+    for (const a of animals) if (!stationOfAnimal(a.id) && Math.hypot(a.x - x, (a.y - y) * 1.35) < 32) return false;
+    for (const g of grass) if (Math.hypot(g.x - x, g.y - y) < 20) return false;
+    for (const d of placedDecos) { const def = decoDef(d.id); if (def && Math.abs(d.x - x) < def.w / 2 + 18 && Math.abs(d.y - y) < 20) return false; }
+    for (const h of hares) if (Math.hypot(h.x - x, h.y - y) < 70) return false;
+    return true;
+  }
+
+  function pickHareSpots() {
+    const chosen = [];
+    const far = (x, y, d) => chosen.every((sp) => Math.hypot(sp.x - x, sp.y - y) >= d);
+    for (let tries = 0; tries < 900 && chosen.length < 2; tries++) {
+      const x = Math.round(64 + Math.random() * 512), y = Math.round(HARE_Y0 + Math.random() * (HARE_Y1 - HARE_Y0));
+      if (!hareSpawnFree(x, y, false) || !far(x, y, 90)) continue;
+      chosen.push({ x, y });
+    }
+    // Falls die Wiese gerade vollsteht: Punkt mit dem meisten Abstand zu Tieren und Gras suchen
+    if (chosen.length < 2) {
+      const cands = [];
+      for (let y = HARE_Y0; y <= HARE_Y1; y += 12) for (let x = 68; x <= 574; x += 16) {
+        if (!hareSpawnFree(x, y, true)) continue;
+        if (chosen.some((sp) => Math.hypot(sp.x - x, sp.y - y) < 60)) continue;
+        let m = 999;
+        for (const a of animals) if (!stationOfAnimal(a.id)) m = Math.min(m, Math.hypot(a.x - x, (a.y - y) * 1.35));
+        for (const g of grass) m = Math.min(m, Math.hypot(g.x - x, g.y - y));
+        cands.push({ x, y, m });
+      }
+      cands.sort((a, b) => b.m - a.m);
+      for (const c of cands) {
+        if (chosen.length >= 2) break;
+        if (far(c.x, c.y, 50)) chosen.push({ x: c.x, y: c.y });
+      }
+    }
+    return chosen;
+  }
+
+  function callHares() {
+    if (!manifest || hareState !== "away") return false;
+    const spots = pickHareSpots();
+    if (spots.length < 2) return false;
+    hareNextId += 1;
+    // Runde 19: Jeder Hase bekommt sein eigenes Loch, das sich nacheinander auftut
+    hareHoles = spots.map((sp, i) => ({
+      x: sp.x,
+      y: sp.y,
+      t: -(i * 0.16 + Math.random() * 0.1),
+      seed: 20 + Math.random() * 900,
+      closing: false,
+      closeT: 0,
+      chipT: 0.05 + Math.random() * 0.06,
+    }));
+    hares = spots.map((sp, i) => ({
+      id: "hare" + hareNextId + (i ? "b" : "a"),
+      color: i,
+      x: sp.x,
+      y: sp.y,
+      dir: i === 0 ? 1 : -1,
+      tapped: false,
+      gem: -1,
+      hop: null,
+      air: 0,
+      hole: i,
+      emerging: true,
+      out: 0,
+      waitT: 0.35 + Math.random() * 0.5,
+      phase: Math.random() * 6.28,
+      tx: sp.x,
+      ty: sp.y,
+    }));
+    hareState = "here";
+    hareVisits += 1;
+    hareDelivered = 0;
+    hareTimer = Infinity;
+    hoveredHare = null;
+    return true;
+  }
+
+  function hareHitTest(pt) {
+    if (sceneMode !== "farm" || hareState !== "here" || !hares.length) return null;
+    if (modalOpen || petOpen || debugOpen || workOpen || penOpen) return null;
+    for (const h of hares) {
+      if (h.tapped || h.emerging) continue;
+      if (Math.abs(pt.x - h.x) <= 11 && pt.y >= h.y - 21 && pt.y <= h.y + 4) return h;
+    }
+    return null;
+  }
+
+  function startHareHop(h, tx, ty, dur, arc) {
+    if (Math.abs(tx - h.x) > 1.2) h.dir = tx > h.x ? 1 : -1;
+    h.hop = { fx: h.x, fy: h.y, tx, ty, t: 0, dur: dur || 0.34, arc: arc == null ? 5 : arc };
+  }
+
+  function advanceHareHop(h, dt) {
+    const hp = h.hop;
+    if (!hp) return;
+    hp.t += dt;
+    const k = Math.min(1, hp.t / hp.dur);
+    h.x = hp.fx + (hp.tx - hp.fx) * k;
+    h.y = hp.fy + (hp.ty - hp.fy) * k;
+    h.air = Math.sin(Math.PI * k) * hp.arc;
+    if (k >= 1) {
+      h.x = hp.tx;
+      h.y = hp.ty;
+      h.hop = null;
+      h.air = 0;
+      h.waitT = 0.5 + Math.random() * 0.9;
+    }
+  }
+
+  function hopStep(h, tx, ty, speed, dur, arc) {
+    h.tx = tx;
+    h.ty = ty;
+    if (h.hop) return;
+    const dx = tx - h.x, dy = ty - h.y;
+    const d = Math.hypot(dx, dy);
+    if (d < 0.5) return;
+    const step = speed * dur;
+    let nx = tx, ny = ty, hd = dur;
+    if (d > step) {
+      nx = h.x + (dx / d) * step;
+      ny = h.y + (dy / d) * step;
+    } else {
+      hd = dur * Math.max(0.45, d / step);
+    }
+    startHareHop(h, nx, ny, hd, arc == null ? 5 : arc);
+  }
+
+  function hareAtTarget(h) {
+    return !h.hop && Math.abs(h.x - h.tx) < 0.6 && Math.abs(h.y - h.ty) < 0.6;
+  }
+
+  function spawnHareHeart(h, bigChance) {
+    hearts.push({
+      x: h.x + (Math.random() - 0.5) * 9,
+      y: h.y - (h.air || 0) - 19 - Math.random() * 4,
+      vx: (Math.random() - 0.5) * 4,
+      vy: 13 + Math.random() * 7,
+      t: 0,
+      seed: Math.random() * 6,
+      big: Math.random() < (bigChance || 0.35),
+    });
+  }
+
+  function beginRomance() {
+    if (hares.length < 2) return;
+    const a = hares[0], b = hares[1];
+    const mx = (a.x + b.x) / 2;
+    const my = (a.y + b.y) / 2;
+    const left = a.x <= b.x ? a : b;
+    const right = left === a ? b : a;
+    left.tx = Math.round(mx - 6);
+    left.ty = Math.round(my);
+    right.tx = Math.round(mx + 6);
+    right.ty = Math.round(my);
+    hareState = "seek";
+    hoveredHare = null;
+    canvas.style.cursor = "default";
+  }
+
+  function tapHare(h) {
+    if (!h || h.tapped || h.emerging || hareState !== "here") return false;
+    h.tapped = true;
+    hoveredHare = null;
+    h.waitT = 0.7;
+    // Runde 18: Der Edelstein ploppt erst klein über dem Hasen auf (nur das Sprite, kein Kasten)
+    // und fliegt dann mit Schwung zur Leiste oben links. Erst dort gibt es +3 und er verschwindet.
+    const gems = gemDefs();
+    const kinds = gems.length || 6;
+    const gi = gems.length ? gemsCollected % kinds : 0;
+    const g = gems[gi];
+    gemsCollected += 1;
+    h.gem = gi;
+    const gy = Math.round(h.y - airOf(h)) - 21;
+    gemFlies.push({
+      gi,
+      hareId: h.id,
+      ox: h.x,
+      oy: gy,
+      x: h.x,
+      y: gy,
+      t: 0,
+      popDur: GEM_POP,
+      flyDur: GEM_FLY,
+      flyT: 0,
+      trailT: 0,
+      side: h.x < 320 ? 1 : -1,
+    });
+    spawnHarePuff(h, g);
+    spawnHareHeart(h, 0.2);
+    if (hares.every((x) => x.tapped)) beginRomance();
+    redrawNow();
+    return true;
+  }
+
+  function airOf(h) {
+    return h.air || 0;
+  }
+
+  const HARE_DIRT = ["#5c4127", "#7a5632", "#8f6a3f", "#3d2a1a", "#a97c4e"];
+
+  function spawnDirtBurst(cx, cy, n, spread) {
+    for (let i = 0; i < n; i++) {
+      const ang = -Math.PI * (0.15 + Math.random() * 0.7);
+      const sp = 12 + Math.random() * (spread || 22);
+      chips.push({
+        x: cx + (Math.random() - 0.5) * 10,
+        y: cy - 1 - Math.random() * 2,
+        vx: Math.cos(ang) * sp,
+        vy: Math.sin(ang) * sp,
+        t: 0,
+        life: 0.3 + Math.random() * 0.32,
+        col: HARE_DIRT[(Math.random() * HARE_DIRT.length) | 0],
+        size: Math.random() < 0.3 ? 2 : 1,
+      });
+    }
+  }
+
+  // Runde 19: Die Löcher graben sich ein, Erde fliegt, und schließen sich wieder, wenn die Hasen weg sind
+  function updateHareHoles(dt) {
+    for (let i = hareHoles.length - 1; i >= 0; i--) {
+      const hl = hareHoles[i];
+      if (hl.closing) {
+        hl.closeT += dt;
+        if (hl.closeT >= 0.4) hareHoles.splice(i, 1);
+        continue;
+      }
+      hl.t += dt;
+      if (hl.t < 0 || hl.t > HARE_HOLE_DIG) continue;
+      hl.chipT -= dt;
+      if (hl.chipT <= 0) {
+        hl.chipT = 0.055 + Math.random() * 0.055;
+        spawnDirtBurst(hl.x, hl.y, 1, 24);
+      }
+    }
+  }
+
+  function hareRoamFree(x, y, self) {
+    if (x < 60 || x > 580 || y < HARE_Y0 || y > HARE_Y1) return false;
+    if (isBlocked(x, y, 10)) return false;
+    for (const z of fixedZones()) if (x > z.x0 - 4 && x < z.x1 + 4 && y > z.y0 - 6 && y < z.y1 + 6) return false;
+    for (const h of hares) if (h !== self && Math.hypot(h.x - x, h.y - y) < 26) return false;
+    return true;
+  }
+
+  // Runde 19: Die Hasen hüpfen kreuz und quer über die Wiese, statt am Loch stehen zu bleiben
+  function hareRoamTarget(h) {
+    for (let i = 0; i < 28; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const d = 36 + Math.random() * 82;
+      const tx = Math.round(h.x + Math.cos(ang) * d);
+      const ty = Math.round(h.y + Math.sin(ang) * d * 0.62);
+      if (!hareRoamFree(tx, ty, h)) continue;
+      let clear = true;
+      for (const k of [0.3, 0.6, 0.85]) {
+        if (isBlocked(h.x + (tx - h.x) * k, h.y + (ty - h.y) * k, 7)) { clear = false; break; }
+      }
+      if (clear) return { x: tx, y: ty };
+    }
+    return null;
+  }
+
+  function updateHares(dt) {
+    if (!hareInfo) return;
+    // Runde 18: Der Cooldown läuft schon, sobald beide Edelsteine in der Leiste angekommen sind –
+    // auch während die Hasen noch ihre Romanze feiern und zum Tor hinaushoppeln.
+    if (hareState !== "away" && Number.isFinite(hareTimer) && hareTimer > 0) {
+      hareTimer = Math.max(0, hareTimer - dt);
+    }
+    if (hareState === "away") {
+      if (Number.isFinite(hareTimer)) {
+        hareTimer -= dt;
+        if (hareTimer <= 0) {
+          // wait until the player is back on the farm, so the arrival puff lands in the right scene
+          if (sceneMode === "farm") {
+            callHares();
+            hareTimer = Infinity;
+          } else {
+            hareTimer = 0;
+          }
+        }
+      }
+      return;
+    }
+    for (const h of hares) {
+      // Runde 19: Erst gräbt sich das Loch, dann klettert der Hase heraus
+      if (h.emerging) {
+        const hl = hareHoles[h.hole];
+        if (!hl) { h.emerging = false; continue; }
+        const start = HARE_HOLE_DIG * 0.62;
+        if (hl.t <= start) continue;
+        if (!h.rose) { h.rose = true; spawnDirtBurst(hl.x, hl.y, 5, 30); }
+        h.x = hl.x;
+        h.y = hl.y;
+        h.out = Math.min(1, (hl.t - start) / HARE_HOLE_RISE);
+        if (h.out >= 1) {
+          h.emerging = false;
+          h.waitT = 0.2 + Math.random() * 0.45;
+        }
+        continue;
+      }
+      advanceHareHop(h, dt);
+      if (hareState === "here" && !h.hop && !h.tapped) {
+        h.waitT -= dt;
+        if (h.waitT <= 0) {
+          const tg = hareRoamTarget(h);
+          if (tg) {
+            const d = Math.hypot(tg.x - h.x, tg.y - h.y);
+            startHareHop(h, tg.x, tg.y, Math.min(0.62, 0.3 + d / 240), Math.min(9, 4.5 + d * 0.035));
+          } else {
+            h.waitT = 0.4 + Math.random() * 0.5;
+          }
+        }
+      }
+    }
+    if (hareState === "seek") {
+      for (const h of hares) hopStep(h, h.tx, h.ty, 58, 0.3, 5.5);
+      if (hares.every(hareAtTarget)) {
+        const a = hares[0], b = hares[1];
+        a.dir = b.x >= a.x ? 1 : -1;
+        b.dir = -a.dir;
+        hareState = "meet";
+        hareMeetT = 0;
+        hareHeartT = 0;
+      }
+    } else if (hareState === "meet") {
+      hareMeetT += dt;
+      hareHeartT -= dt;
+      if (hareHeartT <= 0) {
+        hareHeartT = 0.2;
+        for (const h of hares) spawnHareHeart(h, 0.4);
+      }
+      if (hareMeetT >= 1.3) {
+        const a = hares[0], b = hares[1];
+        const left = a.x <= b.x ? a : b;
+        const right = left === a ? b : a;
+        left.tx = HARE_GATE_X - 5;
+        left.ty = HARE_GATE_Y;
+        right.tx = HARE_GATE_X + 5;
+        right.ty = HARE_GATE_Y;
+        hareState = "gate";
+        hareHeartT = 0.1;
+      }
+    } else if (hareState === "gate") {
+      for (const h of hares) hopStep(h, h.tx, h.ty, 54, 0.3, 5);
+      hareHeartT -= dt;
+      if (hareHeartT <= 0) {
+        hareHeartT = 0.42;
+        spawnHareHeart(hares[(Math.random() * hares.length) | 0], 0.35);
+      }
+      if (hares.every(hareAtTarget)) {
+        for (const h of hares) {
+          h.tx = h.x;
+          h.ty = 372;
+        }
+        hareState = "exit";
+      }
+    } else if (hareState === "exit") {
+      for (const h of hares) hopStep(h, h.tx, h.ty, 62, 0.3, 4.5);
+      hareHeartT -= dt;
+      if (hareHeartT <= 0) {
+        hareHeartT = 0.36;
+        const h = hares[(Math.random() * hares.length) | 0];
+        if (h.y < 350) spawnHareHeart(h, 0.35);
+      }
+      if (hares.every((h) => h.y > 362 && !h.hop)) {
+        hares = [];
+        hareState = "away";
+        hoveredHare = null;
+        for (const hl of hareHoles) if (!hl.closing) { hl.closing = true; hl.closeT = 0; }
+        // Runde 18: Der Cooldown läuft seit der Abgabe der beiden Edelsteine; nur falls er noch nicht
+        // gestartet wurde (beide Steine noch unterwegs), beginnt er spätestens jetzt.
+        if (!Number.isFinite(hareTimer) || hareTimer <= 0) hareTimer = hareTimer === 0 ? 0 : HARE_EVERY;
+      }
+    }
+  }
+
+  function drawMiniGem(cx, cy, g) {
+    const rows = [
+      [2, 4, "l"],
+      [1, 5, "h"],
+      [0, 6, "m"],
+      [0, 6, "m"],
+      [1, 5, "m"],
+      [2, 4, "d"],
+      [3, 3, "d"],
+    ];
+    const x0 = Math.round(cx) - 3;
+    const y0 = Math.round(cy);
+    for (let r = 0; r < rows.length; r++) {
+      const [a, b, tone] = rows[r];
+      for (let x = a; x <= b; x++) {
+        let col = tone === "h" ? g.hi : tone === "l" ? g.light : tone === "m" ? g.main : g.dark;
+        if (r === 2 && x <= 1) col = g.light;
+        if (r === 3 && x >= 5) col = g.dark;
+        if (r === 4 && x >= 4) col = g.dark;
+        ctx.fillStyle = col;
+        ctx.fillRect((x0 + x) * SCALE, (y0 + r) * SCALE, SCALE, SCALE);
+      }
+    }
+  }
+
+  /* ---------- Runde 18: Edelstein-Aufplopp und Flug zur Edelstein-Leiste ---------- */
+  const GEM_ROWS = [
+    [2, 4, "l"],
+    [1, 5, "h"],
+    [0, 6, "m"],
+    [0, 6, "m"],
+    [1, 5, "m"],
+    [2, 4, "d"],
+    [3, 3, "d"],
+  ];
+
+  // Ziel: das Edelstein-Feld oben links in der Leiste, umgerechnet in Szenenkoordinaten
+  function gemHudTarget() {
+    const cv = canvas.getBoundingClientRect();
+    // Szenenkoordinaten sind 640×360, das Canvas ist intern SW*SCALE breit
+    const sx = cv.width > 0 ? SW / cv.width : 1;
+    const sy = cv.height > 0 ? SH / cv.height : 1;
+    const el = (hudGemsEl && !hudGemsEl.hidden ? hudGemsEl : null) || resGemsEl;
+    const r = el && el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+    if (r && r.width > 0 && cv.width > 0) {
+      const c = (cx, cy) => ({ x: (cx - cv.left) * sx, y: (cy - cv.top) * sy });
+      const t = c(r.left + r.width / 2, r.top + r.height / 2);
+      // right edge of the whole HUD bar, so the "+3" text can float beside it
+      const hr = hudEl && hudEl.getBoundingClientRect ? hudEl.getBoundingClientRect() : r;
+      t.right = (hr.right - cv.left) * sx;
+      t.bottom = (hr.bottom - cv.top) * sy;
+      return t;
+    }
+    return { x: 22, y: 30, right: 151, bottom: 40 };
+  }
+
+  // Flugbahn: erst mit Schwung nach außen/oben, dann sanft einschwenkend in die Leiste
+  function gemFlyPos(gf, k) {
+    const tgt = gemHudTarget();
+    const sx = gf.ox, sy = gf.oy - 6;
+    const u = k * k * (3 - 2 * k);
+    const v = 1 - u;
+    const cx = (sx + tgt.x) / 2 + gf.side * 54;
+    const cy = Math.max(8, Math.min(sy, tgt.y) - 52);
+    return {
+      x: v * v * sx + 2 * v * u * cx + u * u * tgt.x,
+      y: v * v * sy + 2 * v * u * cy + u * u * tgt.y,
+    };
+  }
+
+  function updateGemFlies(dt) {
+    for (let i = gemFlies.length - 1; i >= 0; i--) {
+      const gf = gemFlies[i];
+      gf.t += dt;
+      if (gf.t < gf.popDur) continue;
+      gf.flyT += dt;
+      gf.trailT -= dt;
+      const g = gemDefs()[gf.gi];
+      const k = Math.min(1, gf.flyT / gf.flyDur);
+      if (k < 0.94 && g && gf.trailT <= 0) {
+        gf.trailT = 0.055;
+        const p = gemFlyPos(gf, k);
+        gf.x = p.x;
+        gf.y = p.y;
+        chips.push({
+          x: p.x + (Math.random() - 0.5) * 4,
+          y: p.y + (Math.random() - 0.5) * 4,
+          vx: (Math.random() - 0.5) * 10,
+          vy: 5 + Math.random() * 9,
+          t: 0,
+          life: 0.24 + Math.random() * 0.16,
+          col: Math.random() < 0.5 ? g.light : "#ffffff",
+          size: Math.random() < 0.3 ? 2 : 1,
+        });
+      }
+      if (k >= 1) {
+        gemFlies.splice(i, 1);
+        deliverHareGem(gf);
+      }
+    }
+  }
+
+  // Ankunft in der Leiste: Edelstein verschwindet, +3 werden gutgeschrieben
+  function deliverHareGem(gf) {
+    const g = gemDefs()[gf.gi];
+    const tgt = gemHudTarget();
+    gemsWallet += GEM_VALUE;
+    hareDelivered += 1;
+    // Funkeln am unteren Rand der Leiste, dort wo der Edelstein ankommt
+    for (let n = 0; n < 6; n++) {
+      const ang = (n / 6) * Math.PI * 2 + Math.random() * 0.5;
+      chips.push({
+        x: tgt.x + Math.cos(ang) * 4,
+        y: (tgt.bottom || 40) + 1 + Math.sin(ang) * 2,
+        vx: Math.cos(ang) * (16 + Math.random() * 16),
+        vy: 8 + Math.abs(Math.sin(ang)) * (10 + Math.random() * 10),
+        t: 0,
+        life: 0.3 + Math.random() * 0.16,
+        col: g ? (Math.random() < 0.5 ? g.light : g.hi) : "#ffe9a8",
+        size: Math.random() < 0.4 ? 2 : 1,
+      });
+    }
+    // "+3" steigt rechts neben der Leiste auf
+    floaters.push({ text: "+" + GEM_VALUE, x: Math.round(tgt.right || 151) + 7, y: Math.round(tgt.y) + 4, t: 0, life: 0.95, col: "#ffe9a8" });
+    updateGemsHud(gf.gi);
+    updatePurse(true);
+    // Sobald beide Hasen ihren Edelstein abgegeben haben, beginnt der Cooldown für den nächsten Besuch.
+    if (hares.length >= 2 && hares.every((h) => h.tapped) && hareDelivered >= hares.length) {
+      hareTimer = HARE_EVERY;
+    }
+  }
+
+  // zeichnet nur das Edelstein-Sprite (7×7 Pixel), optional skaliert fürs Aufploppen
+  function drawGemSprite(gx, gy, g, scale, alpha) {
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, Math.min(1, alpha == null ? 1 : alpha));
+    const ps = SCALE * scale;
+    const left = gx * SCALE - 3.5 * ps;
+    const top = gy * SCALE - 3.5 * ps;
+    for (let r = 0; r < GEM_ROWS.length; r++) {
+      const [a, b, tone] = GEM_ROWS[r];
+      for (let x = a; x <= b; x++) {
+        let col = tone === "h" ? g.hi : tone === "l" ? g.light : tone === "m" ? g.main : g.dark;
+        if (r === 2 && x <= 1) col = g.light;
+        if (r === 3 && x >= 5) col = g.dark;
+        if (r === 4 && x >= 4) col = g.dark;
+        ctx.fillStyle = col;
+        ctx.fillRect(Math.round(left + x * ps), Math.round(top + r * ps), Math.ceil(ps), Math.ceil(ps));
+      }
+    }
+    // kleiner funkelnder Glanzpunkt oben rechts
+    const tw = 0.55 + 0.45 * Math.sin(elapsed * 9 + gx * 0.3);
+    ctx.globalAlpha = Math.max(0, Math.min(1, (alpha == null ? 1 : alpha) * Math.max(0.25, tw)));
+    ctx.fillStyle = "#ffffff";
+    const sp = Math.max(1, Math.ceil(ps * 0.6));
+    ctx.fillRect(Math.round(left + 4.7 * ps), Math.round(top - 0.1 * ps), sp, sp);
+    ctx.restore();
+  }
+
+  function drawGemFlies() {
+    if (!gemFlies.length) return;
+    const defs = gemDefs();
+    for (const gf of gemFlies) {
+      const g = defs[gf.gi];
+      if (!g) continue;
+      if (gf.t < gf.popDur) {
+        // kleines Aufploppen: wächst kurz über Normalgröße und pendelt sich ein, steigt dabei ein Stück
+        const k = Math.min(1, gf.t / gf.popDur);
+        const sc = k < 0.58 ? 0.38 + (k / 0.58) * 1.12 : 1.5 - ((k - 0.58) / 0.42) * 0.5;
+        const lift = 7 * Math.sin(k * Math.PI * 0.5);
+        drawGemSprite(gf.ox, gf.oy - lift, g, sc, 1);
+      } else {
+        const k = Math.min(1, gf.flyT / gf.flyDur);
+        const p = gemFlyPos(gf, k);
+        const sc = 0.98 + 0.1 * Math.sin(k * Math.PI);
+        const alpha = k > 0.9 ? Math.max(0, (1 - k) / 0.1) : 1;
+        drawGemSprite(p.x, p.y, g, sc, alpha);
+      }
+    }
+  }
+
+  function hareFrame(h) {
+    if (h.hop) {
+      const k = h.hop.t / h.hop.dur;
+      return k < 0.18 || k > 0.84 ? 2 : 3;
+    }
+    return Math.sin(elapsed * 1.8 + h.phase) > 0.86 ? 1 : 0;
+  }
+
+  // Runde 19: Pixel-Ellipse und Hasenlöcher (bauen sich auf, schließen sich wieder)
+  function pxEllipse(c, cx, cy, rx, ry, col) {
+    c.fillStyle = col;
+    const x0 = Math.round(cx), y0 = Math.round(cy), n = Math.ceil(ry);
+    for (let dy = -n; dy <= n; dy++) {
+      const k = 1 - (dy * dy) / (ry * ry);
+      if (k <= 0.02) continue;
+      const hw = Math.max(0.5, rx * Math.sqrt(k));
+      const xa = Math.round((x0 - hw) * SCALE);
+      const xb = Math.round((x0 + hw) * SCALE);
+      c.fillRect(xa, Math.round((y0 + dy) * SCALE), Math.max(SCALE, xb - xa), SCALE);
+    }
+  }
+
+  function hareHoleScale(hl) {
+    if (!hl.closing) return 1;
+    const k = Math.min(1, hl.closeT / 0.4);
+    return Math.max(0.1, 1 - k * k);
+  }
+
+  function drawHareHole(hl) {
+    const k = hl.t / HARE_HOLE_DIG;
+    if (k <= 0) return;
+    const sc = hareHoleScale(hl);
+    const open = Math.min(1, k);
+    const rimK = Math.min(1, open / 0.45);
+    const holeK = Math.max(0, Math.min(1, (open - 0.3) / 0.7));
+    if (rimK < 0.32) {
+      // Erst wölbt sich ein kleiner Erdhügel auf
+      pxEllipse(ctx, hl.x, hl.y, (2 + rimK * 5) * sc, 1.2 + rimK * 1.8, "#6a4a2c");
+      pxEllipse(ctx, hl.x, hl.y - 1, (1.2 + rimK * 3) * sc, 0.9 + rimK * 0.9, "#8f6a3f");
+      return;
+    }
+    const rxO = (4.2 + 7.3 * rimK) * sc, ryO = (1.8 + 2.8 * rimK) * sc;
+    pxEllipse(ctx, hl.x, hl.y, rxO, ryO, "#7a5632");
+    pxEllipse(ctx, hl.x, hl.y + 0.4, Math.max(1, rxO - 1.3 * sc), Math.max(1, ryO - 1.0 * sc), "#5c4127");
+    const rxI = (1.3 + 6.4 * holeK) * sc, ryI = (0.7 + 2.7 * holeK) * sc;
+    pxEllipse(ctx, hl.x, hl.y + 0.6, rxI, ryI, "#2e1f14");
+    if (holeK > 0.55) pxEllipse(ctx, hl.x, hl.y + 0.9, rxI * 0.82, ryI * 0.66, "#140e0a");
+    if (rimK >= 0.88 && holeK >= 0.55) {
+      const clods = [[-12, 0, 2, "#8f6a3f"], [10, 2, 2, "#5c4127"], [-8, 3, 1, "#a97c4e"], [7, 3, 1, "#a97c4e"], [-3, -4, 1, "#8f6a3f"], [5, -4, 2, "#6a4a2c"]];
+      for (const [dx, dy, w, col] of clods) {
+        ctx.fillStyle = col;
+        ctx.fillRect(Math.round((hl.x + dx * sc) * SCALE), Math.round((hl.y + dy * sc) * SCALE), Math.max(1, Math.round(w * sc)) * SCALE, SCALE);
+      }
+    }
+  }
+
+  // Vorderer Erdrand: liegt beim Herausklettern über dem Hasen
+  function drawHareHoleFront(hl) {
+    const sc = hareHoleScale(hl);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, Math.round((hl.y + 0.6) * SCALE), CW, 10 * SCALE);
+    ctx.clip();
+    pxEllipse(ctx, hl.x, hl.y, 11.5 * sc, 4.6 * sc, "#7a5632");
+    pxEllipse(ctx, hl.x, hl.y + 0.6 * sc, 10.2 * sc, 3.8 * sc, "#5c4127");
+    pxEllipse(ctx, hl.x, hl.y + 1.6 * sc, 7.7 * sc, 2.9 * sc, "#1c130c");
+    ctx.restore();
+  }
+
+  function drawHareHoles() {
+    for (const hl of hareHoles) drawHareHole(hl);
+  }
+
+  function drawHare(h) {
+    const info = hareInfo;
+    if (!hareSheet || !info) return;
+    // Runde 19: Der Hase steigt aus dem Loch – der untere Teil wird vom Erdrand verdeckt
+    if (h.emerging) {
+      const hl = hareHoles[h.hole];
+      if (!hl || h.out <= 0.02) return;
+      const meta = { frameW: info.frameW, frameH: info.frameH, axisX: info.axisX || 8, footY: info.footY || 14 };
+      const frame = h.color * info.framesPerColor;
+      const lipY = Math.round(hl.y) + 1;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, CW, lipY * SCALE);
+      ctx.clip();
+      drawFrame(ctx, hareSheet, meta, frame, h.x, hl.y + (1 - h.out) * 12, h.dir, SCALE);
+      ctx.restore();
+      drawHareHoleFront(hl);
+      return;
+    }
+    const frame = h.color * info.framesPerColor + hareFrame(h);
+    const meta = { frameW: info.frameW, frameH: info.frameH, axisX: info.axisX || 8, footY: info.footY || 14 };
+    const air = h.air || 0;
+    drawShadow(ctx, h.x + 1, h.y, 11, SCALE);
+    if (hoveredHare === h.id && !modalOpen && !petOpen && !debugOpen && !workOpen) {
+      ctx.save();
+      ctx.globalAlpha = 0.32 + 0.2 * Math.sin(elapsed * 6);
+      ctx.fillStyle = "#fff8e2";
+      ctx.beginPath();
+      ctx.ellipse(Math.round(h.x * SCALE), Math.round((h.y - 5) * SCALE), 14 * SCALE, 9 * SCALE, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    drawFrame(ctx, hareSheet, meta, frame, h.x, h.y - air, h.dir, SCALE);
+    // Runde 18: Der Edelstein wird nicht mehr mit dunklem Kasten am Hasen gezeichnet –
+    // er ploppt kurz darüber auf und fliegt dann als reines Sprite zur Leiste (siehe drawGemFlies).
+  }
+
+  function drawOutside() {
+    if (!outsideBgImg) return;
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(outsideBgImg, 0, 0, CW, CH);
+    const items = [];
+    for (const st of workStations) {
+      const list = assignments[st.id] || [];
+      for (let i = 0; i < list.length; i++) {
+        const a = animalById(list[i]);
+        if (a) items.push({ y: st.slots[i].y, kind: "worker", a, st, slot: i });
+      }
+    }
+    if (outsideInfo && outsideInfo.block) items.push({ y: outsideInfo.block.baseY - 0.01, kind: "block" });
+    items.sort((u, v) => u.y - v.y);
+    for (const it of items) {
+      if (it.kind === "block") {
+        const b = outsideInfo.block;
+        if (blockImg) ctx.drawImage(blockImg, Math.round(b.x * SCALE), Math.round(b.y * SCALE), b.w * SCALE, b.h * SCALE);
+        if (logImg && outsideInfo.log && woodLogOnBlock()) {
+          const lg = outsideInfo.log;
+          const lx = Math.round((b.x + (b.w - lg.w) / 2) * SCALE);
+          const ly = Math.round((b.y - lg.h + 2) * SCALE);
+          ctx.drawImage(logImg, lx, ly, lg.w * SCALE, lg.h * SCALE);
+        }
+        continue;
+      }
+      const { a, st, slot } = it;
+      const s = st.slots[slot];
+      const v = workerView(st, slot, a);
+      drawShadow(ctx, s.x + 2, s.y, a.meta.shadowW, SCALE);
+      drawFrame(ctx, images[a.id], a.meta, v.clip.start + Math.min(v.clip.count - 1, Math.max(0, v.idx)), s.x, s.y, s.dir, SCALE);
+    }
+    drawChips();
+    drawFloaters();
+  }
+
+  function openArea() {
+    if (!ready || sceneMode === "outside") return;
+    if (modalOpen) closeBookSilent();
+    if (petOpen) {
+      petOpen = false;
+      petModal.hidden = true;
+      currentPetId = null;
+    }
+    if (debugOpen) {
+      debugOpen = false;
+      debugModal.hidden = true;
+    }
+    if (workOpen) closeWorkSilent();
+    sceneMode = "outside";
+    hoveredId = null;
+    hoveredHare = null;
+    shedHovered = false;
+    gateHovered = false;
+    cityGateHovered = false;
+    dragGesture = null;
+    canvas.style.cursor = "default";
+    if (areaUi) areaUi.hidden = false;
+    if (hubTitle) hubTitle.textContent = "Außenstellen – Übersicht";
+    updateSiteTags();
+    syncBodyLock();
+    redrawNow();
+  }
+
+  function backToFarm() {
+    if (sceneMode !== "outside") return;
+    if (workOpen) closeWorkSilent();
+    sceneMode = "farm";
+    hoveredId = null;
+    hoveredHare = null;
+    shedHovered = false;
+    gateHovered = false;
+    cityGateHovered = false;
+    canvas.style.cursor = "default";
+    if (areaUi) areaUi.hidden = true;
+    if (hubTitle) hubTitle.textContent = "Der Hof – animiert";
+    syncBodyLock();
+    redrawNow();
+  }
+
+  /* ---------- live sky: drifting clouds, cloud shadows and lantern light ---------- */
+  function seedSky() {
+    clouds = [];
+    cloudShadows = [];
+    if (!manifest) return;
+    const cf = (manifest.scene.clouds && manifest.scene.clouds.frames) || [];
+    // [x left, y top, drift px/s, frame index]
+    const cloudSeed = [
+      [-20, 1, 3.4, 2],
+      [150, 4, 2.8, 0],
+      [262, 3, 3.8, 1],
+      [366, 14, 3.0, 0],
+      [520, 2, 3.2, 2],
+    ];
+    cloudSeed.forEach(([x, y, speed, fi]) => {
+      if (!cf.length) return;
+      clouds.push({ x, y, speed, frame: cf[fi % cf.length] });
+    });
+    const sf = (manifest.scene.cloudShadows && manifest.scene.cloudShadows.frames) || [];
+    // [x centre, y centre, drift px/s, frame index, strength]
+    const shadowSeed = [
+      [90, 178, 5.6, 0, 0.8],
+      [430, 252, 4.4, 2, 0.7],
+      [650, 132, 4.9, 1, 0.72],
+    ];
+    shadowSeed.forEach(([x, y, speed, fi, alpha]) => {
+      if (!sf.length) return;
+      cloudShadows.push({ x, y, speed, alpha, frame: sf[fi % sf.length] });
+    });
+  }
+
+  function updateSky(dt) {
+    if (!manifest) return;
+    for (const c of clouds) {
+      c.x += c.speed * dt;
+      if (c.x > SW + 12) c.x = -c.frame.w - 12;
+    }
+    for (const s of cloudShadows) {
+      s.x += s.speed * dt;
+      const span = s.frame.w / 2 + 24;
+      if (s.x > SW + span) s.x = -span;
+    }
+  }
+
+  function drawClouds() {
+    if (!cloudsSheet || !skyMaskImg || !clouds.length) return;
+    if (!cloudBuf) {
+      cloudBuf = document.createElement("canvas");
+      cloudBuf.width = CW;
+      cloudBuf.height = CH;
+      cloudBufCtx = cloudBuf.getContext("2d");
+    } else if (cloudBuf.width !== CW || cloudBuf.height !== CH) {
+      cloudBuf.width = CW;
+      cloudBuf.height = CH;
+    }
+    const g = cloudBufCtx;
+    if (!g) return;
+    g.imageSmoothingEnabled = false;
+    g.globalCompositeOperation = "source-over";
+    g.clearRect(0, 0, CW, CH);
+    for (const c of clouds) {
+      const f = c.frame;
+      g.drawImage(cloudsSheet, f.x, f.y, f.w, f.h, Math.round(c.x * SCALE), Math.round(c.y * SCALE), f.w * SCALE, f.h * SCALE);
+    }
+    // keep the clouds only where the sky is open: behind hills, trees and fence
+    g.globalCompositeOperation = "destination-in";
+    g.drawImage(skyMaskImg, 0, 0, CW, CH);
+    g.globalCompositeOperation = "source-over";
+    ctx.drawImage(cloudBuf, 0, 0);
+  }
+
+  function drawCloudShadows() {
+    if (!cloudShadowsSheet || !cloudShadows.length) return;
+    for (const s of cloudShadows) {
+      const f = s.frame;
+      ctx.globalAlpha = s.alpha;
+      ctx.drawImage(
+        cloudShadowsSheet,
+        f.x, f.y, f.w, f.h,
+        Math.round((s.x - f.w / 2) * SCALE),
+        Math.round((s.y - f.h / 2) * SCALE),
+        f.w * SCALE,
+        f.h * SCALE
+      );
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function drawLanternLights() {
+    if (!lightPoolImg || !props.length) return;
+    ctx.save();
+    ctx.globalCompositeOperation = "screen";
+    for (const p of props) {
+      if (!p.light) continue;
+      const L = p.light;
+      const pw = lightPoolImg.width, ph = lightPoolImg.height;
+      const k = (L.r * 2) / pw;
+      // warm pool on the ground around the post
+      ctx.drawImage(
+        lightPoolImg,
+        Math.round((L.x - L.r) * SCALE),
+        Math.round((p.baseY - 2 - (ph * k) / 2) * SCALE),
+        Math.round(pw * k * SCALE),
+        Math.round(ph * k * SCALE)
+      );
+      // soft halo around the lamp head
+      if (lightHaloImg) {
+        const hw = lightHaloImg.width, hh = lightHaloImg.height;
+        ctx.drawImage(
+          lightHaloImg,
+          Math.round((L.x - hw / 2) * SCALE),
+          Math.round((L.y - hh / 2) * SCALE),
+          hw * SCALE,
+          hh * SCALE
+        );
+      }
+    }
+    ctx.restore();
+  }
+
+  /* ---------- Runde 15: wandernde Schlammpfützen und schwingendes Wanted-Schild ---------- */
+  function puddleList() {
+    if (puddleState.list.length) return puddleState.list;
+    return (manifest && manifest.puddles) || [];
+  }
+
+  function initPuddles() {
+    const list = (manifest && manifest.puddles) || [];
+    puddleState.list = list.map((p) => ({ x: p.x, y: p.y }));
+    puddleState.movers = puddleState.list.map(() => null);
+    puddleState.timers = puddleState.list.map((_, i) => 12 + i * 7 + Math.random() * 10);
+  }
+
+  function puddleSpotFree(x, y) {
+    if (x < 64 || x > 584 || y < 190 || y > 326) return false;
+    if (x > 244 && x < 400 && y < 172) return false; // house
+    if (x > 406 && x < 494 && y < 186) return false; // shed + trough
+    if (x > 498 && x < 600 && y < 186) return false; // pen
+    // Runde 20: Pfützen nicht unter die Laternen, wo sie gerade stehen
+    if (roamBlocked().some((b) => b.cx != null && Math.hypot(b.cx - x, (b.cy - y) * 1.3) < 24)) return false;
+    return true;
+  }
+
+  function updatePuddles(dt) {
+    if (sceneMode !== "farm" || !puddleState.list.length) return;
+    for (let i = 0; i < puddleState.list.length; i++) {
+      const p = puddleState.list[i];
+      const m = puddleState.movers[i];
+      if (m) {
+        m.t += dt;
+        const k = Math.min(1, m.t / m.dur);
+        const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2; // ease in/out
+        p.x = m.x0 + (m.x1 - m.x0) * e;
+        p.y = m.y0 + (m.y1 - m.y0) * e;
+        if (k >= 1) {
+          puddleState.movers[i] = null;
+          puddleState.timers[i] = 15 + Math.random() * 18;
+        }
+        continue;
+      }
+      puddleState.timers[i] -= dt;
+      if (puddleState.timers[i] > 0) continue;
+      // stay put while the pig is on its way to this puddle or wallowing in it
+      const busy = animals.some((a) => a.puddle === i && (a.goal === "wallow" || (a.mode === "act" && a.id === "pig" && a.act === "special")));
+      if (busy) {
+        puddleState.timers[i] = 3;
+        continue;
+      }
+      const other = puddleState.list[1 - i] || p;
+      const pool = PUDDLE_SPOTS.filter((sp) => puddleSpotFree(sp.x, sp.y) && Math.hypot(sp.x - p.x, sp.y - p.y) > 46 && Math.hypot(sp.x - other.x, sp.y - other.y) > 54);
+      if (!pool.length) {
+        puddleState.timers[i] = 8;
+        continue;
+      }
+      const dest = pool[(Math.random() * pool.length) | 0];
+      puddleState.movers[i] = { x0: p.x, y0: p.y, x1: dest.x, y1: dest.y, t: 0, dur: 2.6 };
+    }
+  }
+
+  function drawPuddles() {
+    if (!puddleImg) return;
+    const S = SCALE;
+    for (let i = 0; i < puddleState.list.length; i++) {
+      const p = puddleState.list[i];
+      const m = puddleState.movers[i];
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      if (m) {
+        // wobbly squash while sliding over the grass so it reads as a mud puddle on the move
+        const k = Math.min(1, m.t / m.dur);
+        const wob = Math.sin(k * Math.PI);
+        ctx.translate(p.x * S, p.y * S);
+        ctx.scale(1 + 0.14 * wob, 1 - 0.12 * wob);
+        ctx.rotate(Math.sin(k * Math.PI * 3) * 0.05);
+        ctx.drawImage(puddleImg, -19 * S, -7 * S, 38 * S, 15 * S);
+      } else {
+        ctx.drawImage(puddleImg, Math.round((p.x - 19) * S), Math.round((p.y - 7) * S), 38 * S, 15 * S);
+      }
+      ctx.restore();
+    }
+  }
+
+  // old western sign: mostly still, then a gust makes it swing back and forth and settle again
+  function wantedSwingAngle() {
+    const period = 11; // seconds between gusts
+    const u = elapsed % period;
+    const gust = u < 4.6 ? Math.exp(-u * 0.9) * (0.4 + 0.6 * Math.min(1, u * 4)) * Math.sin(u * 7.4) : 0;
+    return 0.17 * gust + 0.013 * Math.sin(elapsed * 1.25);
+  }
+
+  function drawWanted() {
+    if (!wantedPostImg || !wantedBoardImg) return;
+    const w = manifest && manifest.scene && manifest.scene.wanted;
+    if (!w) return;
+    const S = SCALE;
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(wantedPostImg, w.post.x * S, w.post.y * S, w.post.w * S, w.post.h * S);
+    const b = w.board;
+    ctx.save();
+    ctx.translate((b.x + b.pivotX) * S, (b.y + b.pivotY) * S);
+    ctx.rotate(wantedSwingAngle());
+    ctx.drawImage(wantedBoardImg, -b.pivotX * S, -b.pivotY * S, b.w * S, b.h * S);
+    ctx.restore();
+  }
+
+  /* ============================================================
+     Runde 16: bewegliche Gebäude, dynamische Wege, Gras, Deko & Kiste
+     ============================================================ */
+
+  function mainShed() {
+    const sp = props.find((p) => p.id === "shed");
+    return sp ? { x: sp.x, y: sp.y, w: sp.w, h: sp.h } : manifest.scene.shed;
+  }
+
+  function roamBlocked() {
+    const list = [];
+    if (layout.house) { const h = layout.house; list.push({ x0: h.ax - 72, y0: h.ay - 78, x1: h.ax + 72, y1: h.ay }); }
+    if (layout.shed) { const s = layout.shed; list.push({ x0: s.ax - 40, y0: s.ay - 68, x1: s.ax + 40, y1: s.ay + 18 }); }
+    if (layout.pen) { const p = layout.pen; list.push({ x0: p.ax - 47, y0: p.ay - 54, x1: p.ax + 47, y1: p.ay + 3 }); }
+    for (const b of staticBlocked) list.push(b);
+    // Runde 20: Laternenpfosten blockieren dort, wo die Laterne gerade steht
+    for (const L of layout.lanterns) list.push({ cx: L.x, cy: L.y - 2, rx: 4, ry: 3 });
+    return list;
+  }
+
+  function syncLanternProps() {
+    for (const L of layout.lanterns) {
+      const p = props.find((q) => q.id === L.id);
+      if (!p) continue;
+      p.x = L.x - 11;
+      p.y = L.y - 48;
+      p.baseY = L.y;
+      if (!p.light) p.light = { x: L.x, y: L.y - 37, r: L.r || 60 };
+      p.light.x = L.x;
+      p.light.y = L.y - 37;
+    }
+  }
+
+  const PEN_OFF = { inner: { x0: -33, x1: 33, y0: -22, y1: -10 }, backY: -49.6 };
+
+  function syncBuildingProps() {
+    const hp = props.find((p) => p.id === "house");
+    if (hp && layout.house) { hp.x = layout.house.ax - layout.house.w / 2; hp.y = layout.house.ay + layout.house.yo; hp.baseY = layout.house.ay; }
+    const sp = props.find((p) => p.id === "shed");
+    if (sp && layout.shed) { sp.x = layout.shed.ax - layout.shed.w / 2; sp.y = layout.shed.ay + layout.shed.yo; sp.baseY = layout.shed.ay; }
+    const tp = props.find((p) => p.id === "trough");
+    if (tp && sp) { tp.x = sp.x + 6; tp.y = sp.y + 61; tp.baseY = sp.baseY + 17; }
+    if (penInfo && layout.pen) {
+      const p = layout.pen;
+      penInfo.x = p.ax - p.w / 2; penInfo.y = p.ay + p.yo; penInfo.baseY = p.ay;
+      penInfo.backY = p.ay + PEN_OFF.backY;
+      penInfo.inner = { x0: p.ax + PEN_OFF.inner.x0, x1: p.ax + PEN_OFF.inner.x1, y0: p.ay + PEN_OFF.inner.y0, y1: p.ay + PEN_OFF.inner.y1 };
+    }
+    if (manifest && manifest.scene.shed && sp) { manifest.scene.shed.x = sp.x; manifest.scene.shed.y = sp.y; }
+  }
+
+  function initLayout() {
+    if (!manifest || !manifest.scene.pen) return;
+    const hp = props.find((p) => p.id === "house");
+    const sp = props.find((p) => p.id === "shed");
+    const pi = manifest.scene.pen;
+    layout.house = { id: "house", ax: hp.x + hp.w / 2, ay: hp.baseY, w: hp.w, h: hp.h, yo: hp.y - hp.baseY };
+    layout.shed = { id: "shed", ax: sp.x + sp.w / 2, ay: sp.baseY, w: sp.w, h: sp.h, yo: sp.y - sp.baseY };
+    layout.pen = { id: "pen", ax: pi.x + pi.w / 2, ay: pi.baseY, w: pi.w, h: pi.h, yo: pi.y - pi.baseY };
+    // Runde 20: Laternen aus den Props übernehmen (sie lassen sich jetzt verschieben)
+    layout.lanterns = props.filter((p) => p.kind === "lantern").map((p) => ({
+      id: p.id,
+      x: p.light ? p.light.x : p.x + p.w / 2,
+      y: p.baseY,
+      r: (p.light && p.light.r) || 60,
+    }));
+    staticBlocked.length = 0;
+    for (const b of manifest.roam.blocked) {
+      if (b.cx != null && !layout.lanterns.some((L) => Math.hypot(L.x - b.cx, L.y - b.cy) < 12)) staticBlocked.push(b);
+    }
+    syncBuildingProps();
+    syncLanternProps();
+    buildSilhouettes();
+    groundDirty = true;
+    buildGround();
+  }
+
+  function buildSilhouettes() {
+    groundSil = {};
+    for (const [id, img] of [["house", propImgs.house], ["shed", propImgs.shed]]) {
+      if (!img) continue;
+      const w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+      const c = document.createElement("canvas");
+      c.width = w; c.height = h;
+      const g = c.getContext("2d", { willReadFrequently: true });
+      g.drawImage(img, 0, 0);
+      const data = g.getImageData(0, 0, w, h).data;
+      const a = new Uint8Array(w * h);
+      for (let i = 0; i < a.length; i++) a[i] = data[i * 4 + 3];
+      groundSil[id] = { w, h, a };
+    }
+  }
+
+  function seedRng(seed) {
+    let a = seed >>> 0;
+    return () => {
+      a |= 0;
+      a = (a + 0x6d2b79f5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function hexRgb(hex) {
+    const h = hex.replace("#", "");
+    return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+  }
+
+  function catmull(pts, per) {
+    const out = [];
+    const P = (i) => pts[Math.max(0, Math.min(pts.length - 1, i))];
+    for (let i = 0; i < pts.length - 1; i++) {
+      const p0 = P(i - 1), p1 = P(i), p2 = P(i + 1), p3 = P(i + 2);
+      for (let k = 0; k < per; k++) {
+        const t = k / per, t2 = t * t, t3 = t2 * t;
+        out.push({
+          x: 0.5 * (2 * p1.x + (-p0.x + p2.x) * t + (2 * p0.x - 5 * p1.x + 4 * p2.x - p3.x) * t2 + (-p0.x + 3 * p1.x - 3 * p2.x + p3.x) * t3),
+          y: 0.5 * (2 * p1.y + (-p0.y + p2.y) * t + (2 * p0.y - 5 * p1.y + 4 * p2.y - p3.y) * t2 + (-p0.y + 3 * p1.y - 3 * p2.y + p3.y) * t3),
+        });
+      }
+    }
+    out.push({ x: pts[pts.length - 1].x, y: pts[pts.length - 1].y });
+    return out;
+  }
+
+  // Runde 20: Die Wege bleiben immer verbunden. Steht ein Gebäude im Weg, macht der Weg einen Bogen darum.
+  function inflateRect(r, m) {
+    return { x0: r.x0 - m, y0: r.y0 - m, x1: r.x1 + m, y1: r.y1 + m };
+  }
+  function segHitsRect(ax, ay, bx, by, r) {
+    if ((ax >= r.x0 && ax <= r.x1 && ay >= r.y0 && ay <= r.y1) || (bx >= r.x0 && bx <= r.x1 && by >= r.y0 && by <= r.y1)) return true;
+    const dx = bx - ax, dy = by - ay;
+    const p = [-dx, dx, -dy, dy];
+    const q = [ax - r.x0, r.x1 - ax, ay - r.y0, r.y1 - ay];
+    let t0 = 0, t1 = 1;
+    for (let i = 0; i < 4; i++) {
+      if (p[i] === 0) { if (q[i] < 0) return false; continue; }
+      const t = q[i] / p[i];
+      if (p[i] < 0) { if (t > t1) return false; if (t > t0) t0 = t; }
+      else { if (t < t0) return false; if (t < t1) t1 = t; }
+    }
+    return t0 <= t1;
+  }
+  function pathObstacles(skipBuildings, skipZones, skipTrough) {
+    const out = [];
+    for (const key of ["house", "shed", "pen"]) {
+      if (skipBuildings && skipBuildings.indexOf(key) >= 0) continue;
+      const o = layout[key];
+      if (!o) continue;
+      const s = solidRect(key, o.ax, o.ay, o.w, BUILD_TOP[key]);
+      out.push({ x0: s.x0 - 3, y0: s.y0 - 3, x1: s.x1 + 3, y1: s.y1 + 3 });
+    }
+    const tp = props.find((p) => p.id === "trough");
+    if (tp && !skipTrough) out.push({ x0: tp.x + 3, y0: tp.y + 10, x1: tp.x + tp.w - 3, y1: tp.baseY });
+    for (const z of fixedZones()) {
+      if (skipZones && skipZones.indexOf(z.id) >= 0) continue;
+      out.push({ x0: z.x0, y0: z.y0, x1: z.x1, y1: z.y1 });
+    }
+    return out;
+  }
+  // kürzester Weg um Rechtecke herum (Sichtbarkeitsgraph über die erweiterten Ecken)
+  function routeAround(sx, sy, tx, ty, obs, margin) {
+    const rects = obs.map((r) => inflateRect(r, margin));
+    const clear = (ax, ay, bx, by) => !rects.some((r) => segHitsRect(ax, ay, bx, by, r));
+    if (clear(sx, sy, tx, ty)) return [{ x: sx, y: sy }, { x: tx, y: ty }];
+    const B = { x0: 50, y0: 94, x1: 590, y1: 336 };
+    const nodes = [{ x: sx, y: sy }];
+    const add = (x, y) => {
+      x = Math.max(B.x0, Math.min(B.x1, x));
+      y = Math.max(B.y0, Math.min(B.y1, y));
+      if (nodes.some((n) => Math.hypot(n.x - x, n.y - y) < 0.6)) return;
+      if (rects.some((r) => x > r.x0 && x < r.x1 && y > r.y0 && y < r.y1)) return;
+      nodes.push({ x, y });
+    };
+    for (const r of rects) {
+      add(r.x0 - 1, r.y0 - 1); add(r.x1 + 1, r.y0 - 1);
+      add(r.x0 - 1, r.y1 + 1); add(r.x1 + 1, r.y1 + 1);
+    }
+    add(B.x0, sy); add(B.x1, sy); add(sx, B.y0); add(sx, B.y1);
+    add(B.x0, ty); add(B.x1, ty); add(tx, B.y0); add(tx, B.y1);
+    const ti = nodes.length;
+    nodes.push({ x: tx, y: ty });
+    const n = nodes.length;
+    const dist = new Array(n).fill(Infinity), prev = new Array(n).fill(-1), done = new Array(n).fill(false);
+    dist[0] = 0;
+    for (let it = 0; it < n; it++) {
+      let u = -1, best = Infinity;
+      for (let i = 0; i < n; i++) if (!done[i] && dist[i] < best) { best = dist[i]; u = i; }
+      if (u < 0) break;
+      done[u] = true;
+      if (u === ti) break;
+      for (let v = 0; v < n; v++) {
+        if (done[v] || v === u) continue;
+        const d = Math.hypot(nodes[v].x - nodes[u].x, nodes[v].y - nodes[u].y);
+        if (dist[u] + d >= dist[v]) continue;
+        if (!clear(nodes[u].x, nodes[u].y, nodes[v].x, nodes[v].y)) continue;
+        dist[v] = dist[u] + d;
+        prev[v] = u;
+      }
+    }
+    if (prev[ti] < 0) return null;
+    const out = [];
+    for (let u = ti; u >= 0; u = prev[u]) out.push({ x: nodes[u].x, y: nodes[u].y });
+    out.reverse();
+    return out;
+  }
+  function polyCurve(pts, per) {
+    if (pts.length <= 1) return pts.slice();
+    if (pts.length === 2) {
+      const a = pts[0], b = pts[1];
+      const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy) || 1;
+      const nx = -dy / len, ny = dx / len;
+      const bend = Math.min(14, len * 0.09);
+      const m1 = { x: a.x + dx * 0.35 + nx * bend, y: a.y + dy * 0.35 + ny * bend };
+      const m2 = { x: a.x + dx * 0.7 - nx * bend * 0.55, y: a.y + dy * 0.7 - ny * bend * 0.55 };
+      return catmull([a, m1, m2, b], per);
+    }
+    return catmull(pts, per);
+  }
+  function curveClear(pts, obs, margin) {
+    const rects = obs.map((r) => inflateRect(r, margin));
+    for (let i = 0; i < pts.length - 1; i++) {
+      for (const r of rects) if (segHitsRect(pts[i].x, pts[i].y, pts[i + 1].x, pts[i + 1].y, r)) return false;
+    }
+    return true;
+  }
+  function straightLine(sx, sy, tx, ty) {
+    const steps = Math.max(2, Math.ceil(Math.hypot(tx - sx, ty - sy) / 8));
+    const out = [];
+    for (let i = 0; i <= steps; i++) out.push({ x: sx + ((tx - sx) * i) / steps, y: sy + ((ty - sy) * i) / steps });
+    return out;
+  }
+  // Route ohne Kollision versuchen; null, wenn kein Weg gefunden wird
+  function tryRoute(sx, sy, tx, ty, obs, halfW) {
+    for (const m of [halfW + 6, halfW + 1, Math.max(2, halfW - 5)]) {
+      const route = routeAround(sx, sy, tx, ty, obs, m);
+      if (!route) continue;
+      if (route.length <= 3) {
+        const curved = polyCurve(route, 10);
+        curved[0] = { x: sx, y: sy };
+        curved[curved.length - 1] = { x: tx, y: ty };
+        if (curveClear(curved, obs, Math.max(1, halfW - 3))) return curved;
+        if (route.length === 2) return straightLine(sx, sy, tx, ty);
+      }
+      const out = [];
+      for (let i = 0; i < route.length - 1; i++) {
+        const a = route[i], b = route[i + 1];
+        const steps = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 6));
+        for (let k = 0; k < steps; k++) out.push({ x: a.x + ((b.x - a.x) * k) / steps, y: a.y + ((b.y - a.y) * k) / steps });
+      }
+      out.push({ x: tx, y: ty });
+      return out;
+    }
+    return null;
+  }
+  // sanfte Kurve, wenn frei; sonst Bogen um die Hindernisse mit exakten Endpunkten
+  function smoothRoute(sx, sy, tx, ty, obs, halfW) {
+    const r = tryRoute(sx, sy, tx, ty, obs, halfW);
+    return r || straightLine(sx, sy, tx, ty);
+  }
+  // bester Anschlusspunkt auf dem Hauptweg: erst freie Sicht (kürzester Weg), sonst der nächste erreichbare
+  function pickJoin(cands, sx, sy, obs, halfW) {
+    let join = null, bestD = Infinity;
+    for (const pt of cands) {
+      const d = Math.hypot(pt.x - sx, pt.y - sy);
+      if (d >= bestD) continue;
+      if (obs.some((r) => segHitsRect(sx, sy, pt.x, pt.y, inflateRect(r, 6)))) continue;
+      bestD = d;
+      join = pt;
+    }
+    if (join) return { pt: join, d: bestD, curve: true };
+    const sorted = cands.map((pt) => ({ pt, d: Math.hypot(pt.x - sx, pt.y - sy) })).sort((a, b) => a.d - b.d);
+    for (const c of sorted) {
+      const r = tryRoute(sx, sy, c.pt.x, c.pt.y, obs, halfW);
+      if (r) return { pt: c.pt, d: c.d, pts: r };
+    }
+    return sorted.length ? { pt: sorted[0].pt, d: sorted[0].d, curve: true } : null;
+  }
+
+  // Wege hängen an den Gebäuden: Hofweg vom unteren Tor zur Haustür,
+  // Stichweg zur Scheune, Fußweg vom linken Stadttor zum Hofweg – alle fest verbunden.
+  function computeGroundPaths() {
+    if (!layout.house || !layout.shed) return [];
+    const h = layout.house, sh = layout.shed;
+    const D = { x: h.ax, y: h.ay - 6 };
+    const P = { x: D.x, y: D.y + 14 };
+    // 1) Hauptweg: unteres Hoftor → Haustür
+    const gatePts = [{ x: 322, y: 366 }, { x: 319, y: 342 }, { x: 314, y: 318 }];
+    const mainObs = pathObstacles(["house"], ["gate"]);
+    const main = gatePts.slice();
+    const route = smoothRoute(314, 318, P.x, P.y, mainObs, 17);
+    for (let i = 1; i < route.length; i++) main.push({ x: Math.round(route[i].x * 10) / 10, y: Math.round(route[i].y * 10) / 10 });
+    main.push({ x: D.x, y: D.y + 6 }, D);
+    // 2) Stichweg: Scheunentür → Anschlusspunkt am Hauptweg
+    const S = { x: sh.ax - 16, y: sh.ay + 16 };
+    // Trog steht direkt an der Scheunentür – er zählt für den Stichweg nicht als Hindernis
+    const shedObs = pathObstacles(["shed"], [], true);
+    const candS = [];
+    for (let i = 4; i < main.length - 6; i += 2) candS.push(main[i]);
+    let branch = [];
+    const jS = pickJoin(candS, S.x, S.y, shedObs, 9.5);
+    if (jS && jS.d > 12) {
+      branch = jS.pts ? jS.pts : smoothRoute(S.x, S.y, jS.pt.x, jS.pt.y, shedObs, 9.5);
+    }
+    // 3) Stadtweg: linkes Stadttor → Anschlusspunkt am Hauptweg
+    const G = { x: 44, y: 220 };
+    const townObs = pathObstacles([], ["town-gate"]);
+    const candT = [];
+    for (let i = 4; i < main.length - 4; i += 2) candT.push(main[i]);
+    let trail = [];
+    const jT = pickJoin(candT, G.x, G.y, townObs, 9.5);
+    if (jT && jT.d > 20) {
+      trail = jT.pts ? jT.pts : smoothRoute(G.x, G.y, jT.pt.x, jT.pt.y, townObs, 9.5);
+    }
+    const out = [{ pts: main, widths: [17, 14.5, 9], pebbles: 150 }];
+    if (branch.length > 1) out.push({ pts: branch, widths: [9.5, 7.5, 4.6], pebbles: 36 });
+    if (trail.length > 1) out.push({ pts: trail, widths: [9.5, 7.4, 4.8], pebbles: 60 });
+    return out;
+  }
+
+  // malt Wege, Hof- und Schuppenfläche, Schatten und Kontaktflächen pixelgenau in eine 640×360-Fläche
+  function buildGround() {
+    if (!layout.house || !layout.shed) return;
+    if (!groundCanvas) {
+      groundCanvas = document.createElement("canvas");
+      groundCanvas.width = 640;
+      groundCanvas.height = 360;
+    }
+    const g = groundCanvas.getContext("2d");
+    const img = g.createImageData(640, 360);
+    const d = img.data;
+    const YARD = { x0: 44, x1: 596, y0: 86, y1: 350 };
+    const setPx = (x, y, rgb, a) => {
+      x = Math.round(x); y = Math.round(y);
+      if (x < YARD.x0 || x >= YARD.x1 || y < YARD.y0 || y >= YARD.y1) return;
+      const i = (y * 640 + x) * 4;
+      if (a >= 1) { d[i] = rgb[0]; d[i + 1] = rgb[1]; d[i + 2] = rgb[2]; d[i + 3] = 255; return; }
+      if (a <= 0) return;
+      const da = d[i + 3] / 255, oa = a + da * (1 - a);
+      if (oa <= 0) return;
+      d[i] = Math.round((rgb[0] * a + d[i] * da * (1 - a)) / oa);
+      d[i + 1] = Math.round((rgb[1] * a + d[i + 1] * da * (1 - a)) / oa);
+      d[i + 2] = Math.round((rgb[2] * a + d[i + 2] * da * (1 - a)) / oa);
+      d[i + 3] = Math.round(oa * 255);
+    };
+    const ell = (cx, cy, rx, ry, hex, a = 1) => {
+      const rgb = hexRgb(hex);
+      const x0 = Math.floor(cx - rx), x1 = Math.ceil(cx + rx), y0 = Math.floor(cy - ry), y1 = Math.ceil(cy + ry);
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+        const dx = (x - cx) / rx, dy = (y - cy) / ry;
+        if (dx * dx + dy * dy <= 1) setPx(x, y, rgb, a);
+      }
+    };
+    const rect = (x, y, w, h, hex, a = 1) => {
+      const rgb = hexRgb(hex);
+      for (let yy = y; yy < y + h; yy++) for (let xx = x; xx < x + w; xx++) setPx(xx, yy, rgb, a);
+    };
+    const rng = seedRng(20261216);
+    const posOn = (pts, t) => {
+      const f = t * (pts.length - 1);
+      const seg = Math.min(pts.length - 2, Math.floor(f));
+      const lt = f - seg;
+      const a = pts[seg], b = pts[seg + 1];
+      return [a.x + (b.x - a.x) * lt, a.y + (b.y - a.y) * lt];
+    };
+    const paths = computeGroundPaths();
+    groundPaths = paths;
+    // 1) Wege: erst alle Ränder, dann alle Flächen, dann alle Kernstreifen -> keine Naht an Kreuzungen
+    for (let pass = 0; pass < 3; pass++) {
+      for (const p of paths) {
+        const [wo, wi, wc] = p.widths;
+        for (let i = 0; i <= 170; i++) {
+          const [x, y] = posOn(p.pts, i / 170);
+          if (pass === 0) ell(x, y, wo, wo * 0.6, "#876846");
+          else if (pass === 1) ell(x, y, wi, wi * 0.58, "#b28b5d");
+          else ell(x + 1, y, wc, wc * 0.56, "#bd9769");
+        }
+      }
+    }
+    for (const p of paths) {
+      const [wo, wi, wc] = p.widths;
+      for (let i = 0; i <= 90; i++) {
+        const [x, y] = posOn(p.pts, i / 90);
+        const off = wc * 0.55;
+        ell(x - off, y, 2.4, 1.6, "#c8a577", 80 / 255);
+        ell(x + off - 1, y, 2.4, 1.6, "#c8a577", 80 / 255);
+      }
+      for (let i = 0; i < 60; i++) {
+        const t = rng();
+        const [x, y] = posOn(p.pts, t);
+        const side = rng() < 0.5 ? -1 : 1;
+        const ox = side * (wi + rng() * 2.5);
+        const oy = (rng() - 0.5) * wi * 0.6;
+        ell(x + ox, y + oy, 2 + rng() * 2.1, 1.5 + rng() * 1.3, rng() < 0.5 ? "#6f9a4d" : "#7aa455");
+        if (rng() < 0.55) {
+          const sx = Math.round(x + side * (wi - 0.5)), sy = Math.round(y + oy);
+          setPx(sx, sy, hexRgb("#93ba68"), 1);
+          setPx(sx + side, sy - 1, hexRgb("#a6ca79"), 1);
+        }
+      }
+      for (let i = 0; i < p.pebbles; i++) {
+        const [x, y] = posOn(p.pts, rng());
+        const px = Math.round(x + (rng() * 2 - 1) * wc * 1.2 - 1);
+        const py = Math.round(y + (rng() - 0.5) * wc);
+        const kind = rng();
+        if (kind < 0.4) {
+          setPx(px, py, hexRgb("#cfbd9c"), 1); setPx(px + 1, py, hexRgb("#d9c9aa"), 1); setPx(px, py + 1, hexRgb("#8d7351"), 1);
+        } else if (kind < 0.74) {
+          setPx(px, py, hexRgb("#977852"), 1); setPx(px + 1, py, hexRgb("#a88962"), 1);
+        } else setPx(px, py, hexRgb("#c3a476"), 1);
+      }
+    }
+    // 2) Hof- und Schuppenfläche (wandern mit)
+    const h = layout.house, sh = layout.shed;
+    const yc = h.ay - 32;
+    ell(h.ax, yc, 88, 26, "#8c7251");
+    ell(h.ax, yc, 85, 24, "#aa8d66");
+    ell(h.ax, yc - 1, 72, 18.5, "#b6996f");
+    ell(h.ax, yc + 13, 46, 12, "#b4a083");
+    ell(h.ax, yc + 15, 41, 9.5, "#c6b599");
+    for (let i = 0; i < 90; i++) {
+      const ang = rng() * Math.PI * 2, rad = Math.sqrt(rng());
+      const x = Math.round(h.ax + Math.cos(ang) * rad * 66);
+      const y = Math.round(yc + 7 + Math.sin(ang) * rad * 12);
+      if (Math.abs(x - h.ax) < 26) continue;
+      const col = rng() < 0.45 ? "#d8c8ac" : rng() < 0.5 ? "#a39074" : "#cbb895";
+      rect(x, y, 2 + ((rng() * 3) | 0), 1 + ((rng() * 2) | 0), col, rng() < 0.7 ? 1 : 170 / 255);
+      if (rng() < 0.4) setPx(x, y + 1, hexRgb("#8e7c63"), 1);
+    }
+    for (let i = 0; i < 60; i++) {
+      const ang = rng() * Math.PI * 2;
+      if (Math.sin(ang) < 0.05) continue;
+      const rx = 84 + rng() * 5, ry = 23 + rng() * 3;
+      const x = Math.round(h.ax + Math.cos(ang) * rx), y = Math.round(yc + Math.sin(ang) * ry);
+      if (Math.abs(x - h.ax) < 25) continue;
+      setPx(x, y, hexRgb("#86b05c"), 1); setPx(x, y - 1, hexRgb("#9dc47c"), 1); setPx(x + 1, y - 1, hexRgb("#6f9a4d"), 1);
+      if (rng() < 0.5) setPx(x - 1, y, hexRgb("#5c8742"), 1);
+    }
+    const sx0 = sh.ax - 2, sy0 = sh.ay - 3;
+    ell(sx0, sy0, 48, 18, "#8c7251");
+    ell(sx0, sy0 - 1, 45, 16, "#aa8d66");
+    ell(sx0, sy0 - 2, 35, 11, "#b6996f");
+    for (let i = 0; i < 42; i++) {
+      const ang = rng() * Math.PI * 2, rad = Math.sqrt(rng());
+      const x = Math.round(sx0 + Math.cos(ang) * rad * 40), y = Math.round(sy0 - 1 + Math.sin(ang) * rad * 13);
+      const col = rng() < 0.45 ? "#d8c8ac" : rng() < 0.5 ? "#9c896d" : "#cbb895";
+      rect(x, y, 2, 1 + ((rng() * 2) | 0), col, rng() < 0.65 ? 1 : 170 / 255);
+    }
+    // 3) weiche Silhouetten-Schatten (Sonne aus Südwesten)
+    const sil = (id, bx, by, dx, dy, alpha) => {
+      const s = groundSil[id];
+      if (!s) return;
+      const rgb = hexRgb("#132010");
+      for (let y = 0; y < s.h; y++) for (let x = 0; x < s.w; x++) {
+        if (s.a[y * s.w + x] > 128) setPx(bx + dx + x, by + dy + y, rgb, alpha);
+      }
+    };
+    const hx = h.ax - h.w / 2, hy = h.ay + h.yo;
+    sil("house", hx, hy, 20, -6, 46 / 255);
+    sil("house", hx, hy, 34, -12, 52 / 255);
+    sil("house", hx, hy, 27, -9, 66 / 255);
+    ell(h.ax, h.ay - 14, 58, 6, "#2c2418", 46 / 255);
+    ell(h.ax, h.ay - 5, 42, 3.4, "#2c2418", 62 / 255);
+    ell(h.ax + 3, h.ay - 2, 24, 2.8, "#2c2418", 58 / 255);
+    const shx = sh.ax - sh.w / 2 + 1, shy = sh.ay + sh.yo;
+    sil("shed", shx, shy, 16, -7, 50 / 255);
+    sil("shed", shx, shy, 22, -9, 60 / 255);
+    ell(sh.ax - 2, sh.ay - 3, 36, 4.2, "#2c2418", 52 / 255);
+    ell(sh.ax - 2, sh.ay, 30, 2.6, "#2c2418", 58 / 255);
+    ell(sh.ax - 13, sh.ay + 16, 19, 2.8, "#2c2418", 52 / 255);
+    ell(sh.ax - 9, sh.ay + 14, 15, 2.6, "#2c2418", 40 / 255);
+    g.putImageData(img, 0, 0);
+    groundDirty = false;
+  }
+
+  function drawGroundLayer() {
+    if (groundDirty) buildGround();
+    if (!groundCanvas) return;
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(groundCanvas, 0, 0, CW, CH);
+  }
+
+  /* ---------- Gebäude verschieben ---------- */
+  const BUILD_TOP = { house: 122, shed: 64, pen: 50 };
+  const BUILD_NAMES = { house: "Wohnhaus", shed: "Scheune", pen: "Stallgehege" };
+  function rectsOverlap(a, b) {
+    return a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
+  }
+  function solidRect(id, ax, ay, w, topH) {
+    const x = ax - w / 2, yTop = ay - topH;
+    if (id === "house") return { x0: x + 18, y0: yTop + 48, x1: x + w - 18, y1: ay };
+    if (id === "shed") return { x0: x + 4, y0: yTop + 8, x1: x + w - 4, y1: ay };
+    return { x0: x + 2, y0: yTop + 6, x1: x + w - 2, y1: ay };
+  }
+  function entranceZone(id, ax, ay) {
+    if (id === "house") return { x0: ax - 24, y0: ay - 2, x1: ax + 24, y1: ay + 30 };
+    if (id === "shed") return { x0: ax - 26, y0: ay + 2, x1: ax + 26, y1: ay + 30 };
+    return { x0: ax - 16, y0: ay + 1, x1: ax + 16, y1: ay + 26 };
+  }
+  function fixedZones() {
+    return [
+      { x0: 288, y0: 320, x1: 356, y1: 360, id: "gate" }, // unteres Hoftor
+      { x0: 0, y0: 196, x1: 80, y1: 256, id: "town-gate" }, // linkes Stadttor
+      { x0: 40, y0: 238, x1: 116, y1: 288, id: "town-sign" }, // Schild STADT
+      { x0: 534, y0: 180, x1: 600, y1: 272, id: "wanted" }, // Wanted-Schild
+      { x0: 4, y0: 298, x1: 62, y1: 350, id: "crate" }, // Deko-Kiste
+    ];
+  }
+  // Runde 20: Der Platz direkt am unteren Hoftor bleibt für Gebäude frei, damit der Hauptweg immer anfängt
+  const GATE_MOUTH = { x0: 284, y0: 292, x1: 350, y1: 360 };
+  function placementValid(id, ax, ay) {
+    const b = layout[id];
+    if (!b) return false;
+    const topH = BUILD_TOP[id];
+    const x = ax - b.w / 2, yTop = ay - topH;
+    if (x < 46 || x + b.w > 594 || yTop < 40 || ay > 338 || ay < 108) return false;
+    const solid = solidRect(id, ax, ay, b.w, topH);
+    for (const z of fixedZones()) if (rectsOverlap(solid, z)) return false;
+    if (rectsOverlap(solid, GATE_MOUTH)) return false;
+    const ezPad = (z, m) => ({ x0: z.x0 - m, y0: z.y0 - m, x1: z.x1 + m, y1: z.y1 + m });
+    const mine = entranceZone(id, ax, ay);
+    const minePad = ezPad(mine, 4);
+    if (rectsOverlap(minePad, GATE_MOUTH)) return false;
+    for (const other of ["house", "shed", "pen"]) {
+      if (other === id) continue;
+      const o = layout[other];
+      const oSolid = solidRect(other, o.ax, o.ay, o.w, BUILD_TOP[other]);
+      if (rectsOverlap(solid, oSolid)) return false;
+      if (rectsOverlap(solid, ezPad(entranceZone(other, o.ax, o.ay), 4))) return false;
+      if (rectsOverlap(minePad, oSolid)) return false;
+    }
+    // Runde 20: Laternen stehen mit im Weg
+    for (const L of layout.lanterns) {
+      if (L.x > solid.x0 - 8 && L.x < solid.x1 + 8 && L.y > solid.y0 - 8 && L.y < solid.y1 + 8) return false;
+      if (L.x > mine.x0 - 5 && L.x < mine.x1 + 5 && L.y > mine.y0 - 5 && L.y < mine.y1 + 5) return false;
+    }
+    return true;
+  }
+  function commitBuilding(id, ax, ay) {
+    const b = layout[id];
+    const dx = ax - b.ax, dy = ay - b.ay;
+    b.ax = ax; b.ay = ay;
+    syncBuildingProps();
+    groundDirty = true;
+    buildGround();
+    if (id === "pen") {
+      for (const a of animals) if (inPen(a.id)) {
+        const s = penSpot(a);
+        a.x = Math.max(s.lo, Math.min(s.hi, a.x + dx));
+        a.y = Math.max(s.y0, Math.min(s.y1, a.y + dy));
+        a.penTX = a.x; a.penTY = a.y;
+      }
+    }
+    for (const a of animals) if (!stationOfAnimal(a.id) && !inPen(a.id)) clampRoam(a);
+    // Gras unter dem neuen Gebäude verschwindet und wächst woanders neu
+    for (let i = grass.length - 1; i >= 0; i--) {
+      if (isBlocked(grass[i].x, grass[i].y, 4)) removeGrass(grass[i]);
+    }
+    grassTimer = Math.min(grassTimer, 2.5);
+  }
+  function buildingHitTest(pt) {
+    if (penInfo && pt.x >= penInfo.x - 2 && pt.x <= penInfo.x + penInfo.w + 2 && pt.y >= penInfo.y && pt.y <= penInfo.baseY + 2) return "pen";
+    const hp = props.find((p) => p.id === "house");
+    if (hp && pt.x >= hp.x + 4 && pt.x <= hp.x + hp.w - 4 && pt.y >= hp.y + 18 && pt.y <= hp.baseY) return "house";
+    if (shedHitTest(pt)) return "shed";
+    return null;
+  }
+  function dragBuildingTo(pt) {
+    const g = dragGesture;
+    if (!g || g.kind !== "building") return;
+    const b = layout[g.id];
+    const topH = BUILD_TOP[g.id];
+    const ax = Math.max(46 + b.w / 2, Math.min(594 - b.w / 2, pt.x + g.offX));
+    const ay = Math.max(40 + topH, Math.min(338, pt.y + g.offY));
+    g.cur = { ax: Math.round(ax), ay: Math.round(ay) };
+    g.valid = placementValid(g.id, g.cur.ax, g.cur.ay);
+    canvas.style.cursor = g.valid ? "grabbing" : "not-allowed";
+  }
+  function drawBuildingGhost() {
+    const g = dragGesture;
+    if (!g || g.kind !== "building" || !g.moved) return;
+    const id = g.id;
+    const b = layout[id];
+    const topH = BUILD_TOP[id];
+    const x = g.cur.ax - b.w / 2, y = g.cur.ay - topH;
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.globalAlpha = 0.72;
+    if (id === "pen") {
+      if (penBackImg) ctx.drawImage(penBackImg, Math.round(x * SCALE), Math.round(y * SCALE), b.w * SCALE, b.h * SCALE);
+      if (penFrontImg) ctx.drawImage(penFrontImg, Math.round(x * SCALE), Math.round(y * SCALE), b.w * SCALE, b.h * SCALE);
+    } else {
+      const img = id === "house" ? propImgs.house : shedImg || propImgs.shed;
+      if (img) ctx.drawImage(img, Math.round(x * SCALE), Math.round(y * SCALE), b.w * SCALE, topH * SCALE);
+    }
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = g.valid ? "#9be86e" : "#f07a6a";
+    ctx.lineWidth = 2 * SCALE;
+    ctx.setLineDash([5 * SCALE, 3 * SCALE]);
+    ctx.strokeRect(Math.round(x * SCALE) + SCALE, Math.round(y * SCALE) + SCALE, b.w * SCALE - 2 * SCALE, topH * SCALE - 2 * SCALE);
+    ctx.restore();
+  }
+  function endBuildingDrag(g, ev, allowAction) {
+    if (g.kind !== "building") return;
+    canvas.style.cursor = "default";
+    if (g.moved) {
+      if (g.valid) {
+        commitBuilding(g.id, g.cur.ax, g.cur.ay);
+      }
+      redrawNow();
+      return;
+    }
+    if (allowAction) {
+      if (g.id === "shed") openModal(0);
+      else if (g.id === "pen") openPen();
+    }
+  }
+
+  /* ---------- Runde 20: Laternen verschieben ---------- */
+  function lampById(id) {
+    return layout.lanterns.find((L) => L.id === id) || null;
+  }
+  function lampValid(id, x, y) {
+    if (!layout.house || !layout.shed) return false;
+    if (x < 54 || x > 586 || y < 104 || y > 336) return false;
+    if (pointNearPaths(x, y, 2)) return false;
+    for (const z of fixedZones()) if (x > z.x0 - 6 && x < z.x1 + 6 && y > z.y0 - 6 && y < z.y1 + 6) return false;
+    for (const key of ["house", "shed", "pen"]) {
+      const o = layout[key];
+      if (!o) continue;
+      const s = solidRect(key, o.ax, o.ay, o.w, BUILD_TOP[key]);
+      if (x > s.x0 - 8 && x < s.x1 + 8 && y > s.y0 - 8 && y < s.y1 + 8) return false;
+      const ez = entranceZone(key, o.ax, o.ay);
+      if (x > ez.x0 - 5 && x < ez.x1 + 5 && y > ez.y0 - 5 && y < ez.y1 + 5) return false;
+    }
+    for (const L of layout.lanterns) if (L.id !== id && Math.hypot(L.x - x, L.y - y) < 28) return false;
+    return true;
+  }
+  function commitLamp(id, x, y) {
+    const L = lampById(id);
+    if (!L) return false;
+    L.x = Math.round(x);
+    L.y = Math.round(y);
+    syncLanternProps();
+    for (const a of animals) if (!stationOfAnimal(a.id) && !inPen(a.id)) clampRoam(a);
+    for (let i = grass.length - 1; i >= 0; i--) {
+      const g = grass[i];
+      if (Math.hypot(g.x - L.x, g.y - L.y) < 14) removeGrass(g);
+    }
+    grassTimer = Math.min(grassTimer, 2.5);
+    return true;
+  }
+  function lampHitTest(pt) {
+    for (const L of layout.lanterns) {
+      if (Math.abs(pt.x - L.x) <= 8 && pt.y >= L.y - 46 && pt.y <= L.y + 3) return L;
+    }
+    return null;
+  }
+  function dragLampTo(pt) {
+    const g = dragGesture;
+    if (!g || g.kind !== "lamp") return;
+    const x = Math.max(54, Math.min(586, pt.x + g.offX));
+    const y = Math.max(104, Math.min(336, pt.y + g.offY));
+    g.cur = { x: Math.round(x), y: Math.round(y) };
+    g.valid = lampValid(g.id, g.cur.x, g.cur.y);
+    canvas.style.cursor = g.valid ? "grabbing" : "not-allowed";
+  }
+  function drawLampGhost() {
+    const g = dragGesture;
+    if (!g || g.kind !== "lamp" || !g.moved) return;
+    const img = propImgs[g.id];
+    const x = g.cur.x - 11, y = g.cur.y - 48;
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.globalAlpha = 0.78;
+    if (img) ctx.drawImage(img, Math.round(x * SCALE), Math.round(y * SCALE), 22 * SCALE, 48 * SCALE);
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = g.valid ? "#9be86e" : "#f07a6a";
+    ctx.lineWidth = 2 * SCALE;
+    ctx.setLineDash([4 * SCALE, 3 * SCALE]);
+    ctx.strokeRect(Math.round((g.cur.x - 11) * SCALE) + SCALE, Math.round((g.cur.y - 46) * SCALE) + SCALE, 22 * SCALE - 2 * SCALE, 46 * SCALE - 2 * SCALE);
+    ctx.restore();
+  }
+  function endLampDrag(g) {
+    canvas.style.cursor = "default";
+    if (g.moved && g.valid) commitLamp(g.id, g.cur.x, g.cur.y);
+    redrawNow();
+  }
+
+  /* ---------- Gras: wächst zufällig, wird von den Tieren abgefressen ---------- */
+  const GRASS_MAX = 12;
+  function grassByUid(uid) {
+    for (const g of grass) if (g.uid === uid) return g;
+    return null;
+  }
+  function pointNearPaths(x, y, margin) {
+    for (const p of groundPaths) {
+      const wc = p.widths[2];
+      const step = Math.max(1, Math.floor(p.pts.length / 30));
+      for (let i = 0; i < p.pts.length; i += step) {
+        if (Math.hypot(p.pts[i].x - x, p.pts[i].y - y) < wc + margin) return true;
+      }
+    }
+    return false;
+  }
+  function grassSpotFree(x, y, id) {
+    if (x < 60 || x > 580 || y < 108 || y > 330) return false;
+    if (isBlocked(x, y, 9)) return false;
+    if (pointNearPaths(x, y, 8)) return false;
+    for (const z of fixedZones()) if (x > z.x0 - 4 && x < z.x1 + 4 && y > z.y0 - 4 && y < z.y1 + 4) return false;
+    for (const key of ["house", "shed", "pen"]) {
+      const o = layout[key];
+      if (!o) continue;
+      const ez = entranceZone(key, o.ax, o.ay);
+      if (x > ez.x0 - 3 && x < ez.x1 + 3 && y > ez.y0 - 3 && y < ez.y1 + 3) return false;
+    }
+    for (const pd of puddleState.list) if (Math.hypot(pd.x - x, pd.y - y) < 22) return false;
+    for (const d of placedDecos) { const def = decoDef(d.id); if (def && Math.abs(d.x - x) < def.w / 2 + 8 && Math.abs(d.y - y) < 10) return false; }
+    for (const g of grass) if (g !== id && Math.hypot(g.x - x, g.y - y) < 16) return false;
+    return true;
+  }
+  function randomGrassSpot() {
+    for (let i = 0; i < 90; i++) {
+      let x, y;
+      if (Math.random() < 0.32) {
+        // Ecken und Ränder bevorzugen
+        const left = Math.random() < 0.5;
+        const top = Math.random() < 0.5;
+        x = left ? 64 + Math.random() * 110 : 466 + Math.random() * 110;
+        y = top ? 112 + Math.random() * 74 : 256 + Math.random() * 70;
+      } else {
+        x = 64 + Math.random() * 512;
+        y = 112 + Math.random() * 216;
+      }
+      if (grassSpotFree(x, y, null)) return { x: Math.round(x), y: Math.round(y) };
+    }
+    return null;
+  }
+  function spawnGrass(opts) {
+    const spot = (opts && opts.x != null) ? { x: opts.x, y: opts.y } : randomGrassSpot();
+    if (!spot) return null;
+    const g = { uid: grassUid++, x: spot.x, y: spot.y, v: (Math.random() * 3) | 0, stage: opts && opts.stage != null ? opts.stage : 1, grow: 4 + Math.random() * 6, by: null };
+    grass.push(g);
+    return g;
+  }
+  let grassUid = 1;
+  let grassWander = 20;
+  function initGrass() {
+    grass.length = 0;
+    grassUid = 1;
+    for (let i = 0; i < 11; i++) {
+      const g = spawnGrass({ stage: i < 7 ? 3 : 2 });
+      if (g) g.grow = 5 + Math.random() * 8;
+    }
+    grassTimer = 4;
+    grassWander = 18 + Math.random() * 10;
+  }
+  function removeGrass(g) {
+    const i = grass.indexOf(g);
+    if (i >= 0) grass.splice(i, 1);
+    if (g.by) { const a = animalById(g.by); if (a && a.grassUid === g.uid) a.grassUid = -1; }
+  }
+  function spawnGrassBits(g) {
+    for (let i = 0; i < 4; i++) {
+      splashes.push({
+        x: g.x + (Math.random() - 0.5) * 8,
+        y: g.y - 3 - Math.random() * 3,
+        vx: (Math.random() - 0.5) * 22,
+        vy: -(12 + Math.random() * 12),
+        t: 0,
+        life: 0.38 + Math.random() * 0.22,
+        col: ["#6f9c55", "#8fbe6e", "#4f7a40"][(Math.random() * 3) | 0],
+      });
+    }
+  }
+  function updateGrass(dt) {
+    if (!grassInfo) return;
+    for (let i = grass.length - 1; i >= 0; i--) {
+      const g = grass[i];
+      if (g.stage < 3) {
+        g.grow -= dt;
+        if (g.grow <= 0) {
+          if (!g.by) { g.stage++; g.grow = 5 + Math.random() * 5; }
+          else g.grow = 1.5;
+        }
+      }
+    }
+    grassTimer -= dt;
+    if (grassTimer <= 0) {
+      if (grass.length < GRASS_MAX) spawnGrass({ stage: grass.length < 7 ? 1 : 0 });
+      grassTimer = grass.length < 7 ? 2.2 + Math.random() * 2 : 5 + Math.random() * 5;
+    }
+    // ab und zu verschwindet ein freies Büschel und wächst woanders neu
+    grassWander -= dt;
+    if (grassWander <= 0) {
+      grassWander = 20 + Math.random() * 16;
+      const free = grass.filter((g) => !g.by && g.stage >= 2);
+      if (free.length > 4) {
+        const g = free[(Math.random() * free.length) | 0];
+        const spot = randomGrassSpot();
+        if (spot) { g.x = spot.x; g.y = spot.y; g.v = (Math.random() * 3) | 0; g.stage = 1; g.grow = 5 + Math.random() * 5; }
+      }
+    }
+  }
+  function drawGrassClump(g) {
+    if (!grassImg || !grassInfo) return;
+    const fw = grassInfo.fw, fh = grassInfo.fh;
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(grassImg, g.stage * fw, g.v * fh, fw, fh, Math.round((g.x - fw / 2) * SCALE), Math.round((g.y - 10) * SCALE), fw * SCALE, fh * SCALE);
+  }
+  // welches Tier steht mit dem Maul wie weit vor der Standachse?
+  function grazeReach(a) {
+    const m = a.meta;
+    return Math.max(8, Math.round((m.frameW - m.axisX) * 0.8));
+  }
+  function startGraze(a) {
+    const cands = grass.filter((g) => g.stage >= 2 && (!g.by || g.by === a.id));
+    if (!cands.length) return false;
+    const reach = grazeReach(a);
+    const scored = [];
+    for (const g of cands) {
+      for (const dir of [1, -1]) {
+        const sx = g.x - dir * reach, sy = g.y;
+        if (sx < 60 || sx > 582 || sy < 104 || sy > 330) continue;
+        if (isBlocked(sx, sy, 12)) continue;
+        if (pathBlocked(a.x, a.y, sx, sy)) continue;
+        scored.push({ g, dir, sx, sy, d: Math.hypot(sx - a.x, sy - a.y) + Math.random() * 26 });
+      }
+    }
+    if (!scored.length) return false;
+    scored.sort((u, v) => u.d - v.d);
+    const pick = scored[0];
+    const g = pick.g;
+    if (g.by && g.by !== a.id) return false;
+    if (a.grassUid != null && a.grassUid >= 0) { const old = grassByUid(a.grassUid); if (old && old.by === a.id) old.by = null; }
+    g.by = a.id;
+    a.grassUid = g.uid;
+    a.tx = pick.sx;
+    a.ty = pick.sy;
+    a.goal = "graze";
+    a.mode = "walk";
+    a.act = null;
+    a.dir = pick.dir;
+    a.t = 0;
+    a.maxWalk = Math.hypot(a.tx - a.x, a.ty - a.y) / a.speed + 3;
+    return true;
+  }
+  function releaseGrass(a) {
+    if (a.grassUid != null && a.grassUid >= 0) {
+      const g = grassByUid(a.grassUid);
+      if (g && g.by === a.id) g.by = null;
+    }
+    a.grassUid = -1;
+    a.biteT = 0;
+  }
+  function feedAnimals() {
+    if (!ready || sceneMode !== "farm" || feedCooldown > 0) return { ok: false, added: 0, called: 0 };
+    if (modalOpen || petOpen || workOpen || penOpen || decoOpen || cityOpen || debugOpen) return { ok: false, added: 0, called: 0 };
+    feedCooldown = 0.8;
+    feedCount++;
+    let added = 0;
+    for (let i = 0; i < 10 && added < 4; i++) {
+      const g = spawnGrass({ stage: 3 });
+      if (g) { g.grow = 8 + Math.random() * 6; added++; }
+    }
+    const free = animals.filter((a) => !stationOfAnimal(a.id) && !inPen(a.id) && a.mode !== "act" && a.goal !== "wallow" && a.goal !== "graze");
+    free.sort(() => Math.random() - 0.5);
+    let called = 0;
+    for (const a of free) {
+      if (called >= 4) break;
+      if (startGraze(a)) called++;
+    }
+    if (feedBtn) {
+      feedBtn.classList.add("is-fed");
+      setTimeout(() => feedBtn && feedBtn.classList.remove("is-fed"), 420);
+    }
+    return { ok: true, added, called };
+  }
+
+  /* ---------- Deko: Kiste, Aufstellen, Ziehen, in der Scheune lagern ---------- */
+  function decoDef(id) {
+    return decoDefs.find((d) => d.id === id) || null;
+  }
+  function decoStored(id) {
+    return owned.decos.filter((x) => x === id).length - placedDecos.filter((d) => d.id === id).length;
+  }
+  function crateRect() {
+    const c = crateInfo || { x: 10, y: 302, w: 46, h: 42 };
+    return { x0: c.x - 2, y0: c.y - 2, x1: c.x + c.w + 2, y1: c.y + c.h + 2 };
+  }
+  function crateHitTest(pt) {
+    if (sceneMode !== "farm" || modalOpen || petOpen || debugOpen || workOpen || cityOpen || penOpen || decoOpen) return false;
+    const r = crateRect();
+    return pt.x >= r.x0 && pt.x <= r.x1 && pt.y >= r.y0 && pt.y <= r.y1;
+  }
+  function decoHitTest(pt) {
+    for (let i = placedDecos.length - 1; i >= 0; i--) {
+      const d = placedDecos[i];
+      const def = decoDef(d.id);
+      if (!def) continue;
+      if (pt.x >= d.x - def.w / 2 && pt.x <= d.x + def.w / 2 && pt.y >= d.y - def.baseY - 2 && pt.y <= d.y + (def.h - def.baseY) + 2) return d;
+    }
+    return null;
+  }
+  function decoSpotFree(x, y, id, ignore) {
+    if (x < 60 || x > 580 || y < 108 || y > 334) return false;
+    for (const b of roamBlocked()) {
+      if (b.x0 != null) { if (x > b.x0 - 6 && x < b.x1 + 6 && y > b.y0 - 4 && y < b.y1 + 4) return false; }
+      else if (Math.hypot(x - b.cx, y - b.cy) < 12) return false;
+    }
+    for (const z of fixedZones()) if (x > z.x0 - 2 && x < z.x1 + 2 && y > z.y0 - 2 && y < z.y1 + 2) return false;
+    for (const key of ["house", "shed", "pen"]) {
+      const o = layout[key];
+      if (!o) continue;
+      const ez = entranceZone(key, o.ax, o.ay);
+      if (x > ez.x0 - 2 && x < ez.x1 + 2 && y > ez.y0 - 2 && y < ez.y1 + 2) return false;
+    }
+    for (const d of placedDecos) {
+      if (d === ignore) continue;
+      const def = decoDef(d.id);
+      if (def && Math.abs(d.x - x) < (def.w + 8) / 2 && Math.abs(d.y - y) < 10) return false;
+    }
+    return true;
+  }
+  function placeDeco(id) {
+    if (!ready || decoStored(id) <= 0) return null;
+    const def = decoDef(id);
+    if (!def) return null;
+    const tries = [[140, 312], [186, 304], [96, 292], [236, 306], [402, 302], [480, 212], [120, 282], [258, 296], [430, 232], [566, 232], [170, 226], [250, 210]];
+    for (const [x, y] of tries) if (decoSpotFree(x, y, id, null)) return addPlacedDeco(id, x, y);
+    for (let i = 0; i < 120; i++) {
+      const x = 64 + Math.random() * 512, y = 112 + Math.random() * 216;
+      if (decoSpotFree(x, y, id, null)) return addPlacedDeco(id, Math.round(x), Math.round(y));
+    }
+    return null;
+  }
+  function addPlacedDeco(id, x, y) {
+    const d = { uid: decoUid++, id, x, y };
+    placedDecos.push(d);
+    return d;
+  }
+  function storeDeco(d) {
+    const i = placedDecos.indexOf(d);
+    if (i >= 0) placedDecos.splice(i, 1);
+    if (decoHover === d) decoHover = null;
+  }
+  function dragDecoTo(pt) {
+    const g = dragGesture;
+    if (!g || g.kind !== "deco") return;
+    const d = g.d;
+    d.x = Math.max(58, Math.min(582, pt.x + g.offX));
+    d.y = Math.max(106, Math.min(336, pt.y + g.offY));
+    g.overShed = shedHitTest(pt);
+    shedHovered = g.overShed;
+    g.valid = g.overShed || decoSpotFree(d.x, d.y, d.id, d);
+    canvas.style.cursor = g.overShed ? "grabbing" : g.valid ? "grabbing" : "not-allowed";
+  }
+  function endDecoDrag(g, ev, allowAction) {
+    const d = g.d;
+    if (g.moved) {
+      if (allowAction && g.overShed) {
+        storeDeco(d);
+      } else if (!g.valid) {
+        d.x = g.ox; d.y = g.oy;
+      } else {
+        d.x = Math.round(d.x); d.y = Math.round(d.y);
+      }
+    }
+    shedHovered = false;
+    canvas.style.cursor = "default";
+    if (ev && typeof ev.clientX === "number" && !modalOpen && !petOpen && !debugOpen && !workOpen && !penOpen && !decoOpen && sceneMode === "farm") updateHover(scenePoint(ev));
+    redrawNow();
+  }
+  function openDeco() {
+    if (!ready || !decoModal) return false;
+    if (modalOpen) closeBookSilent();
+    if (petOpen) { petOpen = false; petModal.hidden = true; currentPetId = null; }
+    if (debugOpen) { debugOpen = false; debugModal.hidden = true; }
+    if (workOpen) closeWorkSilent();
+    if (cityOpen) closeCityPlace(true);
+    if (penOpen) closePenSilent();
+    hoveredId = null; hoveredHare = null; crateHovered = false; decoHover = null; shedHovered = false; penHovered = false; gateHovered = false; cityGateHovered = false;
+    canvas.style.cursor = "default";
+    decoOpen = true;
+    decoModal.hidden = false;
+    syncBodyLock();
+    renderDecoModal();
+    if (decoCloseBtn) decoCloseBtn.focus({ preventScroll: true });
+    return true;
+  }
+  function closeDeco() {
+    if (!decoOpen) return;
+    decoOpen = false;
+    decoModal.hidden = true;
+    syncBodyLock();
+    redrawNow();
+  }
+  function renderDecoModal() {
+    if (!decoList) return;
+    if (decoHint) decoHint.textContent = "Alles, was du im Laden in Moosstadt gekauft hast, liegt hier in der Kiste. „Aufstellen“ setzt ein Stück auf den Hof. Auf dem Hof kannst du Deko wie Tiere mit der Maus oder dem Finger ziehen. Über der Scheune losgelassen wandert sie zurück in die Kiste.";
+    decoList.textContent = "";
+    const none = owned.decos.length === 0;
+    if (none) {
+      const p = el("p", "deco-empty", "Die Kiste ist noch leer. Deko gibt es im Laden in Moosstadt (Skins & Deko).");
+      decoList.append(p);
+      return;
+    }
+    for (const def of decoDefs) {
+      const ownedN = owned.decos.filter((x) => x === def.id).length;
+      if (!ownedN) continue;
+      const placedN = placedDecos.filter((d) => d.id === def.id).length;
+      const storedN = ownedN - placedN;
+      const row = el("div", "work-row deco-row");
+      row.dataset.deco = def.id;
+      const thumb = el("div", "work-row__thumb deco-row__thumb");
+      const im = document.createElement("img");
+      im.src = BASE + def.src;
+      im.alt = "";
+      im.width = def.w * 2;
+      im.height = def.h * 2;
+      thumb.append(im);
+      const who = el("div", "work-row__who");
+      who.append(el("span", "work-row__name", def.name), el("span", "work-row__meta", "Im Lager: " + storedN + " · Auf dem Hof: " + placedN));
+      const btn = el("button", "work-row__btn deco-row__btn");
+      btn.type = "button";
+      if (storedN <= 0) { btn.textContent = "Alles aufgestellt"; btn.disabled = true; }
+      else {
+        btn.textContent = "Aufstellen";
+        btn.addEventListener("click", () => {
+          const d = placeDeco(def.id);
+          if (d) { closeDeco(); }
+          else { renderDecoModal(); }
+        });
+      }
+      row.append(thumb, who, btn);
+      decoList.append(row);
+    }
+  }
+  function drawDeco(d) {
+    const def = decoDef(d.id);
+    const img = def && (decoImgs[d.id] || null);
+    if (!def || !img) return;
+    ctx.imageSmoothingEnabled = false;
+    drawShadow(ctx, d.x + 1, d.y, Math.round(def.w * 0.7), SCALE);
+    const x = Math.round((d.x - def.w / 2) * SCALE), y = Math.round((d.y - def.baseY) * SCALE);
+    ctx.drawImage(img, x, y, def.w * SCALE, def.h * SCALE);
+    if (decoHover === d && !modalOpen && !petOpen && !workOpen && !penOpen && !decoOpen) {
+      ctx.save();
+      ctx.globalAlpha = 0.35 + 0.2 * Math.sin(elapsed * 6);
+      ctx.strokeStyle = "#fff6d8";
+      ctx.lineWidth = 2 * SCALE;
+      ctx.strokeRect(x - SCALE, y - SCALE, def.w * SCALE + 2 * SCALE, def.h * SCALE + 2 * SCALE);
+      ctx.restore();
+    }
+  }
+  function drawCrate() {
+    if (!crateImg) return;
+    const c = crateInfo;
+    const bob = crateHovered ? -1 : 0;
+    ctx.imageSmoothingEnabled = false;
+    if (crateHovered) {
+      ctx.save();
+      ctx.globalAlpha = 0.3 + 0.16 * Math.sin(elapsed * 6);
+      ctx.fillStyle = "#fff3c8";
+      ctx.beginPath();
+      ctx.ellipse((c.x + c.w / 2) * SCALE, (c.y + c.h - 4) * SCALE, 27 * SCALE, 9 * SCALE, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.drawImage(crateImg, Math.round(c.x * SCALE), Math.round((c.y + bob) * SCALE), c.w * SCALE, c.h * SCALE);
+    // Anzahl der Deko-Stücke, die noch in der Kiste liegen
+    const stored = owned.decos.length - placedDecos.length;
+    const bx = Math.round((c.x + c.w - 12) * SCALE), by = Math.round((c.y - 1 + bob) * SCALE);
+    ctx.fillStyle = "#2e241a";
+    ctx.fillRect(bx, by, 15 * SCALE, 12 * SCALE);
+    ctx.fillStyle = "#f4d581";
+    ctx.fillRect(bx + SCALE, by + SCALE, 13 * SCALE, 10 * SCALE);
+    ctx.fillStyle = "#3a2a1c";
+    ctx.font = "bold " + Math.round(8 * SCALE) + "px ui-monospace, Menlo, Consolas, monospace";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(String(stored), bx + 7.5 * SCALE, by + 6 * SCALE + SCALE * 0.3);
+    ctx.textAlign = "left";
+    ctx.textBaseline = "alphabetic";
+  }
+  function drawDragHint() {
+    const g = dragGesture;
+    if (!g || !g.moved) return;
+    let overShed = false;
+    if (g.kind === "animal") overShed = shedHovered;
+    else if (g.kind === "deco") overShed = !!g.overShed;
+    if (!overShed) return;
+    const s = mainShed();
+    const label = "In der Scheune lagern";
+    ctx.save();
+    ctx.font = "bold " + Math.round(6 * SCALE) + "px system-ui, sans-serif";
+    const tw = ctx.measureText(label).width;
+    const bx = Math.max(4, Math.min(SW - 8 - tw / SCALE, s.x + s.w / 2 - tw / (2 * SCALE)));
+    const by = Math.max(6, s.y - 12);
+    ctx.fillStyle = "rgba(46, 36, 26, 0.88)";
+    ctx.fillRect(Math.round(bx * SCALE) - 3, Math.round(by * SCALE) - 3, Math.round(tw) + 6, 11 * SCALE);
+    ctx.fillStyle = "#fff3d0";
+    ctx.fillText(label, Math.round(bx * SCALE), Math.round((by + 5) * SCALE));
+    ctx.restore();
+  }
+
+  function drawProp(p) {
+    const img = p.id === "shed" ? shedImg || propImgs[p.id] : propImgs[p.id];
+    if (!img) return;
+    if (p.id === "shed" && shedHovered && !modalOpen && !petOpen && !debugOpen && !workOpen && !penOpen && !decoOpen) {
+      drawShedHover();
+      return;
+    }
+    ctx.drawImage(img, Math.round(p.x * SCALE), Math.round(p.y * SCALE), img.width * SCALE, img.height * SCALE);
+  }
+
+  function drawFarm() {
+    ctx.imageSmoothingEnabled = false;
+    ctx.globalCompositeOperation = "source-over";
+    ctx.globalAlpha = 1;
+    ctx.drawImage(bg, 0, 0, CW, CH);
+    drawGroundLayer(); // Runde 16: Wege, Hofflächen und Schatten wandern mit den Gebäuden
+    drawClouds();
+    drawPuddles(); // Runde 15: Pfützen liegen auf der Wiese und wandern ab und zu
+    drawHareHoles(); // Runde 19: Hasenlöcher im Boden
+    // Runde 12/15: Wanted-Schild am rechten Zaun – nur sichtbar, solange die Hasen nicht da sind
+    if (hareState === "away") drawWanted();
+    // depth-sorted world: props and animals share the same ground line, so animals pass
+    // in front of or behind houses, shed, trough and lanterns correctly
+    const items = [];
+    for (const a of animals) if (!stationOfAnimal(a.id) && !inPen(a.id)) items.push({ y: a.y, kind: "animal", a });
+    for (const p of props) items.push({ y: p.baseY - 0.01, kind: "prop", p });
+    for (const h of hares) items.push({ y: h.y + 0.2, kind: "hare", h });
+    for (const g of grass) items.push({ y: g.y, kind: "grass", g });
+    for (const d of placedDecos) items.push({ y: d.y + 0.01, kind: "deco", d });
+    if (penInfo && penBackImg && penFrontImg) {
+      // Runde 12: Stallgehege – Rückwand hinter den Gehegetieren, Frontzaun mit Tor davor
+      items.push({ y: penInfo.backY, kind: "penBack" });
+      for (const a of animals) if (inPen(a.id) && penShown(a.id)) items.push({ y: a.y, kind: "animal", a });
+      items.push({ y: penInfo.baseY - 0.02, kind: "penFront" });
+    }
+    items.sort((u, v) => u.y - v.y);
+    for (const it of items) {
+      if (it.kind === "prop") {
+        drawProp(it.p);
+        continue;
+      }
+      if (it.kind === "hare") {
+        drawHare(it.h);
+        continue;
+      }
+      if (it.kind === "grass") {
+        drawGrassClump(it.g);
+        continue;
+      }
+      if (it.kind === "deco") {
+        drawDeco(it.d);
+        continue;
+      }
+      if (it.kind === "penBack" || it.kind === "penFront") {
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(it.kind === "penBack" ? penBackImg : penFrontImg, penInfo.x * SCALE, penInfo.y * SCALE, penInfo.w * SCALE, penInfo.h * SCALE);
+        continue;
+      }
+      const a = it.a;
+      drawShadow(ctx, a.x + 2, a.y, a.meta.shadowW, SCALE);
+      const frame = frameOf(a);
+      if (hoveredId === a.id && !modalOpen && !petOpen && !workOpen && !penOpen && !decoOpen) drawGlow(a, frame);
+      drawFrame(ctx, animalSheet(a.id), a.meta, frame, a.x, a.y, a.dir, SCALE);
+      const gl = equippedGear(a.id);
+      if (gl.length) drawGearAt(ctx, a.id, gl, a.x, a.y, a.dir, SCALE);
+    }
+    ctx.drawImage(front, 0, 0, CW, CH);
+    if (cityGateHovered) {
+      // warm glow on the left gate opening (way to Moosstadt)
+      ctx.save();
+      ctx.globalAlpha = 0.42 + 0.28 * Math.sin(elapsed * 6);
+      ctx.fillStyle = "#ffe9b0";
+      ctx.beginPath();
+      ctx.ellipse(34 * SCALE, 220 * SCALE, 16 * SCALE, 15 * SCALE, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    if (gateHovered) {
+      // soft pulse on the open gate when the pointer is near the entrance
+      ctx.save();
+      ctx.globalAlpha = 0.5 + 0.3 * Math.sin(elapsed * 6);
+      ctx.fillStyle = "#fff0c4";
+      ctx.beginPath();
+      ctx.ellipse(320 * SCALE, 343 * SCALE, 48 * SCALE, 10 * SCALE, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    if (penHovered && penInfo && !modalOpen && !petOpen && !workOpen && !penOpen && !decoOpen) {
+      // warm glow around the pen while the pointer is over it
+      ctx.save();
+      ctx.globalAlpha = 0.2 + 0.1 * Math.sin(elapsed * 6);
+      ctx.fillStyle = "#fff3d2";
+      ctx.beginPath();
+      ctx.ellipse((penInfo.x + penInfo.w / 2) * SCALE, (penInfo.y + penInfo.h * 0.55) * SCALE, (penInfo.w / 2 + 4) * SCALE, (penInfo.h / 2 + 3) * SCALE, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    drawSplashes();
+    drawCloudShadows();
+    drawLanternLights();
+    if (TENTATIVE.markers) {
+      const sorted = animals.filter((a) => !stationOfAnimal(a.id) && !inPen(a.id) && a.jobFlash > 0).sort((a, b) => a.y - b.y);
+      sorted.forEach((a, i) => drawMarker(a, i, Math.min(1, a.jobFlash / 0.45)));
+    }
+    for (const a of animals) {
+      if (a.mode !== "act" || stationOfAnimal(a.id)) continue;
+      if (a.act === "sleep") drawSleepZ(a);
+      else if (a.act === "special" && a.id === "sheep") drawBleat(a);
+    }
+    drawGemFlies();
+    drawHearts();
+    drawChips();
+    drawFloaters();
+    drawBuildingGhost();
+    drawLampGhost();
+    drawDragHint();
+    drawCrate();
+  }
+
+  function drawScene() {
+    ctx.imageSmoothingEnabled = false;
+    ctx.globalCompositeOperation = "source-over";
+    ctx.globalAlpha = 1;
+    ctx.clearRect(0, 0, CW, CH);
+    if (sceneMode === "outside" && outsideBgImg) drawOutside();
+    else if (sceneMode === "city" && cityBgImg) drawCity();
+    else if (sceneMode === "drive") drawTravel();
+    else if (bg) drawFarm();
+    drawBirds();
+    if (TENTATIVE.snow) drawSnow();
+  }
+
+  function drawCard(card) {
+    card.drawn = (card.drawn || 0) + 1;
+    const c = card.canvas.getContext("2d");
+    const { meta, img, clip } = card;
+    const fw = meta.frameW, fh = meta.frameH;
+    c.imageSmoothingEnabled = false;
+    c.clearRect(0, 0, card.canvas.width, card.canvas.height);
+    // shadow
+    const sw = Math.max(14, meta.shadowW);
+    const sh = Math.max(6, Math.round(sw * 0.3));
+    c.drawImage(shadowImg, Math.round((meta.axisX - sw / 2) * 2), Math.round((meta.footY - 1 - sh / 2) * 2), Math.round(sw * 2), Math.round(sh * 2));
+    const idx = Math.floor((elapsed * 1000) / clip.ms) % clip.count;
+    const frame = clip.start + idx;
+    c.drawImage(img, frame * fw, 0, fw, fh, 0, 0, fw * 2, fh * 2);
+    const gl = meta && meta.id ? equippedGear(meta.id) : null;
+    if (gl && gl.length) drawGearAt(c, meta.id, gl, meta.axisX, meta.footY, 1, 2);
+  }
+
+  /* ---------- Tier-Buch (Seiten, Umblättern, Suche) ---------- */
+  const el = (tag, cls, text) => {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  };
+  const pageCount = () => (manifest ? manifest.animals.length + 1 : 1);
+  const normText = (s) =>
+    String(s || "")
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/ß/g, "ss")
+      .trim();
+
+  function leafSvg() {
+    const span = el("span", "cover__leaf");
+    span.innerHTML =
+      '<svg viewBox="0 0 12 12" width="46" height="46" aria-hidden="true" shape-rendering="crispEdges">' +
+      '<path fill="#5f8a4c" d="M3 1h4v1h2v1h1v2h1v4h-1v1h-2v1H4v-1H3v-2H2V5h1V4h0V3h1V2h0z"/>' +
+      '<path fill="#8fbe6e" d="M4 2h3v1h1v1h1v2h-1v1H6v1H5V6H4V4h0V3h0z"/>' +
+      '<path fill="#3f6a32" d="M2 10h1v1h1v-1h1v-1h1V8h1v1H6v1H5v1H4v1H3v-1H2z"/>' +
+      "</svg>";
+    return span;
+  }
+
+  function buildCoverPage() {
+    bookCanvases = [];
+    bookLeft.textContent = "";
+    bookRight.textContent = "";
+    const cover = el("div", "cover");
+    cover.append(
+      el("p", "cover__kicker", "Mooswinkel"),
+      el("h3", "cover__title", "Tier-Buch"),
+      el("div", "cover__rule"),
+      leafSvg(),
+      el("p", "cover__sub", "Geschichten, Steckbriefe und Werte aller Tiere auf dem Hof"),
+      el("p", "cover__count", manifest.animals.length + " Tiere eingetragen")
+    );
+    bookLeft.append(cover, el("span", "page__num", "– " + (bookPage * 2 + 1) + " –"));
+
+    bookRight.append(
+      el("p", "page__kicker", "Ganz vorn"),
+      el("h3", "page__title", "Inhalt"),
+      el("p", "page__hint", "Klicke auf ein Tier oder blättere unten um.")
+    );
+    const toc = el("ol", "toc");
+    manifest.animals.forEach((m, i) => {
+      const li = document.createElement("li");
+      const b = el("button");
+      b.type = "button";
+      const own = petState.names[m.id] && petState.names[m.id].trim();
+      b.append(el("span", "toc__num", String(i + 1)), el("span", "toc__name", own ? own : m.name));
+      if (own) b.append(el("span", "toc__sub", m.name));
+      else b.append(el("span", "toc__sub", m.role));
+      b.append(el("span", "toc__page", "S. " + (2 * (i + 1) + 1)));
+      b.setAttribute("aria-label", (own ? own + " (" + m.name + ")" : m.name) + " – Seite " + (2 * (i + 1) + 1) + " öffnen");
+      b.addEventListener("click", () => goToBookPage(i + 1));
+      li.append(b);
+      toc.append(li);
+    });
+    bookRight.append(toc, el("span", "page__num", "– " + (bookPage * 2 + 2) + " –"));
+  }
+
+  function buildAnimalPage(id) {
+    const meta = metaOf(id);
+    const idx = manifest.animals.findIndex((m) => m.id === id);
+    const own = petState.names[id] && petState.names[id].trim();
+    const nm = nameOf(id);
+    const pageL = bookPage * 2 + 1;
+    const pageR = bookPage * 2 + 2;
+    bookCanvases = [];
+    bookLeft.textContent = "";
+    bookRight.textContent = "";
+
+    // linke Seite: Name, Bilder, kurzer Satz
+    const head = el("div", "book-animal__head");
+    const headText = el("div");
+    headText.append(el("h3", "page__title", nm), el("p", "page__species", own ? meta.name + " · eigener Name" : meta.role));
+    head.append(headText, el("span", "badge badge--" + meta.rarity, meta.rarityLabel));
+    bookLeft.append(el("p", "page__kicker", "Eintrag " + (idx + 1) + " von " + manifest.animals.length), head);
+
+    const art = el("div", "book-art");
+    const img = images[id];
+    for (const [clipName, label] of [["idle", "Idle"], ["walk", "Laufen"]]) {
+      const fig = el("figure", "mini");
+      const cv = document.createElement("canvas");
+      cv.width = meta.frameW * 2;
+      cv.height = meta.frameH * 2;
+      cv.style.width = Math.min(meta.frameW * 4, 200) + "px";
+      cv.style.height = "auto";
+      cv.setAttribute("role", "img");
+      cv.setAttribute("aria-label", nm + " – " + label);
+      fig.append(cv, el("figcaption", null, label));
+      art.append(fig);
+      bookCanvases.push({ canvas: cv, meta, img, clip: meta[clipName] });
+    }
+    bookLeft.append(art, el("p", "page__quote", "„" + meta.note + "“"), el("span", "page__num", "– " + pageL + " –"));
+
+    // rechte Seite: Steckbrief, Werte, Geschichte
+    bookRight.append(el("p", "page__kicker", "Steckbrief"), el("h3", "page__title", "Über " + nm));
+    const st = statsOf(id);
+    const frac = (def) => (st[def.key] - def.min) / (def.max - def.min);
+    let topDef = STAT_DEFS[0], lowDef = STAT_DEFS[0];
+    for (const def of STAT_DEFS) {
+      if (frac(def) > frac(topDef)) topDef = def;
+      if (frac(def) < frac(lowDef)) lowDef = def;
+    }
+    const facts = el("dl", "facts");
+    const addFact = (k, v) => {
+      const div = document.createElement("div");
+      div.append(el("dt", null, k), el("dd", null, v));
+      facts.append(div);
+    };
+    addFact("Rasse", meta.breed || "Unbekannt");
+    addFact("Herkunft", meta.origin || "Unbekannt");
+    addFact("Dabei seit", meta.since || "Unbekannt");
+    addFact("Geeignet für", meta.fit || meta.role);
+    addFact("Stärke", topDef.label + " (" + st[topDef.key] + ")");
+    addFact("Schwäche", lowDef.label + " (" + st[lowDef.key] + ")");
+    bookRight.append(facts);
+    bookRight.append(el("h4", "page__sub", "Werte"));
+    const ul = el("ul", "stats");
+    ul.setAttribute("aria-label", "Werte von " + nm);
+    fillStats(ul, id);
+    bookRight.append(ul);
+    bookRight.append(el("h4", "page__sub", "Was man über " + nm + " weiß"), el("p", "page__lore", meta.lore || meta.note));
+    bookRight.append(el("span", "page__num", "– " + pageR + " –"));
+  }
+
+  function renderBookPage() {
+    if (!manifest) return;
+    if (bookPage <= 0) buildCoverPage();
+    else buildAnimalPage(manifest.animals[bookPage - 1].id);
+    updateBookNav();
+    for (const c of bookCanvases) drawCard(c);
+  }
+
+  function updateBookNav(busy) {
+    const total = pageCount();
+    const bz = busy == null ? bookFlipBusy : busy;
+    bookInfo.textContent = "Seite " + (bookPage * 2 + 1) + "–" + (bookPage * 2 + 2) + " von " + total * 2;
+    bookPrev.disabled = bz || bookPage === 0;
+    bookNext.disabled = bz || bookPage === total - 1;
+  }
+
+  function goToBookPage(target, dirHint) {
+    const total = pageCount();
+    if (!modalOpen || bookFlipBusy) return;
+    if (target < 0 || target >= total || target === bookPage) return;
+    const dir = dirHint || (target > bookPage ? 1 : -1);
+    const reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduce || window.innerWidth <= 760) {
+      bookPage = target;
+      renderBookPage();
+      return;
+    }
+    const myFlip = ++bookFlipId;
+    bookFlipBusy = true;
+    updateBookNav(true);
+    bookLeaf.className = "book__leaf";
+    void bookLeaf.offsetWidth;
+    bookLeaf.style.display = "block";
+    bookLeaf.className = "book__leaf book__leaf--" + (dir > 0 ? "right" : "left");
+    let swapped = false;
+    const swap = () => {
+      if (swapped || myFlip !== bookFlipId) return;
+      swapped = true;
+      bookPage = target;
+      renderBookPage();
+    };
+    const swapTimer = window.setTimeout(swap, 200);
+    let finished = false;
+    const finish = () => {
+      if (finished || myFlip !== bookFlipId) return;
+      finished = true;
+      window.clearTimeout(doneTimer);
+      if (!swapped) {
+        window.clearTimeout(swapTimer);
+        swap();
+      }
+      bookFlipBusy = false;
+      bookLeaf.className = "book__leaf";
+      bookLeaf.style.display = "none";
+      updateBookNav();
+    };
+    const onEnd = () => {
+      bookLeaf.removeEventListener("animationend", onEnd);
+      finish();
+    };
+    bookLeaf.addEventListener("animationend", onEnd);
+    const doneTimer = window.setTimeout(finish, 620);
+  }
+
+  /* Suche im Buch */
+  function findBookMatches(query) {
+    const q = normText(query);
+    if (!q) return [];
+    const out = [];
+    manifest.animals.forEach((m, i) => {
+      const own = petState.names[m.id] ? petState.names[m.id].trim() : "";
+      const hay = [m.name, own, m.role, m.breed, m.rarityLabel].map(normText);
+      if (hay.some((h) => h && h.includes(q))) out.push({ meta: m, page: i + 1 });
+    });
+    return out;
+  }
+
+  function closeSuggest() {
+    if (!bookSuggest) return;
+    bookSuggest.hidden = true;
+    bookSuggest.textContent = "";
+    bookSearch.setAttribute("aria-expanded", "false");
+  }
+
+  function runBookSearch() {
+    const query = bookSearch.value;
+    if (!normText(query)) {
+      closeSuggest();
+      return;
+    }
+    const matches = findBookMatches(query);
+    bookSuggest.textContent = "";
+    if (!matches.length) {
+      const li = document.createElement("li");
+      li.className = "sugg__empty";
+      li.textContent = "Kein Tier gefunden.";
+      bookSuggest.append(li);
+    } else {
+      matches.forEach((mt) => {
+        const li = document.createElement("li");
+        const b = el("button");
+        b.type = "button";
+        b.setAttribute("role", "option");
+        const own = petState.names[mt.meta.id] && petState.names[mt.meta.id].trim();
+        const nm = own ? own + " (" + mt.meta.name + ")" : mt.meta.name;
+        b.append(el("span", "sugg__name", nm), el("span", "sugg__page", "S. " + (mt.page * 2 + 1)));
+        b.addEventListener("click", () => chooseSuggestion(mt));
+        li.append(b);
+        bookSuggest.append(li);
+      });
+    }
+    bookSuggest.hidden = false;
+    bookSearch.setAttribute("aria-expanded", "true");
+  }
+
+  function chooseSuggestion(mt) {
+    closeSuggest();
+    const own = petState.names[mt.meta.id] && petState.names[mt.meta.id].trim();
+    bookSearch.value = own || mt.meta.name;
+    goToBookPage(mt.page);
+  }
+
+  /* ---------- Tier-Fenster (provisorisch) ---------- */
+  function drawPetCanvas() {
+    if (!currentPetId) return;
+    const meta = metaOf(currentPetId);
+    const img = animalSheet(currentPetId);
+    const fw = meta.frameW, fh = meta.frameH, pad = 6, top = 4, S = 4;
+    const c = petCanvas.getContext("2d");
+    c.imageSmoothingEnabled = false;
+    c.clearRect(0, 0, petCanvas.width, petCanvas.height);
+    // Schatten leicht nach rechts, wie im Hof (Sonne aus Südwesten)
+    const sw = Math.max(14, meta.shadowW);
+    const sh = Math.max(6, Math.round(sw * 0.3));
+    c.drawImage(
+      shadowImg,
+      Math.round((pad + meta.axisX + 2 - sw / 2) * S),
+      Math.round((top + meta.footY - 1 - sh / 2) * S),
+      Math.round(sw * S),
+      Math.round(sh * S)
+    );
+    const idx = Math.floor((elapsed * 1000) / meta.idle.ms) % meta.idle.count;
+    c.drawImage(img, (meta.idle.start + idx) * fw, 0, fw, fh, pad * S, top * S, fw * S, fh * S);
+    const gl = equippedGear(currentPetId);
+    if (gl.length) drawGearAt(c, currentPetId, gl, pad + meta.axisX, top + meta.footY, 1, S);
+  }
+
+  function fillStats(el, id) {
+    const st = statsOf(id);
+    el.textContent = "";
+    for (const def of STAT_DEFS) {
+      const val = st[def.key];
+      const li = document.createElement("li");
+      const nm = document.createElement("span");
+      nm.className = "stat-name";
+      nm.textContent = def.label;
+      const bar = document.createElement("span");
+      bar.className = "stat-bar";
+      bar.setAttribute("role", "img");
+      bar.setAttribute("aria-label", def.label + " " + val + " von " + def.max);
+      const fill = document.createElement("span");
+      fill.className = "stat-fill stat-fill--" + def.key;
+      fill.style.width = Math.max(2, Math.round((val / def.max) * 100)) + "%";
+      bar.append(fill);
+      const num = document.createElement("span");
+      num.className = "stat-val";
+      num.textContent = val + " / " + def.max;
+      li.append(nm, bar, num);
+      el.append(li);
+    }
+  }
+
+  function renderStats() {
+    if (!currentPetId) return;
+    fillStats(petStatsEl, currentPetId);
+    const n = petCount(currentPetId);
+    petPets.textContent = n === 0 ? "Noch nicht gestreichelt." : n === 1 ? "1× gestreichelt." : n + "× gestreichelt.";
+  }
+
+  function renderPet() {
+    if (!currentPetId) return;
+    const meta = metaOf(currentPetId);
+    const nm = nameOf(currentPetId);
+    petTitle.textContent = nm;
+    petBadge.textContent = meta.rarityLabel;
+    petBadge.className = "badge badge--" + meta.rarity;
+    petRole.textContent = meta.role;
+    petNote.textContent = meta.note;
+    petName.value = petState.names[currentPetId] || "";
+    petName.placeholder = meta.name;
+    const S = 4, pad = 6, top = 4;
+    petCanvas.width = (meta.frameW + pad * 2) * S;
+    petCanvas.height = (meta.frameH + top * 2) * S;
+    petCanvas.style.width = (meta.frameW + pad * 2) * S + "px";
+    petCanvas.setAttribute("aria-label", nm + " – Idle-Animation");
+    renderStats();
+    const cur = jobOf(currentPetId);
+    petJobsEl.textContent = "";
+    for (const job of JOBS) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "job-btn" + (job.id === cur ? " job-btn--active" : "");
+      b.dataset.job = job.id;
+      b.setAttribute("role", "radio");
+      b.setAttribute("aria-checked", job.id === cur ? "true" : "false");
+      const strong = document.createElement("strong");
+      strong.textContent = job.label;
+      const span = document.createElement("span");
+      span.textContent = job.desc;
+      b.append(strong, span);
+      b.addEventListener("click", () => {
+        petState.jobs[currentPetId] = job.id;
+        renderPet();
+        const again = petJobsEl.querySelector('[data-job="' + job.id + '"]');
+        if (again) again.focus({ preventScroll: true });
+      });
+      petJobsEl.append(b);
+    }
+    const jd = JOBS.find((j) => j.id === cur);
+    petJobHint.textContent = "Aktuell: " + jd.label + " – " + jd.hint;
+  }
+
+  function petAnimal() {
+    if (!currentPetId) return;
+    const a = animals.find((x) => x.id === currentPetId);
+    if (!a) return;
+    petState.pets[a.id] = (petState.pets[a.id] || 0) + 1;
+    for (let i = 0; i < 4; i++) {
+      hearts.push({
+        x: a.x + (Math.random() - 0.5) * 18,
+        y: a.y - a.meta.footY - 4 + (Math.random() - 0.5) * 8,
+        vx: (Math.random() - 0.5) * 6,
+        vy: 13 + Math.random() * 8,
+        t: -i * 0.14,
+        seed: Math.random() * 6,
+        big: i === 0,
+      });
+    }
+    renderStats();
+  }
+
+  function syncBodyLock() {
+    document.body.classList.toggle("modal-open", modalOpen || petOpen || debugOpen || workOpen || cityOpen || penOpen || decoOpen);
+  }
+
+  /* ============================================================
+     Runde 12: Stallgehege, Roster (max. 10 Tiere auf dem Hof) & Wanted-Poster
+     ============================================================ */
+
+  function inPen(id) {
+    return penIds.indexOf(id) >= 0;
+  }
+
+  // Runde 16: im Gehege laufen höchstens 2 Tiere – automatisch die mit dem höchsten Level
+  function penShowLimit() {
+    return (manifest && manifest.scene && manifest.scene.roster && manifest.scene.roster.penShow) || 2;
+  }
+  function penLevel(id) {
+    return levelOf(id);
+  }
+  function penAutoIds() {
+    return penIds.slice().sort((a, b) => penLevel(b) - penLevel(a) || a.localeCompare(b)).slice(0, penShowLimit());
+  }
+  function penShowSet() {
+    return penShowIds.filter((x) => inPen(x)).slice(0, penShowLimit());
+  }
+  function penShown(id) {
+    if (!inPen(id)) return false;
+    if (penIds.length <= penShowLimit()) return true;
+    const sel = penShowSet();
+    if (sel.length) return sel.indexOf(id) >= 0;
+    return penAutoIds().indexOf(id) >= 0;
+  }
+  function togglePenShow(id) {
+    if (!inPen(id) || penIds.length <= penShowLimit()) return false;
+    let sel = penShowSet();
+    if (sel.indexOf(id) >= 0) sel = sel.filter((x) => x !== id);
+    else {
+      if (sel.length >= penShowLimit()) sel.shift();
+      sel.push(id);
+    }
+    penShowIds = sel;
+    if (penOpen) renderPenModal();
+    redrawNow();
+    return true;
+  }
+  function resetPenShow() {
+    penShowIds = [];
+    if (penOpen) renderPenModal();
+    redrawNow();
+  }
+
+  function rosterCount() {
+    return animals.length - penIds.length;
+  }
+
+  function penInner() {
+    return (penInfo && penInfo.inner) || { x0: 505, x1: 593, y0: 150, y1: 166 };
+  }
+
+  // how far a pen animal may walk left and right inside the fence
+  function penSpot(a) {
+    const inn = penInner();
+    const e = (a.meta && a.meta.ext) || { left: 14, right: 14 };
+    const mid = (inn.x0 + inn.x1) / 2;
+    const lo = Math.min(inn.x0 + e.left * 0.6, mid);
+    const hi = Math.max(inn.x1 - e.right * 0.6, mid);
+    return { lo, hi, y0: inn.y0 + 2, y1: inn.y1 };
+  }
+
+  function placeInPen(a, random) {
+    const s = penSpot(a);
+    const mid = (s.lo + s.hi) / 2;
+    a.x = random ? s.lo + Math.random() * (s.hi - s.lo) : mid;
+    a.y = random ? s.y0 + Math.random() * (s.y1 - s.y0) : (s.y0 + s.y1) / 2;
+    a.penTX = a.x;
+    a.penTY = a.y;
+    a.penMoving = false;
+    a.penWait = 1.5 + Math.random() * 4;
+    a.dir = Math.random() < 0.5 ? -1 : 1;
+    a.mode = "idle";
+    a.act = null;
+    a.goal = null;
+    a.puddle = -1;
+    a.t = 0;
+    a.splashT = 0;
+  }
+
+  // pen animals stay inside the closed fence: short strolls, then a rest
+  function updatePenAnimals(dt) {
+    if (!penIds.length) return;
+    for (const a of animals) {
+      if (!inPen(a.id)) continue;
+      if (!penShown(a.id)) {
+        // verdeckt im Stall: nur parken, nicht bewegen und nicht zeichnen
+        if (a.mode !== "idle" || a.act) { a.mode = "idle"; a.act = null; a.penMoving = false; a.goal = null; a.t = 0; }
+        continue;
+      }
+      a.t += dt;
+      if (a.penWait == null) a.penWait = 1 + Math.random() * 3;
+      if (a.penMoving) {
+        const dx = a.penTX - a.x;
+        const dy = a.penTY - a.y;
+        const dist = Math.hypot(dx, dy);
+        const step = a.speed * 0.5 * dt;
+        if (dist <= step || dist < 0.6) {
+          a.x = a.penTX;
+          a.y = a.penTY;
+          a.penMoving = false;
+          a.mode = "idle";
+          a.act = null;
+          a.t = 0;
+          a.penWait = 2 + Math.random() * 4.5;
+        } else {
+          a.x += (dx / dist) * step;
+          a.y += (dy / dist) * step;
+          a.mode = "walk";
+          if (Math.abs(dx) > 0.4) a.dir = dx > 0 ? 1 : -1;
+        }
+      } else {
+        a.mode = "idle";
+        a.act = null;
+        a.penWait -= dt;
+        if (a.penWait <= 0) {
+          const s = penSpot(a);
+          a.penTX = s.lo + Math.random() * Math.max(1, s.hi - s.lo);
+          a.penTY = s.y0 + Math.random() * (s.y1 - s.y0);
+          a.penMoving = true;
+          a.dir = a.penTX >= a.x ? 1 : -1;
+          a.t = 0;
+        }
+      }
+    }
+  }
+
+  function penHitTest(pt) {
+    if (sceneMode !== "farm" || !penInfo) return false;
+    return pt.x >= penInfo.x - 2 && pt.x <= penInfo.x + penInfo.w + 2 && pt.y >= penInfo.y + 2 && pt.y <= penInfo.baseY + 2;
+  }
+
+  function closePenSilent() {
+    if (!penOpen) return;
+    penOpen = false;
+    penCards = [];
+    if (penModal) penModal.hidden = true;
+  }
+
+  function penWhereText(id) {
+    if (inPen(id)) return "Im Gehege";
+    const other = stationOfAnimal(id);
+    if (other) return "Bei der Arbeit: " + other.station.name;
+    return "Auf dem Hof";
+  }
+
+  function renderPenModal() {
+    if (!penInfo && manifest && manifest.scene) penInfo = manifest.scene.pen || null;
+    penCards = [];
+    const max = rosterMax;
+    const onFarm = rosterCount();
+    const full = onFarm >= max;
+    if (penHint) {
+      penHint.textContent = "Auf dem Hof leben höchstens " + max + " Tiere – auch die, die draußen arbeiten. Der Rest wohnt hier im geschlossenen Gehege. Im Gehege laufen höchstens " + penShowLimit() + " Tiere herum: automatisch die mit dem höchsten Level. Mit „Anzeigen“ wählst du selbst aus, wen du siehst.";
+    }
+    if (penCount) penCount.textContent = onFarm + " von " + max + " auf dem Hof · " + penIds.length + " im Gehege";
+    if (!penList) return;
+    penList.textContent = "";
+    const shortStat = { attack: "Angriff", defense: "Verteid.", health: "Leben", speed: "Geschw.", stamina: "Ausdauer" };
+    // Runde 16: Steuerzeile für die sichtbaren Gehegetiere
+    if (penIds.length > 0) {
+      const ctrl = el("div", "pen-show");
+      const shownIds = penIds.filter((id) => penShown(id));
+      const shownNames = shownIds.map((id) => nameOf(id) + " (Lv " + penLevel(id) + ")").join(", ");
+      ctrl.append(el("span", "pen-show__label", "Im Gehege sichtbar: " + (shownNames || "–") + " · höchstens " + penShowLimit()));
+      if (penIds.length > penShowLimit()) {
+        const autoBtn = el("button", "pen-show__auto", penShowIds.length ? "Automatisch (Top " + penShowLimit() + ")" : "Automatisch aktiv");
+        autoBtn.type = "button";
+        autoBtn.dataset.penAuto = "1";
+        if (!penShowIds.length) autoBtn.disabled = true;
+        autoBtn.addEventListener("click", () => resetPenShow());
+        ctrl.append(autoBtn);
+      }
+      penList.append(ctrl);
+    }
+    const sorted = manifest.animals.slice().sort((a, b) => (inPen(a.id) ? 1 : 0) - (inPen(b.id) ? 1 : 0));
+    for (const meta of sorted) {
+      const id = meta.id;
+      const a = animalById(id);
+      if (!a) continue;
+      const inP = inPen(id);
+      const row = el("div", "work-row pen-row" + (inP ? " pen-row--pen" : ""));
+      row.dataset.animal = id;
+      const thumb = el("div", "work-row__thumb");
+      const cv = document.createElement("canvas");
+      cv.width = meta.frameW * 2;
+      cv.height = meta.frameH * 2;
+      thumb.append(cv);
+      penCards.push(makeWorkCard(cv, meta, images[id], meta.idle));
+      const who = el("div", "work-row__who");
+      const nameEl = el("span", "work-row__name", nameOf(id));
+      if (meta.rarity === "legendary") nameEl.append(" ", el("span", "badge badge--legendary badge--mini", meta.rarityLabel || "Legendär"));
+      who.append(nameEl, el("span", "work-row__meta", penWhereText(id) + " · " + (meta.breed || meta.role)));
+      if (inP && penIds.length > penShowLimit()) {
+        const showBtn = el("button", "pen-show__btn", penShown(id) ? "Wird angezeigt" : "Anzeigen");
+        showBtn.type = "button";
+        showBtn.dataset.show = id;
+        showBtn.classList.toggle("is-on", penShown(id));
+        showBtn.title = "Dieses Tier im Gehege zeigen oder ausblenden";
+        showBtn.addEventListener("click", () => togglePenShow(id));
+        who.append(showBtn);
+      }
+      const ul = el("ul", "work-stats");
+      ul.setAttribute("aria-label", "Werte von " + nameOf(id));
+      const stt = statsOf(id);
+      for (const def of STAT_DEFS) {
+        const li = document.createElement("li");
+        li.title = def.label + ": " + stt[def.key] + " von " + def.max;
+        li.append(el("span", null, shortStat[def.key] || def.label), el("b", null, String(stt[def.key])));
+        ul.append(li);
+      }
+      const btn = el("button", "work-row__btn pen-row__btn");
+      btn.type = "button";
+      btn.dataset.animal = id;
+      if (inP) {
+        if (full) {
+          btn.textContent = "Hof ist voll (" + max + "/" + max + ")";
+          btn.disabled = true;
+          btn.title = "Erst ein Tier ins Gehege schicken, dann ist wieder Platz.";
+        } else {
+          btn.textContent = "Auf den Hof holen";
+          btn.addEventListener("click", () => toFarm(id));
+        }
+      } else {
+        btn.textContent = "Ins Gehege";
+        btn.addEventListener("click", () => toPen(id));
+      }
+      row.append(thumb, who, ul, btn);
+      penList.append(row);
+    }
+  }
+
+  function openPen() {
+    if (!ready || !penModal) return false;
+    if (modalOpen) closeBookSilent();
+    if (petOpen) {
+      petOpen = false;
+      petModal.hidden = true;
+      currentPetId = null;
+    }
+    if (debugOpen) {
+      debugOpen = false;
+      debugModal.hidden = true;
+    }
+    if (workOpen) closeWorkSilent();
+    if (cityOpen) closeCityPlace(true);
+    hoveredId = null;
+    hoveredHare = null;
+    shedHovered = false;
+    gateHovered = false;
+    cityGateHovered = false;
+    penHovered = false;
+    canvas.style.cursor = "default";
+    penOpen = true;
+    penModal.hidden = false;
+    syncBodyLock();
+    renderPenModal();
+    if (penCloseBtn) penCloseBtn.focus({ preventScroll: true });
+    return true;
+  }
+
+  function closePen() {
+    if (!penOpen) return;
+    closePenSilent();
+    syncBodyLock();
+    redrawNow();
+  }
+
+  // move one animal from the farm into the pen (ends its work at an outside station)
+  function toPen(id) {
+    const a = animalById(id);
+    if (!a || !ready || inPen(id)) return false;
+    const st = stationOfAnimal(id);
+    if (st) {
+      const list = assignments[st.station.id];
+      const i = list ? list.indexOf(id) : -1;
+      if (i >= 0) list.splice(i, 1);
+      resetStationTimers(st.station.id);
+      updateSiteTags();
+    }
+    dragGesture = null;
+    hoveredId = null;
+    hoveredHare = null;
+    shedHovered = false;
+    gateHovered = false;
+    cityGateHovered = false;
+    penHovered = false;
+    canvas.style.cursor = "default";
+    releaseGrass(a);
+    penIds.push(id);
+    placeInPen(a, true);
+    if (penOpen) renderPenModal();
+    if (workOpen) renderWorkModal();
+    redrawNow();
+    return true;
+  }
+
+  // bring one animal back to the farm roster – only while fewer than 10 live there
+  function toFarm(id) {
+    const a = animalById(id);
+    if (!a || !ready || !inPen(id)) return false;
+    if (rosterCount() >= rosterMax) return false;
+    penIds = penIds.filter((x) => x !== id);
+    penShowIds = penShowIds.filter((x) => x !== id);
+    const inn = penInner();
+    const cx = Math.round((inn.x0 + inn.x1) / 2);
+    const spots = [[cx, 204], [cx - 34, 208], [cx + 28, 206], [cx - 60, 214], [cx + 26, 222], [cx - 18, 226]];
+    let put = null;
+    for (const [x, y] of spots) {
+      if (isBlocked(x, y, 12)) continue;
+      if (animals.some((o) => o !== a && !inPen(o.id) && Math.hypot(o.x - x, o.y - y) < a.r + o.r + 10)) continue;
+      put = { x, y };
+      break;
+    }
+    if (!put) put = { x: cx, y: 208 };
+    a.x = put.x;
+    a.y = put.y;
+    a.penMoving = false;
+    a.penWait = 0;
+    a.dir = Math.random() < 0.5 ? 1 : -1;
+    startIdle(a, true);
+    clampRoam(a);
+    a.jobFlash = 1.6;
+    if (penOpen) renderPenModal();
+    if (workOpen) renderWorkModal();
+    redrawNow();
+    return true;
+  }
+
+  /* ---------- Außenstelle: Tiere zuweisen (provisorisch) ---------- */
+  function roleLabel(st, slot) {
+    if (st.kind === "wood") {
+      const two = (assignments.wood || []).length > 1;
+      if (slot === 0) return two ? "Legt das Holz auf" : "Legt auf & spaltet";
+      return "Spaltet das Holz";
+    }
+    return "Spitzhacke";
+  }
+
+  function makeWorkCard(canvas, meta, img, clip) {
+    canvas.width = meta.frameW * 2;
+    canvas.height = meta.frameH * 2;
+    const card = { canvas, meta, img, clip };
+    drawCard(card);
+    return card;
+  }
+
+  function renderWorkModal() {
+    const st = stationById(workStationId);
+    if (!st) return;
+    if (workTitle) workTitle.textContent = st.name;
+    if (workHint) {
+      workHint.textContent = st.kind === "wood"
+        ? "Mit der Axt wird auf dem Hackklotz Holz gespalten. Sind zwei Tiere hier, legt das linke Tier den Stamm auf und das rechte Tier spaltet ihn. Ein einzelnes Tier macht beides nacheinander. Bei jedem Hieb gibt es +1 Holz. Maximal 2 Tiere pro Station."
+        : "Die Tiere schlagen mit einer Spitzhacke " + (st.id === "ore" ? "Erz" : "Steine") + " aus dem Fels. Bei jedem Treffer gibt es +1 " + st.resName + ", Brocken fliegen und eine Zahl steigt auf. Maximal 2 Tiere pro Station.";
+    }
+    workCards = [];
+    const list = assignments[st.id] || [];
+    workSlots.textContent = "";
+    for (let i = 0; i < 2; i++) {
+      const slotEl = el("div", "work-slot " + (list[i] ? "work-slot--filled" : "work-slot--empty"));
+      const art = el("div", "work-slot__canvas");
+      const info = el("div", "work-slot__info");
+      if (list[i]) {
+        const a = animalById(list[i]);
+        const meta = metaOf(list[i]);
+        if (a && meta) {
+          const cv = document.createElement("canvas");
+          art.append(cv);
+          const two = list.length > 1;
+          let clip = meta.mine || meta.idle;
+          if (st.kind === "wood") {
+            if (i === 0) clip = two ? meta.place || meta.idle : meta.chop || meta.place || meta.idle;
+            else clip = meta.chop || meta.idle;
+          }
+          workCards.push(makeWorkCard(cv, meta, images[a.id], clip));
+        }
+        info.append(
+          el("span", "work-slot__role", "Platz " + (i + 1) + " · " + roleLabel(st, i)),
+          el("span", "work-slot__name", nameOf(list[i])),
+          el("span", "work-slot__sub", meta.breed || meta.role)
+        );
+        const btn = el("button", "work-slot__btn", "Entfernen");
+        btn.type = "button";
+        btn.addEventListener("click", () => unassignAnimal(st.id, list[i]));
+        slotEl.append(art, info, btn);
+      } else {
+        art.textContent = "+";
+        info.append(
+          el("span", "work-slot__role", "Platz " + (i + 1) + " · " + roleLabel(st, i)),
+          el("span", "work-slot__hint", "Frei – unten ein Tier auswählen.")
+        );
+        slotEl.append(art, info);
+      }
+      workSlots.append(slotEl);
+    }
+    workList.textContent = "";
+    const max = (manifest.work && manifest.work.maxPerStation) || 2;
+    if (workCount) workCount.textContent = list.length + " von " + max + " Tieren zugewiesen";
+    const full = list.length >= max;
+    for (const meta of manifest.animals) {
+      const id = meta.id;
+      const a = animalById(id);
+      if (!a) continue;
+      const here = list.includes(id);
+      const other = stationOfAnimal(id);
+      const inP = inPen(id);
+      const row = el("div", "work-row" + (here ? " work-row--here" : ""));
+      const thumb = el("div", "work-row__thumb");
+      const cv = document.createElement("canvas");
+      thumb.append(cv);
+      const workClip = here ? (st.kind === "wood" ? meta.chop || meta.place || meta.idle : meta.mine || meta.idle) : meta.idle;
+      workCards.push(makeWorkCard(cv, meta, images[id], workClip));
+      const who = el("div", "work-row__who");
+      who.append(el("span", "work-row__name", nameOf(id)), el("span", "work-row__meta", meta.breed || meta.role));
+      const ul = el("ul", "work-stats");
+      ul.setAttribute("aria-label", "Werte von " + nameOf(id));
+      const stt = statsOf(id);
+      const shortStat = { attack: "Angriff", defense: "Verteid.", health: "Leben", speed: "Geschw.", stamina: "Ausdauer" };
+      for (const def of STAT_DEFS) {
+        const li = document.createElement("li");
+        li.title = def.label + ": " + stt[def.key] + " von " + def.max;
+        li.append(el("span", null, shortStat[def.key] || def.label), el("b", null, String(stt[def.key])));
+        ul.append(li);
+      }
+      const btn = el("button", "work-row__btn");
+      btn.type = "button";
+      if (here) {
+        btn.textContent = "Arbeitet hier";
+        btn.disabled = true;
+      } else if (other) {
+        btn.textContent = "Im " + other.station.name;
+        btn.disabled = true;
+      } else if (inP) {
+        // Runde 12: Gehegetiere arbeiten nicht draußen – erst auf den Hof holen
+        btn.textContent = "Im Gehege";
+        btn.disabled = true;
+      } else if (full) {
+        btn.textContent = "Station voll";
+        btn.disabled = true;
+      } else {
+        btn.textContent = "Zuweisen";
+        btn.addEventListener("click", () => assignAnimal(st.id, id));
+      }
+      row.append(thumb, who, ul, btn);
+      workList.append(row);
+    }
+  }
+
+  function closeWorkSilent() {
+    if (!workOpen) return;
+    workOpen = false;
+    workStationId = null;
+    workCards = [];
+    if (workModal) workModal.hidden = true;
+  }
+
+  function openWork(stId) {
+    if (!ready || !stationById(stId) || !workModal) return;
+    if (modalOpen) closeBookSilent();
+    if (petOpen) {
+      petOpen = false;
+      petModal.hidden = true;
+      currentPetId = null;
+    }
+    if (debugOpen) {
+      debugOpen = false;
+      debugModal.hidden = true;
+    }
+    if (penOpen) closePenSilent();
+    hoveredId = null;
+    hoveredHare = null;
+    shedHovered = false;
+    gateHovered = false;
+    penHovered = false;
+    canvas.style.cursor = "default";
+    workStationId = stId;
+    workOpen = true;
+    workModal.hidden = false;
+    syncBodyLock();
+    renderWorkModal();
+    if (workCloseBtn) workCloseBtn.focus({ preventScroll: true });
+  }
+
+  function closeWork() {
+    if (!workOpen) return;
+    const stId = workStationId;
+    closeWorkSilent();
+    syncBodyLock();
+    const btn = stId ? document.getElementById("site-" + stId) : null;
+    if (btn && sceneMode === "outside") btn.focus({ preventScroll: true });
+  }
+
+  /* ---------- Debug-Menü (provisorisch) ---------- */
+  function loadStatOverrides() {
+    try {
+      const raw = localStorage.getItem(STAT_STORE_KEY);
+      if (!raw) return;
+      const data = JSON.parse(raw);
+      if (!data || typeof data !== "object") return;
+      for (const [id, vals] of Object.entries(data)) {
+        if (!vals || typeof vals !== "object" || !metaOf(id)) continue;
+        for (const def of STAT_DEFS) {
+          const v = Number(vals[def.key]);
+          if (Number.isFinite(v)) {
+            (statOverrides[id] || (statOverrides[id] = {}))[def.key] = Math.max(def.min, Math.min(def.max, Math.round(v)));
+          }
+        }
+      }
+    } catch (err) {
+      /* localStorage nicht verfügbar – dann gelten nur die Startwerte */
+    }
+  }
+
+  function saveStatOverrides() {
+    try {
+      if (Object.keys(statOverrides).length === 0) localStorage.removeItem(STAT_STORE_KEY);
+      else localStorage.setItem(STAT_STORE_KEY, JSON.stringify(statOverrides));
+    } catch (err) {
+      /* egal */
+    }
+  }
+
+  function setStat(id, key, value, opts) {
+    const def = STAT_BY_KEY[key];
+    if (!def || !metaOf(id)) return null;
+    const base = metaOf(id).stats || {};
+    const raw = Number(value);
+    if (!Number.isFinite(raw)) return null;
+    const v = Math.max(def.min, Math.min(def.max, Math.round(raw)));
+    if (v === base[key]) {
+      if (statOverrides[id]) {
+        delete statOverrides[id][key];
+        if (Object.keys(statOverrides[id]).length === 0) delete statOverrides[id];
+      }
+    } else {
+      (statOverrides[id] || (statOverrides[id] = {}))[key] = v;
+    }
+    if (!opts || !opts.silent) {
+      saveStatOverrides();
+      if (petOpen && currentPetId === id) renderStats();
+      refreshDebugTable();
+    }
+    return v;
+  }
+
+  function resetStats() {
+    for (const k of Object.keys(statOverrides)) delete statOverrides[k];
+    saveStatOverrides();
+    refreshDebugTable();
+    if (petOpen) renderStats();
+    if (debugStatus) debugStatus.textContent = "Startwerte wiederhergestellt.";
+  }
+
+  function statsJson() {
+    const out = {};
+    for (const m of manifest.animals) out[m.id] = statsOf(m.id);
+    return JSON.stringify(out, null, 2);
+  }
+
+  function refreshDebugTable() {
+    if (!debugCells.length) return;
+    for (const cell of debugCells) {
+      const val = statsOf(cell.id)[cell.key];
+      if (document.activeElement !== cell.input) cell.input.value = String(val);
+      const base = (metaOf(cell.id).stats || {})[cell.key];
+      cell.input.classList.toggle("debug-input--changed", val !== base);
+    }
+    if (debugJson) debugJson.value = statsJson();
+  }
+
+  function buildDebugTable() {
+    if (!debugTable || debugCells.length) return;
+    const head = document.createElement("div");
+    head.className = "debug-cell debug-head";
+    head.textContent = "Tier";
+    debugTable.append(head);
+    for (const def of STAT_DEFS) {
+      const h = document.createElement("div");
+      h.className = "debug-cell debug-head";
+      h.textContent = def.label + " (" + def.min + "–" + def.max + ")";
+      debugTable.append(h);
+    }
+    for (const meta of manifest.animals) {
+      const name = document.createElement("div");
+      name.className = "debug-cell debug-name";
+      name.textContent = meta.name;
+      debugTable.append(name);
+      for (const def of STAT_DEFS) {
+        const wrap = document.createElement("div");
+        wrap.className = "debug-cell";
+        const input = document.createElement("input");
+        input.className = "debug-input";
+        input.type = "number";
+        input.min = String(def.min);
+        input.max = String(def.max);
+        input.step = "1";
+        input.inputMode = "numeric";
+        input.value = String(statsOf(meta.id)[def.key]);
+        input.setAttribute("aria-label", meta.name + " " + def.label);
+        input.addEventListener("input", () => {
+          const raw = input.value.trim();
+          if (!/^\d+$/.test(raw)) return;
+          const v = Number(raw);
+          if (v < def.min || v > def.max) return;
+          setStat(meta.id, def.key, v);
+          debugStatus.textContent = "";
+        });
+        input.addEventListener("change", () => {
+          const v = setStat(meta.id, def.key, input.value);
+          input.value = String(v == null ? statsOf(meta.id)[def.key] : v);
+          refreshDebugTable();
+          debugStatus.textContent = "Gespeichert (nur in diesem Browser).";
+        });
+        wrap.append(input);
+        debugTable.append(wrap);
+        debugCells.push({ id: meta.id, key: def.key, input });
+      }
+    }
+    refreshDebugTable();
+  }
+
+  function openDebug() {
+    if (!ready || !TENTATIVE.debug) return;
+    if (workOpen) closeWorkSilent();
+    if (cityOpen) closeCityPlace(true);
+    if (penOpen) closePenSilent();
+    if (modalOpen) {
+      closeBookSilent();
+    }
+    if (petOpen) {
+      petOpen = false;
+      petModal.hidden = true;
+      currentPetId = null;
+    }
+    hoveredId = null;
+    hoveredHare = null;
+    shedHovered = false;
+    canvas.style.cursor = "default";
+    buildDebugTable();
+    refreshDebugTable();
+    debugOpen = true;
+    debugModal.hidden = false;
+    debugStatus.textContent = "";
+    debugJson.hidden = true;
+    syncBodyLock();
+    debugCloseBtn.focus({ preventScroll: true });
+  }
+
+  function closeDebug() {
+    if (!debugOpen) return;
+    debugOpen = false;
+    debugModal.hidden = true;
+    syncBodyLock();
+    if (debugOpenBtn) debugOpenBtn.focus({ preventScroll: true });
+  }
+
+  function closeBookSilent() {
+    bookFlipId++;
+    bookFlipBusy = false;
+    bookLeaf.className = "book__leaf";
+    bookLeaf.style.display = "none";
+    modal.hidden = true;
+    modalOpen = false;
+    closeSuggest();
+    bookCanvases = [];
+  }
+
+  function openPet(id) {
+    if (!ready || !TENTATIVE.pet || !metaOf(id)) return;
+    if (workOpen) closeWorkSilent();
+    if (penOpen) closePenSilent();
+    if (modalOpen) closeBookSilent();
+    if (debugOpen) {
+      debugOpen = false;
+      debugModal.hidden = true;
+    }
+    hoveredId = null;
+    hoveredHare = null;
+    shedHovered = false;
+    penHovered = false;
+    canvas.style.cursor = "default";
+    currentPetId = id;
+    petOpen = true;
+    petModal.hidden = false;
+    syncBodyLock();
+    renderPet();
+    drawPetCanvas();
+    petCloseBtn.focus({ preventScroll: true });
+  }
+
+  function closePet() {
+    if (!petOpen) return;
+    petOpen = false;
+    petModal.hidden = true;
+    // show the job symbol once for a moment so the player sees what the job means
+    const a = animalById(currentPetId);
+    if (a) a.jobFlash = 2.6;
+    currentPetId = null;
+    syncBodyLock();
+    if (bookLink) bookLink.focus({ preventScroll: true });
+  }
+
+  // startPage: 0 = Einband mit Inhalt, 1..11 = Tier-Seite
+  function openModal(startPage) {
+    if (!ready) return;
+    if (workOpen) closeWorkSilent();
+    if (penOpen) closePenSilent();
+    if (petOpen) {
+      petOpen = false;
+      petModal.hidden = true;
+      currentPetId = null;
+    }
+    if (debugOpen) {
+      debugOpen = false;
+      debugModal.hidden = true;
+    }
+    hoveredId = null;
+    hoveredHare = null;
+    shedHovered = false;
+    penHovered = false;
+    canvas.style.cursor = "default";
+    bookFlipId++;
+    bookFlipBusy = false;
+    bookLeaf.className = "book__leaf";
+    bookLeaf.style.display = "none";
+    modal.hidden = false;
+    modalOpen = true;
+    bookPage = Math.max(0, Math.min(pageCount() - 1, Number(startPage) || 0));
+    bookSearch.value = "";
+    closeSuggest();
+    renderBookPage();
+    syncBodyLock();
+    const scroller = modal.querySelector(".modal__dialog");
+    if (scroller) scroller.scrollTop = 0;
+    closeBtn.focus({ preventScroll: true });
+  }
+
+  function closeModal() {
+    if (!modalOpen) return;
+    closeBookSilent();
+    syncBodyLock();
+    if (bookLink) bookLink.focus({ preventScroll: true });
+  }
+
+  function scenePoint(ev) {
+    const rect = canvas.getBoundingClientRect();
+    return {
+      x: ((ev.clientX - rect.left) / rect.width) * SW,
+      y: ((ev.clientY - rect.top) / rect.height) * SH,
+    };
+  }
+
+  // pixel-accurate hit test against the currently shown frame,
+  // so a transparent corner or a neighbour in front never steals a click
+  function hitTest(pt) {
+    const sorted = animals.filter((a) => !stationOfAnimal(a.id) && !inPen(a.id)).sort((a, b) => b.y - a.y);
+    for (const a of sorted) {
+      const m = a.meta;
+      const sx = a.dir < 0 ? m.axisX - (pt.x - a.x) : pt.x - (a.x - m.axisX);
+      const sy = pt.y - (a.y - m.footY);
+      if (sx < 0 || sy < 0 || sx >= m.frameW || sy >= m.frameH) continue;
+      const frame = frameOf(a);
+      const al = alphas[a.id];
+      if (!al) continue;
+      let hit = false;
+      for (let dy = -2; dy <= 2 && !hit; dy++) {
+        const py = Math.round(sy) + dy;
+        if (py < 0 || py >= m.frameH) continue;
+        for (let dx = -2; dx <= 2; dx++) {
+          const px = Math.round(sx) + dx;
+          if (px < 0 || px >= m.frameW) continue;
+          if (al.a[py * al.w + frame * m.frameW + px] > 40) {
+            hit = true;
+            break;
+          }
+        }
+      }
+      if (hit) return a;
+    }
+    return null;
+  }
+
+  /* ---------- Tiere ziehen & ablegen ---------- */
+  function redrawNow() {
+    if (ready && !failed) drawScene();
+  }
+
+  function dragAnimalTo(pt) {
+    const g = dragGesture;
+    if (!g || g.kind !== "animal" || !g.moved) return;
+    g.a.x = pt.x + g.offX;
+    g.a.y = pt.y + g.offY;
+    clampRoam(g.a);
+    g.overShed = shedHitTest(pt);
+    shedHovered = !!g.overShed && !modalOpen && !petOpen && !debugOpen && !workOpen && !penOpen && !decoOpen;
+  }
+
+  function beginAnimalDrag(g) {
+    const a = g.a;
+    // stop whatever the animal was doing; it is now held by the pointer
+    a.splashT = 0;
+    startIdle(a);
+    hoveredId = null;
+    shedHovered = false;
+    gateHovered = false;
+    cityGateHovered = false;
+    penHovered = false;
+    canvas.style.cursor = "grabbing";
+  }
+
+  function houseHitTest(pt) {
+    const hp = props.find((p) => p.id === "house");
+    return !!(hp && pt.x >= hp.x + 4 && pt.x <= hp.x + hp.w - 4 && pt.y >= hp.y + 18 && pt.y <= hp.baseY);
+  }
+
+  // pointer feedback on the farm: animal glow, Deko, Kiste, Gebäude, Laternen, hare hover or the two open gates
+  function updateHover(pt) {
+    const blocked = modalOpen || petOpen || debugOpen || workOpen || penOpen || decoOpen || cityOpen;
+    if (sceneMode !== "farm" || blocked) {
+      hoveredId = null; hoveredHare = null; shedHovered = false; gateHovered = false; cityGateHovered = false; penHovered = false; decoHover = null; crateHovered = false; lampHover = null;
+      canvas.style.cursor = "default";
+      return;
+    }
+    crateHovered = false;
+    lampHover = null;
+    const hit = hitTest(pt);
+    if (hit) {
+      hoveredId = hit.id;
+      hoveredHare = null;
+      shedHovered = false;
+      gateHovered = false;
+      cityGateHovered = false;
+      penHovered = false;
+      decoHover = null;
+      canvas.style.cursor = "grab";
+      return;
+    }
+    hoveredId = null;
+    const hare = hareHitTest(pt);
+    if (hare) {
+      hoveredHare = hare.id;
+      shedHovered = false;
+      gateHovered = false;
+      cityGateHovered = false;
+      penHovered = false;
+      decoHover = null;
+      canvas.style.cursor = "pointer";
+      return;
+    }
+    hoveredHare = null;
+    if (crateHitTest(pt)) {
+      crateHovered = true;
+      shedHovered = false;
+      gateHovered = false;
+      cityGateHovered = false;
+      penHovered = false;
+      decoHover = null;
+      canvas.style.cursor = "pointer";
+      return;
+    }
+    const dHit = decoHitTest(pt);
+    if (dHit) {
+      decoHover = dHit;
+      shedHovered = false;
+      gateHovered = false;
+      cityGateHovered = false;
+      penHovered = false;
+      canvas.style.cursor = "grab";
+      return;
+    }
+    decoHover = null;
+    const lHit = lampHitTest(pt);
+    lampHover = lHit ? lHit.id : null;
+    penHovered = !lampHover && penHitTest(pt);
+    shedHovered = !lampHover && !penHovered && shedHitTest(pt);
+    const houseHov = !lampHover && !penHovered && !shedHovered && houseHitTest(pt);
+    cityGateHovered = !lampHover && !penHovered && !shedHovered && !houseHov && cityGateHitTest(pt);
+    gateHovered = !lampHover && !penHovered && !shedHovered && !houseHov && !cityGateHovered && gateHitTest(pt);
+    canvas.style.cursor = penHovered || shedHovered || gateHovered || cityGateHovered ? "pointer" : houseHov || lampHover ? "grab" : "default";
+  }
+
+  function dropAnimal(a, ev) {
+    canvas.style.cursor = "default";
+    if (ev && typeof ev.clientX === "number") {
+      const pt = scenePoint(ev);
+      // Runde 16: Tier über der Scheune loslassen -> es wohnt jetzt im Stallgehege
+      if (shedHitTest(pt)) {
+        shedHovered = false;
+        toPen(a.id);
+        return;
+      }
+    }
+    clampRoam(a);
+    startIdle(a);
+    hoveredId = null;
+    hoveredHare = null;
+    shedHovered = false;
+    gateHovered = false;
+    cityGateHovered = false;
+    penHovered = false;
+    decoHover = null;
+    crateHovered = false;
+    // keep hover in sync when the pointer is still over the scene (mouse)
+    if (ev && typeof ev.clientX === "number" && !modalOpen && !petOpen && !debugOpen && !workOpen && !penOpen && !decoOpen && sceneMode === "farm") {
+      updateHover(scenePoint(ev));
+    }
+    redrawNow();
+  }
+
+  function endGesture(ev, allowAction) {
+    const g = dragGesture;
+    if (!g) return;
+    if (ev && ev.pointerId != null && ev.pointerId !== g.pointerId) return;
+    dragGesture = null;
+    try {
+      if (canvas.hasPointerCapture && canvas.hasPointerCapture(g.pointerId)) canvas.releasePointerCapture(g.pointerId);
+    } catch (err) { /* ignore */ }
+    if (g.kind === "animal") {
+      if (g.moved) {
+        dropAnimal(g.a, allowAction ? ev : null);
+      } else if (allowAction) {
+        canvas.style.cursor = "default";
+        openPet(g.a.id);
+      }
+    } else if (g.kind === "building") {
+      endBuildingDrag(g, ev, allowAction);
+    } else if (g.kind === "lamp") {
+      endLampDrag(g);
+    } else if (g.kind === "deco") {
+      endDecoDrag(g, ev, allowAction);
+    } else if (g.kind === "crate") {
+      canvas.style.cursor = "default";
+      if (allowAction && !g.moved) { crateHovered = false; openDeco(); }
+    } else if (allowAction && !g.moved) {
+      const pt = scenePoint(ev);
+      const hit = hitTest(pt);
+      const hare = !hit && sceneMode === "farm" ? hareHitTest(pt) : null;
+      if (hit) openPet(hit.id);
+      else if (shedHitTest(pt)) openModal(0);
+      else if (hare) {
+        hoveredHare = null;
+        tapHare(hare);
+      } else if (sceneMode === "farm" && penHitTest(pt)) {
+        penHovered = false;
+        openPen();
+      } else if (sceneMode === "farm" && cityGateHitTest(pt)) {
+        gateHovered = false;
+        cityGateHovered = false;
+        startDrive("city");
+      } else if (sceneMode === "farm" && gateHitTest(pt)) openArea();
+      canvas.style.cursor = "default";
+    }
+  }
+
+  canvas.addEventListener("pointerdown", (ev) => {
+    if (sceneMode === "drive" && !modalOpen && !cityOpen) {
+      // a click during the drive skips it
+      skipDrive();
+      return;
+    }
+    if (modalOpen || petOpen || debugOpen || workOpen || cityOpen || penOpen || decoOpen) return;
+    if (sceneMode !== "farm") return;
+    if (dragGesture) return;
+    if (ev.pointerType === "mouse" && ev.button !== 0) return;
+    const pt = scenePoint(ev);
+    const hit = hitTest(pt);
+    const beginCapture = () => {
+      try {
+        canvas.setPointerCapture(ev.pointerId);
+      } catch (err) { /* synthetic events have no active pointer */ }
+    };
+    if (hit) {
+      dragGesture = {
+        kind: "animal",
+        a: hit,
+        pointerId: ev.pointerId,
+        startX: ev.clientX,
+        startY: ev.clientY,
+        offX: hit.x - pt.x,
+        offY: hit.y - pt.y,
+        moved: false,
+      };
+      beginCapture();
+      ev.preventDefault();
+      canvas.style.cursor = "grab";
+    } else if (crateHitTest(pt)) {
+      dragGesture = { kind: "crate", pointerId: ev.pointerId, startX: ev.clientX, startY: ev.clientY, moved: false };
+      beginCapture();
+      ev.preventDefault();
+      canvas.style.cursor = "pointer";
+    } else if (decoHitTest(pt)) {
+      const d = decoHitTest(pt);
+      dragGesture = {
+        kind: "deco",
+        d,
+        pointerId: ev.pointerId,
+        startX: ev.clientX,
+        startY: ev.clientY,
+        offX: d.x - pt.x,
+        offY: d.y - pt.y,
+        ox: d.x,
+        oy: d.y,
+        overShed: false,
+        valid: true,
+        moved: false,
+      };
+      beginCapture();
+      ev.preventDefault();
+      canvas.style.cursor = "grab";
+    } else if (lampHitTest(pt)) {
+      const L = lampHitTest(pt);
+      dragGesture = {
+        kind: "lamp",
+        id: L.id,
+        pointerId: ev.pointerId,
+        startX: ev.clientX,
+        startY: ev.clientY,
+        offX: L.x - pt.x,
+        offY: L.y - pt.y,
+        ox: L.x,
+        oy: L.y,
+        cur: { x: L.x, y: L.y },
+        valid: true,
+        moved: false,
+      };
+      beginCapture();
+      ev.preventDefault();
+      canvas.style.cursor = "grab";
+    } else if (buildingHitTest(pt)) {
+      const id = buildingHitTest(pt);
+      const b = layout[id];
+      dragGesture = {
+        kind: "building",
+        id,
+        pointerId: ev.pointerId,
+        startX: ev.clientX,
+        startY: ev.clientY,
+        offX: b.ax - pt.x,
+        offY: b.ay - pt.y,
+        cur: { ax: b.ax, ay: b.ay },
+        valid: true,
+        moved: false,
+      };
+      beginCapture();
+      ev.preventDefault();
+      canvas.style.cursor = "grab";
+    } else {
+      dragGesture = {
+        kind: "ground",
+        pointerId: ev.pointerId,
+        startX: ev.clientX,
+        startY: ev.clientY,
+        moved: false,
+      };
+      ev.preventDefault();
+    }
+  });
+
+  window.addEventListener("pointermove", (ev) => {
+    const g = dragGesture;
+    if (!g || ev.pointerId !== g.pointerId) return;
+    if (!g.moved) {
+      if (Math.hypot(ev.clientX - g.startX, ev.clientY - g.startY) < DRAG_PX) return;
+      g.moved = true;
+      if (g.kind === "animal") beginAnimalDrag(g);
+      else if (g.kind === "building") canvas.style.cursor = "grabbing";
+      else if (g.kind === "lamp") canvas.style.cursor = "grabbing";
+      else if (g.kind === "deco") canvas.style.cursor = "grabbing";
+      else if (g.kind === "crate") canvas.style.cursor = "default";
+    }
+    const pt = scenePoint(ev);
+    if (g.kind === "animal") {
+      dragAnimalTo(pt);
+      redrawNow();
+    } else if (g.kind === "building") {
+      dragBuildingTo(pt);
+      redrawNow();
+    } else if (g.kind === "lamp") {
+      dragLampTo(pt);
+      redrawNow();
+    } else if (g.kind === "deco") {
+      dragDecoTo(pt);
+      redrawNow();
+    }
+  });
+
+  window.addEventListener("pointerup", (ev) => {
+    const g = dragGesture;
+    if (!g || ev.pointerId !== g.pointerId) return;
+    if (ev.pointerType === "mouse" && ev.button !== 0) {
+      endGesture(ev, false);
+      return;
+    }
+    endGesture(ev, true);
+  });
+
+  window.addEventListener("pointercancel", (ev) => {
+    endGesture(ev, false);
+  });
+  window.addEventListener("blur", () => {
+    const g = dragGesture;
+    if (!g) return;
+    if (g.kind === "animal" && g.moved) {
+      dropAnimal(g.a, null);
+    } else if (g.kind === "deco" && g.moved) {
+      g.d.x = g.ox;
+      g.d.y = g.oy;
+    }
+    dragGesture = null;
+    shedHovered = false;
+    canvas.style.cursor = "default";
+    redrawNow();
+  });
+
+  function clearHoverAll() {
+    hoveredId = null;
+    hoveredHare = null;
+    shedHovered = false;
+    gateHovered = false;
+    cityGateHovered = false;
+    penHovered = false;
+    decoHover = null;
+    crateHovered = false;
+    lampHover = null;
+  }
+
+  canvas.addEventListener("mousemove", (ev) => {
+    if (modalOpen || petOpen || debugOpen || workOpen || penOpen || decoOpen || cityOpen) return;
+    if (sceneMode !== "farm") {
+      clearHoverAll();
+      canvas.style.cursor = "default";
+      return;
+    }
+    if (dragGesture) return;
+    updateHover(scenePoint(ev));
+  });
+  canvas.addEventListener("mouseleave", () => {
+    if (dragGesture) return;
+    clearHoverAll();
+    canvas.style.cursor = "default";
+  });
+
+  if (bookLink) bookLink.addEventListener("click", () => openModal(0));
+  modal.querySelectorAll("[data-close]").forEach((el) => el.addEventListener("click", closeModal));
+  bookPrev.addEventListener("click", () => goToBookPage(bookPage - 1));
+  bookNext.addEventListener("click", () => goToBookPage(bookPage + 1));
+  bookSearch.addEventListener("input", runBookSearch);
+  bookSearch.addEventListener("focus", () => {
+    if (normText(bookSearch.value)) runBookSearch();
+  });
+  bookSearch.addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter") {
+      ev.preventDefault();
+      const matches = findBookMatches(bookSearch.value);
+      if (matches.length) chooseSuggestion(matches[0]);
+    } else if (ev.key === "Escape") {
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (!bookSuggest.hidden) closeSuggest();
+      else if (modalOpen) closeModal();
+    } else if (ev.key === "ArrowDown") {
+      const first = bookSuggest.querySelector("button");
+      if (first && !bookSuggest.hidden) {
+        ev.preventDefault();
+        first.focus();
+      }
+    }
+  });
+  document.addEventListener("click", (ev) => {
+    if (!bookSuggest || bookSuggest.hidden) return;
+    if (ev.target instanceof Element && ev.target.closest(".book-search")) return;
+    closeSuggest();
+  });
+  if (TENTATIVE.pet) {
+    petModal.querySelectorAll("[data-close-pet]").forEach((el) => el.addEventListener("click", closePet));
+    petName.addEventListener("input", () => {
+      if (!currentPetId) return;
+      const v = petName.value;
+      if (v.trim()) petState.names[currentPetId] = v;
+      else delete petState.names[currentPetId];
+      const nm = nameOf(currentPetId);
+      petTitle.textContent = nm;
+      petCanvas.setAttribute("aria-label", nm + " – Idle-Animation");
+    });
+    petHeart.addEventListener("click", petAnimal);
+  }
+  siteBtns.forEach((btn) => {
+    btn.addEventListener("click", () => openWork(btn.dataset.site));
+  });
+  if (areaBack) areaBack.addEventListener("click", backToFarm);
+  // Runde 11: Stadt-Knöpfe, Zurück-Knopf, Fenster und Debug-Knöpfe
+  cityBtns.forEach((btn) => {
+    btn.addEventListener("click", () => openCityPlace(btn.dataset.city));
+    bindCityDoor(btn); // Runde 14: Tür öffnet sich beim Drüberfahren
+  });
+  if (cityHome) cityHome.addEventListener("click", leaveCity);
+  if (cityModal) cityModal.querySelectorAll("[data-close-city]").forEach((n) => n.addEventListener("click", () => closeCityPlace(false)));
+  if (TENTATIVE.debug && debugReadBtn) {
+    debugReadBtn.addEventListener("click", () => {
+      const n = callBirds();
+      debugStatus.textContent = n ? n + " Vögel ziehen über den Himmel." : "Die Vögel können gerade nicht starten.";
+    });
+  }
+  if (TENTATIVE.debug && debugCityBtn) {
+    debugCityBtn.addEventListener("click", () => {
+      if (sceneMode === "farm") {
+        startDrive("city");
+        debugStatus.textContent = "Der Truck fährt nach Moosstadt.";
+      } else if (sceneMode === "city") {
+        closeDebug();
+      } else {
+        debugStatus.textContent = "Der Truck ist schon unterwegs.";
+      }
+    });
+  }
+  if (TENTATIVE.debug && debugGemBtn) {
+    debugGemBtn.addEventListener("click", () => {
+      gemsWallet += GEM_VALUE;
+      updatePurse(true);
+      debugStatus.textContent = "Edelsteine: " + gemsWallet + ".";
+    });
+  }
+  if (workModal) {
+    workModal.querySelectorAll("[data-close-work]").forEach((n) => n.addEventListener("click", closeWork));
+  }
+  if (penModal) {
+    penModal.querySelectorAll("[data-close-pen]").forEach((n) => n.addEventListener("click", closePen));
+  }
+  // Runde 16: Deko-Kiste und Futter-Knopf
+  if (decoModal) {
+    decoModal.querySelectorAll("[data-close-deco]").forEach((n) => n.addEventListener("click", closeDeco));
+  }
+  if (feedBtn) {
+    feedBtn.addEventListener("click", () => feedAnimals());
+  }
+
+  /* ---------- Runde 17: Musik & Atmosphäre (pixel-music.js) ---------- */
+  function musicApi() {
+    return window.MoosMusic || null;
+  }
+  function syncMusicUi() {
+    const M = musicApi();
+    const st = M && M.state ? M.state() : null;
+    for (const area of ["farm", "city"]) {
+      const wrap = musicTrackEls[area];
+      if (!wrap) continue;
+      for (const btn of wrap.querySelectorAll(".music-btn")) {
+        const on = !!st && st.tracks && st.tracks[area] === Number(btn.dataset.track);
+        btn.classList.toggle("is-active", on);
+        btn.setAttribute("aria-pressed", on ? "true" : "false");
+      }
+    }
+    if (musicToggle) {
+      const on = !st || st.enabled !== false;
+      musicToggle.textContent = on ? "Musik an" : "Musik aus";
+      musicToggle.setAttribute("aria-pressed", on ? "true" : "false");
+      musicToggle.classList.toggle("is-off", !on);
+    }
+  }
+  function musicAreaForScene() {
+    if (sceneMode === "city") return "city";
+    if (sceneMode === "drive") return "none";
+    return "farm";
+  }
+  function syncMusicArea() {
+    const M = musicApi();
+    if (!M || !M.setArea) return;
+    const area = musicAreaForScene();
+    if (!M.getArea || M.getArea() !== area) M.setArea(area);
+    syncMusicUi();
+  }
+  function unlockMusic() {
+    const M = musicApi();
+    if (!M) return;
+    M.init();
+    M.unlock();
+    syncMusicArea();
+  }
+  function buildMusicUi() {
+    const M = musicApi();
+    if (!M || !M.tracks) return;
+    for (const area of ["farm", "city"]) {
+      const wrap = musicTrackEls[area];
+      if (!wrap) continue;
+      wrap.textContent = "";
+      const list = M.tracks(area) || [];
+      list.forEach((tr, i) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "music-btn";
+        b.dataset.track = String(i);
+        b.textContent = i + 1 + " · " + tr.name;
+        b.title = (area === "farm" ? "Hof" : "Stadt") + ": " + tr.name;
+        b.addEventListener("click", () => {
+          const MM = musicApi();
+          if (!MM) return;
+          MM.unlock();
+          MM.setTrack(area, i);
+          syncMusicUi();
+        });
+        wrap.appendChild(b);
+      });
+    }
+    if (musicToggle) {
+      musicToggle.addEventListener("click", () => {
+        const MM = musicApi();
+        if (!MM) return;
+        MM.unlock();
+        MM.setEnabled(!MM.isEnabled());
+        if (MM.isEnabled()) {
+          const area = musicAreaForScene();
+          if (MM.getArea && MM.getArea() !== area) MM.setArea(area);
+        }
+        syncMusicUi();
+      });
+    }
+    syncMusicUi();
+  }
+  window.addEventListener("pointerdown", unlockMusic, { passive: true });
+  window.addEventListener("keydown", unlockMusic);
+  buildMusicUi();
+  if (musicApi()) {
+    musicApi().init();
+    syncMusicUi();
+  }
+  if (TENTATIVE.debug && debugOpenBtn) {
+    debugOpenBtn.addEventListener("click", openDebug);
+    debugModal.querySelectorAll("[data-close-debug]").forEach((el) => el.addEventListener("click", closeDebug));
+    debugReset.addEventListener("click", resetStats);
+    if (debugHaresBtn) {
+      debugHaresBtn.addEventListener("click", () => {
+        if (callHares()) {
+          debugStatus.textContent = "Die Hasen sind unterwegs.";
+        } else {
+          debugStatus.textContent = hareState !== "away" ? "Die Hasen sind schon auf dem Hof." : "Die Hasen können gerade nicht kommen.";
+        }
+      });
+    }
+    debugCopy.addEventListener("click", () => {
+      debugJson.hidden = false;
+      debugJson.value = statsJson();
+      debugJson.focus();
+      debugJson.select();
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(debugJson.value).then(
+          () => { debugStatus.textContent = "JSON kopiert."; },
+          () => { debugStatus.textContent = "JSON steht im Textfeld – bitte markieren und kopieren."; }
+        );
+      } else {
+        debugStatus.textContent = "JSON steht im Textfeld – bitte markieren und kopieren.";
+      }
+    });
+  }
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape") {
+      if (decoOpen) closeDeco();
+      else if (cityOpen) closeCityPlace(false);
+      else if (penOpen) closePen();
+      else if (workOpen) closeWork();
+      else if (debugOpen) closeDebug();
+      else if (petOpen) closePet();
+      else if (modalOpen) closeModal();
+      else if (drive.active) skipDrive();
+      return;
+    }
+    if (!modalOpen || debugOpen || petOpen || workOpen) return;
+    const t = ev.target;
+    if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
+    if (ev.key === "ArrowRight") {
+      ev.preventDefault();
+      goToBookPage(bookPage + 1);
+    } else if (ev.key === "ArrowLeft") {
+      ev.preventDefault();
+      goToBookPage(bookPage - 1);
+    }
+  });
+
+  function tick(now) {
+    if (!lastT) lastT = now;
+    const dt = Math.min(0.05, Math.max(0, (now - lastT) / 1000));
+    lastT = now;
+    if (ready && !failed) {
+      try {
+        elapsed += dt;
+        update(dt);
+        drawScene();
+        if (modalOpen) for (const card of bookCanvases) drawCard(card);
+        if (petOpen) drawPetCanvas();
+        if (workOpen) for (const card of workCards) drawCard(card);
+        if (cityOpen) for (const card of cityCards) drawCityCard(card);
+        if (penOpen) for (const card of penCards) drawCard(card);
+      } catch (err) {
+        failed = true;
+        errorEl.hidden = false;
+        console.error(err);
+      }
+    }
+    requestAnimationFrame(tick);
+  }
+
+  async function init() {
+    try {
+      const res = await fetch(BASE + "animals.json", { cache: "no-store" });
+      if (!res.ok) throw new Error("Manifest fehlt");
+      // keep `manifest` unset until every image is here, so the tick loop
+      // never draws with half-loaded assets
+      const data = await res.json();
+      const propDefs = Array.isArray(data.scene.props) ? data.scene.props : [];
+      const extraProps = propDefs.filter((p) => p.id !== "shed");
+      const out = data.scene.outside || {};
+      const [bgImg, frontImg, shadowSprite, shedSprite, skyMask, cloudsImg, cloudShadowsImg, lightPool, lightHalo, outsideBg, blockSprite, logSprite, hareSprite, cityBg, cityTruck, cityBirds, penBackSprite, penFrontSprite, wantedPostSprite, wantedBoardSprite, puddleSprite, grassSprite, crateSprite, decoSpriteList, ...rest] = await Promise.all([
+        loadImage(BASE + data.scene.bg),
+        loadImage(BASE + data.scene.front),
+        loadImage(BASE + data.scene.shadow),
+        data.scene.shed ? loadImage(BASE + data.scene.shed.src) : Promise.resolve(null),
+        data.scene.skyMask ? loadImage(BASE + data.scene.skyMask) : Promise.resolve(null),
+        data.scene.clouds ? loadImage(BASE + data.scene.clouds.src) : Promise.resolve(null),
+        data.scene.cloudShadows ? loadImage(BASE + data.scene.cloudShadows.src) : Promise.resolve(null),
+        data.scene.lightPool ? loadImage(BASE + data.scene.lightPool) : Promise.resolve(null),
+        data.scene.lightHalo ? loadImage(BASE + data.scene.lightHalo) : Promise.resolve(null),
+        out.bg ? loadImage(BASE + out.bg) : Promise.resolve(null),
+        out.block ? loadImage(BASE + out.block.src) : Promise.resolve(null),
+        out.log ? loadImage(BASE + out.log.src) : Promise.resolve(null),
+        data.scene.hares ? loadImage(BASE + data.scene.hares.src) : Promise.resolve(null),
+        data.scene.city ? loadImage(BASE + data.scene.city.bg) : Promise.resolve(null),
+        data.scene.city && data.scene.city.truck ? loadImage(BASE + data.scene.city.truck.src) : Promise.resolve(null),
+        data.scene.city && data.scene.city.birds ? loadImage(BASE + data.scene.city.birds.src) : Promise.resolve(null),
+        data.scene.pen ? loadImage(BASE + data.scene.pen.back) : Promise.resolve(null),
+        data.scene.pen ? loadImage(BASE + data.scene.pen.front) : Promise.resolve(null),
+        data.scene.wanted && data.scene.wanted.post ? loadImage(BASE + data.scene.wanted.post.src) : Promise.resolve(null),
+        data.scene.wanted && data.scene.wanted.board ? loadImage(BASE + data.scene.wanted.board.src) : Promise.resolve(null),
+        data.scene.puddle ? loadImage(BASE + data.scene.puddle.src) : Promise.resolve(null),
+        data.scene.grass ? loadImage(BASE + data.scene.grass.src) : Promise.resolve(null),
+        data.scene.crate ? loadImage(BASE + data.scene.crate.src) : Promise.resolve(null),
+        data.scene.decos ? Promise.all(data.scene.decos.map((d) => loadImage(BASE + d.src))) : Promise.resolve([]),
+        ...extraProps.map((p) => loadImage(BASE + p.src)),
+        ...data.animals.map((m) => loadImage(BASE + m.sheet)),
+      ]);
+      bg = bgImg;
+      front = frontImg;
+      shadowImg = shadowSprite;
+      skyMaskImg = skyMask;
+      cloudsSheet = cloudsImg;
+      cloudShadowsSheet = cloudShadowsImg;
+      lightPoolImg = lightPool;
+      lightHaloImg = lightHalo;
+      manifest = data;
+      props = propDefs;
+      outsideBgImg = outsideBg;
+      blockImg = blockSprite;
+      logImg = logSprite;
+      outsideInfo = out;
+      hareSheet = hareSprite;
+      hareInfo = data.scene.hares || null;
+      cityBgImg = cityBg;
+      truckImg = cityTruck;
+      birdSheet = cityBirds;
+      cityInfo = data.scene.city || null;
+      birdInfo = (data.scene.city && data.scene.city.birds) || null;
+      penBackImg = penBackSprite;
+      penFrontImg = penFrontSprite;
+      wantedPostImg = wantedPostSprite;
+      wantedBoardImg = wantedBoardSprite;
+      puddleImg = puddleSprite;
+      grassImg = grassSprite;
+      grassInfo = data.scene.grass || null;
+      crateImg = crateSprite;
+      crateInfo = data.scene.crate || null;
+      decoDefs.length = 0;
+      for (const d of data.scene.decos || []) decoDefs.push(d);
+      for (const k of Object.keys(decoImgs)) delete decoImgs[k];
+      decoDefs.forEach((d, i) => { decoImgs[d.id] = (decoSpriteList && decoSpriteList[i]) || null; });
+      penInfo = data.scene.pen || null;
+      initPuddles();
+      rosterMax = (data.scene.roster && data.scene.roster.max) || 10;
+      penIds = ((data.scene.roster && data.scene.roster.penStart) || ["chicken", "peacock"]).slice();
+      updateGemsHud(null);
+      updatePurse(false);
+      hareTimer = HARE_FIRST;
+      workStations = data.scene.work && Array.isArray(data.scene.work.stations) ? data.scene.work.stations : [];
+      for (const st of workStations) if (!assignments[st.id]) assignments[st.id] = [];
+      extraProps.forEach((p, i) => {
+        propImgs[p.id] = rest[i];
+      });
+      if (shedSprite) propImgs.shed = shedSprite;
+      const sheets = rest.slice(extraProps.length);
+      // Runde 16: Layout, dynamische Wege und erstes Gras
+      initLayout();
+      initGrass();
+      seedSky();
+      if (data.scene.shed && shedSprite) {
+        const s = data.scene.shed;
+        shedImg = shedSprite;
+        const sc = document.createElement("canvas");
+        sc.width = s.w;
+        sc.height = s.h;
+        const sctx = sc.getContext("2d", { willReadFrequently: true });
+        sctx.drawImage(shedSprite, 0, 0, s.w, s.h);
+        const spx = sctx.getImageData(0, 0, sc.width, sc.height).data;
+        const sarr = new Uint8Array(sc.width * sc.height);
+        for (let p = 0, q = 3; p < sarr.length; p++, q += 4) sarr[p] = spx[q];
+        shedAlpha = sarr;
+      }
+      manifest.animals.forEach((m, i) => {
+        images[m.id] = sheets[i];
+        // alpha masks for pixel-accurate clicks
+        const sheet = sheets[i];
+        const off = document.createElement("canvas");
+        off.width = sheet.naturalWidth;
+        off.height = sheet.naturalHeight;
+        const octx = off.getContext("2d", { willReadFrequently: true });
+        octx.drawImage(sheet, 0, 0);
+        const px = octx.getImageData(0, 0, off.width, off.height).data;
+        const arr = new Uint8Array(off.width * off.height);
+        for (let p = 0, q = 3; p < arr.length; p++, q += 4) arr[p] = px[q];
+        alphas[m.id] = { w: off.width, a: arr };
+        const st = m.start;
+        const a = {
+          id: m.id,
+          meta: m,
+          x: st.x,
+          y: st.y,
+          dir: st.dir,
+          speed: st.speed,
+          r: m.radius || 12,
+          mode: "idle",
+          act: null,
+          jobFlash: 0,
+          actFor: 0,
+          goal: null,
+          puddle: -1,
+          splashT: 0,
+          t: 0,
+          idleFor: 2,
+          tx: st.x,
+          ty: st.y,
+          maxWalk: 0,
+          grassUid: -1,
+          biteT: 0,
+          overShed: false,
+        };
+        if (st.mode === "walk") {
+          animals.push(a);
+          startWalk(a);
+        } else {
+          animals.push(a);
+          startIdle(a, true);
+        }
+      });
+      // Runde 12: Tiere, die im Gehege starten, stehen von Anfang an im geschlossenen Gehege
+      // (über die Breite verteilt, damit sie sich nicht überlagern)
+      const penStart = animals.filter((a) => inPen(a.id));
+      penStart.forEach((a, i) => {
+        placeInPen(a, true);
+        const s = penSpot(a);
+        const mid = (s.lo + s.hi) / 2;
+        const span = (s.hi - s.lo) / 2;
+        const k = penStart.length > 1 ? (i / (penStart.length - 1)) * 2 - 1 : 0;
+        a.x = mid + k * span * 0.75;
+        a.penTX = a.x;
+        a.dir = i % 2 ? -1 : 1;
+      });
+      loadStatOverrides();
+      updateSiteTags();
+      for (const key of Object.keys(resources)) updateHud(key, false);
+      drawScene();
+      ready = true;
+      scheduleFit();
+      // small hook for manual stepping (the embedded preview pauses rAF while hidden)
+      window.__ranchPreview = {
+        step(dt) {
+          elapsed += dt;
+          update(dt);
+          drawScene();
+          if (modalOpen) for (const card of bookCanvases) drawCard(card);
+          if (petOpen) drawPetCanvas();
+          if (workOpen) for (const card of workCards) drawCard(card);
+          if (cityOpen) for (const card of cityCards) drawCityCard(card);
+          if (penOpen) for (const card of penCards) drawCard(card);
+        },
+        openPet(id) {
+          openPet(id);
+        },
+        openBook(start) {
+          openModal(start || 0);
+        },
+        closePet() {
+          closePet();
+        },
+        closeModal() {
+          if (modalOpen) closeModal();
+        },
+        openDebug() {
+          openDebug();
+        },
+        closeDebug() {
+          closeDebug();
+        },
+        stats(id) {
+          return metaOf(id) ? statsOf(id) : null;
+        },
+        setStat(id, key, value) {
+          return setStat(id, key, value);
+        },
+        resetStats() {
+          resetStats();
+        },
+        hover(id) {
+          hoveredId = animals.some((a) => a.id === id) ? id : null;
+          if (hoveredId) shedHovered = false;
+          drawScene();
+          return hoveredId;
+        },
+        shedHover(on) {
+          shedHovered = !!on && !modalOpen && !petOpen && !debugOpen;
+          drawScene();
+          return shedHovered;
+        },
+        book() {
+          return {
+            open: modalOpen,
+            page: bookPage,
+            total: pageCount(),
+            busy: bookFlipBusy,
+            info: bookInfo.textContent,
+            leftTitle: (bookLeft.querySelector(".page__title, .cover__title") || {}).textContent || "",
+            rightTitle: (bookRight.querySelector(".page__title") || {}).textContent || "",
+            canvases: bookCanvases.length,
+            search: bookSearch.value,
+            suggestHidden: bookSuggest.hidden,
+            suggest: [...bookSuggest.querySelectorAll("button")].map((b) => b.textContent),
+            suggestEmpty: !!(bookSuggest.querySelector(".sugg__empty")),
+            facts: [...bookRight.querySelectorAll(".facts > div")].map((d) => d.querySelector("dt").textContent + ": " + d.querySelector("dd").textContent),
+            lore: (bookRight.querySelector(".page__lore") || {}).textContent || "",
+            prevDisabled: bookPrev.disabled,
+            nextDisabled: bookNext.disabled,
+          };
+        },
+        pet() {
+          return {
+            open: petOpen,
+            id: currentPetId,
+            debugOpen,
+            hovered: hoveredId,
+            shedHovered,
+            overrides: JSON.parse(JSON.stringify(statOverrides)),
+            names: { ...petState.names },
+            jobs: { ...petState.jobs },
+            pets: { ...petState.pets },
+            hearts: hearts.length,
+            flakes: flakes.map((f) => ({ x: +f.x.toFixed(2), y: +f.y.toFixed(2), fall: +f.fall.toFixed(1) })),
+          };
+        },
+        fit() {
+          updateLayoutMode();
+          fitStage();
+          return viewInfo();
+        },
+        view() {
+          return viewInfo();
+        },
+        act(id, name) {
+          const a = animals.find((o) => o.id === id);
+          if (!a) return false;
+          if (name !== "eat" && name !== "sleep" && name !== "special") return false;
+          if (name === "special" && !a.meta.special) return false;
+          startActivity(a, name);
+          drawScene();
+          return true;
+        },
+        state() {
+          return animals.map((a) => ({
+            id: a.id,
+            x: +a.x.toFixed(1),
+            y: +a.y.toFixed(1),
+            mode: a.mode,
+            dir: a.dir,
+            act: a.act || null,
+            clip: clipOf(a).name,
+            frame: frameOf(a),
+            goal: a.goal || null,
+            puddle: a.puddle,
+            inPen: inPen(a.id),
+            penMoving: !!a.penMoving,
+            dragging: draggedAnimal() === a,
+          }));
+        },
+        fx() {
+          return { splashes: splashes.length, elapsed: +elapsed.toFixed(2) };
+        },
+        sky() {
+          return {
+            clouds: clouds.map((c) => ({ x: +c.x.toFixed(1), y: c.y, w: c.frame.w, speed: c.speed })),
+            shadows: cloudShadows.map((s) => ({ x: +s.x.toFixed(1), y: s.y, w: s.frame.w, speed: s.speed })),
+            lights: props.filter((p) => p.light).map((p) => ({ x: p.light.x, y: p.light.y, r: p.light.r, baseY: p.baseY })),
+            props: props.map((p) => ({ id: p.id, baseY: p.baseY, x: p.x, y: p.y, w: p.w, h: p.h })),
+          };
+        },
+        res() {
+          return { ...resources };
+        },
+        openArea() {
+          openArea();
+          return sceneMode;
+        },
+        backToFarm() {
+          backToFarm();
+          return sceneMode;
+        },
+        gateHit(x, y) {
+          return gateHitTest({ x, y });
+        },
+        openWork(id) {
+          openWork(id);
+          return workOpen ? workStationId : null;
+        },
+        closeWork() {
+          closeWork();
+        },
+        assign(stId, id) {
+          return assignAnimal(stId, id);
+        },
+        unassign(stId, id) {
+          return unassignAnimal(stId, id);
+        },
+        work() {
+          return {
+            mode: sceneMode,
+            gateHovered,
+            open: workOpen,
+            station: workStationId,
+            logOn: woodLogOnBlock(),
+            woodT: +workTimers.wood.t.toFixed(3),
+            chips: chips.length,
+            floaters: floaters.map((f) => f.text),
+            cards: workCards.length,
+            areaUiHidden: !!areaUi && areaUi.hidden,
+            hud: Object.fromEntries(Object.keys(resources).map((k) => [k, resEls[k] ? resEls[k].textContent : null])),
+            stations: workStations.map((st) => ({
+              id: st.id, name: st.name, res: st.res,
+              workers: (assignments[st.id] || []).map((id, i) => {
+                const a = animalById(id);
+                const v = a ? workerView(st, i, a) : null;
+                return { id, slot: i, clip: v ? v.name : "", idx: v ? v.idx : -1 };
+              }),
+            })),
+          };
+        },
+        cards() {
+          return bookCanvases.map((c) => ({
+            id: c.meta.id,
+            start: c.clip.start,
+            ms: c.clip.ms,
+            idx: Math.floor((elapsed * 1000) / c.clip.ms) % c.clip.count,
+            drawn: c.drawn || 0,
+            elapsed: +elapsed.toFixed(2),
+          }));
+        },
+        hares() {
+          return {
+            state: hareState,
+            timer: Number.isFinite(hareTimer) ? +hareTimer.toFixed(1) : null,
+            gemsCollected,
+            wallet: gemsWallet,
+            gemValue: GEM_VALUE,
+            delivered: hareDelivered,
+            gemTarget: (() => { const t = gemHudTarget(); return { x: +t.x.toFixed(1), y: +t.y.toFixed(1) }; })(),
+            flies: gemFlies.map((gf) => ({
+              gi: gf.gi,
+              phase: gf.t < gf.popDur ? "pop" : "fly",
+              t: +gf.t.toFixed(3),
+              flyT: +gf.flyT.toFixed(3),
+              ox: +gf.ox.toFixed(1),
+              oy: +gf.oy.toFixed(1),
+              x: +gf.x.toFixed(1),
+              y: +gf.y.toFixed(1),
+              hareId: gf.hareId,
+            })),
+            gemNames: gemDefs().map((g) => g.name),
+            hovered: hoveredHare,
+            hearts: hearts.length,
+            floaters: floaters.map((f) => f.text),
+            hud: gemEls.map((el) => el.classList.contains("is-have")),
+            hudTitle: hudGemsEl ? hudGemsEl.title : "",
+            list: hares.map((h) => ({
+              id: h.id, color: h.color,
+              x: +h.x.toFixed(1), y: +h.y.toFixed(1), air: +(h.air || 0).toFixed(1),
+              dir: h.dir, tapped: h.tapped, gem: h.gem, hop: !!h.hop,
+              emerging: !!h.emerging, out: +(h.out || 0).toFixed(2), hole: h.hole,
+            })),
+            holes: hareHoles.map((hl) => ({ x: hl.x, y: hl.y, t: +hl.t.toFixed(2), closing: !!hl.closing })),
+          };
+        },
+        callHares() {
+          return callHares();
+        },
+        hareSpawnTest(n) {
+          const out = [];
+          for (let i = 0; i < (n || 20); i++) {
+            const sp = pickHareSpots();
+            out.push(sp.map((p) => ({ x: p.x, y: p.y, free: hareSpawnFree(p.x, p.y, false) })));
+          }
+          return out;
+        },
+        city() {
+          return {
+            mode: sceneMode,
+            driving: drive.active ? { to: drive.to, t: +drive.t.toFixed(2), dur: drive.dur } : null,
+            cityUiHidden: !!cityUi && cityUi.hidden,
+            travelHidden: !!travelEl && travelEl.hidden,
+            travelTitle: travelTitle ? travelTitle.textContent : "",
+            wallet: gemsWallet,
+            found: gemsCollected,
+            purseHud: resGemsEl ? resGemsEl.textContent : null,
+            hoverGate: cityGateHovered,
+            truck: { homeBtn: !!cityHome, x: 322, y: 352 },
+            door: cityHoverDoor,
+            bell: bellPlays,
+            clock: cityClockInfo(),
+            cityTime: +cityTime.toFixed(2),
+            skaters: CITY_SKATERS.map((s) => ({ lane: s.lane, x: +(284 + Math.sin(cityTime * s.speed + s.phase) * s.span).toFixed(1) })),
+            people: { saddler: true, speaker: true, arena: true, shop: false, eggs: false },
+            pets: {
+              dog: { active: cityPets.dog.active, x: +cityPets.dog.x.toFixed(1), y: cityPets.dog.y, dir: cityPets.dog.dir },
+              cat: { active: cityPets.cat.active, x: +cityPets.cat.x.toFixed(1), y: cityPets.cat.y, dir: cityPets.cat.dir },
+              mouse: { active: cityPets.mouse.active, x: +cityPets.mouse.x.toFixed(1), y: cityPets.mouse.y, dir: cityPets.mouse.dir },
+            },
+            owned: { skins: owned.skins.slice(), gear: owned.gear.slice(), decos: owned.decos.slice(), eggs: owned.eggs.slice() },
+            modal: cityOpen ? {
+              place: cityPlace,
+              title: cityTitle ? cityTitle.textContent : "",
+              hint: cityHint ? cityHint.textContent : "",
+              note: cityNote ? cityNote.textContent : "",
+              purse: cityPurse ? cityPurse.textContent : "",
+              items: [...cityBody.querySelectorAll(".city-item")].map((li) => {
+                const b = li.querySelector(".city-buy");
+                return {
+                  id: li.dataset.item,
+                  kind: li.dataset.kind || "",
+                  name: (li.querySelector(".city-item__name") || {}).textContent || "",
+                  price: Number(li.dataset.price),
+                  owned: li.classList.contains("is-owned"),
+                  equipped: li.classList.contains("is-equipped"),
+                  forText: (li.querySelector(".city-item__for") || {}).textContent || "",
+                  fx: (li.querySelector(".gear-fx") || {}).textContent || "",
+                  btn: b ? b.textContent : "",
+                  btnDisabled: !!(b && b.disabled),
+                  canBuy: !!(b && b.dataset.buy === "1" && !b.disabled),
+                  canEquip: !!(b && b.dataset.equip === "1" && !b.disabled),
+                  canUnequip: !!(b && b.dataset.unequip === "1" && !b.disabled),
+                };
+              }),
+              facts: [...cityBody.querySelectorAll(".city-fact")].map((r) => r.querySelector("dt").textContent + ": " + r.querySelector("dd").textContent),
+              rank: [...cityBody.querySelectorAll(".city-rank__row")].map((r) => r.querySelector(".city-rank__name").textContent + ":" + r.querySelector(".city-rank__score").textContent),
+              cards: cityCards.length,
+            } : null,
+          };
+        },
+        goCity() {
+          return startDrive("city");
+        },
+        goFarm() {
+          if (sceneMode === "city") {
+            leaveCity();
+            return true;
+          }
+          if (drive.active) return skipDrive();
+          return false;
+        },
+        skipDrive() {
+          return skipDrive();
+        },
+        music() {
+          const M = musicApi();
+          const st = M && M.state ? M.state() : null;
+          const names = (el) => (el ? [...el.querySelectorAll(".music-btn")].map((b) => b.textContent + (b.classList.contains("is-active") ? "*" : "")) : []);
+          return {
+            loaded: !!M,
+            state: st,
+            ui: {
+              farmBtns: names(musicTrackEls.farm),
+              cityBtns: names(musicTrackEls.city),
+              toggle: musicToggle ? musicToggle.textContent : "",
+              visible: !!musicPickerEl && !musicPickerEl.hidden,
+            },
+          };
+        },
+        musicUnlock() {
+          unlockMusic();
+          return true;
+        },
+        musicArea(area) {
+          const M = musicApi();
+          if (!M) return false;
+          M.unlock();
+          M.setArea(area);
+          syncMusicUi();
+          return true;
+        },
+        musicTrack(area, i) {
+          const M = musicApi();
+          if (!M) return false;
+          M.unlock();
+          M.setTrack(area, i);
+          syncMusicUi();
+          return true;
+        },
+        musicToggleClick() {
+          if (!musicToggle) return false;
+          musicToggle.click();
+          return true;
+        },
+        musicSetEnabled(v) {
+          const M = musicApi();
+          if (!M) return false;
+          M.unlock();
+          M.setEnabled(!!v);
+          syncMusicUi();
+          return true;
+        },
+        musicAmbient(kind) {
+          const M = musicApi();
+          return !!(M && M.ambient && M.ambient(kind));
+        },
+        openCity(id) {
+          return openCityPlace(id);
+        },
+        closeCity() {
+          closeCityPlace(false);
+        },
+        buy(kind, id) {
+          return buyCityItem(kind, id);
+        },
+        addGems(n) {
+          gemsWallet = Math.max(0, gemsWallet + (Number(n) || 0));
+          updatePurse(true);
+          return gemsWallet;
+        },
+        cityGateHit(x, y) {
+          return cityGateHitTest({ x, y });
+        },
+        birds() {
+          return {
+            ready: !!birdInfo,
+            timer: Number.isFinite(birdTimer) ? +birdTimer.toFixed(1) : null,
+            flocks: birdFlocks,
+            count: birds.length,
+            list: birds.map((b) => ({ x: +b.x.toFixed(1), y: +b.y.toFixed(1), dir: b.dir, kind: b.kind, speed: +b.speed.toFixed(1) })),
+          };
+        },
+        callBirds(n) {
+          return callBirds(n);
+        },
+        tapHare(id) {
+          const h = hares.find((x) => x.id === id);
+          return h ? tapHare(h) : false;
+        },
+        hareTimer(sec) {
+          hareTimer = sec;
+          return Number.isFinite(hareTimer) ? hareTimer : null;
+        },
+        jobFlash(id) {
+          const a = animalById(id);
+          return a ? +(a.jobFlash || 0).toFixed(2) : null;
+        },
+        layout() {
+          return {
+            house: layout.house ? { ...layout.house } : null,
+            shed: layout.shed ? { ...layout.shed } : null,
+            pen: penInfo ? { x: penInfo.x, y: penInfo.y, baseY: penInfo.baseY, inner: { ...penInfo.inner } } : null,
+            paths: groundPaths.map((p) => ({ n: p.pts.length, start: { x: +p.pts[0].x.toFixed(1), y: +p.pts[0].y.toFixed(1) }, end: { x: +p.pts[p.pts.length - 1].x.toFixed(1), y: +p.pts[p.pts.length - 1].y.toFixed(1) } })),
+            sil: Object.keys(groundSil),
+          };
+        },
+        buildings() {
+          return ["house", "shed", "pen"].map((id) => {
+            const b = layout[id];
+            return { id, ax: +b.ax.toFixed(1), ay: +b.ay.toFixed(1), w: b.w, h: b.h, validHere: placementValid(id, b.ax, b.ay), solid: solidRect(id, b.ax, b.ay, b.w, BUILD_TOP[id]) };
+          });
+        },
+        validBuilding(id, ax, ay) {
+          return placementValid(id, ax, ay);
+        },
+        moveBuilding(id, ax, ay) {
+          if (!layout[id]) return { ok: false, reason: "unknown" };
+          if (!placementValid(id, ax, ay)) return { ok: false, reason: "invalid" };
+          commitBuilding(id, Math.round(ax), Math.round(ay));
+          redrawNow();
+          return { ok: true, id, ax: layout[id].ax, ay: layout[id].ay, pen: penInfo ? { x: penInfo.x, y: penInfo.y, inner: { ...penInfo.inner } } : null };
+        },
+        hitBuilding(x, y) {
+          return buildingHitTest({ x, y });
+        },
+        lanterns() {
+          return layout.lanterns.map((L) => {
+            const p = props.find((q) => q.id === L.id);
+            return {
+              id: L.id, x: +L.x.toFixed(1), y: +L.y.toFixed(1), r: L.r,
+              propX: p ? p.x : null, propY: p ? p.y : null, baseY: p ? p.baseY : null,
+              light: p && p.light ? { x: +p.light.x.toFixed(1), y: +p.light.y.toFixed(1), r: p.light.r } : null,
+              validHere: lampValid(L.id, L.x, L.y),
+            };
+          });
+        },
+        lanternValid(id, x, y) {
+          return lampValid(id, x, y);
+        },
+        hitLantern(x, y) {
+          const L = lampHitTest({ x, y });
+          return L ? L.id : null;
+        },
+        moveLantern(id, x, y) {
+          if (!lampById(id)) return { ok: false, reason: "unknown" };
+          if (!lampValid(id, Math.round(x), Math.round(y))) return { ok: false, reason: "invalid" };
+          commitLamp(id, x, y);
+          redrawNow();
+          const L = lampById(id);
+          return { ok: true, id, x: L.x, y: L.y };
+        },
+        ground(step) {
+          const st = step && step > 0 ? step : 12;
+          return { dirty: groundDirty, paths: groundPaths.map((p) => ({ widths: p.widths, pts: p.pts.filter((_, i) => i % st === 0 || i === p.pts.length - 1).map((q) => ({ x: +q.x.toFixed(1), y: +q.y.toFixed(1) })) })) };
+        },
+        groundPixel(x, y) {
+          if (!groundCanvas) return null;
+          const d = groundCanvas.getContext("2d").getImageData(Math.round(x), Math.round(y), 1, 1).data;
+          return { r: d[0], g: d[1], b: d[2], a: d[3] };
+        },
+        grass() {
+          return grass.map((g) => ({ uid: g.uid, x: g.x, y: g.y, v: g.v, stage: g.stage, by: g.by }));
+        },
+        grassMax() {
+          return GRASS_MAX;
+        },
+        feed() {
+          return feedAnimals();
+        },
+        feedCfg() {
+          return { max: GRASS_MAX, count: grass.length, cooldown: +feedCooldown.toFixed(2), feeds: feedCount, btn: !!(feedBtn && !feedBtn.hidden) };
+        },
+        decos() {
+          return {
+            owned: owned.decos.slice(),
+            placed: placedDecos.map((d) => ({ uid: d.uid, id: d.id, x: +d.x.toFixed(1), y: +d.y.toFixed(1) })),
+            open: decoOpen,
+            crate: crateInfo ? { x: crateInfo.x, y: crateInfo.y, w: crateInfo.w, h: crateInfo.h } : null,
+            defs: decoDefs.map((d) => ({ id: d.id, w: d.w, h: d.h, baseY: d.baseY })),
+            imgs: Object.keys(decoImgs).filter((k) => !!decoImgs[k]),
+            hover: decoHover ? decoHover.id : null,
+            crateHovered,
+          };
+        },
+        placeDeco(id) {
+          const d = placeDeco(id);
+          redrawNow();
+          return d ? { uid: d.uid, id: d.id, x: d.x, y: d.y } : null;
+        },
+        storeDeco(uid) {
+          const d = placedDecos.find((x) => x.uid === uid);
+          if (!d) return false;
+          storeDeco(d);
+          redrawNow();
+          return true;
+        },
+        dragDeco(uid, x, y) {
+          const d = placedDecos.find((p) => p.uid === uid);
+          if (!d) return false;
+          d.x = Math.round(x);
+          d.y = Math.round(y);
+          redrawNow();
+          return true;
+        },
+        openDeco() {
+          return openDeco();
+        },
+        closeDeco() {
+          closeDeco();
+        },
+        decoRows() {
+          if (!decoList) return [];
+          return [...decoList.querySelectorAll(".deco-row")].map((r) => {
+            const b = r.querySelector(".deco-row__btn");
+            return { id: r.dataset.deco, meta: (r.querySelector(".work-row__meta") || {}).textContent || "", btn: b ? b.textContent : "", btnDisabled: !!(b && b.disabled) };
+          });
+        },
+        clickDecoBtn(id) {
+          if (!decoList) return false;
+          const row = decoList.querySelector('.deco-row[data-deco="' + id + '"]');
+          const b = row && row.querySelector(".deco-row__btn");
+          if (!b || b.disabled) return false;
+          b.click();
+          return true;
+        },
+        decoHint() {
+          return decoHint ? decoHint.textContent : "";
+        },
+        gear() {
+          return {
+            equipped: JSON.parse(JSON.stringify(gearEquipped)),
+            owned: owned.gear.slice(),
+            defs: cityCatalogue().gear.map((g) => ({ id: g.id, animal: g.animal, slot: g.slot, name: g.name, price: g.price, fx: g.fx })),
+          };
+        },
+        equip(id, on) {
+          const ok = equipGear(id, on);
+          if (cityOpen) renderCityPlace();
+          redrawNow();
+          return ok;
+        },
+        penShow(id) {
+          togglePenShow(id);
+          return penShowIds.slice();
+        },
+        penShowAuto() {
+          resetPenShow();
+          return [];
+        },
+        penVisible() {
+          return animals.filter((a) => penShown(a.id)).map((a) => a.id);
+        },
+        pen() {
+          const rows = penList ? [...penList.querySelectorAll(".pen-row")] : [];
+          return {
+            open: penOpen,
+            hovered: penHovered,
+            max: rosterMax,
+            roster: rosterCount(),
+            penIds: penIds.slice(),
+            penShowIds: penShowIds.slice(),
+            showLimit: penShowLimit(),
+            auto: penShowIds.length === 0,
+            shown: animals.filter((a) => penShown(a.id)).map((a) => a.id),
+            autoTop: penAutoIds(),
+            info: penInfo ? { x: penInfo.x, y: penInfo.y, w: penInfo.w, h: penInfo.h, baseY: penInfo.baseY, inner: penInfo.inner } : null,
+            wanted: manifest && manifest.scene && manifest.scene.wanted ? { ...manifest.scene.wanted, visible: hareState === "away", swing: +wantedSwingAngle().toFixed(3) } : null,
+            puddles: puddleState.list.map((p, i) => ({ x: +p.x.toFixed(1), y: +p.y.toFixed(1), moving: !!puddleState.movers[i], timer: +(puddleState.timers[i] || 0).toFixed(1) })),
+            scaled: { back: !!penBackImg, front: !!penFrontImg, wanted: !!(wantedPostImg && wantedBoardImg), puddle: !!puddleImg },
+            cards: penCards.length,
+            hint: penHint ? penHint.textContent : "",
+            countText: penCount ? penCount.textContent : "",
+            rows: rows.map((r) => {
+              const b = r.querySelector(".pen-row__btn");
+              return {
+                id: r.dataset.animal || "",
+                where: (r.querySelector(".work-row__meta") || {}).textContent || "",
+                btn: b ? b.textContent : "",
+                btnDisabled: !!(b && b.disabled),
+              };
+            }),
+            showRows: rows.map((r) => {
+              const b = r.querySelector(".pen-show__btn");
+              return { id: r.dataset.animal || "", btn: b ? b.textContent : "", disabled: !!(b && b.disabled), on: !!(b && b.classList.contains("is-on")) };
+            }),
+            showText: (penList && penList.querySelector(".pen-show__label") || {}).textContent || "",
+            autoBtn: (penList && penList.querySelector(".pen-show__auto") || {}).textContent || "",
+            residents: animals.filter((a) => inPen(a.id) && penShown(a.id)).map((a) => ({ id: a.id, x: +a.x.toFixed(1), y: +a.y.toFixed(1), mode: a.mode, dir: a.dir, moving: !!a.penMoving })),
+          };
+        },
+        openPen() {
+          return openPen();
+        },
+        closePen() {
+          closePen();
+        },
+        toPen(id) {
+          return toPen(id);
+        },
+        toFarm(id) {
+          return toFarm(id);
+        },
+        penHit(x, y) {
+          return penHitTest({ x, y });
+        },
+      };
+    } catch (err) {
+      failed = true;
+      errorEl.hidden = false;
+      console.error(err);
+    }
+  }
+
+  bindViewport();
+  init();
+  requestAnimationFrame(tick);
+})();

@@ -1,0 +1,1873 @@
+import { Px, C } from "./pixel-lib.mjs";
+
+const K = C("#2e241a");
+const MODES = ["idle", "walk"];
+const FRAMES = 4;
+
+/* ---------- pose helper: idle, walk, eat, sleep and special frames ---------- */
+
+function anim(pose, stride = 2) {
+  const raw = (pose && pose.mode) || "idle";
+  const mode = raw === "walk" || raw === "eat" || raw === "sleep" || raw === "special" ? raw : "idle";
+  const f = ((((pose && pose.f) || 0) % FRAMES) + FRAMES) % FRAMES;
+  if (mode === "walk") {
+    const s = [stride, 0, -stride, 0][f];
+    return {
+      mode, f, walking: true,
+      a: s, b: -s,
+      liftA: f === 3 ? 1 : 0,
+      liftB: f === 1 ? 1 : 0,
+      bob: [0, -1, 0, -1][f],
+      sway: [-1, 0, 1, 0][f],
+      blink: false,
+      ear: 0,
+      hx: 0, hy: 0,
+    };
+  }
+  if (mode === "idle") {
+    return {
+      mode, f, walking: false,
+      a: 0, b: 0, liftA: 0, liftB: 0,
+      bob: [0, 0, 1, 0][f],
+      sway: [-1, 0, 1, 0][f],
+      blink: f === 2,
+      ear: f === 1 ? 1 : 0,
+      hx: 0, hy: 0,
+    };
+  }
+  // eat / sleep / special: steady body, closed eyes only where the pose says so
+  return {
+    mode, f, walking: false,
+    a: 0, b: 0, liftA: 0, liftB: 0,
+    bob: 0,
+    sway: mode === "sleep" ? 0 : pose && pose.sway != null ? pose.sway : [-1, 0, 1, 0][f],
+    blink: mode === "sleep" ? true : !!(pose && pose.blink),
+    ear: 0,
+    // 0 = upright, 1 = head lowered while grazing (used by the alpaca)
+    graze: pose && pose.graze != null ? pose.graze : 0,
+    // separate head block: hx/hy move the whole head (with ears, horns, face) as one piece
+    hx: pose && pose.hx != null ? pose.hx : 0,
+    hy: pose && pose.hy != null ? pose.hy : 0,
+  };
+}
+
+function make(w, h, draw, outline = K, pose = { mode: "idle", f: 0 }) {
+  const p = new Px(w, h);
+  const A = anim(pose);
+  const post = [];
+  const after = (fn) => post.push(fn);
+  const e = (cx, cy, rx, ry, hex, clip) => p.ellipse(cx, cy, rx, ry, C(hex), clip);
+  const r = (x, y, ww, hh, hex) => p.rect(x, y, ww, hh, C(hex));
+  const l = (x0, y0, x1, y1, hex, th = 1) => p.line(x0, y0, x1, y1, C(hex), th);
+  const s = (x, y, hex) => p.set(x, y, C(hex));
+  draw({ p, e, r, l, s, A, after });
+  p.outline(outline);
+  for (const fn of post) fn({ p, e, r, l, s });
+  return p;
+}
+
+/* ---------- shared drawing helpers ---------- */
+
+function curvePoints(pts, seg = 10) {
+  const out = [];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[Math.max(0, i - 1)];
+    const p1 = pts[i];
+    const p2 = pts[i + 1];
+    const p3 = pts[Math.min(pts.length - 1, i + 2)];
+    for (let k = 0; k < seg; k++) {
+      const t = k / seg;
+      const t2 = t * t;
+      const t3 = t2 * t;
+      const x = 0.5 * (2 * p1[0] + (-p0[0] + p2[0]) * t + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 + (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3);
+      const y = 0.5 * (2 * p1[1] + (-p0[1] + p2[1]) * t + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3);
+      out.push([x, y]);
+    }
+  }
+  out.push(pts[pts.length - 1]);
+  return out;
+}
+
+function thickCurve(p, pts, thick, hex) {
+  const cs = curvePoints(pts, 8);
+  const rr = thick / 2;
+  for (const [x, y] of cs) p.ellipse(x, y, rr, rr, C(hex));
+}
+
+function pointOnCurve(pts, t) {
+  const cs = curvePoints(pts, 12);
+  const i = Math.min(cs.length - 1, Math.max(0, Math.round(t * (cs.length - 1))));
+  return cs[i];
+}
+
+/** Straight, tidy leg from hip to foot. The top is hidden under the body. */
+function leg(p, x0, y0, x1, y1, o) {
+  const fx = x1 + (o.dx || 0);
+  const fy = y1 - (o.lift || 0);
+  const w = o.w || 4;
+  const hoofH = o.hoofH ?? 2;
+  const yTop = Math.round(y0);
+  const yBot = Math.round(fy);
+  const rows = Math.max(1, yBot - yTop);
+  for (let i = 0; i <= rows; i++) {
+    const y = yTop + i;
+    const t = i / rows;
+    const cx = x0 + (fx - x0) * t;
+    const isFoot = i === rows;
+    const isHoof = i > rows - hoofH;
+    const rw = isFoot && o.footW ? o.footW : w;
+    const left = Math.round(cx - (rw - 1) / 2);
+    const col = isFoot && o.footCol ? o.footCol : isHoof ? o.hoof || o.col : o.col;
+    p.rect(left, y, rw, 1, C(col));
+    if (o.hl && !isHoof && i > 0) p.set(left, y, C(o.hl));
+  }
+}
+
+/** Small pointed ear (cat, alpaca, cloud llama, pig). */
+function earTri(p, cx, tipY, baseY, half, lean, col, inner) {
+  const y0 = Math.round(tipY);
+  const y1 = Math.round(baseY);
+  for (let y = y0; y <= y1; y++) {
+    const t = (y - y0) / Math.max(1, y1 - y0);
+    const c = cx + lean * t;
+    const hw = Math.max(0.5, t * half);
+    p.rect(Math.round(c - hw), y, Math.round(hw * 2) + 1, 1, C(col));
+  }
+  if (inner) {
+    const iy0 = Math.round(tipY + (baseY - tipY) * 0.42);
+    const iy1 = y1 - 1;
+    for (let y = iy0; y <= iy1; y++) {
+      const t = (y - tipY) / Math.max(1, baseY - tipY);
+      const c = cx + lean * t;
+      const hw = Math.max(0.35, (t - 0.2) * half * 0.5);
+      p.rect(Math.round(c - hw), y, Math.round(hw * 2) + 1, 1, C(inner));
+    }
+  }
+}
+
+/** Soft leaf-shaped ear: wide base that tucks under the head, rounded tip. */
+function roundedEar(p, tipX, tipY, baseX, baseY, halfW, col, inner) {
+  const h = Math.max(1, baseY - tipY);
+  for (let y = Math.round(tipY); y <= Math.round(baseY); y++) {
+    const t = Math.min(1, Math.max(0, (y - tipY) / h));
+    const hw = Math.max(0.55, halfW * Math.pow(t, 0.62));
+    const cx = tipX + (baseX - tipX) * Math.pow(t, 1.35);
+    p.rect(Math.round(cx - hw), y, Math.round(hw * 2) + 1, 1, C(col));
+  }
+  if (inner) {
+    const iy0 = tipY + h * 0.34;
+    const iy1 = baseY - 2;
+    for (let y = Math.round(iy0); y <= Math.round(iy1); y++) {
+      const t = Math.min(1, Math.max(0, (y - tipY) / h));
+      const hw = Math.max(0.3, halfW * 0.5 * Math.pow(t, 0.7));
+      const cx = tipX + (baseX - tipX) * Math.pow(t, 1.35);
+      p.rect(Math.round(cx - hw), y, Math.round(hw * 2) + 1, 1, C(inner));
+    }
+  }
+}
+
+function eye(p, x, y, hex, blink, hl = "#ffffff") {
+  if (blink) {
+    p.rect(Math.round(x), Math.round(y) + 1, 2, 1, C(hex));
+    return;
+  }
+  p.rect(Math.round(x), Math.round(y), 2, 2, C(hex));
+  p.set(Math.round(x), Math.round(y), C(hl));
+}
+
+/* ============================================================
+   1. Kuh – Starttier. Ruhige Beine, weicher Schwanz, Glocke.
+   ============================================================ */
+function cow(pose) {
+  return make(60, 44, ({ p, e, r, l, s, A }) => {
+    const by = A.bob;
+    const white = "#f3ecdb", whiteLight = "#fffaf0", whiteShade = "#d9ceb6";
+    const brown = "#9c6a3d", brownLight = "#b88455", brownDark = "#7c512e";
+    const pink = "#f2b3ab", pinkShade = "#d98f89", horn = "#e7d6a6";
+    const eyeC = "#2b2118";
+
+    // tail: slim, short curve with a small tuft (Runde 17: dünner und kürzer)
+    const tb = [[9.2, 18.2], [7.3, 20.0], [6.3, 22.6], [6.3, 25.2], [7.0, 27.3]];
+    const tp = tb.map(([x, y], i, arr) => [x + A.sway * (i / (arr.length - 1)), y + by]);
+    thickCurve(p, tp, 1.5, brownDark);
+    thickCurve(p, tp.slice(0, 4).map(([x, y]) => [x - 0.2, y]), 0.7, brown);
+    const tt = tp[tp.length - 1];
+    e(tt[0], tt[1] + 0.9, 1.6, 2.0, brownDark);
+    e(tt[0] - 0.4, tt[1] + 0.4, 0.7, 0.9, brown);
+
+    // far legs (group A = far back, group B = far front)
+    leg(p, 12.5, 26 + by, 12.5, 38, { w: 4, col: whiteShade, hoof: "#372a20", hoofH: 3, dx: A.a, lift: A.liftA });
+    leg(p, 27.5, 26 + by, 27.5, 38, { w: 4, col: whiteShade, hoof: "#372a20", hoofH: 3, dx: A.b, lift: A.liftB });
+    // near legs (B = near back, A = near front)
+    leg(p, 17, 26.5 + by, 17, 39, { w: 5, col: white, hl: whiteLight, hoof: "#4a382b", hoofH: 3, dx: A.b, lift: A.liftB });
+    leg(p, 32.5, 26 + by, 32.5, 39, { w: 5, col: white, hl: whiteLight, hoof: "#4a382b", hoofH: 3, dx: A.a, lift: A.liftA });
+
+    // body
+    const m = p.ellipseMask(23, 22 + by, 16.5, 10.5);
+    e(23, 22 + by, 16.5, 10.5, white);
+    e(23, 28.5 + by, 14.5, 5.6, whiteShade, m);
+    e(20, 15.5 + by, 10, 3.2, whiteLight, m);
+    e(14.5, 20 + by, 5.8, 4.3, brown, m);
+    e(13.4, 18.8 + by, 2.8, 1.8, brownLight, m);
+    e(30.5, 19 + by, 4.4, 3.8, brown, m);
+    e(29.6, 18 + by, 1.9, 1.5, brownLight, m);
+    e(26, 28 + by, 4.2, 2.5, brownDark, m);
+    e(9.5, 24 + by, 2.2, 1.8, brownDark, m);
+
+    // collar + bell below the neck
+    l(38, 27.6 + by, 38.6, 29.2 + by, "#6b4a2c", 1);
+    e(39.4, 31.1 + by, 2.5, 2.5, "#e8b64c");
+    s(38.5, 30.1 + by, "#f8e08f");
+    s(39.8, 32.2 + by, "#8a5f23");
+    s(39.4, 33.3 + by, "#8a5f23");
+
+    // neck connector: stays on the chest and follows the head when it dips
+    const hx = A.hx || 0, hy = A.hy || 0;
+    if (hy > 0.5 || hx > 0.5) {
+      thickCurve(p, [[36.4, 24.0 + by], [38.6 + hx * 0.45, 24.2 + by + hy * 0.45], [41.2 + hx * 0.8, 23.0 + by + hy * 0.8]], 9.4, white);
+      thickCurve(p, [[36.0, 26.4 + by], [38.4 + hx * 0.45, 26.2 + by + hy * 0.45], [41.0 + hx * 0.8, 25.2 + by + hy * 0.8]], 2.0, whiteShade);
+      e(35.4, 20.6 + by, 4.6, 3.8, brown);
+    }
+    p.ox += hx; p.oy += hy;
+
+    // horns + ears behind the head
+    e(42.5, 12.2 + by, 1.8, 2.7, horn);
+    s(42.3, 10.2 + by, "#f6eac2");
+    e(49.8, 11.8 + by, 1.8, 2.7, horn);
+    s(49.6, 9.8 + by, "#f6eac2");
+    e(38.2, 18.6 + by, 3.3, 2.3, white);
+    e(38.2, 18.6 + by, 1.6, 1.1, pink);
+    e(54.2, 18.4 + by, 2.7, 2.0, brown);
+    e(54.2, 18.4 + by, 1.2, 0.9, pink);
+
+    // head
+    const hm = p.ellipseMask(45, 21.5 + by, 8.6, 8.1);
+    e(45, 21.5 + by, 8.6, 8.1, white);
+    e(45, 27.6 + by, 7.1, 3.8, whiteShade, hm);
+    e(41.4, 18.2 + by, 4.2, 3.8, brown, hm);
+    e(40.4, 17.3 + by, 1.8, 1.4, brownLight, hm);
+    e(44.8, 14.6 + by, 2.8, 1.8, whiteLight, hm);
+
+    // snout: soft nostrils and a small smile, no odd dots
+    const sm = p.ellipseMask(48.6, 27 + by, 5.3, 3.4);
+    e(48.6, 27 + by, 5.3, 3.4, pink);
+    e(48.6, 29.1 + by, 4.0, 1.4, pinkShade, sm);
+    s(46.9, 26.5 + by, "#c47f79");
+    s(50.3, 26.5 + by, "#c47f79");
+    s(47.8, 29.4 + by, "#b06f6a");
+    s(48.4, 30.0 + by, "#b06f6a");
+    s(49.4, 30.0 + by, "#b06f6a");
+    s(50.0, 29.4 + by, "#b06f6a");
+
+    // rosy cheeks + friendly eyes
+    s(39.6, 23.8 + by, "#f6c9c2");
+    s(40.2, 24.4 + by, "#f6c9c2");
+    s(40.8, 24.2 + by, "#f6c9c2");
+    s(53.0, 23.0 + by, "#f6c9c2");
+    s(53.0, 23.8 + by, "#f6c9c2");
+    eye(p, 42.2, 20.0 + by, eyeC, A.blink);
+    eye(p, 49.6, 20.0 + by, eyeC, A.blink);
+    p.ox -= hx; p.oy -= hy;
+  }, K, pose);
+}
+
+/* ============================================================
+   2. Katze – kleine orangegetigerte Hofkatze mit geschwungenem Schwanz.
+   ============================================================ */
+function cat(pose) {
+  return make(40, 36, ({ p, e, r, l, s, A, after }) => {
+    const by = A.bob;
+    const black = "#3a3b47", blackLight = "#5a5c70", blackShade = "#2a2b34";
+    const white = "#f7f2e6", whiteLight = "#fffaf0", whiteShade = "#ddd6c5";
+    const cream = "#f8e8c9", pink = "#f0a3a6", eyeC = "#26201c";
+    const collar = "#c7584b", gold = "#ecc25c";
+
+    // tail: smooth S-curve, black with a clean white tip
+    const tb = [[7.5, 21], [5, 20], [3.9, 17.4], [4.0, 14], [5.2, 11.4], [7.2, 10.4]];
+    const tp = tb.map(([x, y], i, arr) => [x + A.sway * 1.3 * (i / (arr.length - 1)), y + by]);
+    thickCurve(p, tp, 3.4, black);
+    thickCurve(p, tp.slice(3), 3.4, white);
+    thickCurve(p, tp.slice(1, 4).map(([x, y]) => [x + 0.7, y - 0.3]), 1.0, blackLight);
+    const tc = tp[tp.length - 1];
+    e(tc[0], tc[1], 1.8, 1.7, whiteLight);
+
+    // legs: back legs black with white socks, front legs white
+    leg(p, 7.5, 23.5 + by, 7.5, 29, { w: 3, col: blackShade, hoof: whiteShade, hoofH: 2, dx: A.a, lift: A.liftA });
+    leg(p, 17, 23.5 + by, 17, 29, { w: 3, col: blackShade, hoof: whiteShade, hoofH: 2, dx: A.b, lift: A.liftB });
+    leg(p, 10.5, 23.5 + by, 10.5, 30, { w: 3, col: black, hl: blackLight, hoof: white, hoofH: 2, dx: A.b, lift: A.liftB });
+    leg(p, 20, 23.5 + by, 20, 30, { w: 3, col: white, hoof: whiteLight, hoofH: 2, dx: A.a, lift: A.liftA });
+
+    // body: rear half black, front half white
+    const bm = p.ellipseMask(15, 20.5 + by, 9, 6.4);
+    p.paintMask(bm, (x, y) => {
+      const yy = y - by;
+      if (x <= 15) {
+        if (yy >= 23.8) return C(blackShade);
+        if (yy <= 17.2 && x >= 7.6) return C(blackLight);
+        return C(black);
+      }
+      if (yy >= 24.0) return C(whiteShade);
+      if (yy <= 17.4) return C(whiteLight);
+      return C(white);
+    });
+    e(20.6, 22.6 + by, 3.0, 2.6, whiteLight, bm);
+
+    // neck connector: follows the head when it dips
+    const hx = A.hx || 0, hy = A.hy || 0;
+    if (hy > 0.5 || hx > 0.5) {
+      thickCurve(p, [[19.6, 21.6 + by], [21.6 + hx * 0.45, 22.4 + by + hy * 0.45], [23.4 + hx * 0.8, 20.6 + by + hy * 0.8]], 7.6, white);
+      e(22.6 + hx * 0.45, 23.0 + by + hy * 0.45, 2.6, 2.0, whiteShade);
+    }
+    p.ox += hx; p.oy += hy;
+
+    // ears: soft and wide, tucked under the head so they really grow out of it
+    roundedEar(p, 19.4, 4.2 + by, 20.8, 13.8 + by, 3.4, black, pink);
+    roundedEar(p, 30.8, 4.0 + by, 29.4, 13.8 + by, 3.2, white, pink);
+
+    // head: white with a small black patch on the left side
+    const hm = p.ellipseMask(25.2, 15.4 + by, 6.8, 6.0);
+    e(25.2, 15.4 + by, 6.8, 6.0, white);
+    e(25.2, 18.8 + by, 5.4, 2.8, whiteShade, hm);
+    e(19.8, 11.8 + by, 2.4, 2.8, black, hm);
+    e(20.0, 11.0 + by, 1.2, 1.4, blackLight, hm);
+    e(26.0, 18.2 + by, 3.6, 2.3, cream, hm);
+
+    // cute face: big eyes, pink nose, small smile, blush
+    s(20.6, 16.6 + by, "#f6c9c6");
+    s(21.4, 17.0 + by, "#f6c9c6");
+    s(29.8, 16.6 + by, "#f6c9c6");
+    s(30.6, 17.0 + by, "#f6c9c6");
+    eye(p, 21.8, 13.6 + by, eyeC, A.blink);
+    eye(p, 28.0, 13.6 + by, eyeC, A.blink);
+    r(25.4, 16.8 + by, 2, 1, "#e58f96");
+    s(25.2, 18.2 + by, "#7a5a44");
+    s(25.8, 18.8 + by, "#7a5a44");
+    s(26.4, 18.2 + by, "#7a5a44");
+    p.ox -= hx; p.oy -= hy;
+
+    // collar + bell
+    thickCurve(p, [[20.4, 22.6 + by], [23.6, 23.4 + by], [26.6, 22.2 + by]], 2.2, collar);
+    e(24.0, 25.6 + by, 1.7, 1.7, gold);
+    s(23.4, 25.0 + by, "#f8e08f");
+    s(24.2, 26.4 + by, "#8a672c");
+
+    // whiskers after the outline so they stay fine
+    after(({ l: L }) => {
+      L(20.4 + hx, 18.2 + by + hy, 16.8 + hx, 17.2 + by + hy, "#fff3dc", 1);
+      L(20.4 + hx, 19.4 + by + hy, 17.0 + hx, 20.2 + by + hy, "#fff3dc", 1);
+      L(31.4 + hx, 18.2 + by + hy, 35.0 + hx, 17.2 + by + hy, "#fff3dc", 1);
+      L(31.4 + hx, 19.4 + by + hy, 34.8 + hx, 20.4 + by + hy, "#fff3dc", 1);
+    });
+  }, K, pose);
+}
+
+/* ============================================================
+   3. Hund – shaggy Hofhund mit weicher Rute und Schlappohren.
+   ============================================================ */
+function dog(pose) {
+  return make(46, 38, ({ p, e, r, l, s, A }) => {
+    const by = A.bob;
+    // Australian-Shepherd-Mix: copper coat, dark floppy ears, white chest, blaze, paws and tail tip
+    const tan = "#c98f55", tanLight = "#e2b67e", tanShade = "#a67644", tanDeep = "#8b5f36";
+    const ear = "#7d4f2d", earShade = "#633d22", cream = "#f6ead0", white = "#fff6e2", pawFar = "#ecd9b8";
+    const nose = "#3a2a22", collar = "#4e8d95", tag = "#ecc25c", tongue = "#e88f8a", eyeC = "#2b2118";
+
+    // tail: smooth upward plume
+    const tb = [[6.8, 19.0], [4.4, 17.3], [3.0, 14.6], [3.0, 11.8], [4.6, 10.2]];
+    const tp = tb.map(([x, y], i, arr) => [x + A.sway * 1.2 * (i / (arr.length - 1)), y + by]);
+    thickCurve(p, tp, 4.4, tan);
+    thickCurve(p, tp.slice(1).map(([x, y]) => [x - 0.3, y - 0.2]), 1.9, tanLight);
+    const tc = tp[tp.length - 1];
+    e(tc[0] + 0.4, tc[1] + 0.2, 1.7, 2.0, white);
+    s(tc[0], tc[1] + 1.4, "#e6d5b6");
+
+    // legs
+    leg(p, 8, 24 + by, 8, 32, { w: 4, col: tanShade, hoof: pawFar, hoofH: 2, dx: A.a, lift: A.liftA });
+    leg(p, 20, 24 + by, 20, 32, { w: 4, col: tanShade, hoof: pawFar, hoofH: 2, dx: A.b, lift: A.liftB });
+    leg(p, 11.5, 24.5 + by, 11.5, 33, { w: 4, col: tan, hl: tanLight, hoof: cream, hoofH: 2, dx: A.b, lift: A.liftB });
+    leg(p, 23.5, 24 + by, 23.5, 33, { w: 4, col: tan, hl: tanLight, hoof: cream, hoofH: 2, dx: A.a, lift: A.liftA });
+
+    // body
+    const bm = p.ellipseMask(17, 21.5 + by, 11.5, 7.5);
+    e(17, 21.5 + by, 11.5, 7.5, tan);
+    e(17, 26.2 + by, 9.6, 3.2, tanShade, bm);
+    e(21.8, 23.8 + by, 5.4, 4.2, white, bm);
+    e(22.8, 22.6 + by, 3.2, 2.6, cream, bm);
+    e(13.8, 17.4 + by, 4.4, 2.4, tanShade, bm);
+    e(19, 16 + by, 5, 1.8, tanLight, bm);
+    s(9, 19.8 + by, tanDeep);
+    s(10, 20.8 + by, tanDeep);
+    s(22, 19.6 + by, tanShade);
+
+    // neck connector: follows the head when it dips
+    const hx = A.hx || 0, hy = A.hy || 0;
+    if (hy > 0.5 || hx > 0.5) {
+      thickCurve(p, [[26.2, 22.6 + by], [28.4 + hx * 0.45, 22.4 + by + hy * 0.45], [30.0 + hx * 0.8, 20.2 + by + hy * 0.8]], 8.0, tan);
+      thickCurve(p, [[27.4, 25.0 + by], [29.2 + hx * 0.45, 24.6 + by + hy * 0.45], [31.0 + hx * 0.8, 22.6 + by + hy * 0.8]], 2.0, white);
+    }
+    p.ox += hx; p.oy += hy;
+
+    // head
+    const hm = p.ellipseMask(31, 16.5 + by, 7, 6.4);
+    e(31, 16.5 + by, 7, 6.4, tan);
+    e(31, 20.8 + by, 5.6, 3.0, tanLight, hm);
+    e(28.2, 12.0 + by, 3.2, 1.7, tanLight, hm);
+    // White blaze down the forehead between the eyes
+    e(31, 13.2 + by, 1.6, 3.0, white, hm);
+    e(31, 11.6 + by, 1.0, 1.5, white, hm);
+    s(30, 12.2 + by, "#efe0c6");
+
+    // floppy ears
+    const eb = A.ear * 0.4;
+    e(24.6, 16.6 + by - eb, 3.2, 4.8, ear);
+    e(24.6, 17.8 + by - eb, 1.5, 2.6, earShade);
+    e(38.8, 16.0 + by - eb, 2.7, 4.3, ear);
+    e(39.0, 17.1 + by - eb, 1.2, 2.2, earShade);
+
+    // muzzle + nose + tongue (white muzzle like a herding dog)
+    e(35, 20 + by, 4.0, 3.1, white, hm);
+    e(36.2, 20.2 + by, 2.4, 2.2, white);
+    e(35.6, 21.4 + by, 1.8, 1.4, cream, hm);
+    e(37.7, 19.4 + by, 2.0, 1.6, nose);
+    s(37.2, 19.0 + by, "#6b5144");
+    e(36.0, 23.2 + by, 1.4, 1.6, tongue);
+    s(35.6, 22.8 + by, "#f7b3ae");
+
+    // eyes + brows
+    eye(p, 28.8, 14.2 + by, eyeC, A.blink);
+    eye(p, 34.8, 14.2 + by, eyeC, A.blink);
+    s(28.0, 12.4 + by, tanLight);
+    s(34.4, 12.4 + by, tanLight);
+    s(27.0, 16.4 + by, "#3b2c22");
+    s(36.6, 16.4 + by, "#3b2c22");
+    p.ox -= hx; p.oy -= hy;
+
+    // collar + tag
+    thickCurve(p, [[24.5, 23.0 + by], [28, 24.2 + by], [31.5, 22.8 + by]], 2.4, collar);
+    s(29.8, 23.4 + by, "#7ab3ba");
+    e(28.6, 25.8 + by, 1.7, 1.7, tag);
+    s(28.0, 25.2 + by, "#f8e08f");
+    s(28.8, 26.4 + by, "#8a672c");
+  }, K, pose);
+}
+
+/* ============================================================
+   4. Huhn – weißes Hofhuhn. Gute Beine bleiben, Kopf pickt im Idle.
+   ============================================================ */
+function chicken(pose) {
+  return make(32, 30, ({ p, e, r, l, s, A }) => {
+    const by = A.bob;
+    const f = A.f;
+    const peck = A.mode === "idle" ? [0, 0, 1, 0][f] : 0; // little head dip in normal idle
+    const look = !A.walking ? [0, 0.5, 1, 0.5][f] : 0;
+    const hd = peck * 1.6 + (A.mode === "walk" ? [0, 0, 1, 0][f] : 0) + (A.hy || 0); // head vertical offset
+    const hx = look * 0.8 + (A.hx || 0);
+    const white = "#f8f2e2", light = "#fffaf0", shade = "#d9ceb6", deep = "#c7baa0";
+    const red = "#d4523e", redDark = "#a93a2c", beak = "#e8ad4a", beakShade = "#c58c32";
+    const legC = "#e0a246", legFar = "#b97f32", eyeC = "#2c2219", pink = "#e69a97";
+
+    // tail: three soft, rounded feathers fanned up – clean shape, no frayed ends
+    const sw = A.sway * 0.8;
+    thickCurve(p, [[8.6, 14.6 + by], [6.5, 15.8 + by], [5.0 + sw, 16.9 + by]], 3.2, white);
+    e(4.8 + sw, 17.0 + by, 1.8, 1.6, white);
+    thickCurve(p, [[8.8, 13.4 + by], [6.3, 12.7 + by], [4.3 + sw, 12.2 + by]], 3.8, light);
+    e(4.0 + sw, 12.1 + by, 2.0, 1.8, light);
+    thickCurve(p, [[8.6, 12.4 + by], [6.6, 10.0 + by], [4.9 + sw, 7.9 + by]], 3.4, shade);
+    e(4.6 + sw, 7.7 + by, 1.9, 1.7, shade);
+    thickCurve(p, [[7.7, 12.4 + by], [6.1, 11.9 + by]], 1.0, "#fffaf0");
+
+    // legs (two toes groups, clearly under the body)
+    leg(p, 11.2, 20.2 + by, 11.2, 25, { w: 2, col: legFar, hoof: legFar, hoofH: 1, footW: 5, footCol: legFar, dx: A.b, lift: A.liftB });
+    leg(p, 15.2, 20.2 + by, 15.2, 26, { w: 2, col: legC, hoof: legC, hoofH: 1, footW: 5, footCol: legC, dx: A.a, lift: A.liftA });
+    s(11.2, 22.6 + by, "#a56f2c");
+    s(15.2, 23.0 + by, "#c58a34");
+
+    // body
+    const bm = p.ellipseMask(13, 16.2 + by, 7.3, 5.8);
+    e(13, 16.2 + by, 7.3, 5.8, white);
+    e(13, 20.2 + by, 6.2, 2.3, shade, bm);
+    e(10.2, 16.8 + by, 4.3, 3.0, "#ebe1ca", bm);
+    thickCurve(p, [[8.4, 15.4 + by], [9.6, 17.0 + by], [11.6, 17.6 + by]], 1.0, deep);
+    e(15.6, 17.8 + by, 2.3, 1.5, light, bm);
+
+    // neck filler + head
+    e(18.4 + hx * 0.5, 14.0 + by + hd * 0.5, 2.8, 3.0, white);
+    const hc = [20.4, 11.0 + by + hd];
+    const hm = p.ellipseMask(hc[0] + hx, hc[1], 4.2, 4.0);
+    e(hc[0] + hx, hc[1], 4.2, 4.0, white);
+    e(hc[0] + hx, hc[1] + 2.4, 3.0, 1.6, shade, hm);
+
+    // comb + wattle
+    e(hc[0] - 2.4 + hx, hc[1] - 4.6, 1.6, 1.6, red);
+    e(hc[0] + hx, hc[1] - 5.3, 1.8, 1.9, red);
+    e(hc[0] + 2.5 + hx, hc[1] - 4.4, 1.5, 1.5, red);
+    s(hc[0] - 0.4 + hx, hc[1] - 6.1, "#e87864");
+    s(hc[0] - 2.4 + hx, hc[1] - 5.2, "#e87864");
+    e(hc[0] + 3.0 + hx, hc[1] + 4.2, 1.5, 2.0, red);
+    s(hc[0] + 3.2 + hx, hc[1] + 5.2, redDark);
+
+    // beak
+    r(hc[0] + 4.6 + hx, hc[1] - 0.8, 2, 2, beak);
+    s(hc[0] + 6.6 + hx, hc[1] - 0.8, beakShade);
+    s(hc[0] + 6.6 + hx, hc[1] + 0.2, beak);
+    s(hc[0] + 5.6 + hx, hc[1] + 0.2, beakShade);
+    s(hc[0] + 5.6 + hx, hc[1] - 1.8, beak);
+
+    // eye + cheek
+    eye(p, hc[0] - 0.6 + hx, hc[1] - 2.2, eyeC, A.blink);
+    s(hc[0] - 3.2 + hx, hc[1] + 1.2, pink);
+  }, K, pose);
+}
+
+/* ============================================================
+   5. Schaf – flauschig, gleiche Beinlängen, runder Puschelschwanz.
+   ============================================================ */
+function sheep(pose) {
+  return make(42, 36, ({ p, e, r, l, s, A }) => {
+    const by = A.bob;
+    // Suffolk: white fleece, clean dark face and dark legs (no wool cap on the head)
+    const wool = "#f6f0e2", light = "#fffaf0", shade = "#d8cfba", deep = "#c2b8a2";
+    const face = "#3a2b23", faceLight = "#5a4132", earC = "#32241d", pink = "#c98f89";
+    const legC = "#3a2b23", legFar = "#2a1e18", hoof = "#1f1612", hoofFar = "#18110d";
+    const eyeWhite = "#f6f1e4", eyeC = "#211a14";
+
+    // tail puff (behind wool, peeks out at the back)
+    const tx = A.sway * 0.9;
+    e(4.4 + tx, 19.6 + by, 2.8, 2.9, wool);
+    e(3.5 + tx, 21.0 + by, 1.9, 1.9, shade);
+    e(4.0 + tx, 18.4 + by, 1.3, 1.4, light);
+
+    // legs: equal tops and equal reach, slight 1px stagger only
+    leg(p, 9.5, 26 + by, 9.5, 31, { w: 4, col: legFar, hoof: hoofFar, hoofH: 2, dx: A.a, lift: A.liftA });
+    leg(p, 22, 26 + by, 22, 31, { w: 4, col: legFar, hoof: hoofFar, hoofH: 2, dx: A.b, lift: A.liftB });
+    leg(p, 12.5, 26 + by, 12.5, 32, { w: 4, col: legC, hl: "#77583f", hoof, hoofH: 2, dx: A.b, lift: A.liftB });
+    leg(p, 25.5, 26 + by, 25.5, 32, { w: 4, col: legC, hl: "#77583f", hoof, hoofH: 2, dx: A.a, lift: A.liftA });
+
+    // wool body: one smooth, round cloud
+    const m = p.unionMask([
+      [18.6, 18.8 + by, 10.8, 7.6],
+      [13.4, 13.6 + by, 3.6, 3.2],
+      [18.8, 12.4 + by, 4.0, 3.4],
+      [24.2, 13.8 + by, 3.5, 3.1],
+      [7.8, 19.2 + by, 3.2, 3.8],
+      [29.4, 19.8 + by, 3.0, 3.6],
+      [13.2, 24.2 + by, 3.6, 3.0],
+      [19.0, 24.9 + by, 3.9, 3.1],
+      [24.6, 24.2 + by, 3.4, 2.8],
+    ]);
+    p.paintMask(m, (x, y) => {
+      const yy = y - by;
+      if (yy >= 25.2) return C(deep);
+      if (yy >= 22.0) return C(shade);
+      if (yy <= 13.0) return C(light);
+      return C(wool);
+    });
+    // soft curls
+    for (const [cx, cy] of [[12.6, 17.4], [18.4, 15.6], [24.0, 17.8], [15.2, 21.6], [21.6, 22.0]]) {
+      s(cx, cy + by, shade);
+      s(cx + 1, cy + 1 + by, shade);
+      s(cx + 2, cy + by, shade);
+    }
+    for (const [cx, cy] of [[14.6, 12.8], [20.4, 11.8]]) {
+      s(cx, cy + by, light);
+      s(cx + 1, cy + by, light);
+    }
+
+    // neck connector: follows the head when it dips or lifts
+    const hx = A.hx || 0, hy = A.hy || 0;
+    if (hy !== 0 || hx !== 0) {
+      thickCurve(p, [[25.8, 20.0 + by], [27.6 + hx * 0.45, 20.2 + by + hy * 0.45], [29.0 + hx * 0.8, 19.0 + by + hy * 0.8]], 8.0, face);
+    }
+    p.ox += hx; p.oy += hy;
+
+    // ears behind head
+    e(25.6, 16.4 + by, 3.0, 2.0, earC);
+    e(25.6, 16.4 + by, 1.3, 0.9, pink);
+    e(36.4, 15.9 + by, 2.5, 1.9, earC);
+    e(36.4, 15.9 + by, 1.0, 0.8, pink);
+
+    // head: clean dark Suffolk face, slightly longer with a pale muzzle bridge
+    const hm = p.ellipseMask(30.6, 18 + by, 4.7, 6.1);
+    e(30.6, 18 + by, 4.7, 6.1, face);
+    e(31.6, 21.4 + by, 3.1, 2.6, faceLight, hm);
+    e(31.2, 15.2 + by, 1.2, 1.9, "#4b362b", hm);
+    s(30.2, 14.2 + by, "#4b362b");
+    s(32.2, 14.2 + by, "#4b362b");
+
+    // eyes (white + pupil), blink as a line
+    if (A.blink) {
+      r(27.2, 17.4 + by, 2, 1, eyeC);
+      r(32.4, 17.4 + by, 2, 1, eyeC);
+    } else {
+      r(27.2, 16.6 + by, 2, 2, eyeWhite);
+      s(28.2, 17.6 + by, eyeC);
+      r(32.4, 16.6 + by, 2, 2, eyeWhite);
+      s(33.4, 17.6 + by, eyeC);
+    }
+
+    // nose + mouth
+    s(30, 21.4 + by, face);
+    s(32, 21.4 + by, face);
+    s(30.4, 23.2 + by, face);
+    s(31.2, 23.2 + by, face);
+    s(32, 23.2 + by, face);
+    p.ox -= hx; p.oy -= hy;
+  }, K, pose);
+}
+
+/* ============================================================
+   6. Schwein – Ringelschwanz aus einer weichen Kurve, gleiche Beine.
+   ============================================================ */
+function pig(pose) {
+  return make(44, 34, ({ p, e, r, l, s, A }) => {
+    const by = A.bob;
+    // Runde 15: schlanker Körper, klare Beine mit Hufen, weiche Schlappohren, kleine Ringelung am Schwanz.
+    const pink = "#f4b8b4", light = "#fbd7d1", shade = "#e2a09c", deep = "#cd8a8d";
+    const farPink = "#d99695", farShade = "#c48386";
+    const hoof = "#6d4a3f", hoofDark = "#4a3029", hoofFar = "#593d34";
+    const mud = "#cf9f7d", mudDark = "#b2835f";
+    const eyeC = "#2c2219";
+
+    // curly tail: one small, open loop with a single highlight
+    const tb = [[7.8, 13.4], [5.9, 13.2], [4.3, 12.1], [4.2, 10.5], [5.3, 9.7], [6.4, 10.3], [6.4, 11.7], [5.5, 12.3]];
+    const tp = tb.map(([x, y], i, arr) => [x + A.sway * 0.5 * (i / (arr.length - 1)), y + by]);
+    thickCurve(p, tp, 1.7, pink);
+    s(4.6, 11.4 + by, light);
+    s(5.0, 10.4 + by, light);
+
+    // legs: far pair first (darker), then near pair; 4 → 3 px wide, dark cloven hooves
+    const drawLeg = (x, dx, lift, col, hl, hcol, hdark) => {
+      const yTop = 20 + by, yBot = 30 - lift;
+      for (let y = yTop; y <= yBot; y++) {
+        const t = (y - yTop) / Math.max(1, yBot - yTop);
+        const sw = dx * Math.min(1, Math.max(0, (y - yTop - 2) / 6));
+        const cx = x + sw;
+        const ww = t < 0.58 ? 4 : 3;
+        const isHoof = y >= yBot - 1;
+        const left = Math.round(cx - (ww - 1) / 2);
+        p.rect(left, y, ww, 1, C(isHoof ? hcol : col));
+        if (isHoof) p.set(left + 1, y, C(hdark)); // cloven slit
+        if (hl && !isHoof && t > 0.25 && y < yBot - 3) p.set(left, y, C(hl));
+      }
+    };
+    drawLeg(13.6, A.a, A.liftA, farPink, null, hoofFar, hoofDark);
+    drawLeg(29.2, A.b, A.liftB, farPink, null, hoofFar, hoofDark);
+    drawLeg(10.2, A.a, A.liftA, pink, light, hoof, hoofDark);
+    drawLeg(26.4, A.b, A.liftB, pink, light, hoof, hoofDark);
+
+    // body: slim barrel with a light back, shaded belly and a soft fold before the head
+    const bodyMask = p.unionMask([
+      [18.0, 16.6 + by, 11.2, 6.2],
+      [24.6, 16.4 + by, 5.0, 5.7],
+      [10.6, 16.8 + by, 5.6, 5.8],
+    ]);
+    p.paintMask(bodyMask, (x, y) => {
+      const yy = y - by;
+      if (x >= 27.2 && yy >= 16.4) return C(shade);
+      if (yy >= 21.0) return C(deep);
+      if (yy >= 19.2) return C(shade);
+      if (yy <= 11.6 && x >= 9 && x <= 27) return C(light);
+      if (yy <= 13.4 && x >= 11 && x <= 25) return C(light);
+      if (yy <= 15.0 && x >= 14 && x <= 22) return C(light);
+      return C(pink);
+    });
+    // a little dried mud low on the belly and the hind leg – small, not blobby
+    e(12.8, 20.6 + by, 2.2, 1.2, mud, bodyMask);
+    s(12.2, 21.0 + by, mudDark);
+    s(13.6, 20.2 + by, mudDark);
+    r(9, 24 + by, 2, 1, mud);
+    s(9, 25 + by, mudDark);
+
+    // neck connector: follows the head when it dips
+    const hx = A.hx || 0, hy = A.hy || 0;
+    if (hy > 0.5 || hx > 0.5) {
+      thickCurve(p, [[25.8, 17.0 + by], [28.6 + hx * 0.45, 17.4 + by + hy * 0.45], [30.8 + hx * 0.8, 16.4 + by + hy * 0.8]], 8.6, pink);
+      thickCurve(p, [[26.4, 20.2 + by], [28.8 + hx * 0.45, 20.2 + by + hy * 0.45], [31.0 + hx * 0.8, 19.2 + by + hy * 0.8]], 2.4, shade);
+    }
+    p.ox += hx; p.oy += hy;
+
+    // head: round cheek, short forehead, clear jowl – sits in front of the shoulder
+    const headMask = p.unionMask([
+      [33.6, 16.2 + by, 5.9, 5.2],
+      [32.2, 18.8 + by, 4.8, 3.0],
+      [34.0, 12.6 + by, 4.4, 2.6],
+    ]);
+    p.paintMask(headMask, (x, y) => {
+      const yy = y - by;
+      if (x <= 28.6 && yy >= 17.6) return C(shade);
+      if (yy >= 20.2) return C(shade);
+      if (yy <= 12.6) return C(light);
+      if (yy <= 14.0 && x <= 36) return C(light);
+      return C(pink);
+    });
+    // soft blush on the cheek
+    e(31.8, 18.6 + by, 1.8, 1.2, "#ee9c9b", headMask);
+
+    // snout: short wedge and a flat round disc with two nostrils
+    e(38.2, 17.6 + by, 3.0, 2.3, "#f0aaa7");
+    e(39.0, 16.4 + by, 2.2, 1.0, "#f8c4bc");
+    const disc = p.ellipseMask(40.6, 17.6 + by, 1.85, 2.7);
+    e(40.6, 17.6 + by, 1.85, 2.7, "#f7c3bd");
+    e(40.2, 16.5 + by, 0.9, 0.9, "#fbdad4", disc);
+    s(40.8, 16.8 + by, "#8f4f55");
+    s(40.8, 18.4 + by, "#8f4f55");
+    // small mouth line under the snout
+    s(38.4, 20.8 + by, deep);
+    s(37.4, 21.2 + by, deep);
+
+    // floppy ear: one clear leaf that rises from the head top and folds forward (side view: far ear hidden)
+    const earCol = "#ee9e9f", earIn = "#d98c8e", earEdge = "#b97277";
+    for (const [y, x0, x1] of [[8, 32, 34], [9, 31, 35], [10, 30, 36], [11, 31, 37], [12, 33, 37], [13, 35, 37], [14, 36, 37]]) r(x0, y + by, x1 - x0 + 1, 1, earCol);
+    // soft inner fold running with the leaf, and a shaded tip so it reads as folded over
+    for (const [x, y] of [[32, 10], [33, 10], [34, 11], [35, 11], [35, 12], [36, 12], [36, 13]]) r(x, y + by, 1, 1, earIn);
+    r(36, 14 + by, 2, 1, earEdge);
+
+    // eye: small dark eye with one pale glint
+    eye(p, 34.2, 15.6 + by, eyeC, A.blink, "#fff3ea");
+    p.ox -= hx; p.oy -= hy;
+  }, K, pose);
+}
+
+/* ============================================================
+   7. Alpaka – rarer Langhals mit weichem Vlies und blauem Band.
+   ============================================================ */
+function alpaca(pose) {
+  return make(36, 46, ({ p, e, r, l, s, A }) => {
+    const by = A.bob;
+    const wool = "#f3e6ca", light = "#fff7e3", shade = "#dccba8", deepWool = "#c7b48f";
+    const face = "#ead7b3", faceShade = "#d4bd93", muzzle = "#f7ecd6", eyeC = "#3a2a1f";
+    const pink = "#e7b0ac", ribbon = "#72add1", ribbonDark = "#4c86aa";
+    const hoof = "#5d4636", hoofFar = "#4b382b";
+
+    // (the hanging tail is drawn last, so its dark edge stays visible)
+
+    // legs (clean, same length)
+    leg(p, 12.5, 33.5 + by, 12.5, 39, { w: 3, col: shade, hoof: hoofFar, hoofH: 2, dx: A.a, lift: A.liftA });
+    leg(p, 22.5, 33.5 + by, 22.5, 39, { w: 3, col: shade, hoof: hoofFar, hoofH: 2, dx: A.b, lift: A.liftB });
+    leg(p, 15.5, 34 + by, 15.5, 40, { w: 3, col: wool, hoof, hoofH: 2, dx: A.b, lift: A.liftB });
+    leg(p, 25.5, 34 + by, 25.5, 40, { w: 3, col: wool, hoof, hoofH: 2, dx: A.a, lift: A.liftA });
+
+    // fluffy body
+    const m = p.unionMask([
+      [17.8, 29.4 + by, 9.4, 6.6],
+      [9.6, 25.8 + by, 3.5, 3.5],
+      [10.0, 32.0 + by, 3.3, 3.1],
+      [24.8, 25.4 + by, 3.4, 3.4],
+      [25.2, 32.0 + by, 3.2, 3.0],
+      [17.8, 23.6 + by, 5.5, 3.5],
+      [12.8, 23.8 + by, 3.0, 3.0],
+      [22.2, 23.2 + by, 3.0, 3.0],
+    ]);
+    p.paintMask(m, (x, y) => {
+      const yy = y - by;
+      if (yy >= 33.6) return C(deepWool);
+      if (yy >= 31.6) return C(shade);
+      if (yy <= 26) return C(light);
+      return C(wool);
+    });
+    for (const [cx, cy] of [[11.4, 27.6], [16.8, 26.2], [21.6, 28.4], [13.2, 31.2], [18.8, 31.8], [23.4, 30.2]]) {
+      s(cx, cy + by, shade);
+      s(cx + 1, cy + by, shade);
+      s(cx, cy + 1 + by, shade);
+    }
+
+    // grazing: the neck bends forward and the head sinks while chest and body stay put
+    const g = A.graze || 0;
+    const gx = g * 3.0;
+    const gy = g * 11.0;
+
+    // smooth neck (base stays on the chest, the top follows the lowered head)
+    const neck = [
+      [20, 27.5 + by],
+      [21.6 + gx * 0.25, 22.5 + by + gy * 0.25],
+      [23.2 + gx * 0.65, 17.5 + by + gy * 0.65],
+      [24.4 + gx, 14.2 + by + gy],
+    ];
+    // Runde 17: schlanker, anatomisch stimmigerer Hals (vorher 9,2 px dick)
+    thickCurve(p, neck, 6.0, wool);
+    thickCurve(p, neck.map(([x, y]) => [x - 1.2, y]), 1.8, shade);
+    thickCurve(p, neck.slice(1).map(([x, y]) => [x + 1.1, y]), 1.2, light);
+    e(19.6 + gx * 0.1, 20.4 + by + gy * 0.1, 1.7, 2.0, wool);
+    e(19.2 + gx * 0.1, 24.6 + by + gy * 0.1, 1.6, 1.6, wool);
+    e(26.1 + gx * 0.8, 18.0 + by + gy * 0.8, 1.5, 1.8, wool);
+    e(25.2 + gx * 0.8, 22.0 + by + gy * 0.8, 1.4, 1.6, shade);
+
+    // ribbon around the neck: slides halfway down with the neck
+    const rx = gx * 0.5, ry = gy * 0.5;
+    thickCurve(p, [[17.9 + rx, 21.9 + by + ry], [21.6 + rx, 21.4 + by + ry], [25.8 + rx, 20.8 + by + ry]], 2.4, ribbon);
+    thickCurve(p, [[18.1 + rx, 23.0 + by + ry], [21.6 + rx, 22.5 + by + ry], [25.6 + rx, 21.9 + by + ry]], 0.9, ribbonDark);
+    e(26.8 + rx, 20.8 + by + ry, 1.5, 1.5, ribbonDark);
+    s(26.3 + Math.round(rx), 20.3 + by + Math.round(ry), "#b3d8ec");
+    thickCurve(p, [[26.8 + rx, 22.0 + by + ry], [27.4 + rx, 24.8 + by + ry], [26.6 + rx, 26.6 + by + ry]], 1.3, ribbon);
+    thickCurve(p, [[25.8 + rx, 22.2 + by + ry], [25.2 + rx, 24.6 + by + ry], [25.5 + rx, 26.4 + by + ry]], 1.2, ribbonDark);
+
+    // ears behind the wool cap
+    earTri(p, 21.2 + gx, 4.2 + by + gy, 9.8 + by + gy, 2.0, -1.2, wool, pink);
+    earTri(p, 28.6 + gx, 4.2 + by + gy, 9.8 + by + gy, 2.0, 1.2, wool, pink);
+
+    // head
+    const hm = p.ellipseMask(24.8 + gx, 11.8 + by + gy, 5.6, 4.8);
+    e(24.8 + gx, 11.8 + by + gy, 5.6, 4.8, face);
+    e(24.8 + gx, 14.8 + by + gy, 4.4, 2.2, faceShade, hm);
+    e(26.6 + gx, 14.2 + by + gy, 2.8, 2.0, muzzle, hm);
+
+    // wool cap
+    e(20.8 + gx, 7.8 + by + gy, 2.8, 2.4, wool);
+    e(24.2 + gx, 6.6 + by + gy, 3.0, 2.4, wool);
+    e(27.8 + gx, 7.8 + by + gy, 2.4, 2.0, wool);
+    s(22.6 + Math.round(gx), 6.2 + by + Math.round(gy), light);
+    s(25.8 + Math.round(gx), 7.2 + by + Math.round(gy), shade);
+
+    // face
+    eye(p, 21.4 + gx, 10.8 + by + gy, eyeC, A.blink);
+    eye(p, 26.8 + gx, 10.8 + by + gy, eyeC, A.blink);
+    s(25.8 + Math.round(gx), 13.4 + by + Math.round(gy), "#6b4e39");
+    s(26.6 + Math.round(gx), 13.4 + by + Math.round(gy), "#6b4e39");
+    s(25.8 + Math.round(gx), 15.2 + by + Math.round(gy), "#6b4e39");
+    s(26.6 + Math.round(gx), 15.2 + by + Math.round(gy), "#6b4e39");
+    s(19.6 + Math.round(gx), 12.6 + by + Math.round(gy), pink);
+
+    // Runde 17: kleiner rosa Puschelschwanz statt des klobigen Hänge-Wulstes
+    const tw = Math.round(A.sway * 0.8);
+    const tx = 7.8 + tw, ty = 27.2 + by;
+    e(tx, ty, 2.9, 2.9, "#f3a9b4");
+    e(tx - 0.7, ty - 0.8, 1.7, 1.6, "#ffd9dc");
+    e(tx + 0.9, ty + 0.9, 1.5, 1.4, "#de8595");
+    s(Math.round(tx + 1.5), Math.round(ty - 0.8), "#f9c4cb");
+    s(Math.round(tx - 2.6), Math.round(ty + 1.4), wool);
+    s(Math.round(tx - 1.6), Math.round(ty + 2.4), shade);
+  }, K, pose);
+}
+
+/* ============================================================
+   8. Pfau – schaut zur Seite (nach rechts), langer Schleppenfächer
+      mit Pfauenaugen. Idle öffnet den Fächer langsam.
+   ============================================================ */
+function peacock(pose) {
+  return make(56, 48, ({ p, e, r, l, s, A }) => {
+    const by = A.bob;
+    const f = A.f;
+    const fanOpen = A.mode === "idle" ? [0.15, 0.55, 1, 0.55][f] : A.mode === "walk" ? [0.08, 0.2, 0.34, 0.2][f] : 0.1;
+    const fanDark = "#2c6173", fanMid = "#3b8589", fanGreen = "#59a987", fanLight = "#8bcbb4";
+    const gold = "#e6bb58", eyeBlue = "#7fd1d6";
+    const bodyBlue = "#34789d", bodyLight = "#62abc4", bodyDark = "#245a7b", bodyGreen = "#4c9b8a";
+    const beak = "#e8ad4a", beakShade = "#c58c32", legC = "#c79555", legFar = "#a67a42";
+    const eyeC = "#201a1d";
+
+    // ---- train: five smooth feathers trailing to the left ----
+    const origin = [28.5, 29.5 + by];
+    const feathers = [
+      { base: [21, 38.5], open: [21, 36.6], col: fanGreen, shade: fanMid },
+      { base: [14.5, 39.4], open: [14.5, 36.4], col: fanMid, shade: fanDark },
+      { base: [9.4, 36.6], open: [9.4, 33.2], col: fanDark, shade: fanMid },
+      { base: [7.4, 32.6], open: [7.0, 28.8], col: fanMid, shade: fanGreen },
+      { base: [8.2, 28.0], open: [7.0, 22.8], col: fanGreen, shade: fanMid },
+    ];
+    feathers.forEach((ft, i) => {
+      const open = Math.max(0, Math.min(1, fanOpen + (i % 2 ? 0.12 : -0.08)));
+      const tip = [
+        ft.base[0] + (ft.open[0] - ft.base[0]) * open + A.sway * 0.9,
+        ft.base[1] + (ft.open[1] - ft.base[1]) * open + by,
+      ];
+      const mid = [origin[0] + (tip[0] - origin[0]) * 0.52, origin[1] + (tip[1] - origin[1]) * 0.52 - 1.2];
+      thickCurve(p, [origin, mid, tip], 4.2, ft.col);
+      // thin light edge along the feather
+      thickCurve(p, [mid, tip].map(([x, y], k) => [x + (k ? 0.3 : 0.8), y - 1.3]), 1.0, fanLight);
+      // eye spot near the tip
+      const ex = origin[0] + (tip[0] - origin[0]) * 0.8;
+      const ey = origin[1] + (tip[1] - origin[1]) * 0.8 - 0.6;
+      e(ex, ey, 2.6, 2.9, ft.shade);
+      e(ex, ey, 1.9, 2.2, ft.col === fanGreen ? fanMid : fanGreen);
+      e(ex, ey, 1.2, 1.5, gold);
+      e(ex, ey, 0.6, 0.8, eyeBlue);
+      s(Math.round(ex - 1), Math.round(ey - 1), fanLight);
+    });
+
+    // ---- legs ----
+    leg(p, 26, 34.5 + by, 26, 40, { w: 2, col: legFar, hoof: legFar, hoofH: 1, footW: 5, footCol: legFar, dx: A.b, lift: A.liftB });
+    leg(p, 30, 34.5 + by, 30, 41, { w: 2, col: legC, hoof: legC, hoofH: 1, footW: 6, footCol: legC, dx: A.a, lift: A.liftA });
+    s(26, 37.0 + by, "#8a6536");
+    s(30, 37.6 + by, "#a67a42");
+
+    // ---- body ----
+    const bm = p.ellipseMask(31, 29, 6.8, 6.0);
+    e(31, 29 + by, 6.8, 6.0, bodyBlue);
+    e(31, 33.2 + by, 5.2, 2.4, bodyDark, bm);
+    e(29.2, 26.2 + by, 3.0, 3.4, bodyLight, bm);
+    // wing
+    e(28.6, 29.6 + by, 2.9, 4.0, bodyGreen, bm);
+    s(27.6, 27.6 + by, "#6dbba3");
+    s(27.6, 30.2 + by, bodyDark);
+    s(28.2, 32.0 + by, bodyDark);
+
+    // ---- neck: follows the head as it dips ----
+    const hdx = A.hx || 0, hdy = A.hy || 0;
+    const neck = [[33.4, 26.4 + by], [35.0, 22.0 + by], [37.2 + hdx * 0.5, 18.6 + by + hdy * 0.5], [39.2 + hdx * 0.85, 15.8 + by + hdy * 0.85]];
+    thickCurve(p, neck, 4.6, bodyBlue);
+    thickCurve(p, neck.map(([x, y]) => [x - 0.9, y]), 1.4, bodyLight);
+    thickCurve(p, neck.slice(1).map(([x, y]) => [x + 1.1, y]), 1.0, bodyDark);
+
+    p.ox += hdx; p.oy += hdy;
+    // ---- crest (behind head) ----
+    const crest = [[36.4, 7.4], [39.6, 5.4], [43.0, 6.4]];
+    const crSrc = [39.6, 11.4 + by];
+    crest.forEach(([gx, gy], i) => {
+      const y = gy + by;
+      l(crSrc[0], crSrc[1], gx, y - 0.8, fanDark, 1);
+      e(gx, y, 1.5, 1.7, i === 1 ? gold : "#d9ad4c");
+      s(Math.round(gx - 0.6), Math.round(y - 0.6), "#fff1bd");
+    });
+
+    // ---- head + beak (side view, looking right) ----
+    const hc = [40.4, 14.0 + by];
+    e(hc[0], hc[1], 3.7, 3.3, bodyBlue);
+    e(hc[0] - 1.0, hc[1] - 1.2, 1.7, 1.1, bodyLight);
+    // white cheek patch + eye
+    e(hc[0] + 0.6, hc[1] + 0.8, 1.7, 1.4, "#e9f4f6");
+    eye(p, hc[0] + 0.2, hc[1] - 0.2, eyeC, A.blink);
+    // beak
+    r(hc[0] + 3.0, hc[1] - 0.6, 4, 1, beak);
+    r(hc[0] + 3.0, hc[1] + 0.4, 3, 1, beakShade);
+    s(hc[0] + 7.0, hc[1] + 0.4, beak);
+    p.ox -= hdx; p.oy -= hdy;
+  }, C("#1f2a2c"), pose);
+}
+
+/* ============================================================
+   9. Moosrind – episch. Waldrind mit Moos, Pilzen, Klee und Geweih.
+   ============================================================ */
+function mosscow(pose) {
+  return make(66, 48, ({ p, e, r, l, s, A }) => {
+    const by = A.bob;
+    const moss = "#617b46", mossDark = "#475f35", mossLight = "#86a35a", mossHi = "#b2cd72";
+    const underfur = "#6f5d3f", bark = "#d8c193", barkDark = "#a98a5d", hooves = "#3b3428", hoovesFar = "#2c271e";
+    const muzzle = "#d6c5a4", muzzleShade = "#b8a483", eyeC = "#33261a", pinkBrown = "#b98b6f";
+    const glow = "#a8e6c4", petal = "#f2d24e", petalLight = "#fff0a8", petalDark = "#c99a2e", blush = "#cf9a86";
+
+    // tail
+    const tb = [[10.5, 19.5], [7.8, 22], [6.4, 26], [6.8, 31], [8.2, 35]];
+    const tp = tb.map(([x, y], i, arr) => [x + A.sway * 1.1 * (i / (arr.length - 1)), y + by]);
+    thickCurve(p, tp, 3.4, mossDark);
+    thickCurve(p, tp.slice(0, 3).map(([x, y]) => [x - 0.3, y]), 1.2, moss);
+    const tt = tp[tp.length - 1];
+    e(tt[0], tt[1] + 1.3, 3.0, 3.4, mossDark);
+    e(tt[0] - 0.7, tt[1] + 0.4, 1.4, 1.6, moss);
+    s(Math.round(tt[0] - 0.7), Math.round(tt[1]), mossLight);
+
+    // legs
+    leg(p, 15, 29 + by, 15, 40, { w: 5, col: mossDark, hoof: hoovesFar, hoofH: 3, dx: A.a, lift: A.liftA });
+    leg(p, 32, 29 + by, 32, 40, { w: 5, col: mossDark, hoof: hoovesFar, hoofH: 3, dx: A.b, lift: A.liftB });
+    leg(p, 20.5, 29.5 + by, 20.5, 42, { w: 6, col: moss, hl: mossLight, hoof: hooves, hoofH: 3, dx: A.b, lift: A.liftB });
+    leg(p, 37, 29 + by, 37, 42, { w: 6, col: moss, hl: mossLight, hoof: hooves, hoofH: 3, dx: A.a, lift: A.liftA });
+
+    // body
+    const bm = p.ellipseMask(26, 24.5 + by, 17.8, 11.2);
+    e(26, 24.5 + by, 17.8, 11.2, moss);
+    e(26, 31.4 + by, 15.2, 5.4, mossDark, bm);
+    e(23.4, 18.6 + by, 9.6, 3.2, mossLight, bm);
+    e(15.5, 23.4 + by, 5.2, 3.4, mossLight, bm);
+    e(32, 28.6 + by, 5, 2.8, mossLight, bm);
+
+    // rounded moss clumps on the back (no mushrooms, no lines)
+    const clumps = [
+      [17.6, 15.6, 3.4, 2.4, mossLight],
+      [27.2, 14.2, 3.8, 2.5, mossLight],
+      [13.2, 21.4, 2.6, 1.8, mossLight],
+    ];
+    for (const [cx, cy, rx, ry, col] of clumps) {
+      e(cx, cy + by, rx, ry, col);
+      e(cx - rx * 0.25, cy - ry * 0.3 + by, rx * 0.55, ry * 0.5, mossHi);
+      s(Math.round(cx + rx * 0.4), Math.round(cy + ry * 0.5 + by), moss);
+    }
+    s(18.6, 16.6 + by, moss);
+    s(19.4, 16.9 + by, moss);
+    s(28.4, 15.4 + by, moss);
+    s(26.0, 14.8 + by, mossHi);
+
+    // underfur fringe along the belly
+    for (const [fx, fy] of [[12, 34.6], [17.4, 35.8], [28, 35.8], [34, 35.2]]) {
+      e(fx, fy + by, 2.2, 2.0, underfur, bm);
+    }
+    // glowing spores
+    s(38, 23.8 + by, glow);
+    s(39, 24.8 + by, glow);
+    s(39, 23.8 + by, glow);
+    s(10, 25 + by, glow);
+
+    // three yellow blossoms
+    for (const [cx, cy] of [[14.6, 19.8], [24.6, 17.4], [32.8, 27.0]]) {
+      s(cx, cy - 1 + by, petal);
+      s(cx - 1, cy + by, petal);
+      s(cx + 1, cy + by, petal);
+      s(cx, cy + 1 + by, petal);
+      s(cx, cy + by, petalLight);
+      s(cx + 1, cy + 1 + by, petalDark);
+    }
+
+    // neck connector: follows the head when it dips
+    const hdx = A.hx || 0, hdy = A.hy || 0;
+    if (hdy > 0.5 || hdx > 0.5) {
+      thickCurve(p, [[42.8, 29.0 + by], [45.8 + hdx * 0.45, 28.6 + by + hdy * 0.45], [48.4 + hdx * 0.8, 27.0 + by + hdy * 0.8]], 11.0, moss);
+      thickCurve(p, [[43.0, 34.0 + by], [45.8 + hdx * 0.45, 33.4 + by + hdy * 0.45], [48.8 + hdx * 0.8, 31.6 + by + hdy * 0.8]], 2.6, mossDark);
+    }
+    p.ox += hdx; p.oy += hdy;
+
+    // antlers: exactly mirrored left and right (axis x = 50)
+    const mirror = (pts) => pts.map(([x0, y0, x1, y1]) => [100 - x0, y0, 100 - x1, y1]);
+    const antlerHalf = [
+      [44.0, 21.0, 41.8, 15.2],
+      [41.8, 15.2, 38.8, 10.8],
+      [41.8, 15.2, 42.4, 9.2],
+      [38.8, 10.8, 35.8, 12.4],
+      [38.8, 10.8, 37.6, 6.8],
+    ];
+    const ant = (pts) => pts.forEach(([x0, y0, x1, y1], i) => l(x0, y0 + by, x1, y1 + by, i === 1 || i === 3 ? barkDark : bark, 2));
+    ant(antlerHalf);
+    ant(mirror(antlerHalf));
+    s(43.4, 14.4 + by, barkDark);
+    s(56.6, 14.4 + by, barkDark);
+    s(38.0, 6.8 + by, "#f3e5c4");
+    s(62.0, 6.8 + by, "#f3e5c4");
+
+    // ears
+    e(40.4, 24.4 + by, 3.6, 2.5, moss);
+    e(40.4, 24.4 + by, 1.7, 1.2, pinkBrown);
+    e(59.0, 24.6 + by, 3.0, 2.2, moss);
+    e(59.0, 24.6 + by, 1.3, 1.0, pinkBrown);
+
+    // head
+    const hm = p.ellipseMask(50, 28, 9.2, 8.8);
+    e(50, 28 + by, 9.2, 8.8, moss);
+    e(50, 34.4 + by, 7.6, 4.0, mossDark, hm);
+    e(47.2, 22.2 + by, 4.6, 2.6, mossLight, hm);
+    e(49.0, 21.2 + by, 3.2, 2.2, mossLight, hm);
+    e(47.8, 19.8 + by, 2.0, 1.6, mossHi);
+    s(50.4, 19.4 + by, mossHi);
+    s(46.6, 20.6 + by, moss);
+
+    // muzzle: soft nostrils and a happy smile
+    const mm = p.ellipseMask(53, 33.4, 5.6, 3.4);
+    e(53, 33.4 + by, 5.6, 3.4, muzzle);
+    e(53, 35.3 + by, 4.2, 1.5, muzzleShade, mm);
+    s(50.8, 32.6 + by, "#8a7a63");
+    s(54.6, 32.6 + by, "#8a7a63");
+    s(52.2, 36.0 + by, "#8d7c64");
+    s(53.0, 36.6 + by, "#8d7c64");
+    s(53.8, 36.6 + by, "#8d7c64");
+    s(54.6, 36.0 + by, "#8d7c64");
+
+    // rosy cheeks
+    s(43.6, 31.0 + by, blush);
+    s(44.4, 31.4 + by, blush);
+    s(58.2, 30.8 + by, blush);
+    s(58.4, 31.2 + by, blush);
+
+    // friendly, bright eyes (no dark sockets, no zombie look)
+    if (A.blink) {
+      r(45.6, 28.0 + by, 2, 1, eyeC);
+      r(55.4, 28.0 + by, 2, 1, eyeC);
+    } else {
+      r(45.6, 26.6 + by, 2, 3, eyeC);
+      s(46.6, 26.6 + by, "#ffffff");
+      s(45.6, 28.6 + by, "#6b4e34");
+      r(55.4, 26.6 + by, 2, 3, eyeC);
+      s(56.4, 26.6 + by, "#ffffff");
+      s(55.4, 28.6 + by, "#6b4e34");
+    }
+    p.ox -= hdx; p.oy -= hdy;
+  }, C("#22281c"), pose);
+}
+
+/* ============================================================
+   10. Wolkenkamel – episch. Wolle wie Wolken, Wolkenhöcker,
+       Schal mit Stern-Anhänger und offene, freundliche Augen.
+   ============================================================ */
+function cloudcamel(pose) {
+  return make(50, 52, ({ p, e, r, l, s, A }) => {
+    const by = A.bob;
+    const f = A.f;
+    const cloud = "#f5f9fc", cloudLight = "#ffffff", cloudShade = "#d3e1ef", cloudDeep = "#b8cde0";
+    const face = "#e1ebf5", faceShade = "#c2d4e6", muzzle = "#f6f9fc", eyeC = "#2b3345";
+    const lavender = "#8b7cc9", lavDark = "#6a5ca6", lavLight = "#b3a5e6", gold = "#ecc25c";
+    const innerEar = "#d9b7d6", blush = "#e7b9d0", hoof = "#5d6b82", hoofFar = "#4d5a70";
+
+    // legs (long, slim and equal)
+    leg(p, 16.2, 36 + by, 16.2, 45, { w: 3, col: cloudShade, hoof: hoofFar, hoofH: 2, dx: A.a, lift: A.liftA });
+    leg(p, 28.8, 36 + by, 28.8, 45, { w: 3, col: cloudShade, hoof: hoofFar, hoofH: 2, dx: A.b, lift: A.liftB });
+    leg(p, 19.0, 36.5 + by, 19.0, 46, { w: 3, col: cloud, hoof, hoofH: 2, dx: A.b, lift: A.liftB });
+    leg(p, 31.5, 36.5 + by, 31.5, 46, { w: 3, col: cloud, hoof, hoofH: 2, dx: A.a, lift: A.liftA });
+
+    // cloud body
+    const bm = p.unionMask([
+      [23.0, 32.6 + by, 11.4, 7.0],
+      [12.4, 31.0 + by, 3.2, 3.4],
+      [33.0, 31.6 + by, 3.2, 3.4],
+      [17.6, 37.6 + by, 3.6, 2.8],
+      [27.6, 37.6 + by, 3.6, 2.8],
+    ]);
+    p.paintMask(bm, (x, y) => {
+      const yy = y - by;
+      if (yy >= 36.6) return C(cloudDeep);
+      if (yy >= 34.4) return C(cloudShade);
+      return C(cloud);
+    });
+    e(20.4, 29.8 + by, 5.4, 2.2, cloudLight, bm);
+    e(30.4, 29.2 + by, 3.0, 1.6, cloudLight, bm);
+
+    // big cloud hump on the back – clear camel silhouette
+    const hump = p.unionMask([
+      [20.4, 25.4 + by, 6.2, 5.2],
+      [16.2, 26.6 + by, 3.5, 3.2],
+      [24.8, 26.4 + by, 3.6, 3.2],
+      [20.6, 21.4 + by, 4.3, 3.7],
+      [17.4, 22.8 + by, 2.9, 2.7],
+      [23.8, 22.6 + by, 2.9, 2.7],
+    ]);
+    p.paintMask(hump, (x, y) => {
+      const yy = y - by;
+      if (yy >= 27.8) return C(cloud);
+      if (yy <= 21.8 && x <= 22) return C(cloudLight);
+      if (x >= 24 && yy >= 23) return C(cloudShade);
+      return C(cloud);
+    });
+    e(18.4, 19.4 + by, 2.2, 1.4, cloudLight);
+    for (const [cx, cy] of [[16.2, 26.8], [20.8, 27.6], [25.0, 26.6]]) {
+      s(cx, cy + by, cloudDeep);
+      s(cx + 1, cy + by, cloudDeep);
+      s(cx, cy + 1 + by, cloudShade);
+    }
+    // golden speckles
+    s(13.4, 29.6 + by, gold);
+    s(26.4, 28.4 + by, gold);
+    s(19.6, 23.8 + by, gold);
+
+    // long curved camel neck: bends with the head
+    const hdx = A.hx || 0, hdy = A.hy || 0;
+    const neck = [[31.8, 30.8 + by], [34.4 + hdx * 0.25, 25.6 + by + hdy * 0.25], [36.8 + hdx * 0.6, 20.2 + by + hdy * 0.6], [38.0 + hdx * 0.9, 15.8 + by + hdy * 0.9]];
+    thickCurve(p, neck, 8.0, cloud);
+    thickCurve(p, neck.map(([x, y]) => [x - 1.7, y + 0.2]), 2.4, cloudShade);
+    thickCurve(p, neck.slice(1).map(([x, y]) => [x + 1.5, y]), 1.5, cloudLight);
+    e(27.4, 28.6 + by, 2.3, 2.3, cloud);
+    e(30.0, 31.0 + by, 2.0, 1.9, cloudShade);
+    e(38.2 + hdx * 0.8, 20.8 + by + hdy * 0.8, 1.7, 1.9, cloud);
+
+    // scarf: sits right around the base of the neck, knot at the front
+    thickCurve(p, [[28.8, 28.0 + by], [33.6, 26.8 + by], [38.4, 26.2 + by]], 3.4, lavender);
+    thickCurve(p, [[29.0, 29.3 + by], [33.6, 28.1 + by], [38.2, 27.5 + by]], 1.2, lavDark);
+    thickCurve(p, [[29.4, 27.2 + by], [33.6, 26.0 + by], [38.0, 25.4 + by]], 1.0, lavLight);
+    // knot + two hanging scarf ends
+    e(38.8, 26.8 + by, 2.0, 1.8, lavender);
+    s(38.2, 26.0 + by, "#c9bdf0");
+    s(39.2, 27.6 + by, lavDark);
+    thickCurve(p, [[39.4, 28.2 + by], [40.4, 30.6 + by], [39.8, 33.0 + by]], 1.7, lavender);
+    thickCurve(p, [[37.6, 28.4 + by], [37.4, 30.8 + by], [36.6, 32.8 + by]], 1.5, lavDark);
+    s(39.8, 32.4 + by, lavLight);
+    s(36.8, 32.0 + by, lavender);
+
+    // star pendant on a thin thread, hanging in front of the chest
+    const star = [31.4, 33.6 + by];
+    l(31.4, 28.6 + by, star[0], star[1] - 3.2, "#c9b45e", 1);
+    const sx = Math.round(star[0]);
+    const sy = Math.round(star[1]);
+    for (const [dx, dy, hex] of [
+      [0, -2, gold], [-1, -1, gold], [0, -1, "#fff1bd"], [1, -1, gold],
+      [-2, 0, gold], [-1, 0, gold], [0, 0, gold], [1, 0, gold], [2, 0, gold],
+      [-1, 1, gold], [0, 1, gold], [1, 1, "#d9a640"],
+      [0, 2, "#b98a32"],
+    ]) {
+      s(sx + dx, sy + dy, hex);
+    }
+    // twinkle on idle, eating and special frames (not while asleep)
+    const glint = (A.mode === "idle" || A.mode === "eat" || A.mode === "special") && (f === 1 || f === 3);
+    if (glint) {
+      const far = f === 1;
+      const g = "#fff6cf";
+      s(sx - 3, sy, g);
+      s(sx + 3, sy, g);
+      s(sx, sy - 3, g);
+      s(sx, sy + 3, g);
+      if (far) {
+        s(sx - 4, sy, "#f6e2a4");
+        s(sx + 4, sy, "#f6e2a4");
+        s(sx, sy - 4, "#f6e2a4");
+      }
+    }
+
+    p.ox += hdx; p.oy += hdy;
+    // small rounded camel ears behind the cloud cap
+    roundedEar(p, 36.6, 5.2 + by, 37.4, 12.4 + by, 2.2, cloud, innerEar);
+    roundedEar(p, 42.6, 5.4 + by, 41.8, 12.4 + by, 2.1, cloud, innerEar);
+
+    // head
+    const hm = p.ellipseMask(39.2, 13.8 + by, 5.8, 4.9);
+    e(39.2, 13.8 + by, 5.8, 4.9, face);
+    e(39.2, 17.0 + by, 4.6, 2.0, faceShade, hm);
+
+    // rounded camel muzzle
+    const mm = p.ellipseMask(43.6, 16.2 + by, 3.8, 3.0);
+    e(43.6, 16.2 + by, 3.8, 3.0, muzzle);
+    e(43.6, 18.0 + by, 3.0, 1.4, "#dfe8f2", mm);
+    s(45.6, 15.0 + by, "#8d9ab0");
+    s(43.2, 18.2 + by, "#5c6478");
+    s(44.2, 18.4 + by, "#5c6478");
+    s(45.0, 17.8 + by, "#5c6478");
+
+    // cloud forelock on top of the head
+    e(37.6, 9.0 + by, 2.5, 1.9, cloud);
+    e(40.4, 8.2 + by, 2.8, 2.1, cloudLight);
+    e(42.8, 9.4 + by, 1.9, 1.6, cloud);
+    s(39.2, 7.0 + by, cloudLight);
+    s(41.6, 7.8 + by, cloudShade);
+
+    // open, friendly eyes with a bright glint
+    if (A.blink) {
+      r(36.8, 13.4 + by, 2, 1, eyeC);
+      r(41.0, 13.2 + by, 2, 1, eyeC);
+    } else {
+      r(36.8, 12.0 + by, 2, 3, eyeC);
+      s(37.8, 12.0 + by, "#ffffff");
+      s(36.8, 14.0 + by, "#7d8ca4");
+      r(41.0, 11.8 + by, 2, 3, eyeC);
+      s(42.0, 11.8 + by, "#ffffff");
+      s(41.0, 13.8 + by, "#7d8ca4");
+    }
+    // blush on the cheek
+    s(35.6, 15.0 + by, blush);
+    s(36.4, 15.6 + by, blush);
+    p.ox -= hdx; p.oy -= hdy;
+
+    // hanging cloud tail: separate plume with its own dark edge
+    const tailPts = [[11.0, 28.6], [8.8, 30.0], [7.4, 32.2], [7.0, 34.4], [7.2, 35.6]].map(
+      ([x, y], i, arr) => [x + A.sway * 1.2 * (i / (arr.length - 1)), y + by]
+    );
+    const tailTip = [tailPts[4][0], 36.0 + by];
+    thickCurve(p, tailPts, 6.8, "#28303f");
+    e(tailTip[0], tailTip[1], 4.1, 3.9, "#28303f");
+    thickCurve(p, tailPts, 4.4, cloud);
+    e(tailTip[0], tailTip[1], 2.9, 3.0, cloud);
+    thickCurve(p, tailPts.map(([x, y]) => [x - 0.9, y + 0.2]), 1.3, cloudShade);
+    thickCurve(p, tailPts.slice(0, 3).map(([x, y]) => [x + 0.9, y - 0.3]), 1.2, cloudLight);
+    s(Math.round(tailTip[0] - 0.6), Math.round(tailTip[1] + 1.0), cloudDeep);
+  }, C("#28303f"), pose);
+}
+
+/* ============================================================
+   11. Pferd – schwarzes Pferd mit glänzendem Fell, wallender
+       Mähne und weichem Schweif. Schnellster Läufer im Hof.
+   ============================================================ */
+function horse(pose) {
+  return make(74, 52, ({ p, e, r, l, s, A }) => {
+    const by = A.bob;
+    const coat = "#33333f", coatLight = "#4d4d63", sheen = "#62627a", coatShade = "#24242e", coatDeep = "#18181f";
+    const mane = "#17171f", maneLight = "#44445a";
+    const muzzleC = "#42424f", muzzleShade = "#30303b";
+    const eyeC = "#0f0e14", hoof = "#1c1b22", hoofFar = "#151419";
+
+    // tail: long, soft and flowing
+    const tb = [[14.4, 23.8], [10.6, 25.4], [7.8, 29.8], [7.0, 35.4], [8.2, 40.2]];
+    const tp = tb.map(([x, y], i, arr) => [x + A.sway * 1.3 * (i / (arr.length - 1)), y + by]);
+    thickCurve(p, tp, 5.4, mane);
+    thickCurve(p, tp.slice(1, 4).map(([x, y]) => [x + 1.2, y - 0.3]), 1.5, maneLight);
+    thickCurve(p, tp.slice(0, 3).map(([x, y]) => [x + 1.6, y + 0.8]), 1.1, coatLight);
+    const tt = tp[tp.length - 1];
+    e(tt[0] + 0.2, tt[1] + 1.4, 2.3, 2.5, mane);
+    e(tt[0] - 0.4, tt[1] + 0.6, 1.0, 1.2, maneLight);
+
+    // legs (long, straight, equal length)
+    leg(p, 15.8, 33 + by, 15.8, 45, { w: 4, col: coatShade, hoof: hoofFar, hoofH: 2, dx: A.a, lift: A.liftA });
+    leg(p, 33.8, 33 + by, 33.8, 45, { w: 4, col: coatShade, hoof: hoofFar, hoofH: 2, dx: A.b, lift: A.liftB });
+    leg(p, 19.6, 33 + by, 19.6, 46, { w: 4, col: coat, hl: coatLight, hoof, hoofH: 2, dx: A.b, lift: A.liftB });
+    leg(p, 37.6, 33 + by, 37.6, 46, { w: 4, col: coat, hl: coatLight, hoof, hoofH: 2, dx: A.a, lift: A.liftA });
+
+    // body
+    const bm = p.ellipseMask(29, 27 + by, 16.4, 9.0);
+    e(29, 27 + by, 16.4, 9.0, coat);
+    e(29, 33.4 + by, 14.0, 4.4, coatShade, bm);
+    e(25.6, 22.4 + by, 9.6, 2.4, coatLight, bm);
+    e(21.4, 24.0 + by, 4.6, 2.2, sheen, bm);
+    e(35.6, 25.4 + by, 4.0, 2.4, coatLight, bm);
+    e(18.0, 30.6 + by, 4.2, 2.2, coatDeep, bm);
+
+    // neck: bends with the head as it dips
+    const hdx = A.hx || 0, hdy = A.hy || 0;
+    const neck = [[41.4, 25.2 + by], [45.6 + hdx * 0.3, 19.6 + by + hdy * 0.3], [49.2 + hdx * 0.65, 15.0 + by + hdy * 0.65], [51.4 + hdx * 0.9, 12.2 + by + hdy * 0.9]];
+    thickCurve(p, neck, 9.0, coat);
+    thickCurve(p, neck.map(([x, y]) => [x - 1.5, y - 0.9]), 2.0, coatLight);
+    thickCurve(p, neck.slice(0, 3).map(([x, y]) => [x + 1.8, y + 1.4]), 2.0, coatShade);
+
+    // flowing mane along the top of the neck
+    const manePts = [[39.8, 20.4], [42.2, 15.6], [45.8, 10.2], [50.2, 6.6]];
+    const mp = manePts.map(([x, y], i, arr) => [x + A.sway * 0.5 + hdx * 0.75 * (i / (arr.length - 1)), y + by + hdy * 0.75 * (i / (arr.length - 1))]);
+    thickCurve(p, mp, 3.8, mane);
+    thickCurve(p, mp.map(([x, y]) => [x + 0.6, y - 1.1]), 1.2, maneLight);
+    thickCurve(p, [[42.4 + hdx * 0.2, 15.4 + by + hdy * 0.2], [40.6 + hdx * 0.15, 17.6 + by + hdy * 0.15], [39.8, 20.2 + by]], 2.0, mane);
+    thickCurve(p, [[45.6 + hdx * 0.55, 10.8 + by + hdy * 0.55], [43.8 + hdx * 0.3, 13.0 + by + hdy * 0.3], [43.0 + hdx * 0.2, 15.4 + by + hdy * 0.2]], 1.8, mane);
+
+    p.ox += hdx; p.oy += hdy;
+    // ears behind the head
+    roundedEar(p, 52.0, 3.2 + by, 53.2, 8.6 + by, 2.0, coat, "#5a4a5c");
+    roundedEar(p, 57.6, 3.4 + by, 56.6, 9.0 + by, 2.0, coat, "#5a4a5c");
+
+    // head + long horse face
+    const hm = p.ellipseMask(55.6, 12.4 + by, 5.6, 5.0);
+    e(55.6, 12.4 + by, 5.6, 5.0, coat);
+    e(54.4, 9.6 + by, 3.0, 1.4, coatLight, hm);
+    e(55.0, 15.6 + by, 4.2, 2.6, coatShade, hm);
+    const fm = p.ellipseMask(59.6, 15.6 + by, 4.2, 3.9);
+    e(59.6, 15.6 + by, 4.2, 3.9, coat);
+    e(59.2, 13.4 + by, 2.6, 1.3, coatLight, fm);
+    e(61.8, 17.6 + by, 2.6, 2.2, muzzleC, fm);
+    e(62.4, 19.0 + by, 1.8, 1.0, muzzleShade, fm);
+    s(63.6, 17.2 + by, eyeC);
+    s(63.2, 16.2 + by, sheen);
+    s(61.2, 19.6 + by, eyeC);
+
+    // forelock
+    thickCurve(p, [[52.6, 7.8 + by], [55.4, 7.0 + by], [57.6, 8.8 + by]], 2.6, mane);
+    s(55.0, 7.0 + by, maneLight);
+
+    // eye: dark with a bright glint and a soft lower lid
+    if (A.blink) {
+      r(56.0, 12.8 + by, 2, 1, "#7d7d98");
+    } else {
+      r(56.0, 11.8 + by, 2, 3, eyeC);
+      s(56.0, 11.8 + by, "#ffffff");
+      s(57.0, 13.8 + by, "#6d6d88");
+    }
+    s(55.4, 11.0 + by, sheen);
+    p.ox -= hdx; p.oy -= hdy;
+  }, C("#14131a"), pose);
+}
+
+/* ============================================================
+   12. Tiger – legendäres Tier. Orangefarbenes Fell mit schwarzen
+   Streifen, weißem Bauch und weißer Schnauze, langer Ringelschwanz.
+   ============================================================ */
+function tiger(pose) {
+  return make(62, 46, ({ p, e, r, l, s, A, after }) => {
+    const by = A.bob;
+    // Runde 15: Tigermerkmale statt Katzengesicht – langer tiefer Körper, massive Schulter,
+    // runder Kopf mit kurzer Schnauze, runde Ohren mit hellem Fleck, weiße Backenbart-Beule,
+    // dicker geringelter Schwanz mit schwarzer Spitze und keilförmige Streifen (keine 1-px-Striche).
+    const hi = "#ffbe55", light = "#f59a3c", coat = "#e57a24", coatShade = "#c25b20";
+    const farCoat = "#b5521f", farShade = "#96421c";
+    const cream = "#fff1d0", creamMid = "#f4e0bc", creamShade = "#d9bc90";
+    const dark = "#2b1a16", darkSoft = "#41251b";
+    const pink = "#d9766f", pinkHi = "#f2a49c", eyeC = "#231510", amber = "#ffd24a";
+
+    // ---------- tail: thick, ringed, black tip, sweeping up behind the rump ----------
+    const tb = [[13.4, 20.8], [9.6, 24.2], [5.6, 23.6], [3.1, 19.6], [2.9, 14.2], [5.2, 9.4], [8.6, 6.4]];
+    const tp = tb.map(([x, y], i, arr) => [x + A.sway * 1.7 * (i / (arr.length - 1)), y + by]);
+    const cs = curvePoints(tp, 8);
+    const N = cs.length;
+    const ringAt = (f) => (f > 0.155 && f < 0.205) || (f > 0.30 && f < 0.35) || (f > 0.445 && f < 0.495) || (f > 0.59 && f < 0.64) || (f > 0.735 && f < 0.785) || f > 0.875;
+    for (let i = 0; i < N; i++) {
+      const f = i / (N - 1);
+      const rr = 2.2 - 0.55 * f;
+      p.ellipse(cs[i][0], cs[i][1], rr, rr, C(ringAt(f) ? dark : coat));
+    }
+    // light along the upper (outer) side of the tail, skipping the rings
+    for (let i = 0; i < N; i++) {
+      const f = i / (N - 1);
+      if (ringAt(f) || f < 0.07) continue;
+      const [cx, cy] = cs[i];
+      p.ellipse(cx - 0.8, cy - 1.0, 0.9, 0.9, C(f < 0.42 ? light : coatShade));
+    }
+
+    // ---------- legs ----------
+    const drawFront = (x, dx, lift, o) => {
+      const yTop = 26 + by, yBot = 43 - lift;
+      for (let y = yTop; y <= yBot; y++) {
+        const t = (y - yTop) / Math.max(1, yBot - yTop);
+        const sw = dx * Math.min(1, Math.max(0, (y - yTop - 3) / 9));
+        const cx = x + sw;
+        const ww = t < 0.5 ? 5 : 4;
+        const paw = y >= yBot - 1;
+        const left = Math.round(cx - (ww - 1) / 2) + (paw ? 1 : 0);
+        p.rect(left, y, ww + (paw ? 1 : 0), 1, C(paw ? o.paw : o.col));
+        if (paw && o.toe) p.set(left + ww, y, C(o.toe)); // helle Zehen vorn, keine Stiefel
+        if (o.hl && !paw && t > 0.3 && y < yBot - 4) p.set(left, y, C(o.hl));
+      }
+      if (o.band != null) {
+        const yy = Math.round(yTop + (yBot - yTop) * o.band);
+        const sw = dx * Math.min(1, Math.max(0, (yy - yTop - 3) / 9));
+        const ww = (yy - yTop) / Math.max(1, yBot - yTop) < 0.5 ? 5 : 4;
+        p.rect(Math.round(x + sw - (ww - 1) / 2 - 0.4), yy, 3, 1, C(dark));
+      }
+    };
+    const drawHind = (x, dx, lift, o) => {
+      // broad thigh, tucked under the rump later
+      e(x - 0.6, 26.6 + by, 6.2, 6.0, o.thigh);
+      if (o.thighHl) e(x - 2.4, 25.0 + by, 3.0, 3.2, o.thighHl);
+      const yTop = 27 + by, yBot = 43 - lift;
+      const bendAt = (t) => (t < 0.4 ? -Math.sin((t / 0.4) * Math.PI * 0.5) * 1.5 : -1.5 + Math.sin(((t - 0.4) / 0.6) * Math.PI * 0.5) * 2.2);
+      for (let y = yTop; y <= yBot; y++) {
+        const t = (y - yTop) / Math.max(1, yBot - yTop);
+        const sw = dx * Math.min(1, Math.max(0, (y - yTop - 4) / 9));
+        const cx = x + sw + bendAt(t);
+        const ww = t < 0.34 ? 5 : 4;
+        const paw = y >= yBot - 1;
+        const left = Math.round(cx - (ww - 1) / 2) + (paw ? 1 : 0);
+        p.rect(left, y, ww + (paw ? 1 : 0), 1, C(paw ? o.paw : o.col));
+        if (paw && o.toe) p.set(left + ww, y, C(o.toe));
+        if (o.hl && !paw && t > 0.52 && y < yBot - 3) p.set(left, y, C(o.hl));
+      }
+      for (const f of o.bands || []) {
+        const yy = Math.round(yTop + (yBot - yTop) * f);
+        const sw = dx * Math.min(1, Math.max(0, (yy - yTop - 4) / 9));
+        p.rect(Math.round(x + sw + bendAt(f) - 1.5), yy, 3, 1, C(dark));
+      }
+    };
+
+    // far legs first: one step darker and a little narrower
+    drawHind(20.6, A.a, A.liftA, { thigh: farShade, col: farShade, paw: farShade });
+    drawFront(36.4, A.b, A.liftB, { col: farCoat, paw: farCoat });
+    // near legs: orange with small pale toe tips instead of cream boots
+    drawHind(16.6, A.a, A.liftA, { thigh: coatShade, thighHl: light, col: coatShade, hl: light, paw: coat, toe: creamMid, bands: [0.56, 0.74], bandCol: dark });
+    drawFront(40.8, A.b, A.liftB, { col: coat, hl: light, paw: coat, toe: creamMid, band: 0.42 });
+
+    // ---------- body: deep chest, level back, rump slightly lower, cream belly ----------
+    const bodyMask = p.unionMask([
+      [37.4, 23.0 + by, 8.4, 9.2], // chest / shoulder
+      [27.4, 24.0 + by, 11.0, 8.4], // barrel
+      [16.9, 23.4 + by, 7.8, 8.0], // rump
+      [42.8, 21.0 + by, 6.2, 7.6], // neck base
+      [45.8, 18.8 + by, 5.2, 6.4], // neck
+    ]);
+    // 8 body stripes: shoulder, ribs and haunch; different lengths, some with a hook at the tip
+    const stripes = [
+      { x0: 46.2, y0: 15.8, x1: 44.6, y1: 24.0, w: 1.45, hook: 0 },
+      { x0: 42.1, y0: 15.0, x1: 40.9, y1: 26.6, w: 1.6, hook: -0.8 },
+      { x0: 37.0, y0: 15.7, x1: 37.8, y1: 27.8, w: 1.45, hook: 1.0 },
+      { x0: 32.4, y0: 15.9, x1: 33.0, y1: 22.4, w: 1.2, hook: 0 },
+      { x0: 27.4, y0: 15.9, x1: 28.6, y1: 28.4, w: 1.65, hook: 1.2 },
+      { x0: 22.8, y0: 15.9, x1: 23.4, y1: 23.2, w: 1.2, hook: 0 },
+      { x0: 17.6, y0: 16.1, x1: 16.4, y1: 26.8, w: 1.55, hook: -1.0 },
+      { x0: 12.6, y0: 17.6, x1: 11.6, y1: 23.8, w: 1.25, hook: 0 },
+    ];
+    p.paintMask(bodyMask, (x, y) => {
+      const yy = y - by;
+      // white underside: a 3 px belly band, rising into the chest bib at the front
+      const belly = x >= 41 ? 27.6 - Math.max(0, x - 41) * 0.9 : 29.0 - Math.max(0, 16 - x) * 0.2;
+      if (yy >= belly) {
+        if (x >= 50 || yy >= belly + 2.8) return C(creamShade);
+        if (x >= 38 && x < 49 && yy <= belly + 1.1) return C(cream);
+        return C(creamMid);
+      }
+      for (const st of stripes) {
+        if (yy < st.y0 || yy > st.y1) continue;
+        const t = (yy - st.y0) / (st.y1 - st.y0);
+        const cx = st.x0 + (st.x1 - st.x0) * t + (t > 0.78 ? st.hook * ((t - 0.78) / 0.22) : 0);
+        const hw = st.w * (1 - 0.52 * t);
+        if (Math.abs(x - cx) <= hw) return C(dark);
+      }
+      if (yy >= belly - 1.8) return C(coatShade);
+      if (yy <= 17.6 && x >= 17 && x <= 44) return C(hi);
+      if (yy <= 20.2) return C(light);
+      return C(coat);
+    });
+
+    // ---------- neck connector: follows the head when it dips ----------
+    const hdx = A.hx || 0, hdy = A.hy || 0;
+    if (hdy > 0.5 || hdx > 0.5) {
+      thickCurve(p, [[43.6, 25.6 + by], [46.4 + hdx * 0.45, 23.8 + by + hdy * 0.45], [48.6 + hdx * 0.8, 22.0 + by + hdy * 0.8]], 9.0, coat);
+      thickCurve(p, [[45.0, 28.6 + by], [47.4 + hdx * 0.45, 26.6 + by + hdy * 0.45], [49.6 + hdx * 0.8, 24.6 + by + hdy * 0.8]], 2.4, creamMid);
+      thickCurve(p, [[44.2, 23.0 + by], [46.6 + hdx * 0.45, 22.2 + by + hdy * 0.45], [48.8 + hdx * 0.8, 20.6 + by + hdy * 0.8]], 1.4, light);
+    }
+    p.ox += hdx; p.oy += hdy;
+
+    // ---------- head ----------
+    const hx = 50.8, hy = 18.2 + by;
+    // ears: round, dark with a pale central spot (not cat triangles)
+    e(47.2, 10.4 + by, 3.0, 3.1, dark);
+    e(47.5, 10.8 + by, 1.5, 1.5, creamMid);
+    e(54.0, 9.8 + by, 2.5, 2.7, darkSoft);
+    e(54.1, 10.1 + by, 1.1, 1.2, creamShade);
+
+    const headMask = p.unionMask([
+      [hx, hy, 6.7, 6.0],
+      [hx - 3.2, hy + 1.2, 4.6, 4.0],
+      [hx + 4.2, hy + 2.6, 4.2, 3.4],
+      [hx - 1.0, hy - 3.6, 5.2, 3.0],
+    ]);
+    p.paintMask(headMask, (x, y) => {
+      const yy = y - by;
+      if (yy <= 13.8) return C(hi);
+      if (yy <= 16.2) return C(light);
+      if (x < 47.5 && yy > 20.5) return C(coatShade);
+      if (yy >= 23.2) return C(creamMid);
+      return C(coat);
+    });
+    // white muzzle, white brow patches and short forehead bars, all inside the head
+    for (let y = 8; y <= 28; y++) {
+      for (let x = 40; x <= 61; x++) {
+        if (!p.maskHas(headMask, x, y)) continue;
+        const yy = y - by;
+        const mx = (x - (hx + 4.9)) / 3.9, my = (yy - (hy + 3.4)) / 2.7;
+        if (mx * mx + my * my <= 1) {
+          p.set(x, y, C(mx + my < -0.55 ? cream : mx + my > 0.55 ? creamShade : creamMid));
+          continue;
+        }
+        const bx = (x - (hx - 0.5)) / 1.8, byy = (yy - (hy - 2.7)) / 0.75;
+        const bx2 = (x - (hx + 4.2)) / 1.6, byy2 = (yy - (hy - 2.8)) / 0.7;
+        if (bx * bx + byy * byy <= 1 || bx2 * bx2 + byy2 * byy2 <= 1) p.set(x, y, C(cream));
+      }
+    }
+    const headStripe = (xTop, yTop, len, drift, w) => {
+      for (let k = 0; k < len; k++) {
+        const ww = k < len * 0.5 ? w : Math.max(1, w - 1);
+        for (let dx = 0; dx < ww; dx++) {
+          const px = Math.round(hx + xTop + drift * k + dx), py = Math.round(hy + yTop + k);
+          if (p.maskHas(headMask, px, py)) p.set(px, py, C(dark));
+        }
+      }
+    };
+    headStripe(-5.6, -6.2, 3, 0.3, 2);
+    headStripe(-2.2, -6.4, 3, 0.0, 2);
+    headStripe(1.0, -6.2, 3, -0.2, 2);
+    // dark cheek mark running back from the eye
+    for (const [dx, dy, col] of [[-1.4, 1.4, dark], [-2.2, 1.0, dark], [-3.0, 0.8, dark], [-3.8, 0.9, dark], [-1.8, 3.4, dark], [-2.6, 3.2, dark], [-3.4, 3.3, dark]]) {
+      const px = Math.round(hx + dx), py = Math.round(hy + dy + by);
+      if (p.maskHas(headMask, px, py)) p.set(px, py, C(col));
+    }
+    // white cheek ruff sweeping back from the jaw, crossed by two dark bars
+    e(hx - 5.3, hy + 2.4 + by, 2.7, 2.5, cream);
+    e(hx - 6.1, hy + 4.3 + by, 2.2, 2.0, creamMid);
+    e(hx - 4.2, hy + 5.4 + by, 2.8, 1.9, creamMid);
+    e(hx - 3.6, hy + 6.2 + by, 2.4, 1.4, creamShade);
+    for (const [ax, ay] of [[-7.6, 2.6], [-6.6, 2.5], [-5.6, 2.3], [-7.3, 4.9], [-6.3, 4.7], [-5.3, 4.5]]) {
+      s(Math.round(hx + ax), Math.round(hy + ay + by), dark);
+    }
+    // eyes: dark block with one amber pixel, fierce and tiger-like
+    if (A.blink) {
+      r(Math.round(hx - 0.6), Math.round(hy - 1.0), 2, 1, eyeC);
+      r(Math.round(hx + 4.2), Math.round(hy - 1.0), 2, 1, eyeC);
+    } else {
+      // 2×2 dark eye with one amber pixel at the front (looking ahead), not a big white glint
+      r(Math.round(hx - 0.6), Math.round(hy - 1.9), 2, 2, eyeC);
+      s(Math.round(hx + 0.4), Math.round(hy - 1.9), amber);
+      r(Math.round(hx + 4.2), Math.round(hy - 1.9), 2, 2, eyeC);
+      s(Math.round(hx + 5.2), Math.round(hy - 1.9), amber);
+    }
+    // nose pad and short mouth line
+    r(Math.round(hx + 6.2), Math.round(hy + 1.5), 2, 2, pink);
+    s(Math.round(hx + 6.2), Math.round(hy + 1.5), pinkHi);
+    s(Math.round(hx + 6.4), Math.round(hy + 4.4), dark);
+    s(Math.round(hx + 5.5), Math.round(hy + 4.8), dark);
+    s(Math.round(hx + 4.6), Math.round(hy + 4.9), darkSoft);
+    p.ox -= hdx; p.oy -= hdy;
+
+    // whiskers after the outline so they stay fine (follow the head offset)
+    after(({ l: L }) => {
+      L(hx + 7.2 + hdx, hy + 3.7 + by + hdy, 61.6 + hdx, hy + 3.0 + by + hdy, "#fff3dc", 1);
+      L(hx + 7.2 + hdx, hy + 4.4 + by + hdy, 61.8 + hdx, hy + 5.0 + by + hdy, "#fff3dc", 1);
+      L(hx - 7.2 + hdx, hy + 5.8 + by + hdy, 42.2 + hdx, hy + 6.3 + by + hdy, "#fff3dc", 1);
+    });
+  }, C("#2a1c12"), pose);
+}
+
+/* ============================================================
+   Metadata
+   ============================================================ */
+
+export const ANIMALS = [
+  { id: "cow", name: "Kuh", rarity: "common", rarityLabel: "Häufig", role: "Starttier", note: "Das erste Tier auf dem Hof. Gemütlich, groß und immer hungrig.", breed: "Mooswinkler Bergkuh", origin: "Elternhof, hinter dem Wald", since: "Tag 1 – von Anfang an dabei", fit: "Ruhen, Vorrat und ein ruhiger Start", lore: "Die alte Bergkuh stand schon auf der Wiese, als der Hof noch aus einem einzigen Zaunpfahl bestand. Sie kennt jeden Stein beim Namen und teilt ihr Futter nur ungern. Wer sie zweimal am Tag grüßt, hat für den Rest des Tages Glück.", stats: { attack: 5, defense: 4, health: 95, speed: 3, stamina: 7 }, defaultJob: "rest", make: cow },
+  { id: "cat", name: "Katze", rarity: "common", rarityLabel: "Häufig", role: "Fundstücke", note: "Halb schwarz, halb weiß. Schleicht um die Basis und entdeckt kleine Dinge im Gras.", breed: "Glückskatze, schwarz-weiß", origin: "Zugelaufen am Waldrand", since: "Tag 4 – kam von selbst", fit: "Mini-Läufe und Fundstücke", lore: "Niemand hat die Katze hereingeholt. Sie saß eines Morgens auf dem Zaun, halb schwarz, halb weiß, und tat so, als wäre der Hof schon immer ihrer. Sie schläft in der Sonne, verschwindet für ganze Nachmittage und bringt manchmal Dinge mit, die niemand vermisst hat.", stats: { attack: 8, defense: 2, health: 34, speed: 9, stamina: 5 }, defaultJob: "run", make: cat },
+  { id: "dog", name: "Hund", rarity: "common", rarityLabel: "Häufig", role: "Hofwächter", note: "Läuft am Zaun entlang und passt auf, dass alle Tiere beisammen bleiben.", breed: "Australian-Shepherd-Mix", origin: "Vom Nachbarhof", since: "Tag 2 – als Erster eingezogen", fit: "Arbeiten, Hofwache und lange Tage", lore: "Der Hund lief am ersten Morgen dreimal um den ganzen Zaun, bevor er sich setzte. Seitdem ist er nie weiter als ein paar Schritte vom Tor entfernt. Er bellt nur, wenn es etwas zu melden gibt, und schaut dann sofort zu dir, als würde er auf eine Bestätigung warten.", stats: { attack: 6, defense: 3, health: 52, speed: 7, stamina: 8 }, defaultJob: "work", make: dog },
+  { id: "chicken", name: "Huhn", rarity: "common", rarityLabel: "Häufig", role: "Sammlerin", note: "Pickt im Gras und scharrt nach Samen und Kleinigkeiten.", breed: "Zwerg-Leghorn, weiß", origin: "Aus dem Dorfladen", since: "Tag 5 – mit einem Sack Futter geliefert", fit: "Arbeiten und Samen sammeln", lore: "Das Huhn kam in einer Kiste mit Futter und hat die Kiste sofort für sich beansprucht. Es pickt den ganzen Tag im Gras herum und findet dabei mehr, als man erwarten würde. Abends sitzt es immer auf demselben Pfosten und schaut über den Hof.", stats: { attack: 2, defense: 1, health: 22, speed: 5, stamina: 3 }, defaultJob: "work", make: chicken },
+  { id: "sheep", name: "Schaf", rarity: "common", rarityLabel: "Häufig", role: "Wolle", note: "Drängt sich gern in Gruppen und schläft im Schatten der Basis.", breed: "Suffolk-Schaf", origin: "Von der Weide hinter dem Hügel", since: "Tag 6 – mit der Herde gekommen", fit: "Ruhen, Wolle und gemütliche Runden", lore: "Das Schaf hält sich gern in der Nähe der anderen auf. Wenn es unsicher wird, drängt es sich einfach mitten in die Gruppe. Sein dichtes Vlies hält Regen und Schnee ab, und wer es einmal gestreichelt hat, riecht danach den ganzen Tag nach Wiese.", stats: { attack: 3, defense: 4, health: 62, speed: 2, stamina: 6 }, defaultJob: "rest", make: sheep },
+  { id: "pig", name: "Schwein", rarity: "common", rarityLabel: "Häufig", role: "Wühler", note: "Wühlt im Boden. Manchmal findet es etwas Glänzendes.", breed: "Mooswinkler Glücksschwein", origin: "Aus dem Nachbardorf", since: "Tag 7 – gegen einen Apfel eingetauscht", fit: "Arbeiten und Wühlen nach Fundstücken", lore: "Das Schwein gräbt gern. Meistens findet es nur Wurzeln, aber manchmal auch etwas Glänzendes, das es stolz im Maul herumträgt. Es ist leicht zufriedenzustellen: ein bisschen Futter, ein schattiger Fleck und jemand, der ihm den Rücken kratzt.", stats: { attack: 4, defense: 4, health: 58, speed: 4, stamina: 6 }, defaultJob: "work", make: pig },
+  { id: "alpaca", name: "Alpaka", rarity: "rare", rarityLabel: "Selten", role: "Stolzierer", note: "Spaziert über die Wiese und schaut neugierig über den Zaun. Sein kleiner rosa Puschelschwanz wippt hinten.", breed: "Wolkenwoll-Alpaka", origin: "Von einer Wanderherde", since: "Tag 9 – blieb einfach da", fit: "Ruhen, Spaziergänge und gutes Zuschauen", lore: "Das Alpaka kam mit einer Wanderherde vorbei und blieb am Zaun stehen. Es schaut gern über den Hof, als würde es alles genau prüfen. Sein kleiner rosa Puschelschwanz wippt bei jedem Schritt. Vor lauter Neugier steckt es manchmal die Nase dort hinein, wo sie nicht hingehört.", stats: { attack: 3, defense: 2, health: 46, speed: 6, stamina: 5 }, defaultJob: "rest", make: alpaca },
+  { id: "peacock", name: "Pfau", rarity: "rare", rarityLabel: "Selten", role: "Prachtstück", note: "Schaut zur Seite wie alle anderen. Im Idle öffnet sich sein Schleppenfächer.", breed: "Blau-grüner Schleierpfau", origin: "Aus dem Klostergarten", since: "Tag 10 – als Geschenk gebracht", fit: "Ruhen und den Hof schmücken", lore: "Der Pfau weiß genau, dass er schön ist. Im Idle öffnet sich sein Schleppenfächer, und dann bleibt er so stehen, bis alle hinschauen. Sonst ist er ein ruhiger Zeitgenosse, der gern auf erhöhten Plätzen sitzt und das Treiben beobachtet.", stats: { attack: 4, defense: 2, health: 38, speed: 5, stamina: 4 }, defaultJob: "rest", make: peacock },
+  { id: "horse", name: "Pferd", rarity: "rare", rarityLabel: "Selten", role: "Schnellläufer", note: "Ein schwarzes Pferd mit glänzendem Fell. Es galoppiert gern über die Wiese.", breed: "Mooswinkler Rappen", origin: "Von der großen Koppel im Tal", since: "Tag 12 – mit Handschlag geholt", fit: "Mini-Läufe und weite Strecken", lore: "Das schwarze Pferd ist der schnellste Läufer auf dem Hof. Seine Mähne weht bei jedem Galopp, und über die Wiese zu laufen scheint es nie müde zu werden. Es ist geduldig, aber es läuft am liebsten, wenn der Wind von vorn kommt.", stats: { attack: 7, defense: 5, health: 78, speed: 10, stamina: 9 }, defaultJob: "run", make: horse },
+  { id: "mosscow", name: "Moosrind", rarity: "epic", rarityLabel: "Episch", role: "Waldriese", note: "Uraltes Waldrind mit Moosrücken und drei gelben Blüten. Sein Geweih ist symmetrisch.", breed: "Uraltes Moosrind", origin: "Aus dem tiefen Wald", since: "Tag 14 – zwischen den Bäumen gefunden", fit: "Ruhen, Vorrat und stilles Aushalten", lore: "Das Moosrind ist uralt und wirkt, als wäre es aus dem Wald selbst entstanden. Moos wächst auf seinem Rücken, drei gelbe Blüten leuchten darauf, und sein Geweih steht vollkommen gleichmäßig. Es bewegt sich langsam, aber nichts bringt es so leicht aus der Ruhe.", stats: { attack: 8, defense: 9, health: 100, speed: 2, stamina: 8 }, defaultJob: "rest", make: mosscow },
+  { id: "tiger", name: "Tiger", rarity: "legendary", rarityLabel: "Legendär", role: "Jäger", note: "Legendäres Tier mit orangefarbenem Fell, schwarzen Streifen und weißem Bauch. Sein Ringelschwanz wiegt im Takt.", breed: "Mooswinkler Goldtiger", origin: "Aus den alten Dschungelruinen", since: "Tag 30 – als legendäres Tier eingezogen", fit: "Arena, Kämpfe und starke Aufgaben", lore: "Der Goldtiger taucht nur selten auf einem Hof auf, und wer ihn einmal gesehen hat, vergisst ihn nicht wieder. Sein Fell leuchtet wie Feuer im Schnee, die schwarzen Streifen laufen wie Wellen über den Rücken. Er ist stark, schnell und stolz – und er wählt selbst, neben wem er liegt.", stats: { attack: 10, defense: 7, health: 84, speed: 9, stamina: 8 }, defaultJob: "work", make: tiger },
+  { id: "cloudcamel", name: "Wolkenkamel", rarity: "epic", rarityLabel: "Episch", role: "Wolkenreiter", note: "Wolle wie Wolken und ein Höcker aus Wolken. Sein goldener Stern funkelt im Takt.", breed: "Wolkenkamel", origin: "Vom Rand des Himmels", since: "Tag 16 – auf einer Wolke angereist", fit: "Ruhen, Fokus und geduldige Aufgaben", lore: "Sein Vlies sieht aus wie Wolle und fühlt sich an wie eine Wolke. Auf dem Höcker trägt es einen goldenen Stern, der im Takt funkelt. Das Wolkenkamel ist ein ruhiger Träumer: Es schaut oft lange in den Himmel, als würde es auf eine Antwort warten.", stats: { attack: 4, defense: 6, health: 70, speed: 3, stamina: 8 }, defaultJob: "rest", make: cloudcamel },
+];
+
+/* ============================================================
+   Extra idle actions: eating, sleeping and little tricks.
+   The poses come from the finished idle sprite, column by column:
+   - eat:  the front of the body dips down toward the ground
+   - sleep: the animal sinks by its leg height and rests on the ground
+   - special: cat grooms, dog licks its paw, pig wallows, sheep bleats
+   ============================================================ */
+
+// Runde 17: Beim Fressen senkt sich der ganze Kopf als ein Stück (peak = px nach unten, dx = px nach vorn).
+const ACTIONS = {
+  cow: { eat: { peak: 8, dx: 2 }, sleep: 8 },
+  cat: { eat: { peak: 4, dx: 1 }, sleep: 4, special: { type: "groom" } },
+  dog: { eat: { peak: 4, dx: 2 }, sleep: 5, special: { type: "lick" } },
+  chicken: { eat: { peak: 7, dx: 3, waves: [0.45, 1, 0.3, 0.9], ms: 200 }, sleep: 5 },
+  sheep: { eat: { peak: 7, dx: 2 }, sleep: 5, special: { type: "bleat" } },
+  pig: { eat: { peak: 5, dx: 2 }, sleep: 4, special: { type: "wallow" } },
+  alpaca: { eat: { graze: true }, sleep: 8 },
+  peacock: { eat: { peak: 10, dx: 4, waves: [0.45, 0.95, 1, 0.7], ms: 230 }, sleep: 6 },
+  horse: { eat: { peak: 12, dx: 5 }, sleep: 9 },
+  mosscow: { eat: { peak: 9, dx: 3 }, sleep: 9 },
+  cloudcamel: { eat: { peak: 8, dx: 3 }, sleep: 8 },
+  tiger: { eat: { peak: 10, dx: 3 }, sleep: 8 },
+};
+const EAT_WAVES = [0.5, 0.85, 1, 0.85];
+
+function maxOpaqueRow(px) {
+  let r = 0;
+  for (let y = 0; y < px.h; y++) for (let x = 0; x < px.w; x++) if (px.opaque(x, y)) r = y;
+  return r;
+}
+
+/** Moves every column down by shiftFn(x) (and sideways by dxFn); pixels below baseRow are cut off. */
+function warpPixels(px, baseRow, shiftFn, dxFn = null) {
+  const out = new Px(px.w, px.h);
+  const src = px.d;
+  for (let y = 0; y < px.h; y++) {
+    for (let x = 0; x < px.w; x++) {
+      const i = (y * px.w + x) * 4;
+      if (src[i + 3] === 0) continue;
+      const nx = x + (dxFn ? dxFn(x) : 0);
+      const ny = y + shiftFn(x);
+      if (nx < 0 || nx >= px.w || ny < 0 || ny > baseRow) continue;
+      const j = (ny * out.w + nx) * 4;
+      out.d[j] = src[i];
+      out.d[j + 1] = src[i + 1];
+      out.d[j + 2] = src[i + 2];
+      out.d[j + 3] = src[i + 3];
+    }
+  }
+  return out;
+}
+
+function shiftAt(x0, headX, peak, x) {
+  if (x <= x0) return 0;
+  const t = Math.min(1, (x - x0) / (headX - x0));
+  return Math.round(peak * t);
+}
+
+function shearShift(x0, headX, peak) {
+  return (x) => shiftAt(x0, headX, peak, x);
+}
+
+function makeSpecial(a, sp, f, baseRow) {
+  if (sp.type === "groom") {
+    // cat: eyes closed, whole head dipped as one piece, one paw raised and a quick lick
+    const hy = [2, 3, 2, 3][f];
+    const out = a.make({ mode: "special", f, blink: true, hy });
+    const py = 23.0 + (f === 1 || f === 3 ? -0.4 : 0);
+    out.ellipse(24.0, py, 2.5, 2.9, K);
+    out.ellipse(24.0, py, 2.0, 2.4, C("#f7f2e6"));
+    out.ellipse(23.6, py + 0.5, 1.0, 1.1, C("#e7dcc6"));
+    out.rect(23, Math.round(py + 0.6), 2, 1, C("#f0a3a6"));
+    if (f === 1 || f === 2 || f === 3) {
+      const my = 19.2 + hy;
+      const len = f === 2 ? 2.6 : f === 1 ? 1.8 : 1.4;
+      out.line(25.6, my, 25.6 - len * 0.35, my + len, C("#c96a70"), 1.6);
+      out.line(25.5, my, 25.5 - len * 0.35, my + len - 0.4, C("#f08f95"), 1.0);
+    }
+    return out;
+  }
+  if (sp.type === "lick") {
+    // dog: whole head down to the lifted front paw as one piece, tongue out
+    const hy = [3, 4, 3, 4][f];
+    const out = a.make({ mode: "special", f, blink: f === 2, hy });
+    const px = 35.6, py = 28.8 + (f === 2 ? -0.4 : 0);
+    out.ellipse(px - 1.6, py - 0.6, 3.4, 2.0, K);
+    out.ellipse(px - 1.6, py - 0.6, 2.8, 1.4, C("#cb9a60"));
+    out.ellipse(px, py, 2.9, 2.4, K);
+    out.ellipse(px, py, 2.3, 1.8, C("#f4e4c5"));
+    out.rect(35, Math.round(py - 0.2), 2, 1, C("#e0cfae"));
+    const ty = 23.0 + hy;
+    const len = [1.2, 2.6, 1.8, 2.8][f];
+    out.line(35.8, ty, 35.8, ty + len, C("#c96a70"), 2.0);
+    out.line(35.8, ty, 35.8, ty + len - 0.4, C("#f08f95"), 1.2);
+    return out;
+  }
+  if (sp.type === "wallow") {
+    // pig: sinks into the puddle, tips its snout in and rocks side to side
+    const x0 = 27, hx = 36, pk = [1, 2, 1, 2][f];
+    const wig = [-1, 0, 1, 0][f];
+    return warpPixels(a.make({ mode: "special", f }), baseRow, (x) => 4 + shiftAt(x0, hx, pk, x), () => wig);
+  }
+  if (sp.type === "bleat") {
+    // sheep: lifts its whole head and opens its mouth ("mäh")
+    const lift = [2, 3, 2, 3][f];
+    const out = a.make({ mode: "special", f, blink: false, hy: -lift });
+    const my = 22.4 - lift;
+    out.rect(30, my, 3, 1, C("#2e1f18"));
+    if (f === 1 || f === 3) {
+      out.rect(30, my, 3, 1, C("#3a241c"));
+      out.rect(31, my + 1, 2, 1, C("#e08a86"));
+      out.set(31, my + 1, C("#3a241c"));
+      out.set(32, my + 1, C("#f0a3a6"));
+    }
+    return out;
+  }
+  return a.make({ mode: "special", f });
+}
+
+export const CLIP_INFO = {
+  idle: { count: FRAMES, ms: 600 },
+  walk: { count: FRAMES, ms: 360 },
+  eat: { count: FRAMES, ms: 300 },
+  sleep: { count: FRAMES, ms: 880 },
+  special: { count: FRAMES, ms: 290 },
+  mine: { count: 6, ms: 165 },
+  chop: { count: 6, ms: 165 },
+  place: { count: 6, ms: 170 },
+};
+
+/* ============================================================
+   Work animations: pickaxe (quarry + ore), axe (wood) and placing a log.
+   Every animal gets the same six-frame rhythm, with a paw at the tool.
+   Hand positions are in sprite pixels; every sprite looks to the right.
+   ============================================================ */
+
+const WORK_HANDS = {
+  cow: { hand: [37, 25], len: 15, arm: "#f3ecdb", armHi: "#fffaf0" },
+  cat: { hand: [22, 16], len: 10, arm: "#f7f2e6", armHi: "#fffaf0" },
+  dog: { hand: [25, 19], len: 11, arm: "#c98f55", armHi: "#e2b67e" },
+  chicken: { hand: [20, 12], len: 8, arm: "#f8f2e2", armHi: "#fffaf0" },
+  sheep: { hand: [27, 18], len: 11, arm: "#3a2b23", armHi: "#77583f" },
+  pig: { hand: [28, 17], len: 11, arm: "#f3b6b2", armHi: "#fbd4d0" },
+  alpaca: { hand: [27, 26], len: 11, arm: "#f3e6ca", armHi: "#fff7e3" },
+  peacock: { hand: [35, 27], len: 11, arm: "#34789d", armHi: "#62abc4" },
+  horse: { hand: [44, 32], len: 16, arm: "#33333f", armHi: "#4d4d63" },
+  mosscow: { hand: [42, 28], len: 15, arm: "#617b46", armHi: "#86a35a" },
+  cloudcamel: { hand: [37, 32], len: 13, arm: "#f5f9fc", armHi: "#ffffff" },
+  tiger: { hand: [40, 27], len: 14, arm: "#e57a24", armHi: "#f59a3c" },
+};
+
+// swing angles in degrees: wind-up, high, fast down-swing, impact and recover
+const WORK_ANGLES = {
+  mine: [-28, -72, -112, -48, 38, 4],
+  chop: [-35, -82, -112, -52, -14, -8],
+};
+
+function drawArmPaw(px, cfg, hx, hy) {
+  const sx = cfg.hand[0] - 5;
+  const sy = cfg.hand[1];
+  px.line(sx, sy, hx, hy, C("#2e241a"), 5);
+  px.line(sx, sy, hx, hy, C(cfg.arm), 3);
+  px.line(sx, sy - 1, hx, hy - 1, C(cfg.armHi), 1);
+  px.ellipse(hx, hy, 2.7, 2.4, C("#2e241a"));
+  px.ellipse(hx, hy, 2.1, 1.8, C(cfg.arm));
+  px.ellipse(hx - 0.4, hy - 0.5, 1.0, 0.8, C(cfg.armHi));
+}
+
+function drawWorkTool(px, cfg, kind, f) {
+  const hx = cfg.hand[0];
+  const hy = cfg.hand[1];
+  const len = cfg.len;
+  const ang = (WORK_ANGLES[kind][f] * Math.PI) / 180;
+  const dx = Math.cos(ang);
+  const dy = Math.sin(ang);
+  const tx = hx + dx * len;
+  const ty = hy + dy * len;
+  const nx = -dy;
+  const ny = dx;
+  // wooden handle with a dark rim so it stays readable on every coat
+  px.line(hx, hy, tx, ty, C("#2e241a"), 5);
+  px.line(hx, hy, tx, ty, C("#8b6a4d"), 3);
+  px.line(hx - dy * 1.0, hy + dx * 1.0, tx - dy * 1.0, ty + dx * 1.0, C("#c7a479"), 1);
+  if (kind === "mine") {
+    // pickaxe: steel head across the end of the handle, pointed on both sides
+    const k = 5.0;
+    px.line(tx - nx * k, ty - ny * k, tx + nx * k, ty + ny * k, C("#2e241a"), 6);
+    px.line(tx - nx * k, ty - ny * k, tx + nx * k, ty + ny * k, C("#7f8f9a"), 4);
+    px.line(tx - nx * (k - 0.8), ty - ny * (k - 0.8), tx + nx * (k - 0.8), ty + ny * (k - 0.8), C("#dce8ee"), 2);
+    px.line(tx - nx * k, ty - ny * k, tx - nx * (k + 1.6) - dx * 1.5, ty - ny * (k + 1.6) - dy * 1.5, C("#2e241a"), 3);
+    px.line(tx + nx * k, ty + ny * k, tx + nx * (k + 1.6) - dx * 1.5, ty + ny * (k + 1.6) - dy * 1.5, C("#2e241a"), 3);
+    px.line(tx - nx * (k - 0.4) - dx * 0.7, ty - ny * (k - 0.4) - dy * 0.7, tx + nx * (k - 0.4) - dx * 0.7, ty + ny * (k - 0.4) - dy * 0.7, C("#b3c4cf"), 1);
+  } else {
+    // axe: broad wedge blade at the end of the handle, cutting edge forward
+    const bx = tx + nx * 4.2 + dx * 2.2;
+    const by = ty + ny * 4.2 + dy * 2.2;
+    px.line(tx - nx * 1.4, ty - ny * 1.4, bx, by, C("#2e241a"), 7);
+    px.line(tx - nx * 0.6, ty - ny * 0.6, bx, by, C("#95a6b2"), 5);
+    px.line(tx + dx * 1.2 - nx * 0.3, ty + dy * 1.2 - ny * 0.3, bx + nx * 0.9 + dx * 0.9, by + ny * 0.9 + dy * 0.9, C("#eef6fa"), 2);
+    px.line(tx - nx * 1.2, ty - ny * 1.2, tx + dx * 0.8 - nx * 1.2, ty + dy * 0.8 - ny * 1.2, C("#c9d6dd"), 1);
+  }
+  // paw gripping the handle
+  px.ellipse(hx, hy, 3.2, 2.8, C("#2e241a"));
+  px.ellipse(hx, hy, 2.5, 2.1, C(cfg.arm));
+  px.ellipse(hx - 0.5, hy - 0.6, 1.2, 0.9, C(cfg.armHi));
+}
+
+function makeWorkFrame(a, kind, f, baseRow, idleBase) {
+  const cfg = WORK_HANDS[a.id];
+  if (!cfg) return idleBase;
+  const pose = a.make({ mode: "special", f: f % 4 });
+  const handX = Math.round(cfg.hand[0]);
+  const x0 = Math.max(2, handX - 15);
+  if (kind === "place") {
+    const peak = [0, 1, 2, 3, 2, 1][f];
+    const reach = [0, 1, 2, 3, 2, 1][f];
+    const out = warpPixels(pose, baseRow, shearShift(x0, handX, peak));
+    if (cfg) drawArmPaw(out, cfg, cfg.hand[0] + reach, cfg.hand[1] + Math.min(3, Math.round(peak * 0.8)));
+    return out;
+  }
+  const peak = [0, 0, 0, 1, 2, 1][f];
+  const out = warpPixels(pose, baseRow, shearShift(x0, handX, peak));
+  drawWorkTool(out, cfg, kind, f);
+  return out;
+}
+
+/** Per animal: where each clip starts in the sheet, how many frames it has and how fast it plays. */
+export const CLIP_LAYOUT = {};
+
+/** Builds all animation frames per animal: idle, walk, eat, sleep and (for some) special. */
+export function buildAnimations() {
+  const out = {};
+  for (const a of ANIMALS) {
+    const act = ACTIONS[a.id] || {};
+    const frames = [];
+    const clips = {};
+    const add = (name, list, ms) => {
+      clips[name] = { start: frames.length, count: list.length, ms: ms || CLIP_INFO[name].ms };
+      frames.push(...list);
+    };
+    add("idle", [0, 1, 2, 3].map((f) => a.make({ mode: "idle", f })));
+    add("walk", [0, 1, 2, 3].map((f) => a.make({ mode: "walk", f })));
+    const base = a.make({ mode: "idle", f: 0 });
+    const baseRow = maxOpaqueRow(base);
+    const idleBase = a.make({ mode: "special", f: 0 });
+    const eatCfg = act.eat || { x0: Math.round(base.w * 0.5), headX: base.w - 12, peak: 5 };
+    add(
+      "eat",
+      [0, 1, 2, 3].map((f) => {
+        const wave = (eatCfg.waves || EAT_WAVES)[f];
+        // alpaca: a real head dip from the posed sprite instead of bending the whole front
+        if (eatCfg.graze) return a.make({ mode: "eat", f, graze: wave });
+        // Runde 17: every animal lowers its whole head as one piece (ears, horn, face stay together)
+        const peak = Math.round(eatCfg.peak * wave);
+        return a.make({ mode: "eat", f, hx: Math.round((eatCfg.dx || 0) * wave), hy: peak });
+      }),
+      eatCfg.ms
+    );
+    const drop = act.sleep != null ? act.sleep : 5;
+    add(
+      "sleep",
+      [0, 1, 2, 3].map((f) => {
+        const d = drop - (f === 2 ? 1 : 0);
+        return warpPixels(a.make({ mode: "sleep", f }), baseRow, () => d);
+      })
+    );
+    if (act.special) {
+      const sp = act.special;
+      add("special", [0, 1, 2, 3].map((f) => makeSpecial(a, sp, f, baseRow)), sp.ms);
+    }
+    // work clips for the outside stations: pickaxe, axe and placing a log
+    add("mine", [0, 1, 2, 3, 4, 5].map((f) => makeWorkFrame(a, "mine", f, baseRow, idleBase)));
+    add("chop", [0, 1, 2, 3, 4, 5].map((f) => makeWorkFrame(a, "chop", f, baseRow, idleBase)));
+    add("place", [0, 1, 2, 3, 4, 5].map((f) => makeWorkFrame(a, "place", f, baseRow, idleBase)));
+    out[a.id] = frames;
+    CLIP_LAYOUT[a.id] = clips;
+  }
+  return out;
+}
+
+/** Single idle frame per animal (for quick sheet fallbacks). */
+export function buildSprites() {
+  const out = {};
+  for (const a of ANIMALS) out[a.id] = a.make({ mode: "idle", f: 0 });
+  return out;
+}

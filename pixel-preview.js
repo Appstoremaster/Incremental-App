@@ -240,7 +240,8 @@
   let hareInfo = null;
   let gemsCollected = 0;
   // Runde 11: Stadt Moosstadt, Truck-Fahrt, Beutel & Vögel
-  let gemsWallet = 0; // ausgebare Edelsteine: jeder gefundene Hasen-Edelstein bringt +3
+  const GEMS_START = 1000; // Runde 23: Startguthaben, damit sich Items kaufen lassen
+  let gemsWallet = GEMS_START; // ausgebare Edelsteine: jeder gefundene Hasen-Edelstein bringt +3
   let gemFlies = []; // Runde 18: Edelsteine, die gerade aufploppen oder zur Leiste fliegen
   let hareDelivered = 0; // wie viele Hasen-Edelsteine im aktuellen Besuch schon angekommen sind
   const owned = { skins: [], gear: [], decos: [], eggs: [] };
@@ -2047,7 +2048,7 @@
     cityFacts(cityBody, "Edelsteine", [
       ["Gefunden", gemsCollected],
       ["Edelsteine", gemsWallet],
-      ["Ausgegeben", Math.max(0, gemsCollected * GEM_VALUE - gemsWallet)],
+      ["Ausgegeben", Math.max(0, GEMS_START + gemsCollected * GEM_VALUE - gemsWallet)],
       ["Sorten in der Sammlung", Math.min(gemsCollected, gemDefs().length) + " von " + gemDefs().length],
     ]);
     cityFacts(cityBody, "Ausstattung aus der Stadt", [

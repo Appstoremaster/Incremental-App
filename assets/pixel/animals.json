@@ -490,11 +490,11 @@
         "icon": "icon-prod-goldhaar.png"
       },
       {
-        "id": "wolkenwolle",
-        "animal": "cloudcamel",
-        "name": "Wolkenwolle",
-        "desc": "Wolle leicht wie eine Wolke, vom Wolkenkamel.",
-        "icon": "icon-prod-wolkenwolle.png"
+        "id": "ziegenmilch",
+        "animal": "goat",
+        "name": "Ziegenmilch",
+        "desc": "Frische Milch von der Bergziege.",
+        "icon": "icon-prod-ziegenmilch.png"
       }
     ],
     "storage": {
@@ -521,6 +521,15 @@
       "src": "puddle.png",
       "w": 38,
       "h": 15
+    },
+    "mailbox": {
+      "src": "mailbox.png",
+      "x": 364,
+      "y": 260,
+      "w": 36,
+      "h": 42,
+      "baseX": 382,
+      "baseY": 302
     },
     "sceneDecos": [
       {
@@ -557,24 +566,6 @@
         "flat": true
       }
     ],
-    "wanted": {
-      "post": {
-        "src": "wanted-post.png",
-        "x": 540,
-        "y": 182,
-        "w": 56,
-        "h": 86
-      },
-      "board": {
-        "src": "wanted-board.png",
-        "x": 549,
-        "y": 193,
-        "w": 46,
-        "h": 54,
-        "pivotX": 23,
-        "pivotY": 1
-      }
-    },
     "city": {
       "bg": "city-bg.png",
       "truck": {
@@ -1007,38 +998,37 @@
           }
         },
         {
-          "id": "wolkengeschirr",
-          "animal": "cloudcamel",
+          "id": "ziegengeschirr",
+          "animal": "goat",
           "slot": "harness",
-          "name": "Wolkengeschirr",
-          "desc": "Leichtes Geschirr aus Wolkenstoff: ausdauernd und flink, aber flüchtig.",
+          "name": "Ziegengeschirr",
+          "desc": "Lederriemen mit Glöckchen: ausdauernd und trittsicher, ein wenig langsamer.",
           "price": 1,
           "col": {
-            "a": "#8a94b0",
-            "b": "#e8d9f0",
-            "c": "#c9a24a"
+            "a": "#6b4a30",
+            "b": "#c9483d",
+            "c": "#d8b04a"
           },
           "fx": {
             "stamina": 2,
-            "speed": 1,
-            "defense": -1
+            "defense": 1,
+            "speed": -1
           }
         },
         {
-          "id": "wolkenhufe",
-          "animal": "cloudcamel",
+          "id": "ziegenhufe",
+          "animal": "goat",
           "slot": "shoes",
-          "name": "Wolkenhufe",
-          "desc": "Weiche Wolkenpolster: sehr schnell, aber ohne Schutz.",
+          "name": "Ziegenhufe",
+          "desc": "Robuste Kletterhufe: schnell und griffsicher, aber weniger Schutz.",
           "price": 1,
           "col": {
-            "a": "#dfe9f5",
-            "b": "#ffffff",
-            "c": "#8aa3c0"
+            "a": "#5b6470",
+            "b": "#cbb895",
+            "c": "#2e3338"
           },
           "fx": {
             "speed": 2,
-            "stamina": 1,
             "defense": -1
           }
         },
@@ -1384,6 +1374,12 @@
         "y0": 126,
         "x1": 596,
         "y1": 183
+      },
+      {
+        "x0": 364,
+        "y0": 260,
+        "x1": 400,
+        "y1": 304
       }
     ]
   },
@@ -2175,7 +2171,7 @@
       },
       "defaultJob": "work",
       "sheet": "animals/tiger.png",
-      "frameW": 62,
+      "frameW": 64,
       "frameH": 46,
       "idle": {
         "start": 0,
@@ -2213,12 +2209,12 @@
         "count": 6,
         "ms": 170
       },
-      "axisX": 31,
-      "footY": 44,
-      "shadowW": 39,
+      "axisX": 28,
+      "footY": 45,
+      "shadowW": 47,
       "ext": {
-        "left": 31,
-        "right": 31
+        "left": 28,
+        "right": 36
       },
       "radius": 17,
       "start": {
@@ -2230,28 +2226,28 @@
       }
     },
     {
-      "id": "cloudcamel",
-      "name": "Wolkenkamel",
-      "rarity": "epic",
-      "rarityLabel": "Episch",
-      "role": "Wolkenreiter",
-      "note": "Wolle wie Wolken und ein Höcker aus Wolken. Sein goldener Stern funkelt im Takt.",
-      "breed": "Wolkenkamel",
-      "origin": "Vom Rand des Himmels",
-      "since": "Tag 16 – auf einer Wolke angereist",
-      "fit": "Ruhen, Fokus und geduldige Aufgaben",
-      "lore": "Sein Vlies sieht aus wie Wolle und fühlt sich an wie eine Wolke. Auf dem Höcker trägt es einen goldenen Stern, der im Takt funkelt. Das Wolkenkamel ist ein ruhiger Träumer: Es schaut oft lange in den Himmel, als würde es auf eine Antwort warten.",
+      "id": "goat",
+      "name": "Ziege",
+      "rarity": "common",
+      "rarityLabel": "Häufig",
+      "role": "Kletterin",
+      "note": "Gewöhnliche Hofziege mit Hörnern, Ziegenbart und Glöckchen. Sie klettert gern auf alles und knabbert an allem, was grün ist.",
+      "breed": "Mooswinkler Bergziege",
+      "origin": "Vom Nachbarhof",
+      "since": "Tag 16 – vom Nachbarhof zugelaufen",
+      "fit": "Ruhen, Milch und geduldige Aufgaben",
+      "lore": "Die Ziege ist ein ganz gewöhnliches Hoftier – und weiß das auch. Sie klettert auf jeden Stein, prüft jedes Zaunbrett und frisst am liebsten das Gras, das ihr gerade am besten schmeckt. Ihr Glöckchen verrät sie schon von Weitem, und wer sie einmal mit einem Stück Brot bestochen hat, hat eine Freundin fürs Leben.",
       "stats": {
         "attack": 4,
-        "defense": 6,
-        "health": 70,
-        "speed": 3,
-        "stamina": 8
+        "defense": 4,
+        "health": 56,
+        "speed": 6,
+        "stamina": 6
       },
       "defaultJob": "rest",
-      "sheet": "animals/cloudcamel.png",
+      "sheet": "animals/goat.png",
       "frameW": 50,
-      "frameH": 52,
+      "frameH": 38,
       "idle": {
         "start": 0,
         "count": 4,
@@ -2288,14 +2284,14 @@
         "count": 6,
         "ms": 170
       },
-      "axisX": 24.5,
-      "footY": 47,
-      "shadowW": 30,
+      "axisX": 25,
+      "footY": 37,
+      "shadowW": 29,
       "ext": {
-        "left": 24,
-        "right": 26
+        "left": 22,
+        "right": 25
       },
-      "radius": 12,
+      "radius": 11,
       "start": {
         "x": 560,
         "y": 264,

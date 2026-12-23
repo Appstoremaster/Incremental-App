@@ -4,8 +4,8 @@ import { Px, C, mulberry32 } from "./pixel-lib.mjs";
 import { makeHouse, grassBlades, flower, flowerPatch, cloverPatch, butterfly } from "./scene-kit.mjs";
 import { ANIMALS, CLIP_INFO, CLIP_LAYOUT, buildAnimations } from "./pixel-animals.mjs";
 import { makeTownSignpost, makeCityBackground, makeTruck, makeCityIcons, buildBirdSheet } from "./pixel-city.mjs";
-import { PEN, WANTED, makePenBack, makePenFront, makeWantedPost, makeWantedBoard } from "./pixel-barn.mjs";
-import { GRASS, makeGrassSheet, DECOS, makeDeco, makeDecoCrate, PRODUCTS, makeProductIcon, makeStorageSprite, makeIncubatorSprite, makeLagerIcon, makeSnowPatch } from "./pixel-deco.mjs";
+import { PEN, makePenBack, makePenFront } from "./pixel-barn.mjs";
+import { GRASS, makeGrassSheet, DECOS, makeDeco, makeDecoCrate, PRODUCTS, makeProductIcon, makeStorageSprite, makeIncubatorSprite, makeLagerIcon, makeSnowPatch, makeMailbox } from "./pixel-deco.mjs";
 
 const root = resolve(import.meta.dir, "..");
 const W = 640;
@@ -1922,7 +1922,7 @@ const AXIS_OVERRIDE = {
 // footprint radius (scene pixels) for soft separation between animals
 const RADII = {
   cow: 15, cat: 10, dog: 12, chicken: 7, sheep: 12, pig: 13,
-  alpaca: 10, peacock: 12, horse: 16, mosscow: 16, cloudcamel: 12, tiger: 17,
+  alpaca: 10, peacock: 12, horse: 16, mosscow: 16, goat: 11, tiger: 17,
 };
 // Runde 12: Tiere, die im Gehege starten (der Hof ist auf zehn Tiere begrenzt)
 const PEN_START = ["chicken", "peacock"];
@@ -1973,7 +1973,7 @@ const START = {
   alpaca: { x: 506, y: 204, dir: -1, mode: "idle", speed: 20 },
   peacock: { x: 444, y: 318, dir: 1, mode: "idle", speed: 18 },
   mosscow: { x: 218, y: 318, dir: 1, mode: "walk", speed: 13 },
-  cloudcamel: { x: 560, y: 264, dir: -1, mode: "idle", speed: 18 },
+  goat: { x: 560, y: 264, dir: -1, mode: "idle", speed: 18 },
   horse: { x: 336, y: 262, dir: -1, mode: "walk", speed: 30 },
   tiger: { x: 398, y: 226, dir: -1, mode: "idle", speed: 22 },
 };
@@ -1990,10 +1990,9 @@ function drawSoftShadow(p, x, y, w) {
 function buildStatic(bg, front, anims, metas) {
   const p = new Px(W, H);
   p.blit(bg, 0, 0);
-  // Runde 15: Pfützen und das neue Wanted-Schild gehören ins feste Vorschaubild
+  // Pfützen und der Briefkasten gehören ins feste Vorschaubild (Runde 24: Wanted-Schild entfernt)
   for (const pd of PUDDLES) p.blit(makePuddle(), pd.x - 19, pd.y - 7);
-  p.blit(makeWantedPost(), WANTED.x, WANTED.y);
-  p.blit(makeWantedBoard(), WANTED.x + WANTED.board.dx, WANTED.y + WANTED.board.dy);
+  p.blit(makeMailbox(), 364, 260);
   const house = makeHouse(), shed = makeShed(), trough = makeTrough(), lantern = makeLantern();
   const order = Object.keys(START).filter((id) => !PEN_START.includes(id)).map((id) => ({ id, ...START[id] }));
   const items = order.map((o) => ({ y: o.y, o }));
@@ -2097,9 +2096,9 @@ const CITY_GEAR = [
   // Schwein
   { id: "trotthufe", animal: "pig", slot: "shoes", name: "Trotthufe", desc: "Leichte Hufschuhe: flotter unterwegs, aber weniger Schutz.", price: 1, col: { a: "#c98a6a", b: "#e8b89a", c: "#5c3c26" }, fx: { speed: 2, stamina: 1, defense: -1 } },
   { id: "schlammstiefel", animal: "pig", slot: "shoes", name: "Schlammstiefel", desc: "Robuste Gummistiefel für die Pfütze: viel Schutz, dafür schwer.", price: 1, col: { a: "#7a5a3d", b: "#a47c54", c: "#3a2a1c" }, fx: { defense: 2, stamina: 1, speed: -2 } },
-  // Wolkenkamel
-  { id: "wolkengeschirr", animal: "cloudcamel", slot: "harness", name: "Wolkengeschirr", desc: "Leichtes Geschirr aus Wolkenstoff: ausdauernd und flink, aber flüchtig.", price: 1, col: { a: "#8a94b0", b: "#e8d9f0", c: "#c9a24a" }, fx: { stamina: 2, speed: 1, defense: -1 } },
-  { id: "wolkenhufe", animal: "cloudcamel", slot: "shoes", name: "Wolkenhufe", desc: "Weiche Wolkenpolster: sehr schnell, aber ohne Schutz.", price: 1, col: { a: "#dfe9f5", b: "#ffffff", c: "#8aa3c0" }, fx: { speed: 2, stamina: 1, defense: -1 } },
+  // Ziege (Runde 24: ersetzt das Wolkenkamel)
+  { id: "ziegengeschirr", animal: "goat", slot: "harness", name: "Ziegengeschirr", desc: "Lederriemen mit Glöckchen: ausdauernd und trittsicher, ein wenig langsamer.", price: 1, col: { a: "#6b4a30", b: "#c9483d", c: "#d8b04a" }, fx: { stamina: 2, defense: 1, speed: -1 } },
+  { id: "ziegenhufe", animal: "goat", slot: "shoes", name: "Ziegenhufe", desc: "Robuste Kletterhufe: schnell und griffsicher, aber weniger Schutz.", price: 1, col: { a: "#5b6470", b: "#cbb895", c: "#2e3338" }, fx: { speed: 2, defense: -1 } },
   // Hund
   { id: "zughundgeschirr", animal: "dog", slot: "harness", name: "Zughund-Geschirr", desc: "Zuggeschirr mit Bauchriemen: ausdauernd und kampfstark, etwas langsamer.", price: 1, col: { a: "#8a5a3c", b: "#c9483d", c: "#9aa7b3" }, fx: { stamina: 2, attack: 1, speed: -1 } },
   { id: "wachhundgeschirr", animal: "dog", slot: "harness", name: "Wachhund-Geschirr", desc: "Gepanzertes Geschirr: stark und zäh, aber unbeweglich.", price: 2, col: { a: "#5c3c26", b: "#e8c268", c: "#5b6470" }, fx: { attack: 2, defense: 1, speed: -1 } },
@@ -2145,6 +2144,52 @@ function makeEggIcon(e) {
   return p;
 }
 
+// Runde 24: kleines Hasensymbol fürs HUD – zwei Hasengesichter, Herz und Sanduhr
+function makeHareHintIcon() {
+  const p = new Px(43, 16);
+  const sand = "#d9b98a", sandLo = "#b08a5c", sandHi = "#f4e2bf";
+  const grey = "#cfd3d8", greyLo = "#9aa3ad", greyHi = "#f2f5f8";
+  const rim = "#3a2a1c";
+  const face = (cx, cy, rx, ry, base, lo, hi, earL, earR) => {
+    // two long ears
+    p.ellipse(earL, cy - ry - 2.2, 1.7, 3.4, C(base));
+    p.ellipse(earL, cy - ry - 2.0, 0.7, 1.9, C("#f0a9b4"));
+    p.ellipse(earR, cy - ry - 2.0, 1.7, 3.3, C(base));
+    p.ellipse(earR, cy - ry - 1.8, 0.7, 1.8, C("#f0a9b4"));
+    p.ellipse(cx, cy, rx, ry, C(base));
+    p.ellipse(cx - rx * 0.3, cy - ry * 0.35, rx * 0.5, ry * 0.4, C(hi));
+    p.ellipse(cx + rx * 0.45, cy + ry * 0.4, rx * 0.45, ry * 0.4, C(lo));
+  };
+  // sand hare (left) and grey hare (right), cheeks touching
+  face(10.5, 10.2, 5.4, 4.8, sand, sandLo, sandHi, 7.6, 12.0);
+  face(20.5, 10.2, 5.4, 4.8, grey, greyLo, greyHi, 18.0, 22.4);
+  // eyes and noses
+  p.set(8, 9, C(rim)); p.set(12, 9, C(rim));
+  p.set(19, 9, C(rim)); p.set(23, 9, C(rim));
+  p.set(9, 12, C("#d9737f")); p.set(10, 12, C("#d9737f"));
+  p.set(21, 12, C("#d9737f")); p.set(22, 12, C("#d9737f"));
+  // little pink heart between the ears
+  p.set(15, 3, C("#e05566")); p.set(17, 3, C("#e05566"));
+  p.rect(14, 4, 5, 2, C("#e05566"));
+  p.rect(15, 6, 3, 1, C("#c43b4d"));
+  p.set(16, 7, C("#c43b4d"));
+  p.set(15, 3, C("#f58a98")); p.set(14, 4, C("#f58a98"));
+  // hourglass on the right
+  p.rect(30, 2, 11, 2, C("#b08356"));
+  p.rect(30, 13, 11, 2, C("#8a5f3c"));
+  p.rect(31, 4, 1, 9, C("#cfe6ef"));
+  p.rect(39, 4, 1, 9, C("#cfe6ef"));
+  p.rect(32, 4, 7, 2, C("#efe3c4"));
+  p.rect(34, 6, 3, 1, C("#e8c268"));
+  p.rect(35, 7, 1, 1, C("#e8c268"));
+  p.rect(33, 8, 5, 2, C("#34312e"));
+  p.rect(34, 10, 3, 1, C("#e8c268"));
+  p.rect(32, 11, 7, 2, C("#d9a94a"));
+  p.set(32, 4, C("#ffffff")); p.set(32, 5, C("#ffffff"));
+  p.outline(C(rim));
+  return p;
+}
+
 function makePurseIcon() {
   const p = new Px(16, 16);
   // gem peeking out of the pouch
@@ -2186,7 +2231,7 @@ function buildPreviewHtml() {
     <header class="hero">
       <p class="kicker">Animierte Pixel-Art Vorschau</p>
       <h1>Mooswinkel · Ranch-Hub</h1>
-      <p class="lead">Hinter dem Hof liegen Himmel und sanfte Hügel, Schnee fällt dicht. Oben links siehst du, wie viel Platz im Lager noch frei ist, und darunter die Edelsteine. Durch das Tor unten kommst du zu Steinbruch, Holzfällerlager und Erzsteinbruch. Ab und zu kommen zwei kleine Hasen aus einem Loch in der Wiese, das sich zufällig auftut: Sie klettern heraus und hüpfen über die Farm. Antippen lässt einen Edelstein aufploppen, der zur Leiste fliegt und dort +3 bringt; beide zusammen bringen Herzen und einen gemeinsamen Abgang durchs Tor. Solange die Hasen nicht da sind, steht rechts am Zaun ein Wanted-Poster. Auf dem Hof leben höchstens zehn Tiere; die übrigen wohnen im geschlossenen Stallgehege rechts neben dem Schuppen. Das neueste Tier ist der Tiger – ein legendäres Tier. Links im Zaun steht ein zweites Tor: Ein Klick und der rote Truck fährt mit dir in die Stadt Moosstadt – mit Rathaus, Arena, Laden, Sattler und Eierladen. Bezahlt wird dort mit Edelsteinen. Auf dem Hof lassen sich Haus, Scheune und Gehege frei verschieben – die Wege wandern mit. Gras wächst verstreut auf der Wiese und wird von den Tieren abgefressen, der Knopf „Futter geben“ hilft nach. Im Laden gibt es Deko, die in der Geschenkkiste unten links liegt. Jedes Tier sammelt bei der Arbeit einen eigenen Rohstoff; ein paar Kisten auf dem Hof sind das Lager. Im Eierladen gibt es den Brutkasten und Seiten zum Rüberblättern. Und ab und zu ziehen Vögel über den Himmel.</p>
+      <p class="lead">Hinter dem Hof liegen Himmel und sanfte Hügel, Schnee fällt dicht. Oben links siehst du, wie viel Platz im Lager noch frei ist, und darunter die Edelsteine. Neben den Edelsteinen zeigt ein kleines Hasensymbol mit Sanduhr, wann die Hasen wiederkommen. Durch das Tor unten kommst du zu Steinbruch, Holzfällerlager und Erzsteinbruch. Die zwei kleinen Hasen kommen aus einem Loch in der Wiese: Antippen lässt einen Edelstein zur Leiste fliegen, +3 pro Hase, zusammen +6. Beim Neuladen sind sie sofort da; danach gilt ein 15-Minuten-Takt mit zwei kurzen Test-Besuchen nach je einer Minute. Auf dem Hof leben höchstens zehn Tiere; die übrigen wohnen im geschlossenen Stallgehege rechts neben dem Schuppen. Das neueste Tier ist der Tiger – ein legendäres Tier; das Wolkenkamel ist durch eine gewöhnliche Ziege ersetzt. Am Weg steht ein kleiner Briefkasten, den du anklicken und mit Fahne und Post öffnen kannst. Links im Zaun steht ein zweites Tor: Ein Klick und der rote Truck fährt mit dir in die Stadt Moosstadt – mit Rathaus, Arena, Laden, Sattler und Eierladen. Bezahlt wird dort mit Edelsteinen. Auf dem Hof lassen sich Haus, Scheune und Gehege frei verschieben – die Wege wandern mit. Gras wächst verstreut auf der Wiese und wird von den Tieren abgefressen, der Knopf „Futter geben“ hilft nach. Im Laden gibt es Deko, die in der Geschenkkiste unten links liegt. Jedes Tier sammelt bei der Arbeit einen eigenen Rohstoff; ein paar Kisten auf dem Hof sind das Lager. Im Eierladen gibt es den Brutkasten und Seiten zum Rüberblättern. Und ab und zu ziehen Vögel über den Himmel.</p>
       <p class="warn">Vorschau – noch nicht im Spiel eingebaut</p>
     </header>
 
@@ -2197,12 +2242,15 @@ function buildPreviewHtml() {
       </div>
       <div class="stage" id="stage">
         <div class="stage__view" id="stage-view">
-          <canvas id="ranch-canvas" width="1280" height="720" aria-label="Animierte Pixel-Art: Ranch-Hub mit zwölf Tieren – zehn auf dem Hof, zwei im geschlossenen Stallgehege –, Ressourcen und Edelsteine oben links, einem Tor unten zu Steinbruch, Holzfällerlager und Erzsteinbruch, einem linken Tor in die Stadt Moosstadt, Vögeln am Himmel, einem Wanted-Poster am Zaun sowie zwei kleinen Hasen, die zu Besuch kommen. Tiere lassen sich mit Maus oder Finger verschieben."></canvas>
-          <div class="hud" id="ranch-hud" role="group" aria-label="Lagerkapazität und Edelsteine">
+          <canvas id="ranch-canvas" width="1280" height="720" aria-label="Animierte Pixel-Art: Ranch-Hub mit zwölf Tieren – zehn auf dem Hof, zwei im geschlossenen Stallgehege –, Ressourcen, Edelsteinen und Hasensymbol oben links, einem Tor unten zu Steinbruch, Holzfällerlager und Erzsteinbruch, einem linken Tor in die Stadt Moosstadt, Vögeln am Himmel, einem Briefkasten am Weg sowie zwei kleinen Hasen, die zu Besuch kommen. Tiere lassen sich mit Maus oder Finger verschieben."></canvas>
+          <div class="hud" id="ranch-hud" role="group" aria-label="Lagerkapazität, Edelsteine und Hasen-Hinweis">
             <div class="hud__row">
               <div class="hud__item hud__item--storage" data-res="lager" id="hud-storage" title="Lager: 0 von 60 belegt – 60 frei"><img src="assets/pixel/icon-lager.png" alt="" width="20" height="20"><span class="hud__name">Lager</span><b id="res-lager">60 frei</b></div>
             </div>
-            <div class="hud__item hud__item--gems" data-res="gems" id="hud-gems" title="Edelsteine: 0 – Sorten in der Sammlung: 0 von 6" aria-label="Edelsteine: 0"><img src="assets/pixel/icon-gem-rubin.png" alt="" width="20" height="20"><b id="res-gems">0</b></div>
+            <div class="hud__row hud__row--gems">
+              <div class="hud__item hud__item--gems" data-res="gems" id="hud-gems" title="Edelsteine: 0 – Sorten in der Sammlung: 0 von 6" aria-label="Edelsteine: 0"><img src="assets/pixel/icon-gem-rubin.png" alt="" width="20" height="20"><b id="res-gems">0</b></div>
+              <div class="hud__hares" id="hud-hares" title="Hasen sind da" aria-label="Hasen sind da"><img src="assets/pixel/icon-hares-hint.png" alt="" width="43" height="16"></div>
+            </div>
           </div>
           <div class="area-ui" id="area-ui" hidden>
             <button class="area-back" id="area-back" type="button">‹ Zurück zum Hof</button>
@@ -2305,8 +2353,9 @@ function buildPreviewHtml() {
         <li>Gebäude verschieben: Haus, Scheune oder Gehege anklicken, ziehen, loslassen – die Wege wandern mit</li>
         <li>Futter geben (Knopf oben rechts): frisches Gras wächst, bis zu 4 Tiere laufen hin und fressen es ab</li>
         <li>Gras wächst zufällig auf der Wiese (auch in den Ecken), wird abgefressen und wächst woanders neu</li>
-        <li>Wanted-Schild am rechten Zaun: steht es da, sind die Hasen gerade nicht da – es schwingt ab und zu im Wind</li>
-        <li>Schlammpfützen: wandern ab und zu über die Wiese, das Schwein suhlt sich darin</li>
+        <li>Hasensymbol neben den Edelsteinen: zwei Hasengesichter, Herz und Sanduhr zeigen an, wann die Hasen wiederkommen</li>
+        <li>Schlammpfützen: verschwinden nach 20–30 Sekunden sanft und tauchen woanders wieder auf – mindestens eine ist immer da</li>
+        <li>Briefkasten am Weg: anklicken öffnet den alten Kasten mit großer Zeitschrift, Fähnchen und lesbarer Post</li>
         <li>Himmel, Wolken und sanfte Hügel</li>
         <li>Schnee auf Dächern, Bäumen und Zaun</li>
         <li>Schatten fallen nach Nordosten</li>
@@ -2325,7 +2374,7 @@ function buildPreviewHtml() {
         <li>Kollision: Haus, Scheune, Trog, Gehege &amp; Laternen blockieren dort, wo sie gerade stehen</li>
         <li>Ressourcen oben links: nur die freie Lagerkapazität und die Edelsteine</li>
         <li>Lager (Kisten auf dem Hof): anklicken zeigt alle Rohstoffe (Stein, Holz, Erz &amp; Tier-Produkte); die Kisten lassen sich wie Laternen verschieben</li>
-        <li>Tiere sammeln beim Arbeiten ihren Rohstoff: Kuh Milch, Schwein Trüffel, Katze Fundstück, Hund Stock, Huhn Samen, Schaf Wolle, Alpaka Feinwolle, Pfau Feder, Pferd Mähnenhaar, Moosrind Moos, Tiger Goldhaar, Wolkenkamel Wolkenwolle – im Test 1 pro Sekunde</li>
+        <li>Tiere sammeln beim Arbeiten ihren Rohstoff: Kuh Milch, Schwein Trüffel, Katze Fundstück, Hund Stock, Huhn Samen, Schaf Wolle, Alpaka Feinwolle, Pfau Feder, Pferd Mähnenhaar, Moosrind Moos, Tiger Goldhaar, Ziege Ziegenmilch – im Test 1 pro Sekunde</li>
         <li>Debug-Menü: „Tiere entfernen“ nimmt Tiere aus der Farm, „Zurückholen“ setzt sie wieder ein</li>
         <li>Eierladen: Seiten „Eier kaufen“ und „Brutkasten“ zum Rüberblättern; der Brutkasten wird einmalig gekauft und steht dann auf dem Hof</li>
         <li>Vögel: mehr Arten (Meise, Spatz, Zeisig, Krähe, Taube, Rotkehlchen), manchmal sitzen sie auf Haus- oder Scheunendach, weit hinten zieht ein schwarzer Schwarm in V-Form</li>
@@ -2338,11 +2387,11 @@ function buildPreviewHtml() {
         <li>Arbeit: Spitzhacke oder Axt, bei jedem Treffer +1 &amp; Brocken</li>
         <li>Debug: Werte im Browser bearbeiten</li>
         <li>Starker Schneefall im Wind (provisorisch)</li>
-        <li>Hasen: zu Besuch alle 15 Minuten (erster Besuch nach ca. 25 Sekunden)</li>
+        <li>Hasen: nach dem Neuladen sofort da, danach 15-Minuten-Takt; zum Spieltest die ersten zwei Besuche nach je 1 Minute, der dritte erst nach ca. 40 Minuten (15 + 15 Minuten Summe)</li>
         <li>Laterne anfassen und ziehen: Sie lässt sich wie ein Gebäude verschieben und leuchtet dann an der neuen Stelle; ein grüner oder roter Rahmen zeigt, ob der Platz gültig ist</li>
         <li>Wege bleiben verbunden: Hoftor → Haustür, Stichweg zur Scheune und Stadtweg am linken Tor hängen immer zusammen; steht ein Gebäude im Weg, macht der Weg einen Bogen darum</li>
         <li>Hasen kommen aus einem kleinen Loch: Es wölbt sich zufällig auf der Wiese auf (nicht auf Wegen, nicht bei Tieren oder Gras), die Hasen klettern heraus und hüpfen über die Farm; nach ihrem Abgang schließen sich die Löcher wieder</li>
-        <li>Hase antippen: Der Edelstein ploppt nur als Sprite auf (kein Kasten), fliegt mit Schwung zur Leiste oben links und bringt dort +3 – erst bei Ankunft wird gezählt</li>
+        <li>Hase antippen: Der Edelstein ploppt nur als Sprite auf (kein Kasten), fliegt mit Schwung zur Leiste oben links und bringt dort +3 – erst bei Ankunft wird gezählt; beide Hasen zusammen bringen +6</li>
         <li>Beide Hasen antippen: Herzen &amp; Abgang durchs Tor; sobald beide Edelsteine in der Leiste angekommen sind, beginnt der Cooldown für den nächsten Besuch (nicht erst beim Verlassen)</li>
         <li>Edelsteine oben links: eigene Zeile unter Stein, Holz und Erz – Symbol und Anzahl</li>
         <li>Außenstellen: links Steinbruch, in der Mitte Holzfällerlager, rechts Erzsteinbruch</li>
@@ -2361,7 +2410,7 @@ function buildPreviewHtml() {
         <li>Sattler: jedes Teil verbessert bestimmte Werte und verschlechtert andere – Sättel nur fürs Pferd</li>
         <li>Vögel ziehen ab und zu in kleinen Gruppen über den Himmel; beim Losfahren in die Stadt fliegen sie nicht mit</li>
       </ul>
-      <p class="stage-tip">Tipp: Die Szene wird für deinen Bildschirm in scharfer Auflösung gezeichnet. Mit „Vollbild“ oben rechts in der Szene füllt sie den ganzen Monitor (bei 1920 × 1080 exakt 1920 × 1080 Pixel). Auf dem Handy wird im Querformat gespielt. Die Tiere bleiben zwischendurch stehen, fressen, schlafen oder zeigen, was sie können: Das Huhn pickt, die Katze putzt sich, der Hund leckt sich die Pfote, das Schwein sucht eine Pfütze und suhlt sich (die Pfützen wandern ab und zu über die Wiese), das Schaf ruft „mäh“; gefressen wird an echtem Gras, das verstreut auf der Wiese wächst und nach dem Abfressen woanders neu wächst. Tiere, Deko und Scheune leuchten beim Drüberfahren auf. Ein Klick auf ein Tier öffnet sein Tier-Fenster. Ein Tier lässt sich auch gedrückt halten und mit Maus oder Finger quer über den Hof ziehen; beim Loslassen bleibt es an der neuen Stelle stehen und macht dann normal weiter; lässt du es über der Scheune los, wohnt es ab jetzt im Stallgehege. Zwei Laternen am Weg – an der Weggabelung und am Eingang – leuchten warm auf den Hof; Wolken ziehen über den Himmel und werfen ihre Schatten auf die Wiese. Haus, Scheune und Stallgehege lassen sich mit Maus oder Finger anfassen und an einen anderen Platz schieben – die Wege und Hofflächen wandern mit, und die Tiere weichen ihnen aus. Die Wege bleiben dabei immer verbunden: vom unteren Tor zur Haustür, der Stichweg zur Scheune und der Weg vom Stadttor; steht ein Gebäude im Weg, macht der Weg einen Bogen darum. Sie bleiben dabei immer sichtbar im Hof, versperren keine Eingänge, Tore oder Schilder und dürfen sich nicht überlappen; ein ungültiger Platz wird rot angezeigt und springt zurück. Die zwei Laternen am Weg lassen sich genauso anfassen und verschieben; sie leuchten dann an der neuen Stelle. Zäune und der Trog bleiben fest: Tiere laufen nicht durch sie hindurch. Ein Klick auf die Scheune öffnet das Tier-Buch mit Seiten zum Umblättern, Suche und Steckbriefen. Oben links in der Szene zeigt eine kleine Leiste deine Ressourcen Stein, Holz und Erz. Ein Klick auf die Öffnung des Zauns unten führt zu den Außenstellen: Steinbruch, Holzfällerlager und Erzsteinbruch. Ein Klick auf eine Station öffnet ein Fenster, in dem du bis zu zwei Tiere zuweist und dabei ihre Werte siehst. Zugewiesene Tiere verlassen den Hof und arbeiten draußen: im Steinbruch und im Erzsteinbruch mit der Spitzhacke, im Holzfällerlager mit der Axt am Hackklotz. Bei jedem Treffer fliegen Brocken und eine Zahl „+1“ steigt auf. Ab und zu tut sich zufällig auf der Wiese ein kleines Loch auf – nicht auf einem Weg und nicht bei Tieren oder Gras. Ein Erdhügel wächst, das Loch öffnet sich, die Hasen klettern heraus, hüpfen über die Farm und bleiben, bis du sie antippst; nach ihrem Abgang schließen sich die Löcher wieder. Jeder Hase lässt einen Edelstein aufploppen – Rubin, Saphir, Smaragd, Bernstein, Amethyst und Diamant, der Reihe nach, bei jedem Besuch aufs Neue und ohne Obergrenze. Der Edelstein fliegt als reines Sprite zur Leiste oben links und bringt dort +3; gezählt wird erst, wenn er ankommt. Sobald beide Edelsteine angekommen sind, beginnt der Cooldown für den nächsten Besuch. Wenn du beide antippst, suchen sie sich, Herzen steigen auf und gemeinsam hüpfen sie durch das Tor davon. Oben links unter Stein, Holz und Erz zeigt eine eigene Zeile ein Edelstein-Symbol und die Zahl aller Edelsteine, auch für Dungeons und andere Belohnungen später. Auf dem Hof leben höchstens zehn Tiere; weitere wohnen im geschlossenen Stallgehege rechts neben dem Schuppen. Ein Klick auf das Gehege öffnet die Liste aller Tiere, und du tauschst sie zwischen Hof und Gehege. Im Gehege laufen höchstens zwei Tiere herum – automatisch die mit dem höchsten Level; mit „Anzeigen“ wählst du selbst aus, welche zwei du siehst. Solange die Hasen nicht da sind, steht rechts am Zaun ein altes Wanted-Schild mit zwei Hasen, das ab und zu im Wind schwingt; sobald sie auftauchen, verschwindet es. Der Tiger ist ein legendäres Tier und steht in der Arena ganz oben. Das Alpaka senkt beim Fressen den Kopf. Die dauerhaften Job-Symbole über den Tieren sind weg; nur beim Schlafen erscheint noch „ZZZ“. Im linken Zaun gibt es ein zweites Tor mit einem Schild „STADT“ und einem Pfeil nach links. Ein Klick darauf startet den roten Truck: Er fährt über den Hof, vorbei an verschneiten Hügeln, Wiesen und Bäumen, bis die Stadt Moosstadt auftaucht. Dort sind fünf Orte anklickbar: das Rathaus zeigt deinen ganzen Fortschritt, die Arena eine Rangliste deiner Tiere, der Laden verkauft Skins für Katze, Hund und Pferd, der Sattler besondere Sättel für Pferd, Alpaka und Moosrind, und im Eierladen gibt es Eier. Alles wird mit Edelsteinen bezahlt, die du bei den Hasen findest; die Edelstein-Zahl oben links sinkt beim Kauf. Gekaufte Skins färben das Tier auf dem Hof, gekaufte Sättel liegen sichtbar auf seinem Rücken. Ein Klick auf den roten Truck unten am Eingang der Stadt bringt dich zurück zum Hof. Vögel ziehen außerdem ab und zu in kleinen Gruppen über den Himmel – auf dem Hof, bei den Außenstellen und in der Stadt. <button class="link-btn" id="open-book-link" type="button" aria-haspopup="dialog" aria-controls="animal-modal">Tier-Buch direkt öffnen</button> Im Sattler gibt es jetzt Sättel (nur fürs Pferd), Geschirr und Schuhe für jedes Tier; jedes Teil verbessert bestimmte Werte und verschlechtert andere, angelegte Teile sind direkt am Tier zu sehen. Im Laden kaufst du zusätzlich Deko für den Hof; sie liegt in der Geschenkkiste unten links. Deko kannst du aufstellen und wie Tiere über den Hof ziehen – über der Scheune losgelassen wandert sie zurück in die Kiste. Mit „Futter geben“ oben rechts wachsen bis zu vier frische Grasbüschel, und bis zu vier Tiere laufen hin und fressen sie ab. Jedes Tier sammelt bei der Arbeit einen eigenen Rohstoff: Kuh Milch, Katze Fundstück, Hund Stock, Huhn Samen, Schaf Wolle, Schwein Trüffel, Alpaka Feinwolle, Pfau Feder, Pferd Mähnenhaar, Moosrind Moos, Tiger Goldhaar, Wolkenkamel Wolkenwolle – im Test 1 Stück pro Sekunde. Die Rohstoffe landen im Lager, ein paar Kisten mit Fass und Sack auf dem Hof. Ein Klick auf die Kisten zeigt alles, was gelagert ist; Ziehen verschiebt das Lager. Oben links steht nur, wie viel Lagerkapazität noch frei ist. Im Debug-Menü kannst du Tiere entfernen und zurückholen. Im Eierladen blätterst du zwischen „Eier kaufen“ und „Brutkasten“; gekauft steht der Brutkasten auf dem Hof und zeigt, welches Ei gerade ausbrütet. Vögel setzen sich manchmal aufs Dach, und weit hinten zieht ein schwarzer Schwarm in V-Form; fährst du in die Stadt, fliegen die Vögel nicht mit. Deko darf bis direkt an den Zaun, nur nicht auf den Zaun. Der Knopf „Layout“ oben rechts öffnet die Layout-Werkstatt: In der Liste wählst du Schneebaum, Tanne, Schneebusch, Schneefleck oder „Neuer Weg“ und ziehst die Grafik auf den Hof – oder klickst sie an und dann in den Hof. Häuser, Laternen, Lager und Brutkasten kannst du ebenso verschieben. Im Reiter „Stadt“ schiebst du die Stadt nach links und rechts. Dein Layout wird automatisch in diesem Browser gespeichert; mit „Kopieren“ oder „Als Datei herunterladen“ gibst du es mir weiter, damit ich es in die nächste Version einbaue.</p>
+      <p class="stage-tip">Tipp: Die Szene wird für deinen Bildschirm in scharfer Auflösung gezeichnet. Mit „Vollbild“ oben rechts in der Szene füllt sie den ganzen Monitor (bei 1920 × 1080 exakt 1920 × 1080 Pixel). Auf dem Handy wird im Querformat gespielt. Die Tiere bleiben zwischendurch stehen, fressen, schlafen oder zeigen, was sie können: Das Huhn pickt, die Katze putzt sich, der Hund leckt sich die Pfote, das Schwein sucht eine Pfütze und suhlt sich (die Pfützen verschwinden ab und zu sanft und tauchen woanders wieder auf), das Schaf ruft „mäh“; gefressen wird an echtem Gras, das verstreut auf der Wiese wächst und nach dem Abfressen woanders neu wächst. Tiere, Deko und Scheune leuchten beim Drüberfahren auf. Ein Klick auf ein Tier öffnet sein Tier-Fenster. Ein Tier lässt sich auch gedrückt halten und mit Maus oder Finger quer über den Hof ziehen; beim Loslassen bleibt es an der neuen Stelle stehen und macht dann normal weiter; lässt du es über der Scheune los, wohnt es ab jetzt im Stallgehege. Zwei Laternen am Weg – an der Weggabelung und am Eingang – leuchten warm auf den Hof; Wolken ziehen über den Himmel und werfen ihre Schatten auf die Wiese. Haus, Scheune und Stallgehege lassen sich mit Maus oder Finger anfassen und an einen anderen Platz schieben – die Wege und Hofflächen wandern mit, und die Tiere weichen ihnen aus. Die Wege bleiben dabei immer verbunden: vom unteren Tor zur Haustür, der Stichweg zur Scheune und der Weg vom Stadttor; steht ein Gebäude im Weg, macht der Weg einen Bogen darum. Sie bleiben dabei immer sichtbar im Hof, versperren keine Eingänge, Tore oder Schilder und dürfen sich nicht überlappen; ein ungültiger Platz wird rot angezeigt und springt zurück. Die zwei Laternen am Weg lassen sich genauso anfassen und verschieben; sie leuchten dann an der neuen Stelle. Zäune und der Trog bleiben fest: Tiere laufen nicht durch sie hindurch. Ein Klick auf die Scheune öffnet das Tier-Buch mit Seiten zum Umblättern, Suche und Steckbriefen. Oben links in der Szene zeigt eine kleine Leiste deine Ressourcen Stein, Holz und Erz. Ein Klick auf die Öffnung des Zauns unten führt zu den Außenstellen: Steinbruch, Holzfällerlager und Erzsteinbruch. Ein Klick auf eine Station öffnet ein Fenster, in dem du bis zu zwei Tiere zuweist und dabei ihre Werte siehst. Zugewiesene Tiere verlassen den Hof und arbeiten draußen: im Steinbruch und im Erzsteinbruch mit der Spitzhacke, im Holzfällerlager mit der Axt am Hackklotz. Bei jedem Treffer fliegen Brocken und eine Zahl „+1“ steigt auf. Ab und zu tut sich zufällig auf der Wiese ein kleines Loch auf – nicht auf einem Weg und nicht bei Tieren oder Gras. Ein Erdhügel wächst, das Loch öffnet sich, die Hasen klettern heraus, hüpfen über die Farm und bleiben, bis du sie antippst; nach ihrem Abgang schließen sich die Löcher wieder. Jeder Hase lässt einen Edelstein aufploppen – Rubin, Saphir, Smaragd, Bernstein, Amethyst und Diamant, der Reihe nach, bei jedem Besuch aufs Neue und ohne Obergrenze. Der Edelstein fliegt als reines Sprite zur Leiste oben links und bringt dort +3; gezählt wird erst, wenn er ankommt. Sobald beide Edelsteine angekommen sind, beginnt der Cooldown für den nächsten Besuch. Wenn du beide antippst, suchen sie sich, Herzen steigen auf und gemeinsam hüpfen sie durch das Tor davon. Oben links unter Stein, Holz und Erz zeigt eine eigene Zeile ein Edelstein-Symbol und die Zahl aller Edelsteine, auch für Dungeons und andere Belohnungen später. Auf dem Hof leben höchstens zehn Tiere; weitere wohnen im geschlossenen Stallgehege rechts neben dem Schuppen. Ein Klick auf das Gehege öffnet die Liste aller Tiere, und du tauschst sie zwischen Hof und Gehege. Im Gehege laufen höchstens zwei Tiere herum – automatisch die mit dem höchsten Level; mit „Anzeigen“ wählst du selbst aus, welche zwei du siehst. Solange die Hasen nicht da sind, zeigt das kleine Hasensymbol mit Sanduhr oben neben den Edelsteinen, wann sie wiederkommen. Der Tiger ist ein legendäres Tier und steht in der Arena ganz oben. Das Alpaka senkt beim Fressen den Kopf. Die dauerhaften Job-Symbole über den Tieren sind weg; nur beim Schlafen erscheint noch „ZZZ“. Im linken Zaun gibt es ein zweites Tor mit einem Schild „STADT“ und einem Pfeil nach links. Ein Klick darauf startet den roten Truck: Er fährt über den Hof, vorbei an verschneiten Hügeln, Wiesen und Bäumen, bis die Stadt Moosstadt auftaucht. Dort sind fünf Orte anklickbar: das Rathaus zeigt deinen ganzen Fortschritt, die Arena eine Rangliste deiner Tiere, der Laden verkauft Skins für Katze, Hund und Pferd, der Sattler besondere Sättel für Pferd, Alpaka und Moosrind, und im Eierladen gibt es Eier. Alles wird mit Edelsteinen bezahlt, die du bei den Hasen findest; die Edelstein-Zahl oben links sinkt beim Kauf. Gekaufte Skins färben das Tier auf dem Hof, gekaufte Sättel liegen sichtbar auf seinem Rücken. Ein Klick auf den roten Truck unten am Eingang der Stadt bringt dich zurück zum Hof. Vögel ziehen außerdem ab und zu in kleinen Gruppen über den Himmel – auf dem Hof, bei den Außenstellen und in der Stadt. <button class="link-btn" id="open-book-link" type="button" aria-haspopup="dialog" aria-controls="animal-modal">Tier-Buch direkt öffnen</button> Im Sattler gibt es jetzt Sättel (nur fürs Pferd), Geschirr und Schuhe für jedes Tier; jedes Teil verbessert bestimmte Werte und verschlechtert andere, angelegte Teile sind direkt am Tier zu sehen. Im Laden kaufst du zusätzlich Deko für den Hof; sie liegt in der Geschenkkiste unten links. Deko kannst du aufstellen und wie Tiere über den Hof ziehen – über der Scheune losgelassen wandert sie zurück in die Kiste. Mit „Futter geben“ oben rechts wachsen bis zu vier frische Grasbüschel, und bis zu vier Tiere laufen hin und fressen sie ab. Jedes Tier sammelt bei der Arbeit einen eigenen Rohstoff: Kuh Milch, Katze Fundstück, Hund Stock, Huhn Samen, Schaf Wolle, Schwein Trüffel, Alpaka Feinwolle, Pfau Feder, Pferd Mähnenhaar, Moosrind Moos, Tiger Goldhaar, Ziege Ziegenmilch – im Test 1 Stück pro Sekunde. Die Rohstoffe landen im Lager, ein paar Kisten mit Fass und Sack auf dem Hof. Ein Klick auf die Kisten zeigt alles, was gelagert ist; Ziehen verschiebt das Lager. Oben links steht nur, wie viel Lagerkapazität noch frei ist. Im Debug-Menü kannst du Tiere entfernen und zurückholen. Im Eierladen blätterst du zwischen „Eier kaufen“ und „Brutkasten“; gekauft steht der Brutkasten auf dem Hof und zeigt, welches Ei gerade ausbrütet. Vögel setzen sich manchmal aufs Dach, und weit hinten zieht ein schwarzer Schwarm in V-Form; fährst du in die Stadt, fliegen die Vögel nicht mit. Deko darf bis direkt an den Zaun, nur nicht auf den Zaun. Der Knopf „Layout“ oben rechts öffnet die Layout-Werkstatt: In der Liste wählst du Schneebaum, Tanne, Schneebusch, Schneefleck oder „Neuer Weg“ und ziehst die Grafik auf den Hof – oder klickst sie an und dann in den Hof. Häuser, Laternen, Lager und Brutkasten kannst du ebenso verschieben. Im Reiter „Stadt“ schiebst du die Stadt nach links und rechts. Dein Layout wird automatisch in diesem Browser gespeichert; mit „Kopieren“ oder „Als Datei herunterladen“ gibst du es mir weiter, damit ich es in die nächste Version einbaue.</p>
       <div class="debug-bar">
         <button class="debug-open" id="debug-open" type="button">Debug: Werte bearbeiten</button>
         <span>Nur Vorschau – hier kannst du die Werte der Tiere im Browser anpassen.</span>
@@ -2371,13 +2420,18 @@ function buildPreviewHtml() {
     <section class="panel" aria-labelledby="new-title">
       <div class="panel-head">
         <h2 id="new-title">Was sich geändert hat</h2>
-        <p>Runde 23: Start mit 1000 Edelsteinen · Runde 22: Layout-Werkstatt – Grafiken aufstellen, Stadt verschieben, Wege bauen, Layout speichern &amp; weitergeben · Runde 21: Lager &amp; Tier-Rohstoffe, Tiere entfernen, Brutkasten, Vögel, Deko bis an den Zaun · Runde 20: Laternen verschiebbar</p>
+        <p>Runde 24: Wanted-Schild weg, Hasensymbol &amp; neuer Hasen-Takt, Briefkasten, Ziege statt Wolkenkamel, Tiger, Wege &amp; Pfützen · Runde 23: Start mit 1000 Edelsteinen · Runde 22: Layout-Werkstatt · Runde 21: Lager &amp; Tier-Rohstoffe, Brutkasten, Vögel · Runde 20: Laternen verschiebbar</p>
       </div>
       <ul class="changes">
+        <li><strong>Wanted-Schild entfernt, Hasensymbol neu:</strong> Das Wanted-Schild am Zaun ist komplett weg. Oben links neben den Edelsteinen sitzt jetzt ein kleines Hasensymbol: zwei Hasengesichter nebeneinander, ein Herz und eine Sanduhr. Fährt man mit der Maus darüber, zeigt der Hinweis an, wann die Hasen wiederkommen.<span class="tentative">provisorisch</span></li>
+        <li><strong>Hasen-Takt &amp; 6 Edelsteine:</strong> Nach jedem Neuladen sind die Hasen sofort da. Jeder Hase bringt 3 Edelsteine, beide zusammen 6. Nach der Abgabe startet der 15-Minuten-Takt; für den Spieltest kommen die nächsten beiden Besuche schon nach je 1 Minute, danach ist der dritte Besuch erst nach ca. 40 Minuten fällig (die 15 + 15 Minuten summieren sich).<span class="tentative">provisorisch</span></li>
+        <li><strong>Briefkasten mit Post:</strong> Am Weg steht ein kleiner Briefkasten mit Pfosten, Schnee und rotem Fähnchen. Ein Klick öffnet ihn: Oben steckt eine große Zeitschrift im Einwurf, das Fähnchen lässt sich hoch- und herunterklappen, und die Nachrichten (darunter das „Mooswinkel Magazin“) sind auf dem Leseblatt lesbar.<span class="tentative">provisorisch</span></li>
+        <li><strong>Ziege statt Wolkenkamel:</strong> Das seltene Wolkenkamel ist durch eine gewöhnliche Ziege ersetzt: cremefarbenes Fell mit braunen Flecken, Hörner, Schlappohren, Ziegenbart, rotes Halsband mit Glöckchen und gelbe waagerechte Pupillen. Sie ist häufig, bringt Ziegenmilch und trägt Ziegengeschirr oder Ziegenhufe; Werte, Tier-Buch, Arena und Rathaus sind angepasst.<span class="tentative">provisorisch</span></li>
+        <li><strong>Tiger, Wege &amp; Pfützen:</strong> Der Tiger hat ein breiteres Gesicht, weiter hinten stehende, unterschiedliche Hinterpfoten und dickere Pfoten. Die Wege im Hof sind jetzt eine durchgehende, fließende Textur ohne übereinanderliegende Stücke – auch beim Verschieben der Häuser. Die Pfützen laufen nicht mehr umher: Sie verschwinden nach 20–30 Sekunden sanft, tauchen woanders wieder auf, es gibt höchstens zwei und immer mindestens eine.<span class="tentative">provisorisch</span></li>
         <li><strong>1000 Edelsteine zum Start:</strong> Du beginnst jede Sitzung mit 1000 Edelsteinen in der Leiste oben links. Damit kannst du dir im Laden Skins und Deko, beim Sattler Ausrüstung und im Eierladen Eier und den Brutkasten sofort kaufen. Die Anzeige im Rathaus unter „Edelsteine“ zählt Startguthaben und Ausgaben mit.<span class="tentative">provisorisch</span></li>
         <li><strong>Layout-Werkstatt:</strong> Oben rechts in der Szene gibt es jetzt den Knopf „Layout“ (auch im Debug-Menü). Er öffnet ein kleines Menü über der Szene. Dort ist eine Liste (Dropdown) mit allen Grafiken: Schneebaum, Tanne, Schneebusch und Schneefleck kannst du herausziehen oder anklicken und beliebig oft auf dem Hof platzieren; ein Klick auf „Neuer Weg“ baut mit jedem Klick in den Hof einen eigenen Weg. Wohnhaus, Scheune, Stallgehege, beide Laternen, das Lager und der Brutkasten lassen sich aus der Liste ziehen oder direkt im Bild verschieben (die bekannten Regeln bleiben: nichts überlappen, Wege bleiben verbunden). Im Reiter „Stadt“ schiebst du die ganze Stadt mit der Maus oder dem Regler nach links und rechts.<span class="tentative">provisorisch</span></li>
         <li><strong>Layout speichern &amp; weitergeben:</strong> Jede Änderung wird automatisch in diesem Browser gespeichert und ist nach dem Neuladen wieder da. Unter „Zum Weitergeben (JSON)“ stehen „Kopieren“ und „Als Datei herunterladen“: Schickst du mir den Text oder die Datei, baue ich dein Layout in der nächsten Runde fest ein. Mit „Datei laden“ holst du ein gespeichertes Layout zurück, mit „Alles zurücksetzen“ gilt wieder der Ausgangszustand.<span class="tentative">provisorisch</span></li>
-        <li><strong>Lager &amp; Tier-Rohstoffe:</strong> Jedes der zwölf Tiere sammelt beim Arbeiten (draußen an einer Station oder mit Job „Arbeiten“ auf dem Hof) einen eigenen Rohstoff – Kuh Milch, Katze Fundstück, Hund Stock, Huhn Samen, Schaf Wolle, Schwein Trüffel, Alpaka Feinwolle, Pfau Feder, Pferd Mähnenhaar, Moosrind Moos, Tiger Goldhaar, Wolkenkamel Wolkenwolle. Im Test läuft das mit 1 Stück pro Sekunde. Auf dem Hof steht jetzt ein kleines Lager aus ein paar Kisten mit Fass und Sack: Ein Klick öffnet es und zeigt alle Rohstoffe, Ziehen verschiebt die Kisten wie eine Laterne. Oben links steht nur noch, wie viel Lagerkapazität frei ist (60 Plätze); ist das Lager voll, kommt nichts mehr rein. Auch Stein, Holz und Erz aus den Außenstellen landen im Lager.<span class="tentative">provisorisch</span></li>
+        <li><strong>Lager &amp; Tier-Rohstoffe:</strong> Jedes der zwölf Tiere sammelt beim Arbeiten (draußen an einer Station oder mit Job „Arbeiten“ auf dem Hof) einen eigenen Rohstoff – Kuh Milch, Katze Fundstück, Hund Stock, Huhn Samen, Schaf Wolle, Schwein Trüffel, Alpaka Feinwolle, Pfau Feder, Pferd Mähnenhaar, Moosrind Moos, Tiger Goldhaar, Ziege Ziegenmilch. Im Test läuft das mit 1 Stück pro Sekunde. Auf dem Hof steht jetzt ein kleines Lager aus ein paar Kisten mit Fass und Sack: Ein Klick öffnet es und zeigt alle Rohstoffe, Ziehen verschiebt die Kisten wie eine Laterne. Oben links steht nur noch, wie viel Lagerkapazität frei ist (60 Plätze); ist das Lager voll, kommt nichts mehr rein. Auch Stein, Holz und Erz aus den Außenstellen landen im Lager.<span class="tentative">provisorisch</span></li>
         <li><strong>Tiere entfernen (nur für dich):</strong> Im Debug-Menü gibt es unten die Liste „Tiere entfernen“: Mit einem Klick verschwindet ein Tier aus der Farm (auch aus Arbeit und Gehege), mit „Zurückholen“ oder „Alle Tiere zurückholen“ ist es wieder da. Die Auswahl bleibt in diesem Browser gespeichert.<span class="tentative">provisorisch</span></li>
         <li><strong>Brutkasten &amp; Laden-Seiten:</strong> Im Laden blätterst du jetzt mit ‹ › zwischen Seiten um: „Skins“ und „Deko“. Der Eierladen hat die Seiten „Eier kaufen“ und „Brutkasten“. Dort kaufst du einmalig den Brutkasten; danach steht er auf dem Hof, und gekaufte Eier wandern in den Brutkasten, brüten nacheinander aus (ca. 25 Sekunden) und werden als „Geschlüpft“ geführt. Auf dem Hof siehst du am Kasten das Ei im Glasfenster, das Fortschrittsbalken und Glühen zeigen, welches Ei gerade dran ist.<span class="tentative">provisorisch</span></li>
         <li><strong>Vögel:</strong> Es gibt jetzt sechs Arten (Meise, Spatz, Zeisig, Krähe, Taube, Rotkehlchen), manchmal gemischt. Ab und zu setzt sich ein Vogel für ein paar Sekunden auf das Haus- oder Scheunendach und fliegt dann weiter. Weit hinten in der Ferne ziehen schwarze Schwärme in V-Form über den Himmel und verschwinden hinter Bäumen. Klickst du auf die Stadt, lösen sich alle Vögel auf und fliegen nicht mit dem Truck mit.<span class="tentative">provisorisch</span></li>
@@ -2405,7 +2459,6 @@ function buildPreviewHtml() {
         <li><strong>Deko-Kiste, Ziehen &amp; Einlagern:</strong> Die Geschenkkiste unten links zeigt, wie viel Deko noch drin ist. Ein Klick öffnet die Kiste; „Aufstellen“ setzt ein Stück auf einen freien Platz im Hof. Aufgestellte Deko lässt sich wie Tiere anfassen und verschieben. Lässt man Deko oder ein Tier über der Scheune los, wird sie bzw. es eingelagert: Deko wandert zurück in die Kiste, das Tier wohnt fortan im Stallgehege. Die Scheune leuchtet dabei auf und ein Hinweis „In der Scheune lagern“ erscheint.<span class="tentative">provisorisch</span></li>
         <li><strong>Tiger neu gezeichnet:</strong> Der Tiger hat jetzt einen langen, tiefen Körper mit schwerer Schulter, runden Kopf mit kurzer Schnauze, runde dunkle Ohren mit hellem Fleck, weiße Backenbart-Beule mit dunklen Balken, kräftige Beine mit Pfoten und einen dicken, geringelten Schwanz mit schwarzer Spitze. Die Streifen sind keine dünnen Striche mehr, sondern keilförmige Balken, die zur Bauchseite schmaler werden – an Rücken, Schulter, Keule, Bein, Kopf und Schwanz. Dazu weiße Unterseite, gelbe Lichter oben und rotbraune Schatten unten.<span class="tentative">provisorisch</span></li>
         <li><strong>Schwein schlanker:</strong> Das Schwein ist deutlich schmaler und hat klare Beine mit gespaltenen Hufen, einen runden Rüssel mit Scheibe und Nüstern, ein kleines Auge und ein weiches, nach vorn geklapptes Schlappohr statt der spitzen Ohren. Die Schlammflecken sind nur noch kleine Tupfer.<span class="tentative">provisorisch</span></li>
-        <li><strong>Altes Wanted-Schild:</strong> Statt des klobigen Posters steht am rechten Zaun jetzt ein richtiges Holzschild: ein verwitterter Pfosten mit Querbalken und Eisenhaken, daran hängt ein vernageltes Schild aus drei Brettern mit abgestoßenen Ecken, altem Papier, Rissen und „WANTED – HASEN“, zwei springenden Hasen und einem Rubin. Ab und zu kommt ein Windstoß und das Schild schwingt um seine Aufhängung hin und her, wie in einem alten Western.<span class="tentative">provisorisch</span></li>
         <li><strong>Kleineres Stallgehege:</strong> Das Gehege rechts neben dem Schuppen ist von 110 × 64 auf 86 × 50 Pixel geschrumpft. Zaun, Tor, Heuraufe und Wassertrog sind mitgeschrumpft, die Tiere im Gehege laufen weiter sicher darin umher. Rechts ist damit mehr Luft zwischen Schuppen, Gehege und Zaun.<span class="tentative">provisorisch</span></li>
         <li><strong>Wandernde Schlammpfützen:</strong> Die zwei Pfützen auf der Wiese kleben nicht mehr fest. Alle 15 bis 33 Sekunden sucht sich eine einen neuen freien Platz auf der Wiese und schlittert mit einem kleinen Wackeln dorthin. Ist das Schwein gerade auf dem Weg zu einer Pfütze oder suhlt sich darin, wartet sie, bis es fertig ist.<span class="tentative">provisorisch</span></li>
         <li><strong>Fahrtrichtung:</strong> Der Truck fährt jetzt nach links in die Stadt – dorthin, wo Moosstadt liegt. Der Rückweg nimmt die bisherige Fahrt und fährt nach rechts zum Hof zurück.</li>
@@ -2427,7 +2480,6 @@ function buildPreviewHtml() {
         <li><strong>Höchstens 10 Tiere auf dem Hof:</strong> Es gibt jetzt zwölf Tiere, aber nur zehn dürfen gleichzeitig auf dem Hof leben (dazu zählen auch Tiere, die draußen arbeiten). Die anderen wohnen im geschlossenen Stallgehege.</li>
         <li><strong>Stallgehege:</strong> Rechts neben dem Schuppen steht ein neues, rundum geschlossenes Gehege aus Holzzaun mit Tor, Riegel, Heuraufe, Wassertrog und Schnee auf den Pfosten. Ein Klick auf das Gehege öffnet die Liste aller Tiere: „Ins Gehege“ schickt ein Tier hinein, „Auf den Hof holen“ holt es zurück, solange der Hof weniger als zehn Tiere hat. Im Gehege laufen die Tiere nur innerhalb des Zauns umher und lassen sich nicht auf den Hof ziehen. Eine zugewiesene Arbeit endet beim Umzug ins Gehege; im Arbeits-Fenster steht bei Gehegetieren „Im Gehege“.<span class="tentative">provisorisch</span></li>
         <li><strong>Edelsteine ohne Limit:</strong> Es gibt keine Obergrenze von sechs Edelsteinen mehr. Die Edelstein-Anzeige startet bei 0 und jeder antippbare Hase bringt einen Edelstein – so oft du willst, auch weit über sechs hinaus. Die sechs Sorten (Rubin, Saphir, Smaragd, Bernstein, Amethyst, Diamant) werden weiter als Sammlung geführt: Jede Sorte zählt beim ersten Fund, danach wächst nur noch die Zahl. Hasen kommen jetzt immer wieder zu Besuch. Auch Dungeons und andere Belohnungen können später einfach Edelsteine bringen.</li>
-        <li><strong>Wanted-Poster:</strong> Am rechten Zaun unter dem Gehege hängt jetzt ein Steckbrief mit „WANTED“, zwei Hasenköpfen und einem Rubin. Das Poster ist nur zu sehen, solange die Hasen gerade nicht da sind – verschwinden sie, steht es da; kommen sie, verschwindet es.</li>
         <li><strong>Kein HUD-Blinken mehr:</strong> Wenn Stein, Holz oder Erz dazukommen, zuckt die Anzeige oben links nicht mehr auf. Nur die Zahl steigt. Die Edelstein-Zahl pulst beim Fund weiterhin kurz.</li>
         <li><strong>Rathaus, Arena &amp; Buch aktualisiert:</strong> Rathaus und Arena zählen jetzt zwölf Tiere; das Rathaus zeigt zusätzlich, wie viele Tiere auf dem Hof und im Gehege sind. Die Arena listet den Tiger auf Platz 1. Das Tier-Buch hat eine Tiger-Seite und das neue Abzeichen „Legendär“.</li>
         <li><strong>Linkes Tor in die Stadt:</strong> Im linken Zaun ist jetzt eine schmale Öffnung mit Erdweg, zwei schneebedeckten Pfosten und einem Holzschild „STADT“ mit Pfeil. Beim Drüberfahren leuchtet die Öffnung auf; ein Klick startet die Fahrt.<span class="tentative">provisorisch</span></li>
@@ -2465,7 +2517,7 @@ function buildPreviewHtml() {
         <li><strong>Vollbild:</strong> Oben rechts in der Szene gibt es einen „Vollbild“-Knopf. Damit füllt die Ranch den ganzen Bildschirm, die Seite drumherum verschwindet. Mit Esc oder einem Klick auf „Vollbild beenden“ geht es zurück.</li>
         <li><strong>Handy im Querformat:</strong> Auf dem Handy ist die Szene im Querformat im ganzen Bildschirm, alle Bedienelemente der Seite sind dann ausgeblendet. Hält man das Handy hoch, erscheint ein Dreh-Hinweis statt eines verrutschten Layouts. Tier-Buch, Tier-Fenster und Debug-Menü sind für flache Querformat-Bildschirme kompakt gesetzt und lassen sich scrollen; die Blätter-Knöpfe im Buch bleiben dabei unten sichtbar.</li>
         <li><strong>Touch:</strong> Tippen auf Tiere und Scheune funktioniert wie Klicken; Doppeltipp-Zoom und Textauswahl auf der Szene sind abgeschaltet.</li>
-        <li><strong>Fressen:</strong> Zwischendurch bleiben die Tiere stehen und fressen. Grasfresser (Kuh, Schaf, Pferd, Alpaka, Moosrind) senken den Kopf zum Gras – das Alpaka beugt jetzt den Hals und senkt nur den Kopf, ohne den Brustkorb einzudrücken, das Huhn und der Pfau picken Körner, das Schwein gräbt im Boden und das Wolkenkamel knabbert an einem kleinen Wölkchen.</li>
+        <li><strong>Fressen:</strong> Zwischendurch bleiben die Tiere stehen und fressen. Grasfresser (Kuh, Schaf, Pferd, Alpaka, Moosrind) senken den Kopf zum Gras – das Alpaka beugt jetzt den Hals und senkt nur den Kopf, ohne den Brustkorb einzudrücken, das Huhn und der Pfau picken Körner, das Schwein gräbt im Boden und die Ziege zupft Gras.</li>
         <li><strong>Schlafen mit ZZZ:</strong> Ab und zu legen sich die Tiere hin, schließen die Augen und über ihrem Kopf erscheinen „ZZZ“, die langsam verblassen und wieder auftauchen.</li>
         <li><strong>Kleine Kunststücke:</strong> Die Katze putzt sich mit geschlossenen Augen die Pfote, der Hund leckt sich die Pfote, das Schwein trottet zu einer der beiden Pfützen auf der Wiese und suhlt sich darin (mit Spritzern), und das Schaf hebt den Kopf, ruft „mäh“ und frisst danach ein bisschen Gras.</li>
         <li><strong>Tier-Buch an der Scheune:</strong> Das schwebende Banner „Tiere anschauen“ ist weg. Ein Klick auf die Scheune (oder auf den Futtertrog) öffnet das Tier-Buch. Beim Drüberfahren leuchtet die Scheune weiß auf, genau wie die Tiere.</li>
@@ -2618,6 +2670,36 @@ function buildPreviewHtml() {
         <p class="modal__hint" id="storage-hint"></p>
         <div class="storage-meter" id="storage-meter"></div>
         <div class="work-list" id="storage-list"></div>
+      </div>
+    </div>
+
+    <div class="modal" id="mail-modal" hidden>
+      <div class="modal__backdrop" data-close-mail></div>
+      <div class="modal__dialog modal__dialog--mail" role="dialog" aria-modal="true" aria-labelledby="mail-title">
+        <div class="modal__head mail-head">
+          <div>
+            <p class="kicker">Briefkasten <span class="tentative">provisorisch</span></p>
+            <h2 id="mail-title">Post für dich</h2>
+          </div>
+          <button class="modal__close" type="button" data-close-mail aria-label="Briefkasten schließen">×</button>
+        </div>
+        <div class="mailbox-ui">
+          <div class="mailbox-ui__metal">
+            <button class="mailbox-ui__flag is-up" id="mail-flag" type="button" aria-pressed="true" aria-label="Fähnchen hochgeklappt – anklicken zum Herunterklappen"><span class="mailbox-ui__flag-pole"></span><span class="mailbox-ui__flag-cloth"></span></button>
+            <div class="mailbox-ui__slot" id="mail-slot">
+              <div class="mailbox-ui__mag" id="mail-mag" aria-hidden="true">
+                <span class="mag__kicker">Mooswinkel</span>
+                <strong class="mag__title">Magazin</strong>
+                <span class="mag__sub">Winter · Ausgabe 24</span>
+                <span class="mag__lines"></span>
+              </div>
+              <p class="mailbox-ui__slot-label">Einwurf · Zeitschriften &amp; Briefe</p>
+            </div>
+            <p class="mailbox-ui__hint" id="mail-hint">Fähnchen oben: Neue Post im Kasten.</p>
+            <div class="mailbox-ui__tabs" id="mail-tabs" role="tablist" aria-label="Post im Kasten"></div>
+          </div>
+          <article class="mailbox-ui__paper" id="mail-sheet" aria-live="polite"></article>
+        </div>
       </div>
     </div>
 
@@ -2782,11 +2864,11 @@ for (const [id, ic] of Object.entries(cityIcons)) {
   writeFileSync(resolve(root, `assets/pixel/icon-city-${id}.png`), ic.toPNG());
 }
 writeFileSync(resolve(root, "assets/pixel/icon-gem-purse.png"), makePurseIcon().toPNG());
-// Runde 12: Stallgehege und Wanted-Poster
+// Runde 12: Stallgehege · Runde 24: Wanted-Schild entfernt, Briefkasten und Hasensymbol neu
 writeFileSync(resolve(root, "assets/pixel/pen-back.png"), makePenBack().toPNG());
 writeFileSync(resolve(root, "assets/pixel/pen-front.png"), makePenFront().toPNG());
-writeFileSync(resolve(root, "assets/pixel/wanted-post.png"), makeWantedPost().toPNG());
-writeFileSync(resolve(root, "assets/pixel/wanted-board.png"), makeWantedBoard().toPNG());
+writeFileSync(resolve(root, "assets/pixel/mailbox.png"), makeMailbox().toPNG());
+writeFileSync(resolve(root, "assets/pixel/icon-hares-hint.png"), makeHareHintIcon().toPNG());
 writeFileSync(resolve(root, "assets/pixel/puddle.png"), makePuddle().toPNG());
 // Runde 16: Gras, Deko-Kiste und Farm-Dekorationen
 writeFileSync(resolve(root, "assets/pixel/grass.png"), makeGrassSheet().toPNG());
@@ -2900,6 +2982,8 @@ const manifest = {
     storage: { src: "storage.png", w: 54, h: 42, baseY: 40, capacity: 60, rate: 1, x: 100, y: 148 },
     incubator: { src: "incubator.png", w: 38, h: 34, baseY: 31, x: 212, y: 186, price: 2, hatchSec: 25 },
     puddle: { src: "puddle.png", w: 38, h: 15 },
+    // Runde 24: kleiner Briefkasten am Hof (fest, anklickbar) – ersetzt das Wanted-Schild
+    mailbox: { src: "mailbox.png", x: 364, y: 260, w: 36, h: 42, baseX: 382, baseY: 302 },
     // Runde 22: frei aufstellbare Szene-Grafiken (Layout-Werkstatt)
     sceneDecos: [
       { id: "tree", name: "Schneebaum", src: "scene-tree.png", w: sceneTreePx.w, h: sceneTreePx.h, baseY: sceneTreePx.h - 4 },
@@ -2907,10 +2991,6 @@ const manifest = {
       { id: "bush", name: "Schneebusch", src: "scene-bush.png", w: sceneBushPx.w, h: sceneBushPx.h, baseY: sceneBushPx.h - 1 },
       { id: "snow", name: "Schneefleck", src: "scene-snow.png", w: sceneSnowPx.w, h: sceneSnowPx.h, baseY: sceneSnowPx.h - 5, flat: true },
     ],
-    wanted: {
-      post: { src: "wanted-post.png", x: WANTED.x, y: WANTED.y, w: WANTED.w, h: WANTED.h },
-      board: { src: "wanted-board.png", x: WANTED.x + WANTED.board.dx, y: WANTED.y + WANTED.board.dy, w: WANTED.board.w, h: WANTED.board.h, pivotX: WANTED.board.pivotX, pivotY: WANTED.board.pivotY },
-    },
     city: {
       bg: "city-bg.png",
       truck: { src: "city-truck.png", w: truckImg.w, h: truckImg.h },
@@ -2934,6 +3014,8 @@ const manifest = {
       { x0: 410, y0: 96, x1: 490, y1: 182 },
       // pen: closed paddock on the right of the shed (incl. gate and fence), Runde 15 kleiner
       { x0: 502, y0: 126, x1: 596, y1: 183 },
+      // Runde 24: fester Briefkasten am Weg
+      { x0: 364, y0: 260, x1: 400, y1: 304 },
       // Runde 20: Laternenpfosten sind nicht mehr fest – sie blockieren dynamisch dort, wo die Laterne gerade steht
     ],
   },
@@ -2952,6 +3034,6 @@ for (const m of manifestAnimals) {
 console.log("  assets/pixel/outside-bg.png (Außenstellen), chopping-block.png, work-log.png, icon-*.png");
 console.log("  assets/pixel/hares.png (2 Hasen à 4 Frames), icon-gem-*.png (6 Edelsteine)");
 console.log("  assets/pixel/city-bg.png (Stadt Moosstadt), city-truck.png, birds.png, icon-city-*.png, icon-egg-*.png, icon-gem-purse.png");
-console.log("  assets/pixel/pen-back.png, pen-front.png (Stallgehege), wanted-post.png, wanted-board.png (Wanted-Schild), puddle.png (Schlammpfütze)");
+console.log("  assets/pixel/pen-back.png, pen-front.png (Stallgehege), mailbox.png (Briefkasten), icon-hares-hint.png (Hasensymbol), puddle.png (Schlammpfütze)");
 console.log("  assets/pixel/grass.png (3×4 Grasstufen), deco-crate.png (Deko-Kiste), " + DECOS.map((d) => "deco-" + d.id + ".png").join(", "));
 console.log("  assets/pixel/animals.json, pixel-preview.html");

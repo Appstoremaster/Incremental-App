@@ -3611,7 +3611,7 @@ body.game-mode .stage__fs {
 }
 
 /* ============================================================
-   Runde 12: legendäres Abzeichen, Stallgehege-Fenster & Wanted-Poster
+   Runde 12: legendäres Abzeichen & Stallgehege-Fenster
    ============================================================ */
 .badge--legendary {
   background: linear-gradient(180deg, #ffeab4 0%, #ffd275 100%);
@@ -4341,4 +4341,430 @@ body.layout-edit .layout-panel { pointer-events: auto; }
 @media (orientation: landscape) and (max-height: 540px) {
   .layout-panel { top: 34px; max-height: calc(100% - 38px); width: min(270px, 44%); }
   .layout-pick__list { max-height: 170px; }
+}
+
+/* ============================================================
+   Runde 24: Hasensymbol im HUD und altmodisches Briefkasten-Fenster
+   ============================================================ */
+
+.hud__row--gems {
+  align-items: center;
+}
+
+.hud__hares {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 3px;
+  border-radius: 4px;
+  background: rgba(26, 18, 12, 0.4);
+  box-shadow: inset 0 0 0 1px rgba(255, 235, 196, 0.12);
+  pointer-events: auto;
+  cursor: help;
+}
+
+.hud__hares img {
+  display: block;
+  width: clamp(32px, 3.4vw, 43px);
+  height: auto;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.hud__hares.is-here img {
+  filter: drop-shadow(0 0 3px rgba(255, 232, 160, 0.65));
+}
+
+/* old-school mailbox dialog */
+.modal__dialog--mail {
+  width: min(900px, 100%);
+  max-height: 92vh;
+  border: 3px solid #2e2117;
+  border-radius: 18px;
+  background:
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.08) 0 2px, transparent 2px 46px),
+    linear-gradient(180deg, #6b513b, #4f3a29 55%, #3f2d20);
+  box-shadow: inset 0 0 0 2px #8a6a4b, 0 26px 60px rgba(15, 12, 8, 0.55);
+  color: #f7ebd0;
+}
+
+.mail-head h2 { color: #f9edd2; text-shadow: 2px 2px 0 rgba(24, 16, 10, 0.6); }
+.mail-head .kicker { color: #e8c98a; }
+.mail-head .tentative { color: #e8c98a; border-color: rgba(232, 201, 138, 0.5); }
+
+.mailbox-ui {
+  display: grid;
+  grid-template-columns: 290px minmax(0, 1fr);
+  gap: 18px;
+  margin-top: 12px;
+  min-height: 0;
+}
+
+.mailbox-ui__metal {
+  position: relative;
+  padding: 18px 40px 14px 16px;
+  border: 3px solid #1f2d35;
+  border-radius: 64px 64px 18px 18px / 46px 46px 18px 18px;
+  background:
+    radial-gradient(circle at 22% 16%, rgba(255, 255, 255, 0.26), transparent 42%),
+    linear-gradient(155deg, #5f8c9c 0%, #477383 48%, #335562 100%);
+  box-shadow: inset 0 0 0 2px #7faec0, inset 0 -10px 0 rgba(20, 34, 42, 0.35), 0 6px 0 #2a2018;
+}
+
+.mailbox-ui__metal::before {
+  content: "";
+  position: absolute;
+  left: 26px;
+  right: 54px;
+  top: -12px;
+  height: 20px;
+  border-radius: 50% 50% 40% 40%;
+  background: linear-gradient(180deg, #ffffff, #e6f1f8 55%, #c4d9e8);
+  box-shadow: 0 2px 0 rgba(24, 40, 50, 0.35);
+  pointer-events: none;
+}
+
+.mailbox-ui__flag {
+  position: absolute;
+  right: 8px;
+  top: -6px;
+  width: 34px;
+  height: 92px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  z-index: 4;
+}
+
+.mailbox-ui__flag-pole {
+  position: absolute;
+  left: 6px;
+  top: 12px;
+  width: 8px;
+  height: 78px;
+  border: 2px solid #232b30;
+  border-radius: 3px;
+  background: linear-gradient(90deg, #8a949c 0 30%, #4d5a63 30% 100%);
+  box-shadow: 2px 0 0 rgba(16, 24, 28, 0.45);
+}
+
+.mailbox-ui__flag-pole::after {
+  content: "";
+  position: absolute;
+  left: -6px;
+  top: -5px;
+  width: 16px;
+  height: 7px;
+  border: 2px solid #232b30;
+  border-radius: 3px;
+  background: #8a949c;
+}
+
+.mailbox-ui__flag-cloth {
+  position: absolute;
+  left: 11px;
+  top: 15px;
+  width: 24px;
+  height: 22px;
+  border: 2px solid #5e1f18;
+  border-radius: 2px;
+  background: linear-gradient(160deg, #e8695c 0 35%, #c9483d 35% 75%, #a83a30 75% 100%);
+  box-shadow: 2px 2px 0 rgba(24, 16, 10, 0.4);
+  transition: transform 0.22s ease;
+}
+
+.mailbox-ui__flag-cloth::after {
+  content: "";
+  position: absolute;
+  right: -2px;
+  top: 7px;
+  width: 5px;
+  height: 5px;
+  background: #5e1f18;
+  clip-path: polygon(100% 0, 0 50%, 100% 100%);
+}
+
+.mailbox-ui__flag.is-down .mailbox-ui__flag-cloth {
+  transform: translateY(52px);
+}
+
+.mailbox-ui__flag:hover .mailbox-ui__flag-cloth { filter: brightness(1.12); }
+.mailbox-ui__flag:focus-visible { outline: 3px solid #ffe9a8; outline-offset: 2px; border-radius: 6px; }
+
+.mailbox-ui__slot {
+  position: relative;
+  height: 196px;
+  padding: 12px 12px 0;
+  border: 3px solid #16232a;
+  border-radius: 12px;
+  background: radial-gradient(ellipse at 50% 30%, #24363f 0%, #152128 65%, #0d161b 100%);
+  box-shadow: inset 0 6px 12px rgba(0, 0, 0, 0.55), 0 0 0 2px #7faec0;
+  overflow: hidden;
+  text-align: center;
+}
+
+.mailbox-ui__slot::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 26px;
+  border-top: 3px solid #16232a;
+  background: linear-gradient(180deg, #6f9eb0, #477383 60%, #335562);
+  box-shadow: 0 -2px 4px rgba(0, 0, 0, 0.45);
+  z-index: 3;
+}
+
+.mailbox-ui__slot-label {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 7px;
+  z-index: 4;
+  margin: 0;
+  color: #d9edf5;
+  font-size: 0.58rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.mailbox-ui__mag {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 154px;
+  height: 206px;
+  margin: 8px auto 0;
+  padding: 12px 10px 8px;
+  border: 2px solid #33231a;
+  border-radius: 3px;
+  background: linear-gradient(180deg, #fff8e6 0%, #f0e1c0 72%, #dfcba2 100%);
+  box-shadow: 0 6px 10px rgba(0, 0, 0, 0.5), inset 0 0 0 2px #fffdf6;
+  transform: rotate(-1.6deg);
+  color: #3a2a1c;
+  pointer-events: none;
+}
+
+.mag__kicker {
+  padding: 2px 8px;
+  border-radius: 2px;
+  background: #477383;
+  color: #f8edd2;
+  font-size: 0.58rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.mag__title {
+  margin-top: 2px;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 1.72rem;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  color: #2f2117;
+}
+
+.mag__sub {
+  margin-top: 4px;
+  color: #8a3a2e;
+  font-size: 0.6rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.mag__lines {
+  width: 100%;
+  height: 72px;
+  margin-top: 10px;
+  border: 2px solid #477383;
+  border-radius: 2px;
+  background:
+    linear-gradient(180deg, transparent 0 12px, #477383 12px 62px, transparent 62px),
+    repeating-linear-gradient(180deg, #d9c7a3 0 3px, transparent 3px 11px);
+}
+
+.mailbox-ui__hint {
+  margin: 10px 0 0;
+  color: #e6f2f7;
+  font-size: 0.64rem;
+  line-height: 1.3;
+  font-weight: 700;
+  text-shadow: 1px 1px 0 rgba(16, 26, 32, 0.6);
+}
+
+.mailbox-ui__tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.mail-tab {
+  position: relative;
+  padding: 5px 9px;
+  border: 2px solid #2e2117;
+  border-radius: 5px;
+  background: #f4e5c2;
+  color: #3a2a1c;
+  font: inherit;
+  font-size: 0.7rem;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 3px 0 #2a2018;
+}
+
+.mail-tab:hover { background: #fff3d6; }
+.mail-tab:active { transform: translateY(2px); box-shadow: 0 1px 0 #2a2018; }
+.mail-tab.is-active { background: #ffd97a; }
+.mail-tab:focus-visible { outline: 3px solid #ffe9a8; outline-offset: 1px; }
+
+.mail-tab__dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: 5px;
+  border-radius: 50%;
+  background: #c9483d;
+  box-shadow: 0 0 0 1px #5e1f18;
+  vertical-align: middle;
+}
+
+.mailbox-ui__paper {
+  position: relative;
+  min-height: 260px;
+  max-height: 60vh;
+  padding: 18px 20px 20px;
+  border: 2px solid #b8a37c;
+  border-radius: 8px;
+  background:
+    repeating-linear-gradient(180deg, transparent 0 25px, rgba(122, 100, 66, 0.13) 25px 26px),
+    linear-gradient(180deg, #fbf3df, #f1e4c6);
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.45), 0 6px 0 #2a2018;
+  color: #3a2c20;
+  font-family: Georgia, "Times New Roman", serif;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.mail-paper__head {
+  padding-bottom: 8px;
+  margin-bottom: 10px;
+  border-bottom: 2px dashed #bfa981;
+}
+
+.mail-paper__kicker {
+  margin: 0;
+  color: #8a3a2e;
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.mail-paper__title {
+  margin: 2px 0 2px;
+  font-size: clamp(1.2rem, 2.2vw, 1.55rem);
+  line-height: 1.12;
+  color: #2f2117;
+}
+
+.mail-paper__sub {
+  margin: 0;
+  color: #6b5843;
+  font-size: 0.78rem;
+  font-style: italic;
+}
+
+.mail-paper__cover {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: min(230px, 100%);
+  margin: 0 0 12px;
+  padding: 10px 12px 12px;
+  border: 2px solid #2e2117;
+  border-radius: 4px;
+  background: linear-gradient(160deg, #5f8c9c, #335562);
+  box-shadow: 3px 3px 0 rgba(58, 42, 28, 0.35);
+  color: #f9edd2;
+}
+
+.mail-paper__cover-kicker {
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 0.58rem;
+  letter-spacing: 0.16em;
+  color: #ffe3a1;
+}
+
+.mail-paper__cover-title {
+  font-size: 1.5rem;
+  line-height: 1.05;
+}
+
+.mail-paper__cover-sub {
+  font-size: 0.72rem;
+  color: #d9edf5;
+}
+
+.mail-paper__cover-badge {
+  align-self: flex-start;
+  margin-top: 5px;
+  padding: 2px 6px;
+  border-radius: 3px;
+  background: #c9483d;
+  color: #fff3d6;
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 0.58rem;
+  font-weight: 700;
+}
+
+.mail-paper__text {
+  margin: 0 0 10px;
+  font-size: 0.86rem;
+  line-height: 1.55;
+}
+
+.mail-paper__sign {
+  margin: 12px 0 0;
+  font-size: 0.82rem;
+  font-style: italic;
+  text-align: right;
+  color: #5a4634;
+}
+
+@media (max-width: 720px) {
+  .mailbox-ui {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .mailbox-ui__metal { padding-right: 44px; }
+  .mailbox-ui__slot { height: 176px; }
+  .mailbox-ui__mag { height: 186px; margin-top: 4px; }
+  .mag__lines { height: 52px; }
+  .mailbox-ui__paper { max-height: 42vh; min-height: 180px; }
+}
+
+@media (max-width: 600px) {
+  .hud__hares img { width: 30px; }
+}
+
+@media (orientation: landscape) and (max-height: 540px) {
+  .modal__dialog--mail { padding: 10px 14px 12px; max-height: 94vh; }
+  .mailbox-ui { gap: 12px; margin-top: 6px; grid-template-columns: 236px minmax(0, 1fr); }
+  .mailbox-ui__metal { padding: 10px 38px 8px 10px; }
+  .mailbox-ui__slot { height: 132px; }
+  .mailbox-ui__mag { width: 116px; height: 148px; padding: 8px 8px 6px; }
+  .mag__title { font-size: 1.25rem; }
+  .mag__lines { height: 34px; margin-top: 6px; }
+  .mailbox-ui__hint { margin-top: 6px; font-size: 0.58rem; }
+  .mailbox-ui__tabs { margin-top: 6px; }
+  .mailbox-ui__paper { max-height: 50vh; min-height: 160px; padding: 12px 14px; }
+  .mailbox-ui__flag { transform: scale(0.86); transform-origin: top right; }
 }

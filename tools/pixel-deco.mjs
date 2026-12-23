@@ -368,7 +368,7 @@ export const PRODUCTS = [
   { id: "maehne", animal: "horse", name: "Mähnenhaar", desc: "Ein Büschel glänzendes Mähnenhaar vom Rappen." },
   { id: "moos", animal: "mosscow", name: "Moos", desc: "Uraltes Waldmoos vom Rücken des Moosrinds." },
   { id: "goldhaar", animal: "tiger", name: "Goldhaar", desc: "Ein feines Büschel Goldfell vom Tiger." },
-  { id: "wolkenwolle", animal: "cloudcamel", name: "Wolkenwolle", desc: "Wolle leicht wie eine Wolke, vom Wolkenkamel." },
+  { id: "ziegenmilch", animal: "goat", name: "Ziegenmilch", desc: "Frische Milch von der Bergziege." },
 ];
 
 const PROD_DRAW = {
@@ -455,13 +455,17 @@ const PROD_DRAW = {
       for (let i = 0; i < len; i++) p.set(x0 + Math.round(Math.sin(i * 0.5) * 1), 12 - i, C(i === 2 || i === 3 ? "#2a2018" : i > 6 ? col : "#f5b866"));
     }
   },
-  wolkenwolle(p) {
-    // hellblau-weiße Wolkenwolle
-    p.ellipse(8, 8, 6, 4.6, C("#eef6fc"));
-    p.ellipse(5.5, 7, 3, 2.8, C("#ffffff"));
-    p.ellipse(10.5, 7.5, 3.2, 2.8, C("#f8fcff"));
-    p.ellipse(8, 10.5, 4, 2, C("#cfe0f0"));
-    p.set(7, 5.5, C("#ffffff")); p.set(11, 9, C("#bcd2e6"));
+  ziegenmilch(p) {
+    // Milchfläschchen mit blauem Deckel und gelbem Etikett
+    p.rect(6, 2, 4, 2, C("#7fa8c9"));
+    p.rect(7, 4, 2, 1, C("#5f86a6"));
+    p.rect(5, 5, 6, 2, C("#e8f2f8"));
+    p.rect(4, 7, 8, 7, C("#fbfaf3"));
+    p.rect(4, 7, 2, 7, C("#ffffff"));
+    p.rect(10, 8, 2, 6, C("#d9d2bd"));
+    p.rect(5, 9, 6, 4, C("#e6d8a8"));
+    p.set(7, 10, C("#8a5f3c")); p.set(8, 10, C("#8a5f3c")); p.set(7, 11, C("#8a5f3c"));
+    p.rect(4, 13, 8, 1, C("#b8ae96"));
   },
 };
 
@@ -569,5 +573,76 @@ export function makeSnowPatch() {
   p.set(8, 8, C("#b3cadb")); p.set(14, 10, C("#b3cadb")); p.set(29, 10, C("#b3cadb")); p.set(36, 8, C("#b3cadb"));
   // kleine Eiskristalle
   p.set(12, 6, C("#ffffff")); p.set(24, 5, C("#ffffff")); p.set(33, 7, C("#ffffff"));
+  return p;
+}
+
+// Runde 24: alter Briefkasten auf einem Holzpfosten mit hochgeklapptem rotem Fähnchen
+export function makeMailbox() {
+  const p = new Px(36, 42);
+  const wood = "#8a5f3c", woodHi = "#b08356", woodLo = "#5c3c26", woodDeep = "#43312a";
+  const teal = "#4f7a8a", tealHi = "#6f9eb0", tealLight = "#7faec0", tealLo = "#355664", tealDeep = "#2c4552", rim = "#22313a";
+
+  // wooden post (behind the box)
+  p.rect(13, 24, 8, 16, C(woodDeep));
+  p.rect(14, 25, 6, 15, C(wood));
+  p.rect(14, 25, 2, 15, C(woodHi));
+  p.rect(18, 25, 2, 15, C(woodLo));
+  p.set(16, 31, C(woodDeep)); p.set(17, 33, C(woodDeep)); p.set(15, 37, C(woodLo));
+  p.rect(12, 23, 10, 2, C(rim));
+  // snow mound at the foot of the post
+  p.ellipse(17, 40, 10.5, 2.4, C(SNOW_SH));
+  p.ellipse(16, 39.4, 8.6, 1.8, C(SNOW));
+  p.set(12, 38, C(SNOW_HI)); p.set(21, 39, C(SNOW_HI));
+
+  // rounded old-school mailbox body
+  const body = p.unionMask([
+    [17, 15.0, 12.0, 8.8],
+    [17, 20.5, 12.4, 8.0],
+    [17, 25.0, 11.2, 3.8],
+  ]);
+  p.paintMask(body, (x, y) => {
+    if (y < 9.4) return C(tealHi);
+    if (x < 7.2) return C(tealLight);
+    if (x > 27.4) return C(tealLo);
+    if (y > 25.4) return C(tealDeep);
+    return C(teal);
+  });
+  // inset front door, a little lighter with dark edges
+  const door = p.unionMask([
+    [17, 16.6, 8.8, 7.2],
+    [17, 21.8, 8.6, 4.6],
+  ]);
+  p.paintMask(door, (x, y) => {
+    if (x <= 9 || x >= 25 || y >= 25) return C(tealLo);
+    if (y <= 11) return C(tealHi);
+    if (x <= 11) return C(tealHi);
+    return C("#5a8798");
+  });
+  // big letter slot (dark opening) with a bright lip
+  p.rect(11, 14, 12, 3, C("#1f2e36"));
+  p.rect(12, 13, 10, 1, C("#162229"));
+  p.rect(12, 17, 10, 1, C("#7fa8b8"));
+  p.set(22, 15, C("#8a949c"));
+  // rivets and handle
+  for (const [rx, ry] of [[6.5, 13], [27.5, 13], [7.5, 24], [26.5, 24]]) p.set(Math.round(rx), Math.round(ry), C("#d9c08a"));
+  p.rect(16, 21, 3, 2, C("#c9a25a")); p.set(16, 21, C("#f0d58a")); p.set(18, 22, C("#8a6a2c"));
+
+  // snow cap resting on the arched roof
+  p.ellipse(17, 7.2, 9.6, 2.3, C(SNOW_SH));
+  p.ellipse(17, 6.5, 8.4, 1.8, C(SNOW));
+  p.ellipse(14.0, 6.0, 4.2, 1.1, C(SNOW_HI));
+  p.set(23, 6, C(SNOW_HI));
+
+  // red flag, raised, on an iron pole at the right side
+  p.rect(29, 8, 2, 19, C("#2e3338"));
+  p.rect(29, 9, 1, 17, C("#7f8a94"));
+  p.rect(28, 26, 4, 2, C("#2e3338"));
+  p.set(29, 26, C("#8a949c"));
+  p.rect(30, 6, 5, 7, C("#7a2c24"));
+  p.rect(31, 7, 3, 5, C("#c9483d"));
+  p.rect(31, 7, 2, 1, C("#e8695c"));
+  p.set(33, 9, C("#a83a30"));
+  p.set(33, 11, C("#a83a30"));
+  p.outline(C(rim));
   return p;
 }

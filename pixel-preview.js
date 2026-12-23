@@ -57,6 +57,7 @@
   const hudStorageEl = document.getElementById("hud-storage");
   const resLagerEl = document.getElementById("res-lager");
   const hudGemsEl = document.getElementById("hud-gems");
+  const hudHaresEl = document.getElementById("hud-hares");
   const gemEls = Array.from(document.querySelectorAll("#ranch-hud .hud__gem"));
   const debugHaresBtn = document.getElementById("debug-hares");
   const hubTitle = document.getElementById("hub-title");
@@ -92,7 +93,7 @@
   const debugReadBtn = document.getElementById("debug-read");
   const debugCityBtn = document.getElementById("debug-city");
   const debugGemBtn = document.getElementById("debug-gem");
-  // Runde 12: Stallgehege, Roster (max. 10 Tiere auf dem Hof) und Wanted-Poster
+  // Runde 12: Stallgehege und Roster (max. 10 Tiere auf dem Hof)
   const penModal = document.getElementById("pen-modal");
   const penHint = document.getElementById("pen-hint");
   const penList = document.getElementById("pen-list");
@@ -114,6 +115,13 @@
   const storageMeter = document.getElementById("storage-meter");
   const storageList = document.getElementById("storage-list");
   const storageCloseBtn = storageModal ? storageModal.querySelector(".modal__close") : null;
+  // Runde 24: Briefkasten-Fenster (altmodischer Kasten mit Zeitschrift, Fähnchen und Post)
+  const mailModal = document.getElementById("mail-modal");
+  const mailTabs = document.getElementById("mail-tabs");
+  const mailSheet = document.getElementById("mail-sheet");
+  const mailFlagBtn = document.getElementById("mail-flag");
+  const mailHint = document.getElementById("mail-hint");
+  const mailCloseBtn = mailModal ? mailModal.querySelector(".modal__close") : null;
   const shopTabs = document.getElementById("shop-tabs");
   const debugRemoveEl = document.getElementById("debug-remove");
   const debugRestoreBtn = document.getElementById("debug-restore");
@@ -218,7 +226,8 @@
   const resources = { stein: 0, holz: 0, erz: 0 };
   // Runde 10: Hasen als zufällige Begegnung und sechs Edelsteine
   const HARE_EVERY = 900; // 15 Minuten zwischen zwei Besuchen
-  const HARE_FIRST = 25; // erster Besuch zum Anschauen
+  const HARE_FIRST = 0; // Runde 24: nach dem Neuladen sind die Hasen sofort da
+  const HARE_FAST = 60; // Runde 24: zwei kurze Test-Besuche nach je 1 Minute
   // Runde 19: Hasen kommen aus einem kleinen Loch, das sich zufällig auf der Wiese auftut
   const HARE_HOLE_DIG = 0.95; // so lange baut sich das Loch auf (Erde fliegt, Loch öffnet sich)
   const HARE_HOLE_RISE = 0.8; // so lange klettert der Hase aus dem Loch
@@ -268,11 +277,19 @@
   let crateHovered = false;
   let penShowIds = []; // leer = automatisch die zwei stärksten Gehegetiere
   let hareVisits = 0;
+  let hareScheduled = false; // Runde 24: nächster Besuch schon geplant
+  let hareNominalAt = 0; // Runde 24: nominaler 15-Minuten-Takt in elapsed-Sekunden
+  let hareQuickLeft = 2; // Runde 24: wie viele 1-Minuten-Testbesuche noch fällig sind
+  let hareHintT = 0;
   let cityOpen = false; // Fenster eines Stadt-Ortes offen
   let cityPlace = null; // townhall | arena | shop | saddler | eggs
   let cityPage = 0; // Runde 21: Seite im Laden (z. B. Skins/Deko, Eier/Brutkasten)
   // Runde 21: Lager (Kisten), Tier-Produkte und Brutkasten
   let storageOpen = false;
+  let mailOpen = false;
+  let mailSelected = 0;
+  let mailFlagUp = true;
+  const mailRead = new Set();
   let storageDef = null; // { src, w, h, baseY, capacity, rate, x, y }
   let storageHover = false;
   let prodDefs = []; // Produkte aus dem Manifest
@@ -310,7 +327,7 @@
   const birds = [];
   let birdTimer = 8;
   let birdFlocks = 0;
-  // Runde 12: Stallgehege, Roster (max. 10 Tiere auf dem Hof) und Wanted-Poster
+  // Runde 12: Stallgehege und Roster (max. 10 Tiere auf dem Hof)
   let penOpen = false;
   let penHovered = false;
   let lampHover = null; // Runde 20: Laterne unter dem Zeiger
@@ -320,15 +337,15 @@
   let rosterMax = 10;
   let penInfo = null;
   let penBackImg = null, penFrontImg = null;
-  // Runde 15: neues Wanted-Schild (Pfosten + schwingendes Schild) und wandernde Schlammpfützen
-  let wantedPostImg = null, wantedBoardImg = null, puddleImg = null;
+  // Runde 24: Wanted-Schild komplett entfernt; Briefkasten und Pfützen mit Phasen (in/on/out/hidden)
+  let puddleImg = null, mailboxImg = null, mailboxHovered = false;
   const PUDDLE_SPOTS = [
     { x: 284, y: 266 }, { x: 494, y: 280 }, { x: 152, y: 250 }, { x: 124, y: 208 },
     { x: 236, y: 214 }, { x: 442, y: 226 }, { x: 570, y: 292 }, { x: 424, y: 302 },
     { x: 216, y: 300 }, { x: 330, y: 216 }, { x: 92, y: 304 }, { x: 534, y: 308 },
     { x: 178, y: 318 },
   ];
-  const puddleState = { list: [], timers: [], movers: [] };
+  const puddleState = { list: [] }; // { x, y, phase: "on"|"out"|"hidden"|"in", t, dur, wait }
   const assignments = { quarry: [], ore: [], wood: [] };
   const workTimers = { quarry: [], ore: [], wood: { t: 0, hit: false } };
   const chips = [];
@@ -750,10 +767,10 @@
       if (!startGraze(a)) startIdle(a, true);
       return;
     }
-    // Runde 15: nur Pfützen wählen, die gerade still liegen (sonst läuft das Schwein ins Leere)
+    // Runde 24: nur Pfützen wählen, die gerade ruhig und voll sichtbar sind
     const sorted = list
-      .map((p, i) => ({ p, i, d: Math.hypot(p.x - a.x, p.y - a.y), moving: !!puddleState.movers[i] }))
-      .filter((s) => !s.moving)
+      .map((p, i) => ({ p, i, d: Math.hypot(p.x - a.x, p.y - a.y), ready: p.phase === "on" }))
+      .filter((s) => s.ready)
       .sort((u, v) => u.d - v.d);
     if (!sorted.length) {
       if (!startGraze(a)) startIdle(a, true);
@@ -1297,22 +1314,7 @@
       ctx.fillStyle = col;
       ctx.fillRect((gx + dx) * SCALE, (gy + dy) * SCALE, w * SCALE, h * SCALE);
     };
-    if (a.id === "cloudcamel") {
-      // nibbles a tiny cloud
-      const puff = [0, 1, 0, 1][idx];
-      const cy = gy - 4 - puff;
-      const cp = (dx, dy, w, col) => {
-        ctx.fillStyle = col;
-        ctx.fillRect((gx + dx) * SCALE, (cy + dy) * SCALE, w * SCALE, SCALE);
-      };
-      cp(-3, 0, 7, "#d3e1ef");
-      cp(-2, -1, 5, "#f5f9fc");
-      cp(-1, -2, 3, "#ffffff");
-      cp(-4, 1, 3, "#c2d4e6");
-      cp(2, 1, 3, "#c2d4e6");
-      ctx.fillStyle = "rgba(255,255,255,0.85)";
-      ctx.fillRect((gx + 4) * SCALE, (cy - 2 - puff) * SCALE, SCALE, SCALE);
-    } else if (a.id === "chicken" || a.id === "peacock") {
+    if (a.id === "chicken" || a.id === "peacock") {
       // seeds and a little grass tuft; seeds vanish one by one
       px(-2, -1, 1, 2, "#4f7a40");
       px(-1, -2, 1, 3, "#6f9c55");
@@ -1884,7 +1886,7 @@
     horse: { saddle: { x: -13, y: -35, w: 17, h: 5 }, h: { x: -16, y: -28, w: 24, h: 4, drop: 9 }, s: { xs: [-19, 2], y: -2, w: 6 } },
     mosscow: { h: { x: -15, y: -31, w: 25, h: 4, drop: 9 }, s: { xs: [-19, 3], y: -2, w: 6 } },
     tiger: { h: { x: -12, y: -29, w: 22, h: 4, drop: 9 }, s: { xs: [-18, 1], y: -2, w: 6 } },
-    cloudcamel: { h: { x: -12, y: -30, w: 21, h: 4, drop: 9 }, s: { xs: [-15, 3], y: -2, w: 6 } },
+    goat: { h: { x: -12, y: -27, w: 20, h: 4, drop: 8 }, s: { xs: [-13, 2], y: -2, w: 5 } },
   };
 
   // malt die ausgerüsteten Teile eines Tieres; (ax, ay) ist die Standachse, dir spiegelt wie drawFrame
@@ -2491,6 +2493,7 @@
     }
     if (workOpen) closeWorkSilent();
     if (penOpen) closePenSilent();
+    if (mailOpen) closeMail(true);
     if (storageOpen) closeStorage(true);
     cityPlace = id;
     cityOpen = true;
@@ -2575,6 +2578,7 @@
       debugModal.hidden = true;
     }
     if (workOpen) closeWorkSilent();
+    if (mailOpen) closeMail(true);
     if (storageOpen) closeStorage(true);
     // Runde 21: Voegel, die gerade fliegen oder sitzen, bleiben beim Fahrtwechsel zurueck
     birds.length = 0;
@@ -3714,10 +3718,16 @@
     return chosen;
   }
 
-  function callHares() {
+  function callHares(instant) {
     if (!manifest || hareState !== "away") return false;
     const spots = pickHareSpots();
     if (spots.length < 2) return false;
+    // Runde 24: Der nominale 15-Minuten-Takt startet beim ersten Besuch nach dem Neuladen.
+    if (hareVisits === 0) {
+      hareNominalAt = elapsed;
+      hareQuickLeft = 2;
+    }
+    hareScheduled = false;
     hareNextId += 1;
     // Runde 19: Jeder Hase bekommt sein eigenes Loch, das sich nacheinander auftut
     hareHoles = spots.map((sp, i) => ({
@@ -3747,17 +3757,58 @@
       tx: sp.x,
       ty: sp.y,
     }));
+    // Runde 24: Beim ersten Besuch nach dem Neuladen stehen die Hasen sofort da (ohne Graben).
+    if (instant === true) {
+      hareHoles = [];
+      for (const h of hares) { h.emerging = false; h.out = 1; h.hole = -1; }
+    }
     hareState = "here";
     hareVisits += 1;
     hareDelivered = 0;
     hareTimer = Infinity;
     hoveredHare = null;
+    hareHintT = 0;
+    updateHareHint(0);
     return true;
+  }
+
+  // Runde 24: nächsten Besuch planen. Die 15 Minuten summieren sich nominal;
+  // die ersten beiden Besuche dürfen zum Spieltest schon nach je 1 Minute kommen.
+  function scheduleNextHares() {
+    if (hareScheduled) return;
+    hareScheduled = true;
+    hareNominalAt = Math.max(hareNominalAt + HARE_EVERY, elapsed + HARE_EVERY);
+    if (hareQuickLeft > 0 && elapsed + HARE_FAST < hareNominalAt) {
+      hareTimer = HARE_FAST;
+      hareQuickLeft -= 1;
+    } else {
+      hareTimer = Math.max(HARE_FAST, hareNominalAt - elapsed);
+    }
+  }
+
+  function hareCountdownText() {
+    if (hareState !== "away") return "Hasen sind da";
+    const sec = Math.max(0, Math.ceil(Number.isFinite(hareTimer) ? hareTimer : 0));
+    const m = Math.floor(sec / 60), s = sec % 60;
+    return "Nächste Hasen in " + String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0");
+  }
+
+  function updateHareHint(dt) {
+    hareHintT -= dt;
+    if (hareHintT > 0) return;
+    hareHintT = 0.25;
+    if (!hudHaresEl) return;
+    const txt = hareCountdownText();
+    if (hudHaresEl.title !== txt) {
+      hudHaresEl.title = txt;
+      hudHaresEl.setAttribute("aria-label", txt);
+    }
+    hudHaresEl.classList.toggle("is-here", hareState !== "away");
   }
 
   function hareHitTest(pt) {
     if (sceneMode !== "farm" || hareState !== "here" || !hares.length) return null;
-    if (modalOpen || petOpen || debugOpen || workOpen || penOpen) return null;
+    if (modalOpen || petOpen || debugOpen || workOpen || penOpen || mailOpen) return null;
     for (const h of hares) {
       if (h.tapped || h.emerging) continue;
       if (Math.abs(pt.x - h.x) <= 11 && pt.y >= h.y - 21 && pt.y <= h.y + 4) return h;
@@ -3941,6 +3992,7 @@
 
   function updateHares(dt) {
     if (!hareInfo) return;
+    updateHareHint(dt);
     // Runde 18: Der Cooldown läuft schon, sobald beide Edelsteine in der Leiste angekommen sind –
     // auch während die Hasen noch ihre Romanze feiern und zum Tor hinaushoppeln.
     if (hareState !== "away" && Number.isFinite(hareTimer) && hareTimer > 0) {
@@ -3952,7 +4004,7 @@
         if (hareTimer <= 0) {
           // wait until the player is back on the farm, so the arrival puff lands in the right scene
           if (sceneMode === "farm") {
-            callHares();
+            callHares(hareVisits === 0); // Runde 24: der erste Besuch nach dem Neuladen ist sofort da
             hareTimer = Infinity;
           } else {
             hareTimer = 0;
@@ -4047,9 +4099,8 @@
         hareState = "away";
         hoveredHare = null;
         for (const hl of hareHoles) if (!hl.closing) { hl.closing = true; hl.closeT = 0; }
-        // Runde 18: Der Cooldown läuft seit der Abgabe der beiden Edelsteine; nur falls er noch nicht
-        // gestartet wurde (beide Steine noch unterwegs), beginnt er spätestens jetzt.
-        if (!Number.isFinite(hareTimer) || hareTimer <= 0) hareTimer = hareTimer === 0 ? 0 : HARE_EVERY;
+        // Runde 24: Der nächste Besuch wurde schon bei der Abgabe geplant; falls nicht, jetzt.
+        if (!hareScheduled) scheduleNextHares();
       }
     }
   }
@@ -4180,9 +4231,9 @@
     floaters.push({ text: "+" + GEM_VALUE, x: Math.round(tgt.right || 151) + 7, y: Math.round(tgt.y) + 4, t: 0, life: 0.95, col: "#ffe9a8" });
     updateGemsHud(gf.gi);
     updatePurse(true);
-    // Sobald beide Hasen ihren Edelstein abgegeben haben, beginnt der Cooldown für den nächsten Besuch.
+    // Sobald beide Hasen ihren Edelstein abgegeben haben, wird der nächste Besuch geplant.
     if (hares.length >= 2 && hares.every((h) => h.tapped) && hareDelivered >= hares.length) {
-      hareTimer = HARE_EVERY;
+      scheduleNextHares();
     }
   }
 
@@ -4331,7 +4382,7 @@
     const meta = { frameW: info.frameW, frameH: info.frameH, axisX: info.axisX || 8, footY: info.footY || 14 };
     const air = h.air || 0;
     drawShadow(ctx, h.x + 1, h.y, 11, SCALE);
-    if (hoveredHare === h.id && !modalOpen && !petOpen && !debugOpen && !workOpen) {
+    if (hoveredHare === h.id && !modalOpen && !petOpen && !debugOpen && !workOpen && !mailOpen) {
       ctx.save();
       ctx.globalAlpha = 0.32 + 0.2 * Math.sin(elapsed * 6);
       ctx.fillStyle = "#fff8e2";
@@ -4384,6 +4435,7 @@
   function openArea() {
     if (!ready || sceneMode === "outside") return;
     if (modalOpen) closeBookSilent();
+    if (mailOpen) closeMail(true);
     if (storageOpen) closeStorage(true);
     if (petOpen) {
       petOpen = false;
@@ -4546,7 +4598,9 @@
     ctx.restore();
   }
 
-  /* ---------- Runde 15: wandernde Schlammpfützen und schwingendes Wanted-Schild ---------- */
+  /* ---------- Runde 24: Schlammpfützen wechseln sanft den Platz (nie bewegen, immer mind. eine sichtbar) ---------- */
+  const PUDDLE_FADE_OUT = 1.5;
+  const PUDDLE_FADE_IN = 0.8;
   function puddleList() {
     if (puddleState.list.length) return puddleState.list;
     return (manifest && manifest.puddles) || [];
@@ -4554,9 +4608,13 @@
 
   function initPuddles() {
     const list = (manifest && manifest.puddles) || [];
-    puddleState.list = list.map((p) => ({ x: p.x, y: p.y }));
-    puddleState.movers = puddleState.list.map(() => null);
-    puddleState.timers = puddleState.list.map((_, i) => 12 + i * 7 + Math.random() * 10);
+    puddleState.list = list.map((p) => ({
+      x: p.x, y: p.y,
+      phase: "on", // on = sichtbar, out = blendet aus, hidden = Pause, in = blendet ein
+      t: 0,
+      dur: 20 + Math.random() * 10, // 20–30 Sekunden sichtbar
+      wait: 0,
+    }));
   }
 
   function puddleSpotFree(x, y) {
@@ -4564,91 +4622,92 @@
     if (x > 244 && x < 400 && y < 172) return false; // house
     if (x > 406 && x < 494 && y < 186) return false; // shed + trough
     if (x > 498 && x < 600 && y < 186) return false; // pen
-    // Runde 20: Pfützen nicht unter die Laternen, wo sie gerade stehen
-    if (roamBlocked().some((b) => b.cx != null && Math.hypot(b.cx - x, (b.cy - y) * 1.3) < 24)) return false;
+    if (isBlocked(x, y, 18)) return false;
+    if (pointNearPaths(x, y, 16)) return false;
+    const r = { x0: x - 20, y0: y - 8, x1: x + 20, y1: y + 8 };
+    for (const z of fixedZones()) if (rectsOverlap(r, z)) return false;
+    for (const L of layout.lanterns) if (Math.hypot(L.x - x, (L.y - y) * 1.3) < 26) return false;
+    for (const a of animals) {
+      if (a.id === "pig" || stationOfAnimal(a.id) || inPen(a.id)) continue;
+      if (Math.hypot(a.x - x, (a.y - y) * 1.3) < 34) return false;
+    }
+    for (const d of placedDecos) {
+      const def = decoDef(d.id);
+      if (def && Math.abs(d.x - x) < def.w / 2 + 14 && Math.abs(d.y - y) < 12) return false;
+    }
     return true;
   }
 
   function updatePuddles(dt) {
     if (sceneMode !== "farm" || !puddleState.list.length) return;
-    for (let i = 0; i < puddleState.list.length; i++) {
-      const p = puddleState.list[i];
-      const m = puddleState.movers[i];
-      if (m) {
-        m.t += dt;
-        const k = Math.min(1, m.t / m.dur);
-        const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2; // ease in/out
-        p.x = m.x0 + (m.x1 - m.x0) * e;
-        p.y = m.y0 + (m.y1 - m.y0) * e;
-        if (k >= 1) {
-          puddleState.movers[i] = null;
-          puddleState.timers[i] = 15 + Math.random() * 18;
+    const list = puddleState.list;
+    const visible = (q) => q.phase === "on" || q.phase === "in";
+    for (let i = 0; i < list.length; i++) {
+      const p = list[i];
+      if (p.phase === "on") {
+        p.t += dt;
+        if (p.t < p.dur) continue;
+        // nicht ausblenden, solange das Schwein herläuft oder darin suhlt
+        const busy = animals.some((a) => a.puddle === i && (a.goal === "wallow" || (a.mode === "act" && a.id === "pig" && a.act === "special")));
+        if (busy) { p.t = p.dur - 3; continue; }
+        const other = list[1 - i];
+        // es muss immer mindestens eine Pfütze sichtbar bleiben
+        if (other && !visible(other)) { p.t = p.dur - 3; continue; }
+        p.phase = "out";
+        p.t = 0;
+      } else if (p.phase === "out") {
+        p.t += dt;
+        if (p.t >= PUDDLE_FADE_OUT) {
+          p.phase = "hidden";
+          p.t = 0;
+          p.wait = 1.5 + Math.random() * 2; // 1,5–3,5 s Pause, dann woanders neu
         }
-        continue;
+      } else if (p.phase === "hidden") {
+        p.t += dt;
+        if (p.t < p.wait) continue;
+        const other = list[1 - i] || p;
+        const pool = PUDDLE_SPOTS.filter((sp) => puddleSpotFree(sp.x, sp.y) && Math.hypot(sp.x - p.x, sp.y - p.y) > 46 && Math.hypot(sp.x - other.x, sp.y - other.y) > 54);
+        if (!pool.length) { p.t = p.wait - 1; continue; }
+        const dest = pool[(Math.random() * pool.length) | 0];
+        p.x = dest.x;
+        p.y = dest.y;
+        p.phase = "in";
+        p.t = 0;
+      } else if (p.phase === "in") {
+        p.t += dt;
+        if (p.t >= PUDDLE_FADE_IN) {
+          p.phase = "on";
+          p.t = 0;
+          p.dur = 20 + Math.random() * 10;
+        }
       }
-      puddleState.timers[i] -= dt;
-      if (puddleState.timers[i] > 0) continue;
-      // stay put while the pig is on its way to this puddle or wallowing in it
-      const busy = animals.some((a) => a.puddle === i && (a.goal === "wallow" || (a.mode === "act" && a.id === "pig" && a.act === "special")));
-      if (busy) {
-        puddleState.timers[i] = 3;
-        continue;
-      }
-      const other = puddleState.list[1 - i] || p;
-      const pool = PUDDLE_SPOTS.filter((sp) => puddleSpotFree(sp.x, sp.y) && Math.hypot(sp.x - p.x, sp.y - p.y) > 46 && Math.hypot(sp.x - other.x, sp.y - other.y) > 54);
-      if (!pool.length) {
-        puddleState.timers[i] = 8;
-        continue;
-      }
-      const dest = pool[(Math.random() * pool.length) | 0];
-      puddleState.movers[i] = { x0: p.x, y0: p.y, x1: dest.x, y1: dest.y, t: 0, dur: 2.6 };
     }
   }
 
   function drawPuddles() {
     if (!puddleImg) return;
     const S = SCALE;
-    for (let i = 0; i < puddleState.list.length; i++) {
-      const p = puddleState.list[i];
-      const m = puddleState.movers[i];
+    for (const p of puddleState.list) {
+      if (p.phase === "hidden") continue;
+      let alpha = 1, sc = 1;
+      if (p.phase === "out") {
+        const k = Math.min(1, p.t / PUDDLE_FADE_OUT);
+        alpha = 1 - k;
+        sc = 1 - 0.16 * k;
+      } else if (p.phase === "in") {
+        const k = Math.min(1, p.t / PUDDLE_FADE_IN);
+        alpha = k;
+        sc = 0.84 + 0.16 * k;
+      }
+      if (alpha <= 0.01) continue;
       ctx.save();
       ctx.imageSmoothingEnabled = false;
-      if (m) {
-        // wobbly squash while sliding over the grass so it reads as a mud puddle on the move
-        const k = Math.min(1, m.t / m.dur);
-        const wob = Math.sin(k * Math.PI);
-        ctx.translate(p.x * S, p.y * S);
-        ctx.scale(1 + 0.14 * wob, 1 - 0.12 * wob);
-        ctx.rotate(Math.sin(k * Math.PI * 3) * 0.05);
-        ctx.drawImage(puddleImg, -19 * S, -7 * S, 38 * S, 15 * S);
-      } else {
-        ctx.drawImage(puddleImg, Math.round((p.x - 19) * S), Math.round((p.y - 7) * S), 38 * S, 15 * S);
-      }
+      ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+      ctx.translate(Math.round(p.x * S), Math.round(p.y * S));
+      ctx.scale(sc, sc);
+      ctx.drawImage(puddleImg, -19 * S, -7.5 * S, 38 * S, 15 * S);
       ctx.restore();
     }
-  }
-
-  // old western sign: mostly still, then a gust makes it swing back and forth and settle again
-  function wantedSwingAngle() {
-    const period = 11; // seconds between gusts
-    const u = elapsed % period;
-    const gust = u < 4.6 ? Math.exp(-u * 0.9) * (0.4 + 0.6 * Math.min(1, u * 4)) * Math.sin(u * 7.4) : 0;
-    return 0.17 * gust + 0.013 * Math.sin(elapsed * 1.25);
-  }
-
-  function drawWanted() {
-    if (!wantedPostImg || !wantedBoardImg) return;
-    const w = manifest && manifest.scene && manifest.scene.wanted;
-    if (!w) return;
-    const S = SCALE;
-    ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(wantedPostImg, w.post.x * S, w.post.y * S, w.post.w * S, w.post.h * S);
-    const b = w.board;
-    ctx.save();
-    ctx.translate((b.x + b.pivotX) * S, (b.y + b.pivotY) * S);
-    ctx.rotate(wantedSwingAngle());
-    ctx.drawImage(wantedBoardImg, -b.pivotX * S, -b.pivotY * S, b.w * S, b.h * S);
-    ctx.restore();
   }
 
   /* ============================================================
@@ -5060,25 +5119,70 @@
     };
     const paths = computeGroundPaths();
     groundPaths = paths;
-    // 1) Wege: erst alle Ränder, dann alle Flächen, dann alle Kernstreifen -> keine Naht an Kreuzungen
-    for (let pass = 0; pass < 3; pass++) {
-      for (const p of paths) {
-        const [wo, wi, wc] = p.widths;
-        for (let i = 0; i <= 170; i++) {
-          const [x, y] = posOn(p.pts, i / 170);
-          if (pass === 0) ell(x, y, wo, wo * 0.6, "#876846");
-          else if (pass === 1) ell(x, y, wi, wi * 0.58, "#b28b5d");
-          else ell(x + 1, y, wc, wc * 0.56, "#bd9769");
+    // 1) Runde 24: Alle Wege bilden eine gemeinsame Fläche. So liegen keine Texturen übereinander:
+    // Ränder, Belag und Kern werden als Union in einem Zug gezeichnet, die Wege fließen ineinander.
+    const pathMasks = paths.map((p) => {
+      const [wo, wi, wc] = p.widths;
+      const outer = new Uint8Array(640 * 360), inner = new Uint8Array(640 * 360), core = new Uint8Array(640 * 360);
+      const mark = (arr, cx, cy, rx, ry) => {
+        const x0 = Math.max(0, Math.floor(cx - rx)), x1 = Math.min(639, Math.ceil(cx + rx));
+        const y0 = Math.max(0, Math.floor(cy - ry)), y1 = Math.min(359, Math.ceil(cy + ry));
+        for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+          const dx = (x - cx) / rx, dy = (y - cy) / ry;
+          if (dx * dx + dy * dy <= 1) arr[y * 640 + x] = 1;
         }
+      };
+      for (let i = 0; i <= 170; i++) {
+        const [x, y] = posOn(p.pts, i / 170);
+        mark(outer, x, y, wo, wo * 0.6);
+        mark(inner, x, y, wi, wi * 0.58);
+        mark(core, x + 1, y, wc, wc * 0.56);
       }
-    }
-    for (const p of paths) {
+      return { outer, inner, core };
+    });
+    const union = (key) => {
+      const u = new Uint8Array(640 * 360);
+      for (const m of pathMasks) {
+        const a = m[key];
+        for (let i = 0; i < u.length; i++) if (a[i]) u[i] = 1;
+      }
+      return u;
+    };
+    const unionOuter = union("outer"), unionInner = union("inner"), unionCore = union("core");
+    const paintUnion = (mask, hex) => {
+      const rgb = hexRgb(hex);
+      for (let i = 0; i < mask.length; i++) if (mask[i]) setPx(i % 640, (i / 640) | 0, rgb, 1);
+    };
+    paintUnion(unionOuter, "#876846");
+    paintUnion(unionInner, "#b28b5d");
+    paintUnion(unionCore, "#bd9769");
+    // Texturen eines Wegs nur auf Stellen, die kein anderer Weg überdeckt (sonst bleibt die Fläche dort ruhig)
+    const soleOuter = paths.map((_, idx) => {
+      const out = new Uint8Array(640 * 360);
+      const mine = pathMasks[idx].outer;
+      for (let i = 0; i < out.length; i++) {
+        if (!mine[i]) continue;
+        let other = false;
+        for (let j = 0; j < pathMasks.length && !other; j++) if (j !== idx && pathMasks[j].outer[i]) other = true;
+        if (!other) out[i] = 1;
+      }
+      return out;
+    });
+    const inPathOuter = (x, y) => {
+      const xi = Math.round(x), yi = Math.round(y);
+      return xi >= 0 && xi < 640 && yi >= 0 && yi < 360 && !!unionOuter[yi * 640 + xi];
+    };
+    const setSole = (idx, x, y, hex, a = 1) => {
+      const xi = Math.round(x), yi = Math.round(y);
+      if (xi < 0 || xi >= 640 || yi < 0 || yi >= 360 || !soleOuter[idx][yi * 640 + xi]) return;
+      setPx(xi, yi, hexRgb(hex), a);
+    };
+    paths.forEach((p, idx) => {
       const [wo, wi, wc] = p.widths;
       for (let i = 0; i <= 90; i++) {
         const [x, y] = posOn(p.pts, i / 90);
         const off = wc * 0.55;
-        ell(x - off, y, 2.4, 1.6, "#c8a577", 80 / 255);
-        ell(x + off - 1, y, 2.4, 1.6, "#c8a577", 80 / 255);
+        for (const sx of [x - off, x + off - 1]) for (let dy = -1; dy <= 1; dy++) setSole(idx, sx, y + dy * 0.8, "#c8a577", 80 / 255);
       }
       for (let i = 0; i < 60; i++) {
         const t = rng();
@@ -5086,6 +5190,8 @@
         const side = rng() < 0.5 ? -1 : 1;
         const ox = side * (wi + rng() * 2.5);
         const oy = (rng() - 0.5) * wi * 0.6;
+        const gx = Math.round(x + ox), gy = Math.round(y + oy);
+        if (inPathOuter(gx, gy) || inPathOuter(gx + side * 2, gy)) continue;
         ell(x + ox, y + oy, 2 + rng() * 2.1, 1.5 + rng() * 1.3, rng() < 0.5 ? "#6f9a4d" : "#7aa455");
         if (rng() < 0.55) {
           const sx = Math.round(x + side * (wi - 0.5)), sy = Math.round(y + oy);
@@ -5097,6 +5203,7 @@
         const [x, y] = posOn(p.pts, rng());
         const px = Math.round(x + (rng() * 2 - 1) * wc * 1.2 - 1);
         const py = Math.round(y + (rng() - 0.5) * wc);
+        if (px < 0 || px >= 640 || py < 0 || py >= 360 || !soleOuter[idx][py * 640 + px]) continue;
         const kind = rng();
         if (kind < 0.4) {
           setPx(px, py, hexRgb("#cfbd9c"), 1); setPx(px + 1, py, hexRgb("#d9c9aa"), 1); setPx(px, py + 1, hexRgb("#8d7351"), 1);
@@ -5104,7 +5211,7 @@
           setPx(px, py, hexRgb("#977852"), 1); setPx(px + 1, py, hexRgb("#a88962"), 1);
         } else setPx(px, py, hexRgb("#c3a476"), 1);
       }
-    }
+    });
     // 2) Hof- und Schuppenfläche (wandern mit)
     const h = layout.house, sh = layout.shed;
     const yc = h.ay - 32;
@@ -5197,7 +5304,7 @@
       { x0: 288, y0: 320, x1: 356, y1: 360, id: "gate" }, // unteres Hoftor
       { x0: 0, y0: 196, x1: 80, y1: 256, id: "town-gate" }, // linkes Stadttor
       { x0: 40, y0: 238, x1: 116, y1: 288, id: "town-sign" }, // Schild STADT
-      { x0: 534, y0: 180, x1: 600, y1: 272, id: "wanted" }, // Wanted-Schild
+      { x0: 360, y0: 254, x1: 404, y1: 308, id: "mailbox" }, // Runde 24: Briefkasten (fest)
       { x0: 4, y0: 298, x1: 62, y1: 350, id: "crate" }, // Deko-Kiste
     ];
   }
@@ -5550,7 +5657,7 @@
   }
   function feedAnimals() {
     if (!ready || sceneMode !== "farm" || feedCooldown > 0) return { ok: false, added: 0, called: 0 };
-    if (modalOpen || petOpen || workOpen || penOpen || decoOpen || storageOpen || cityOpen || debugOpen) return { ok: false, added: 0, called: 0 };
+    if (modalOpen || petOpen || workOpen || penOpen || decoOpen || storageOpen || mailOpen || cityOpen || debugOpen) return { ok: false, added: 0, called: 0 };
     feedCooldown = 0.8;
     feedCount++;
     let added = 0;
@@ -5584,7 +5691,7 @@
     return { x0: c.x - 2, y0: c.y - 2, x1: c.x + c.w + 2, y1: c.y + c.h + 2 };
   }
   function crateHitTest(pt) {
-    if (sceneMode !== "farm" || modalOpen || petOpen || debugOpen || workOpen || cityOpen || penOpen || decoOpen || storageOpen) return false;
+    if (sceneMode !== "farm" || modalOpen || petOpen || debugOpen || workOpen || cityOpen || penOpen || decoOpen || storageOpen || mailOpen) return false;
     const r = crateRect();
     return pt.x >= r.x0 && pt.x <= r.x1 && pt.y >= r.y0 && pt.y <= r.y1;
   }
@@ -5701,7 +5808,7 @@
     }
     shedHovered = false;
     canvas.style.cursor = "default";
-    if (ev && typeof ev.clientX === "number" && !modalOpen && !petOpen && !debugOpen && !workOpen && !penOpen && !decoOpen && sceneMode === "farm") updateHover(scenePoint(ev));
+    if (ev && typeof ev.clientX === "number" && !modalOpen && !petOpen && !debugOpen && !workOpen && !penOpen && !decoOpen && !mailOpen && sceneMode === "farm") updateHover(scenePoint(ev));
     redrawNow();
   }
   function openDeco() {
@@ -5712,6 +5819,7 @@
     if (workOpen) closeWorkSilent();
     if (cityOpen) closeCityPlace(true);
     if (penOpen) closePenSilent();
+    if (mailOpen) closeMail(true);
     if (storageOpen) closeStorage(true);
     hoveredId = null; hoveredHare = null; crateHovered = false; decoHover = null; shedHovered = false; penHovered = false; gateHovered = false; cityGateHovered = false;
     canvas.style.cursor = "default";
@@ -5778,7 +5886,7 @@
     drawShadow(ctx, d.x + 1, d.y, Math.round(def.w * 0.7), SCALE);
     const x = Math.round((d.x - def.w / 2) * SCALE), y = Math.round((d.y - def.baseY) * SCALE);
     ctx.drawImage(img, x, y, def.w * SCALE, def.h * SCALE);
-    if (decoHover === d && !modalOpen && !petOpen && !workOpen && !penOpen && !decoOpen && !storageOpen) {
+    if (decoHover === d && !modalOpen && !petOpen && !workOpen && !penOpen && !decoOpen && !storageOpen && !mailOpen) {
       ctx.save();
       ctx.globalAlpha = 0.35 + 0.2 * Math.sin(elapsed * 6);
       ctx.strokeStyle = "#fff6d8";
@@ -5909,7 +6017,7 @@
       openStorage();
       return;
     }
-    if (ev && typeof ev.clientX === "number" && !modalOpen && !petOpen && !debugOpen && !workOpen && !penOpen && !decoOpen && !storageOpen && !cityOpen && sceneMode === "farm") updateHover(scenePoint(ev));
+    if (ev && typeof ev.clientX === "number" && !modalOpen && !petOpen && !debugOpen && !workOpen && !penOpen && !decoOpen && !storageOpen && !mailOpen && !cityOpen && sceneMode === "farm") updateHover(scenePoint(ev));
     redrawNow();
   }
   function drawStorageGhost() {
@@ -5931,6 +6039,7 @@
   }
   function openStorage() {
     if (!ready || !storageModal) return false;
+    if (mailOpen) closeMail(true);
     if (modalOpen) closeBookSilent();
     if (petOpen) { petOpen = false; petModal.hidden = true; currentPetId = null; }
     if (debugOpen) { debugOpen = false; debugModal.hidden = true; }
@@ -5998,6 +6107,155 @@
       row.append(thumb, who, count);
       storageList.append(row);
     }
+  }
+
+  /* ---------- Runde 24: Briefkasten am Hof und altmodisches Briefkasten-Fenster ---------- */
+  const MAIL_ITEMS = [
+    {
+      id: "magazin", tab: "Magazin", kind: "mag",
+      title: "Mooswinkel Magazin", sub: "Winter · Ausgabe 24", sign: "Deine Mooswinkel-Redaktion",
+      body: [
+        "Titelthema: Der Winter auf dem Hof. Schnee liegt auf den Dächern, die Wege führen in weiten Bögen am Haus vorbei, und die Pfützen halten auf der Wiese mal hier, mal dort ein Nickerchen.",
+        "Im Heft: ein Rundgang durch Moosstadt mit Rathaus, Arena, Laden, Sattler und Eierladen. Dazu eine Doppelseite über die zwölf Hoftiere – von der Kuh bis zum Tiger und der neuen Ziege mit dem roten Halsband.",
+        "Zum Schluss ein kleines Rätsel: Drei Hasen, ein Herz und eine Sanduhr warten auf der Wiese. Wer zuerst zweimal antippt, bekommt sechs Edelsteine und darf sich über den nächsten Besuch freuen.",
+      ],
+    },
+    {
+      id: "rathaus", tab: "Rathaus", kind: "letter",
+      title: "Brief vom Rathaus", sub: "An alle Bewohner von Mooswinkel", sign: "Das Rathaus von Mooswinkel",
+      body: [
+        "Liebe Nachbarinnen und Nachbarn, der Winter ist da und mit ihm die Zeit der kurzen Wege. Der Hof ist verschneit, die Laternen am Weg leuchten warm, und über Mooswinkel ziehen die Wolken ruhig nach Osten.",
+        "Wir bitten darum, die Gebäude auf dem Hof so zu verschieben, dass Tore und Eingänge frei bleiben. Die Wege wandern mit und bleiben immer verbunden – auch wenn das Haus einmal ein Stück zur Seite rückt.",
+        "Wer Post hat, schaut einfach in den Briefkasten am Weg. Das rote Fähnchen zeigt: Hier ist etwas drin.",
+      ],
+    },
+    {
+      id: "nachbarin", tab: "Brief", kind: "letter",
+      title: "Brief von nebenan", sub: "Vom Nachbarhof", sign: "Deine Nachbarin",
+      body: [
+        "Hallo! Die Ziege von drüben hat schon wieder unser Gartentor geprüft – und für gut befunden. Sie klettert auf jeden Stein und klingelt dabei mit ihrem Glöckchen, dass man sie gar nicht überhören kann.",
+        "Die kleinen Hasen waren auch da. Sie kommen jetzt nach dem Neuladen sofort, und wenn man beide antippt, bringt jeder drei Edelsteine. Danach lassen sie sich ruhig eine Weile nicht blicken – das Hasensymbol neben den Edelsteinen verrät, wann sie wiederkommen.",
+        "Besuch uns bald mal wieder. Der Schnee liegt hoch, aber der Tee ist heiß.",
+      ],
+    },
+  ];
+  function mailboxDef() {
+    return (manifest && manifest.scene && manifest.scene.mailbox) || null;
+  }
+  function mailboxHitTest(pt) {
+    if (sceneMode !== "farm" || !ready) return false;
+    const m = mailboxDef();
+    if (!m) return false;
+    return pt.x >= m.x - 2 && pt.x <= m.x + m.w + 2 && pt.y >= m.y - 2 && pt.y <= m.baseY + 2;
+  }
+  function updateMailFlagUi() {
+    if (mailFlagBtn) {
+      mailFlagBtn.classList.toggle("is-up", mailFlagUp);
+      mailFlagBtn.classList.toggle("is-down", !mailFlagUp);
+      mailFlagBtn.setAttribute("aria-pressed", mailFlagUp ? "true" : "false");
+      mailFlagBtn.setAttribute("aria-label", mailFlagUp ? "Fähnchen hochgeklappt – anklicken zum Herunterklappen" : "Fähnchen heruntergeklappt – anklicken zum Hochklappen");
+    }
+    if (mailHint) mailHint.textContent = mailFlagUp ? "Fähnchen oben: Neue Post im Kasten." : "Fähnchen unten: Post ist gelesen.";
+  }
+  function renderMail() {
+    if (!mailTabs || !mailSheet) return;
+    mailTabs.textContent = "";
+    MAIL_ITEMS.forEach((m, i) => {
+      const b = el("button", "mail-tab" + (i === mailSelected ? " is-active" : "") + (mailRead.has(m.id) ? "" : " is-unread"));
+      b.type = "button";
+      b.setAttribute("role", "tab");
+      b.setAttribute("aria-selected", i === mailSelected ? "true" : "false");
+      b.dataset.mail = m.id;
+      b.textContent = m.tab;
+      if (!mailRead.has(m.id)) b.append(el("span", "mail-tab__dot", ""));
+      b.addEventListener("click", () => {
+        mailSelected = i;
+        mailRead.add(m.id);
+        renderMail();
+      });
+      mailTabs.append(b);
+    });
+    const m = MAIL_ITEMS[mailSelected] || MAIL_ITEMS[0];
+    mailRead.add(m.id);
+    mailSheet.textContent = "";
+    mailSheet.className = "mailbox-ui__paper " + (m.kind === "mag" ? "is-mag" : "is-letter");
+    const head = el("header", "mail-paper__head");
+    head.append(
+      el("p", "mail-paper__kicker", m.kind === "mag" ? "Große Zeitschrift" : "Brief"),
+      el("h3", "mail-paper__title", m.title),
+      el("p", "mail-paper__sub", m.sub)
+    );
+    mailSheet.append(head);
+    if (m.kind === "mag") {
+      const cover = el("div", "mail-paper__cover");
+      cover.append(
+        el("span", "mail-paper__cover-kicker", "MOOSWINKEL"),
+        el("strong", "mail-paper__cover-title", "Magazin"),
+        el("span", "mail-paper__cover-sub", "Der Winter auf dem Hof"),
+        el("span", "mail-paper__cover-badge", "Ausgabe 24")
+      );
+      mailSheet.append(cover);
+    }
+    for (const p of m.body) mailSheet.append(el("p", "mail-paper__text", p));
+    mailSheet.append(el("p", "mail-paper__sign", m.sign));
+    updateMailFlagUi();
+  }
+  function openMail() {
+    if (!ready || !mailModal) return false;
+    if (modalOpen) closeBookSilent();
+    if (petOpen) { petOpen = false; petModal.hidden = true; currentPetId = null; }
+    if (debugOpen) { debugOpen = false; debugModal.hidden = true; }
+    if (workOpen) closeWorkSilent();
+    if (cityOpen) closeCityPlace(true);
+    if (penOpen) closePenSilent();
+    if (mailOpen) closeMail(true);
+    if (storageOpen) closeStorage(true);
+    if (decoOpen) { decoOpen = false; decoModal.hidden = true; }
+    hoveredId = null; hoveredHare = null; crateHovered = false; decoHover = null; shedHovered = false; penHovered = false; gateHovered = false; cityGateHovered = false; lampHover = null; hoverStorage = false; incubatorHover = false; mailboxHovered = false;
+    canvas.style.cursor = "default";
+    mailOpen = true;
+    mailFlagUp = true;
+    mailSelected = 0;
+    mailModal.hidden = false;
+    syncBodyLock();
+    renderMail();
+    if (mailCloseBtn) mailCloseBtn.focus({ preventScroll: true });
+    return true;
+  }
+  function closeMail(silent) {
+    if (!mailOpen) return;
+    mailOpen = false;
+    if (mailModal) mailModal.hidden = true;
+    if (!silent) {
+      syncBodyLock();
+      redrawNow();
+    }
+  }
+  function toggleMailFlag() {
+    mailFlagUp = !mailFlagUp;
+    updateMailFlagUi();
+    return mailFlagUp;
+  }
+  function hookMailUi() {
+    if (!mailModal) return;
+    mailModal.querySelectorAll("[data-close-mail]").forEach((n) => n.addEventListener("click", () => closeMail(false)));
+    if (mailFlagBtn) mailFlagBtn.addEventListener("click", toggleMailFlag);
+  }
+  function drawMailbox() {
+    const m = mailboxDef();
+    if (!mailboxImg || !m) return;
+    const quiet = modalOpen || petOpen || debugOpen || workOpen || penOpen || decoOpen || storageOpen || mailOpen || cityOpen;
+    ctx.imageSmoothingEnabled = false;
+    if (mailboxHovered && !quiet) {
+      ctx.save();
+      ctx.globalAlpha = 0.32 + 0.16 * Math.sin(elapsed * 6);
+      ctx.fillStyle = "#fff3c8";
+      ctx.beginPath();
+      ctx.ellipse((m.x + m.w / 2) * SCALE, (m.baseY - 4) * SCALE, 23 * SCALE, 9 * SCALE, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.drawImage(mailboxImg, Math.round(m.x * SCALE), Math.round(m.y * SCALE), m.w * SCALE, m.h * SCALE);
   }
 
   /* ---------- Runde 21: Brutkasten auf dem Hof ---------- */
@@ -6561,7 +6819,7 @@
   }
   function editorPointerDown(ev) {
     if (!layoutEdit.open || !ready) return false;
-    if (modalOpen || petOpen || debugOpen || workOpen || cityOpen || penOpen || decoOpen || storageOpen) return false;
+    if (modalOpen || petOpen || debugOpen || workOpen || cityOpen || penOpen || decoOpen || storageOpen || mailOpen) return false;
     const beginCapture = () => { try { canvas.setPointerCapture(ev.pointerId); } catch (err) { /* synthetic */ } };
     if (sceneMode === "city") {
       dragGesture = { kind: "cityShift", pointerId: ev.pointerId, startX: ev.clientX, startY: ev.clientY, originX: cityShiftX, moved: false, editor: true };
@@ -6786,7 +7044,7 @@
   function drawProp(p) {
     const img = p.id === "shed" ? shedImg || propImgs[p.id] : propImgs[p.id];
     if (!img || (p.hidden && !(layoutEdit.open && p.id === "incubator"))) return;
-    const quiet = modalOpen || petOpen || debugOpen || workOpen || penOpen || decoOpen || storageOpen || cityOpen;
+    const quiet = modalOpen || petOpen || debugOpen || workOpen || penOpen || decoOpen || storageOpen || mailOpen || cityOpen;
     if (p.id === "shed" && shedHovered && !quiet) {
       drawShedHover();
       return;
@@ -6819,13 +7077,12 @@
     drawPuddles(); // Runde 15: Pfützen liegen auf der Wiese und wandern ab und zu
     for (const it of sceneItems) { const sd = sceneDecoDef(it.id); if (sd && sd.flat) drawSceneItem(it); } // Runde 22: Schneeflecken
     drawHareHoles(); // Runde 19: Hasenlöcher im Boden
-    // Runde 12/15: Wanted-Schild am rechten Zaun – nur sichtbar, solange die Hasen nicht da sind
-    if (hareState === "away") drawWanted();
     // depth-sorted world: props and animals share the same ground line, so animals pass
     // in front of or behind houses, shed, trough and lanterns correctly
     const items = [];
     for (const a of animals) if (!stationOfAnimal(a.id) && !inPen(a.id)) items.push({ y: a.y, kind: "animal", a });
     for (const p of props) items.push({ y: p.baseY - 0.01, kind: "prop", p });
+    if (mailboxImg && mailboxDef()) items.push({ y: mailboxDef().baseY - 0.02, kind: "mailbox" });
     for (const h of hares) items.push({ y: h.y + 0.2, kind: "hare", h });
     for (const g of grass) items.push({ y: g.y, kind: "grass", g });
     for (const d of placedDecos) items.push({ y: d.y + 0.01, kind: "deco", d });
@@ -6838,6 +7095,10 @@
     }
     items.sort((u, v) => u.y - v.y);
     for (const it of items) {
+      if (it.kind === "mailbox") {
+        drawMailbox();
+        continue;
+      }
       if (it.kind === "prop") {
         drawProp(it.p);
         continue;
@@ -6866,7 +7127,7 @@
       const a = it.a;
       drawShadow(ctx, a.x + 2, a.y, a.meta.shadowW, SCALE);
       const frame = frameOf(a);
-      if (hoveredId === a.id && !modalOpen && !petOpen && !workOpen && !penOpen && !decoOpen && !storageOpen) drawGlow(a, frame);
+      if (hoveredId === a.id && !modalOpen && !petOpen && !workOpen && !penOpen && !decoOpen && !storageOpen && !mailOpen) drawGlow(a, frame);
       drawFrame(ctx, animalSheet(a.id), a.meta, frame, a.x, a.y, a.dir, SCALE);
       const gl = equippedGear(a.id);
       if (gl.length) drawGearAt(ctx, a.id, gl, a.x, a.y, a.dir, SCALE);
@@ -6892,7 +7153,7 @@
       ctx.fill();
       ctx.restore();
     }
-    if (penHovered && penInfo && !modalOpen && !petOpen && !workOpen && !penOpen && !decoOpen && !storageOpen) {
+    if (penHovered && penInfo && !modalOpen && !petOpen && !workOpen && !penOpen && !decoOpen && !storageOpen && !mailOpen) {
       // warm glow around the pen while the pointer is over it
       ctx.save();
       ctx.globalAlpha = 0.2 + 0.1 * Math.sin(elapsed * 6);
@@ -7331,11 +7592,11 @@
   }
 
   function syncBodyLock() {
-    document.body.classList.toggle("modal-open", modalOpen || petOpen || debugOpen || workOpen || cityOpen || penOpen || decoOpen || storageOpen);
+    document.body.classList.toggle("modal-open", modalOpen || petOpen || debugOpen || workOpen || cityOpen || penOpen || decoOpen || storageOpen || mailOpen);
   }
 
   /* ============================================================
-     Runde 12: Stallgehege, Roster (max. 10 Tiere auf dem Hof) & Wanted-Poster
+     Runde 12: Stallgehege und Roster (max. 10 Tiere auf dem Hof)
      ============================================================ */
 
   function inPen(id) {
@@ -7583,6 +7844,7 @@
     }
     if (workOpen) closeWorkSilent();
     if (cityOpen) closeCityPlace(true);
+    if (mailOpen) closeMail(true);
     if (storageOpen) closeStorage(true);
     hoveredId = null;
     hoveredHare = null;
@@ -7808,6 +8070,7 @@
       debugModal.hidden = true;
     }
     if (penOpen) closePenSilent();
+    if (mailOpen) closeMail(true);
     if (storageOpen) closeStorage(true);
     hoveredId = null;
     hoveredHare = null;
@@ -8102,6 +8365,7 @@
     if (workOpen) closeWorkSilent();
     if (cityOpen) closeCityPlace(true);
     if (penOpen) closePenSilent();
+    if (mailOpen) closeMail(true);
     if (storageOpen) closeStorage(true);
     if (modalOpen) {
       closeBookSilent();
@@ -8149,6 +8413,7 @@
     if (!ready || !TENTATIVE.pet || !metaOf(id)) return;
     if (workOpen) closeWorkSilent();
     if (penOpen) closePenSilent();
+    if (mailOpen) closeMail(true);
     if (storageOpen) closeStorage(true);
     if (modalOpen) closeBookSilent();
     if (debugOpen) {
@@ -8186,6 +8451,7 @@
     if (!ready) return;
     if (workOpen) closeWorkSilent();
     if (penOpen) closePenSilent();
+    if (mailOpen) closeMail(true);
     if (storageOpen) closeStorage(true);
     if (petOpen) {
       petOpen = false;
@@ -8274,7 +8540,7 @@
     g.a.y = pt.y + g.offY;
     clampRoam(g.a);
     g.overShed = shedHitTest(pt);
-    shedHovered = !!g.overShed && !modalOpen && !petOpen && !debugOpen && !workOpen && !penOpen && !decoOpen && !storageOpen;
+    shedHovered = !!g.overShed && !modalOpen && !petOpen && !debugOpen && !workOpen && !penOpen && !decoOpen && !storageOpen && !mailOpen;
   }
 
   function beginAnimalDrag(g) {
@@ -8297,9 +8563,9 @@
 
   // pointer feedback on the farm: animal glow, Deko, Kiste, Gebäude, Laternen, hare hover or the two open gates
   function updateHover(pt) {
-    const blocked = modalOpen || petOpen || debugOpen || workOpen || penOpen || decoOpen || storageOpen || cityOpen;
+    const blocked = modalOpen || petOpen || debugOpen || workOpen || penOpen || decoOpen || storageOpen || mailOpen || cityOpen;
     if (sceneMode !== "farm" || blocked) {
-      hoveredId = null; hoveredHare = null; shedHovered = false; gateHovered = false; cityGateHovered = false; penHovered = false; decoHover = null; crateHovered = false; lampHover = null; hoverStorage = false; incubatorHover = false;
+      hoveredId = null; hoveredHare = null; shedHovered = false; gateHovered = false; cityGateHovered = false; penHovered = false; decoHover = null; crateHovered = false; lampHover = null; hoverStorage = false; incubatorHover = false; mailboxHovered = false;
       canvas.style.cursor = "default";
       return;
     }
@@ -8307,6 +8573,7 @@
     lampHover = null;
     hoverStorage = false;
     incubatorHover = false;
+    mailboxHovered = false;
     const hit = hitTest(pt);
     if (hit) {
       hoveredId = hit.id;
@@ -8353,17 +8620,20 @@
       return;
     }
     decoHover = null;
-    const lHit = lampHitTest(pt);
+    // Runde 24: Briefkasten am Weg
+    const mailHov = mailboxHitTest(pt);
+    mailboxHovered = mailHov;
+    const lHit = mailHov ? null : lampHitTest(pt);
     lampHover = lHit ? lHit.id : null;
-    // Runde 21: Lager (Kisten) und Brutkasten
-    hoverStorage = !lampHover && storageHitTest(pt);
-    incubatorHover = !lampHover && !hoverStorage && incubatorHitTest(pt);
-    penHovered = !lampHover && !hoverStorage && !incubatorHover && penHitTest(pt);
-    shedHovered = !lampHover && !hoverStorage && !incubatorHover && !penHovered && shedHitTest(pt);
-    const houseHov = !lampHover && !hoverStorage && !incubatorHover && !penHovered && !shedHovered && houseHitTest(pt);
-    cityGateHovered = !lampHover && !hoverStorage && !incubatorHover && !penHovered && !shedHovered && !houseHov && cityGateHitTest(pt);
-    gateHovered = !lampHover && !hoverStorage && !incubatorHover && !penHovered && !shedHovered && !houseHov && !cityGateHovered && gateHitTest(pt);
-    canvas.style.cursor = penHovered || shedHovered || gateHovered || cityGateHovered || incubatorHover ? "pointer" : houseHov || lampHover || hoverStorage ? "grab" : "default";
+    // Runde 21: Lager (Kisten), Brutkasten und Briefkasten
+    hoverStorage = !mailHov && !lampHover && storageHitTest(pt);
+    incubatorHover = !mailHov && !lampHover && !hoverStorage && incubatorHitTest(pt);
+    penHovered = !mailHov && !lampHover && !hoverStorage && !incubatorHover && penHitTest(pt);
+    shedHovered = !mailHov && !lampHover && !hoverStorage && !incubatorHover && !penHovered && shedHitTest(pt);
+    const houseHov = !mailHov && !lampHover && !hoverStorage && !incubatorHover && !penHovered && !shedHovered && houseHitTest(pt);
+    cityGateHovered = !mailHov && !lampHover && !hoverStorage && !incubatorHover && !penHovered && !shedHovered && !houseHov && cityGateHitTest(pt);
+    gateHovered = !mailHov && !lampHover && !hoverStorage && !incubatorHover && !penHovered && !shedHovered && !houseHov && !cityGateHovered && gateHitTest(pt);
+    canvas.style.cursor = mailHov || penHovered || shedHovered || gateHovered || cityGateHovered || incubatorHover ? "pointer" : houseHov || lampHover || hoverStorage ? "grab" : "default";
   }
 
   function dropAnimal(a, ev) {
@@ -8388,7 +8658,7 @@
     decoHover = null;
     crateHovered = false;
     // keep hover in sync when the pointer is still over the scene (mouse)
-    if (ev && typeof ev.clientX === "number" && !modalOpen && !petOpen && !debugOpen && !workOpen && !penOpen && !decoOpen && sceneMode === "farm") {
+    if (ev && typeof ev.clientX === "number" && !modalOpen && !petOpen && !debugOpen && !workOpen && !penOpen && !decoOpen && !storageOpen && !mailOpen && sceneMode === "farm") {
       updateHover(scenePoint(ev));
     }
     redrawNow();
@@ -8440,6 +8710,10 @@
       const hit = hitTest(pt);
       const hare = !hit && sceneMode === "farm" ? hareHitTest(pt) : null;
       if (hit) openPet(hit.id);
+      else if (sceneMode === "farm" && mailboxHitTest(pt)) {
+        mailboxHovered = false;
+        openMail();
+      }
       else if (shedHitTest(pt)) openModal(0);
       else if (hare) {
         hoveredHare = null;
@@ -8462,7 +8736,7 @@
       skipDrive();
       return;
     }
-    if (modalOpen || petOpen || debugOpen || workOpen || cityOpen || penOpen || decoOpen || storageOpen) return;
+    if (modalOpen || petOpen || debugOpen || workOpen || cityOpen || penOpen || decoOpen || storageOpen || mailOpen) return;
     if (ev.pointerType === "mouse" && ev.button !== 0) return;
     // Runde 22: In der Layout-Werkstatt gehen Klicks an den Editor (Objekte ziehen, Stadt schieben, setzen)
     if (layoutEdit.open && editorPointerDown(ev)) return;
@@ -8684,10 +8958,11 @@
     lampHover = null;
     hoverStorage = false;
     incubatorHover = false;
+    mailboxHovered = false;
   }
 
   canvas.addEventListener("mousemove", (ev) => {
-    if (modalOpen || petOpen || debugOpen || workOpen || penOpen || decoOpen || storageOpen || cityOpen) return;
+    if (modalOpen || petOpen || debugOpen || workOpen || penOpen || decoOpen || storageOpen || mailOpen || cityOpen) return;
     if (layoutEdit.open) {
       // Runde 22: In der Layout-Werkstatt kein Tier-Hover, sondern Editor-Zeiger
       clearHoverAll();
@@ -8863,6 +9138,8 @@
   if (storageModal) {
     storageModal.querySelectorAll("[data-close-storage]").forEach((n) => n.addEventListener("click", () => closeStorage(false)));
   }
+  // Runde 24: Briefkasten-Fenster (Fähnchen, Tabs, Schließen)
+  hookMailUi();
   if (feedBtn) {
     feedBtn.addEventListener("click", () => feedAnimals());
   }
@@ -9097,7 +9374,8 @@
   }
   document.addEventListener("keydown", (ev) => {
     if (ev.key === "Escape") {
-      if (storageOpen) closeStorage(false);
+      if (mailOpen) closeMail(false);
+      else if (storageOpen) closeStorage(false);
       else if (decoOpen) closeDeco();
       else if (cityOpen) closeCityPlace(false);
       else if (penOpen) closePen();
@@ -9154,7 +9432,7 @@
       const propDefs = Array.isArray(data.scene.props) ? data.scene.props : [];
       const extraProps = propDefs.filter((p) => p.id !== "shed");
       const out = data.scene.outside || {};
-      const [bgImg, frontImg, shadowSprite, shedSprite, skyMask, cloudsImg, cloudShadowsImg, lightPool, lightHalo, outsideBg, blockSprite, logSprite, hareSprite, cityBg, cityTruck, cityBirds, penBackSprite, penFrontSprite, wantedPostSprite, wantedBoardSprite, puddleSprite, grassSprite, crateSprite, decoSpriteList, sceneSpriteList, ...rest] = await Promise.all([
+      const [bgImg, frontImg, shadowSprite, shedSprite, skyMask, cloudsImg, cloudShadowsImg, lightPool, lightHalo, outsideBg, blockSprite, logSprite, hareSprite, cityBg, cityTruck, cityBirds, penBackSprite, penFrontSprite, mailboxSprite, puddleSprite, grassSprite, crateSprite, decoSpriteList, sceneSpriteList, ...rest] = await Promise.all([
         loadImage(BASE + data.scene.bg),
         loadImage(BASE + data.scene.front),
         loadImage(BASE + data.scene.shadow),
@@ -9173,8 +9451,7 @@
         data.scene.city && data.scene.city.birds ? loadImage(BASE + data.scene.city.birds.src) : Promise.resolve(null),
         data.scene.pen ? loadImage(BASE + data.scene.pen.back) : Promise.resolve(null),
         data.scene.pen ? loadImage(BASE + data.scene.pen.front) : Promise.resolve(null),
-        data.scene.wanted && data.scene.wanted.post ? loadImage(BASE + data.scene.wanted.post.src) : Promise.resolve(null),
-        data.scene.wanted && data.scene.wanted.board ? loadImage(BASE + data.scene.wanted.board.src) : Promise.resolve(null),
+        data.scene.mailbox ? loadImage(BASE + data.scene.mailbox.src) : Promise.resolve(null),
         data.scene.puddle ? loadImage(BASE + data.scene.puddle.src) : Promise.resolve(null),
         data.scene.grass ? loadImage(BASE + data.scene.grass.src) : Promise.resolve(null),
         data.scene.crate ? loadImage(BASE + data.scene.crate.src) : Promise.resolve(null),
@@ -9214,8 +9491,7 @@
       birdInfo = (data.scene.city && data.scene.city.birds) || null;
       penBackImg = penBackSprite;
       penFrontImg = penFrontSprite;
-      wantedPostImg = wantedPostSprite;
-      wantedBoardImg = wantedBoardSprite;
+      mailboxImg = mailboxSprite;
       puddleImg = puddleSprite;
       grassImg = grassSprite;
       grassInfo = data.scene.grass || null;
@@ -9235,7 +9511,7 @@
       penIds = ((data.scene.roster && data.scene.roster.penStart) || ["chicken", "peacock"]).slice();
       updateGemsHud(null);
       updatePurse(false);
-      hareTimer = HARE_FIRST;
+      hareTimer = HARE_FIRST; // Runde 24: 0 – Hasen sind nach dem Neuladen sofort da
       workStations = data.scene.work && Array.isArray(data.scene.work.stations) ? data.scene.work.stations : [];
       for (const st of workStations) if (!assignments[st.id]) assignments[st.id] = [];
       extraProps.forEach((p, i) => {
@@ -9353,7 +9629,7 @@
           return hoveredId;
         },
         shedHover(on) {
-          shedHovered = !!on && !modalOpen && !petOpen && !debugOpen;
+          shedHovered = !!on && !modalOpen && !petOpen && !debugOpen && !mailOpen;
           drawScene();
           return shedHovered;
         },
@@ -9471,6 +9747,44 @@
         closeStorage() {
           closeStorage(false);
           return true;
+        },
+        openMail() {
+          return openMail();
+        },
+        closeMail() {
+          closeMail(false);
+          return true;
+        },
+        selectMail(i) {
+          if (i < 0 || i >= MAIL_ITEMS.length) return false;
+          mailSelected = i;
+          if (mailOpen) renderMail();
+          return mailSelected;
+        },
+        toggleMailFlag() {
+          return toggleMailFlag();
+        },
+        mailboxHit(x, y) {
+          return mailboxHitTest({ x, y });
+        },
+        mail() {
+          const q = (sel) => (mailSheet ? mailSheet.querySelector(sel) : null);
+          return {
+            open: mailOpen,
+            selected: mailSelected,
+            flagUp: mailFlagUp,
+            hint: mailHint ? mailHint.textContent : "",
+            tabs: mailTabs ? [...mailTabs.querySelectorAll(".mail-tab")].map((b) => b.textContent + (b.classList.contains("is-active") ? "*" : "") + (b.classList.contains("is-unread") ? "!" : "")) : [],
+            title: (q(".mail-paper__title") || {}).textContent || "",
+            sub: (q(".mail-paper__sub") || {}).textContent || "",
+            cover: !!q(".mail-paper__cover"),
+            paragraphs: mailSheet ? [...mailSheet.querySelectorAll(".mail-paper__text")].map((n) => n.textContent) : [],
+            sign: (q(".mail-paper__sign") || {}).textContent || "",
+            read: [...mailRead],
+            hover: mailboxHovered,
+            icon: !!mailboxImg,
+            def: mailboxDef() ? { ...mailboxDef() } : null,
+          };
         },
         hitStorage(x, y) {
           return storageHitTest({ x, y });
@@ -9595,6 +9909,12 @@
           return {
             state: hareState,
             timer: Number.isFinite(hareTimer) ? +hareTimer.toFixed(1) : null,
+            hint: hudHaresEl ? hudHaresEl.title : "",
+            quickLeft: hareQuickLeft,
+            scheduled: hareScheduled,
+            nominalIn: +Math.max(0, hareNominalAt - elapsed).toFixed(1),
+            visits: hareVisits,
+            here: !!(hudHaresEl && hudHaresEl.classList.contains("is-here")),
             gemsCollected,
             wallet: gemsWallet,
             gemValue: GEM_VALUE,
@@ -9626,8 +9946,8 @@
             holes: hareHoles.map((hl) => ({ x: hl.x, y: hl.y, t: +hl.t.toFixed(2), closing: !!hl.closing })),
           };
         },
-        callHares() {
-          return callHares();
+        callHares(instant) {
+          return callHares(instant === true);
         },
         hareSpawnTest(n) {
           const out = [];
@@ -10101,9 +10421,9 @@
             shown: animals.filter((a) => penShown(a.id)).map((a) => a.id),
             autoTop: penAutoIds(),
             info: penInfo ? { x: penInfo.x, y: penInfo.y, w: penInfo.w, h: penInfo.h, baseY: penInfo.baseY, inner: penInfo.inner } : null,
-            wanted: manifest && manifest.scene && manifest.scene.wanted ? { ...manifest.scene.wanted, visible: hareState === "away", swing: +wantedSwingAngle().toFixed(3) } : null,
-            puddles: puddleState.list.map((p, i) => ({ x: +p.x.toFixed(1), y: +p.y.toFixed(1), moving: !!puddleState.movers[i], timer: +(puddleState.timers[i] || 0).toFixed(1) })),
-            scaled: { back: !!penBackImg, front: !!penFrontImg, wanted: !!(wantedPostImg && wantedBoardImg), puddle: !!puddleImg },
+            mailbox: mailboxDef() ? { ...mailboxDef(), icon: !!mailboxImg } : null,
+            puddles: puddleState.list.map((p) => ({ x: +p.x.toFixed(1), y: +p.y.toFixed(1), phase: p.phase, t: +p.t.toFixed(2), dur: +p.dur.toFixed(1), visible: p.phase === "on" || p.phase === "in" })),
+            scaled: { back: !!penBackImg, front: !!penFrontImg, mailbox: !!mailboxImg, puddle: !!puddleImg },
             cards: penCards.length,
             hint: penHint ? penHint.textContent : "",
             countText: penCount ? penCount.textContent : "",

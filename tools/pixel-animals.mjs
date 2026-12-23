@@ -1079,176 +1079,147 @@ function mosscow(pose) {
 }
 
 /* ============================================================
-   10. Wolkenkamel – episch. Wolle wie Wolken, Wolkenhöcker,
-       Schal mit Stern-Anhänger und offene, freundliche Augen.
+   10. Ziege – gewöhnliches Haustier (Runde 24: ersetzt das Wolkenkamel).
+       Weiß-cremefarbene Bergziege mit braunen Flecken, Hörnern,
+       Ziegenbart, Schlappohren und einem Glöckchen am Hals.
    ============================================================ */
-function cloudcamel(pose) {
-  return make(50, 52, ({ p, e, r, l, s, A }) => {
+function goat(pose) {
+  return make(50, 38, ({ p, e, r, l, s, A }) => {
     const by = A.bob;
-    const f = A.f;
-    const cloud = "#f5f9fc", cloudLight = "#ffffff", cloudShade = "#d3e1ef", cloudDeep = "#b8cde0";
-    const face = "#e1ebf5", faceShade = "#c2d4e6", muzzle = "#f6f9fc", eyeC = "#2b3345";
-    const lavender = "#8b7cc9", lavDark = "#6a5ca6", lavLight = "#b3a5e6", gold = "#ecc25c";
-    const innerEar = "#d9b7d6", blush = "#e7b9d0", hoof = "#5d6b82", hoofFar = "#4d5a70";
+    const coat = "#ece1cc", coatLight = "#fbf6e8", coatShade = "#d2c2a5", coatDeep = "#b7a586";
+    const patch = "#a57c55", patchDark = "#86603e", patchLight = "#c39a70";
+    const face = "#f4ebd8", faceShade = "#dccdb0", muzzle = "#fbf4e6";
+    const horn = "#c7b089", hornDark = "#98805c", hornHi = "#e6d5ae";
+    const hoof = "#4c3a2b", hoofFar = "#3a2c20";
+    const earIn = "#e3b7ae", eyeC = "#2a1e15", nose = "#c98d86", noseDark = "#9c6a64";
+    const beard = "#e6d9c0", blush = "#ecc0b4", bell = "#e8c25c";
 
-    // legs (long, slim and equal)
-    leg(p, 16.2, 36 + by, 16.2, 45, { w: 3, col: cloudShade, hoof: hoofFar, hoofH: 2, dx: A.a, lift: A.liftA });
-    leg(p, 28.8, 36 + by, 28.8, 45, { w: 3, col: cloudShade, hoof: hoofFar, hoofH: 2, dx: A.b, lift: A.liftB });
-    leg(p, 19.0, 36.5 + by, 19.0, 46, { w: 3, col: cloud, hoof, hoofH: 2, dx: A.b, lift: A.liftB });
-    leg(p, 31.5, 36.5 + by, 31.5, 46, { w: 3, col: cloud, hoof, hoofH: 2, dx: A.a, lift: A.liftA });
+    // short upright tail at the back
+    const tailPts = [[9.4, 16.6], [7.4, 15.4], [6.4, 13.4], [6.6, 11.6]].map(
+      ([x, y], i, arr) => [x + A.sway * 0.7 * (i / (arr.length - 1)), y + by]
+    );
+    thickCurve(p, tailPts, 3.4, coat);
+    thickCurve(p, tailPts.slice(1).map(([x, y]) => [x + 0.5, y - 0.4]), 1.1, coatLight);
+    e(tailPts[3][0], tailPts[3][1] - 0.4, 2.0, 2.0, coatLight);
+    s(Math.round(tailPts[3][0]) - 1, Math.round(tailPts[3][1]) - 2, "#ffffff");
 
-    // cloud body
+    // four slim goat legs with dark hooves
+    leg(p, 13.8, 25.5 + by, 13.8, 34, { w: 3, col: coatShade, hoof: hoofFar, hoofH: 3, dx: A.a, lift: A.liftA });
+    leg(p, 28.6, 25.5 + by, 28.6, 34, { w: 3, col: coatShade, hoof: hoofFar, hoofH: 3, dx: A.b, lift: A.liftB });
+    leg(p, 17.4, 26 + by, 17.4, 35, { w: 3, col: coat, hl: coatLight, hoof, hoofH: 3, dx: A.b, lift: A.liftB });
+    leg(p, 32.2, 26 + by, 32.2, 35, { w: 3, col: coat, hl: coatLight, hoof, hoofH: 3, dx: A.a, lift: A.liftA });
+
+    // shaggy body with a lighter back and darker belly fur
     const bm = p.unionMask([
-      [23.0, 32.6 + by, 11.4, 7.0],
-      [12.4, 31.0 + by, 3.2, 3.4],
-      [33.0, 31.6 + by, 3.2, 3.4],
-      [17.6, 37.6 + by, 3.6, 2.8],
-      [27.6, 37.6 + by, 3.6, 2.8],
+      [22.6, 19.8 + by, 11.8, 7.5],
+      [31.8, 21.0 + by, 5.6, 5.8],
+      [16.2, 21.8 + by, 5.8, 6.2],
     ]);
     p.paintMask(bm, (x, y) => {
       const yy = y - by;
-      if (yy >= 36.6) return C(cloudDeep);
-      if (yy >= 34.4) return C(cloudShade);
-      return C(cloud);
+      if (yy >= 24.4) return C(coatDeep);
+      if (yy >= 23.0) return C(coatShade);
+      if (yy <= 14.2 && x >= 16 && x <= 31) return C(coatLight);
+      return C(coat);
     });
-    e(20.4, 29.8 + by, 5.4, 2.2, cloudLight, bm);
-    e(30.4, 29.2 + by, 3.0, 1.6, cloudLight, bm);
-
-    // big cloud hump on the back – clear camel silhouette
-    const hump = p.unionMask([
-      [20.4, 25.4 + by, 6.2, 5.2],
-      [16.2, 26.6 + by, 3.5, 3.2],
-      [24.8, 26.4 + by, 3.6, 3.2],
-      [20.6, 21.4 + by, 4.3, 3.7],
-      [17.4, 22.8 + by, 2.9, 2.7],
-      [23.8, 22.6 + by, 2.9, 2.7],
-    ]);
-    p.paintMask(hump, (x, y) => {
-      const yy = y - by;
-      if (yy >= 27.8) return C(cloud);
-      if (yy <= 21.8 && x <= 22) return C(cloudLight);
-      if (x >= 24 && yy >= 23) return C(cloudShade);
-      return C(cloud);
-    });
-    e(18.4, 19.4 + by, 2.2, 1.4, cloudLight);
-    for (const [cx, cy] of [[16.2, 26.8], [20.8, 27.6], [25.0, 26.6]]) {
-      s(cx, cy + by, cloudDeep);
-      s(cx + 1, cy + by, cloudDeep);
-      s(cx, cy + 1 + by, cloudShade);
+    for (const [fx, fy] of [[14.6, 26.2], [19.6, 27.0], [24.8, 26.6], [29.8, 26.8], [34.0, 25.8]]) {
+      e(fx, fy + by, 2.1, 1.8, coatShade, bm);
     }
-    // golden speckles
-    s(13.4, 29.6 + by, gold);
-    s(26.4, 28.4 + by, gold);
-    s(19.6, 23.8 + by, gold);
+    // brown saddle patch and a spot on the rump
+    e(20.2, 17.0 + by, 5.0, 3.2, patch, bm);
+    e(18.8, 16.1 + by, 2.4, 1.4, patchLight, bm);
+    e(11.8, 21.2 + by, 2.4, 2.4, patch, bm);
+    s(17.6, 16.0 + by, patchDark);
+    s(22.0, 17.4 + by, patchDark);
 
-    // long curved camel neck: bends with the head
+    // neck: follows the head as it dips to eat
     const hdx = A.hx || 0, hdy = A.hy || 0;
-    const neck = [[31.8, 30.8 + by], [34.4 + hdx * 0.25, 25.6 + by + hdy * 0.25], [36.8 + hdx * 0.6, 20.2 + by + hdy * 0.6], [38.0 + hdx * 0.9, 15.8 + by + hdy * 0.9]];
-    thickCurve(p, neck, 8.0, cloud);
-    thickCurve(p, neck.map(([x, y]) => [x - 1.7, y + 0.2]), 2.4, cloudShade);
-    thickCurve(p, neck.slice(1).map(([x, y]) => [x + 1.5, y]), 1.5, cloudLight);
-    e(27.4, 28.6 + by, 2.3, 2.3, cloud);
-    e(30.0, 31.0 + by, 2.0, 1.9, cloudShade);
-    e(38.2 + hdx * 0.8, 20.8 + by + hdy * 0.8, 1.7, 1.9, cloud);
-
-    // scarf: sits right around the base of the neck, knot at the front
-    thickCurve(p, [[28.8, 28.0 + by], [33.6, 26.8 + by], [38.4, 26.2 + by]], 3.4, lavender);
-    thickCurve(p, [[29.0, 29.3 + by], [33.6, 28.1 + by], [38.2, 27.5 + by]], 1.2, lavDark);
-    thickCurve(p, [[29.4, 27.2 + by], [33.6, 26.0 + by], [38.0, 25.4 + by]], 1.0, lavLight);
-    // knot + two hanging scarf ends
-    e(38.8, 26.8 + by, 2.0, 1.8, lavender);
-    s(38.2, 26.0 + by, "#c9bdf0");
-    s(39.2, 27.6 + by, lavDark);
-    thickCurve(p, [[39.4, 28.2 + by], [40.4, 30.6 + by], [39.8, 33.0 + by]], 1.7, lavender);
-    thickCurve(p, [[37.6, 28.4 + by], [37.4, 30.8 + by], [36.6, 32.8 + by]], 1.5, lavDark);
-    s(39.8, 32.4 + by, lavLight);
-    s(36.8, 32.0 + by, lavender);
-
-    // star pendant on a thin thread, hanging in front of the chest
-    const star = [31.4, 33.6 + by];
-    l(31.4, 28.6 + by, star[0], star[1] - 3.2, "#c9b45e", 1);
-    const sx = Math.round(star[0]);
-    const sy = Math.round(star[1]);
-    for (const [dx, dy, hex] of [
-      [0, -2, gold], [-1, -1, gold], [0, -1, "#fff1bd"], [1, -1, gold],
-      [-2, 0, gold], [-1, 0, gold], [0, 0, gold], [1, 0, gold], [2, 0, gold],
-      [-1, 1, gold], [0, 1, gold], [1, 1, "#d9a640"],
-      [0, 2, "#b98a32"],
-    ]) {
-      s(sx + dx, sy + dy, hex);
-    }
-    // twinkle on idle, eating and special frames (not while asleep)
-    const glint = (A.mode === "idle" || A.mode === "eat" || A.mode === "special") && (f === 1 || f === 3);
-    if (glint) {
-      const far = f === 1;
-      const g = "#fff6cf";
-      s(sx - 3, sy, g);
-      s(sx + 3, sy, g);
-      s(sx, sy - 3, g);
-      s(sx, sy + 3, g);
-      if (far) {
-        s(sx - 4, sy, "#f6e2a4");
-        s(sx + 4, sy, "#f6e2a4");
-        s(sx, sy - 4, "#f6e2a4");
-      }
-    }
+    const neck = [[33.4, 22.4 + by], [35.8 + hdx * 0.3, 18.0 + by + hdy * 0.3], [37.6 + hdx * 0.65, 14.4 + by + hdy * 0.65], [38.6 + hdx * 0.95, 11.8 + by + hdy * 0.95]];
+    thickCurve(p, neck, 7.8, coat);
+    thickCurve(p, neck.map(([x, y]) => [x - 1.4, y + 0.4]), 2.0, coatShade);
+    thickCurve(p, neck.slice(1).map(([x, y]) => [x + 1.1, y]), 1.5, coatLight);
+    e(32.2, 22.5 + by, 3.4, 3.8, coat);
+    e(33.6, 25.0 + by, 2.6, 2.2, coatShade);
+    e(36.2 + hdx * 0.55, 17.0 + by + hdy * 0.55, 2.0, 2.3, coatLight);
 
     p.ox += hdx; p.oy += hdy;
-    // small rounded camel ears behind the cloud cap
-    roundedEar(p, 36.6, 5.2 + by, 37.4, 12.4 + by, 2.2, cloud, innerEar);
-    roundedEar(p, 42.6, 5.4 + by, 41.8, 12.4 + by, 2.1, cloud, innerEar);
+    // two curved horns sweeping back from the top of the head
+    const h1 = [[39.6, 8.8], [39.4, 5.8], [37.6, 3.8], [35.0, 3.2]].map(([x, y]) => [x, y + by]);
+    thickCurve(p, h1, 2.8, hornDark);
+    thickCurve(p, h1, 2.0, horn);
+    thickCurve(p, h1.slice(0, 3), 0.8, hornHi);
+    const h2 = [[41.6, 8.6], [41.8, 5.6], [40.4, 3.4], [38.0, 2.4]].map(([x, y]) => [x, y + by]);
+    thickCurve(p, h2, 2.6, hornDark);
+    thickCurve(p, h2, 1.8, horn);
+    thickCurve(p, h2.slice(0, 3), 0.7, hornHi);
+    // flat leaf ears sticking out sideways behind the head
+    const ear1 = [[37.6, 9.8 + by], [35.2, 10.2 + by], [32.2, 12.0 + by]];
+    thickCurve(p, ear1, 3.8, coatShade);
+    thickCurve(p, ear1, 2.8, coat);
+    thickCurve(p, [[36.8, 10.2 + by], [34.8, 10.6 + by], [33.2, 11.6 + by]], 1.2, earIn);
+    const ear2 = [[41.2, 9.4 + by], [43.4, 9.8 + by], [45.8, 11.4 + by]];
+    thickCurve(p, ear2, 3.2, coatShade);
+    thickCurve(p, ear2, 2.2, coat);
+    thickCurve(p, [[42.0, 9.8 + by], [43.6, 10.2 + by], [44.8, 11.0 + by]], 0.9, earIn);
 
-    // head
-    const hm = p.ellipseMask(39.2, 13.8 + by, 5.8, 4.9);
-    e(39.2, 13.8 + by, 5.8, 4.9, face);
-    e(39.2, 17.0 + by, 4.6, 2.0, faceShade, hm);
+    // head: broad cheek, slimmer nose bridge, pale muzzle
+    const hm = p.unionMask([
+      [38.6, 12.8 + by, 5.2, 5.2],
+      [41.8, 14.6 + by, 3.8, 3.2],
+      [35.2, 13.4 + by, 2.2, 3.4],
+      [39.2, 16.4 + by, 4.0, 3.2],
+    ]);
+    p.paintMask(hm, (x, y) => {
+      const yy = y - by;
+      if (yy >= 16.6) return C(faceShade);
+      if (yy <= 10.2 && x >= 37 && x <= 43) return C(coatLight);
+      if (x >= 42.6) return C(muzzle);
+      return C(face);
+    });
+    e(39.4, 11.0 + by, 2.6, 2.4, coatLight, hm);
+    e(35.6, 14.2 + by, 2.0, 2.4, coatLight, hm);
+    const mm = p.ellipseMask(44.0, 16.2 + by, 2.8, 2.4);
+    e(44.0, 16.2 + by, 2.8, 2.4, muzzle);
+    e(44.0, 17.6 + by, 2.2, 1.1, faceShade, mm);
+    s(45.4, 15.4 + by, nose);
+    s(45.4, 16.0 + by, noseDark);
+    s(44.6, 17.6 + by, noseDark);
+    s(43.8, 17.8 + by, noseDark);
+    s(42.9, 17.4 + by, faceShade);
+    // white forelock between the horns
+    e(38.0, 8.5 + by, 2.4, 1.7, coatLight);
+    e(40.4, 8.0 + by, 2.6, 1.8, coatLight);
+    s(38.8, 8.0 + by, "#ffffff");
+    s(41.2, 7.6 + by, "#ffffff");
+    e(42.6, 9.1 + by, 1.6, 1.4, coat);
 
-    // rounded camel muzzle
-    const mm = p.ellipseMask(43.6, 16.2 + by, 3.8, 3.0);
-    e(43.6, 16.2 + by, 3.8, 3.0, muzzle);
-    e(43.6, 18.0 + by, 3.0, 1.4, "#dfe8f2", mm);
-    s(45.6, 15.0 + by, "#8d9ab0");
-    s(43.2, 18.2 + by, "#5c6478");
-    s(44.2, 18.4 + by, "#5c6478");
-    s(45.0, 17.8 + by, "#5c6478");
-
-    // cloud forelock on top of the head
-    e(37.6, 9.0 + by, 2.5, 1.9, cloud);
-    e(40.4, 8.2 + by, 2.8, 2.1, cloudLight);
-    e(42.8, 9.4 + by, 1.9, 1.6, cloud);
-    s(39.2, 7.0 + by, cloudLight);
-    s(41.6, 7.8 + by, cloudShade);
-
-    // open, friendly eyes with a bright glint
+    // friendly eye with a pale glint and a horizontal goat pupil
     if (A.blink) {
-      r(36.8, 13.4 + by, 2, 1, eyeC);
-      r(41.0, 13.2 + by, 2, 1, eyeC);
+      r(41.2, 12.5 + by, 2, 1, eyeC);
     } else {
-      r(36.8, 12.0 + by, 2, 3, eyeC);
-      s(37.8, 12.0 + by, "#ffffff");
-      s(36.8, 14.0 + by, "#7d8ca4");
-      r(41.0, 11.8 + by, 2, 3, eyeC);
-      s(42.0, 11.8 + by, "#ffffff");
-      s(41.0, 13.8 + by, "#7d8ca4");
+      r(41.2, 11.6 + by, 2, 2, eyeC);
+      s(41.2, 11.0 + by, "#ffffff");
+      s(42.2, 12.6 + by, "#e8c268");
     }
-    // blush on the cheek
-    s(35.6, 15.0 + by, blush);
-    s(36.4, 15.6 + by, blush);
+    s(37.8, 14.6 + by, blush);
+    s(38.6, 15.2 + by, blush);
+
+    // beard hanging from the chin (moves with the head)
+    e(40.2, 18.8 + by, 2.0, 2.2, beard);
+    e(39.8, 20.8 + by, 1.4, 2.2, beard);
+    e(39.6, 22.4 + by, 0.9, 1.4, coatShade);
+    s(39.2, 21.6 + by, coatShade);
     p.ox -= hdx; p.oy -= hdy;
 
-    // hanging cloud tail: separate plume with its own dark edge
-    const tailPts = [[11.0, 28.6], [8.8, 30.0], [7.4, 32.2], [7.0, 34.4], [7.2, 35.6]].map(
-      ([x, y], i, arr) => [x + A.sway * 1.2 * (i / (arr.length - 1)), y + by]
-    );
-    const tailTip = [tailPts[4][0], 36.0 + by];
-    thickCurve(p, tailPts, 6.8, "#28303f");
-    e(tailTip[0], tailTip[1], 4.1, 3.9, "#28303f");
-    thickCurve(p, tailPts, 4.4, cloud);
-    e(tailTip[0], tailTip[1], 2.9, 3.0, cloud);
-    thickCurve(p, tailPts.map(([x, y]) => [x - 0.9, y + 0.2]), 1.3, cloudShade);
-    thickCurve(p, tailPts.slice(0, 3).map(([x, y]) => [x + 0.9, y - 0.3]), 1.2, cloudLight);
-    s(Math.round(tailTip[0] - 0.6), Math.round(tailTip[1] + 1.0), cloudDeep);
-  }, C("#28303f"), pose);
+    // red collar and a little golden bell on the chest
+    thickCurve(p, [[32.8, 21.0 + by], [35.2, 22.6 + by], [37.8, 22.2 + by]], 2.2, "#b0493a");
+    thickCurve(p, [[33.2, 20.7 + by], [35.2, 22.0 + by], [37.2, 21.7 + by]], 0.8, "#d96a58");
+    e(35.6, 24.0 + by, 2.1, 2.1, "#8a6a2c");
+    e(35.6, 24.0 + by, 1.7, 1.7, bell);
+    s(35.0, 23.4 + by, "#fff0b0");
+    s(35.6, 25.8 + by, "#6b4f1c");
+    s(35.6, 26.6 + by, "#6b4f1c");
+  }, C("#3a2b20"), pose);
 }
 
 /* ============================================================
@@ -1344,7 +1315,7 @@ function horse(pose) {
    Streifen, weißem Bauch und weißer Schnauze, langer Ringelschwanz.
    ============================================================ */
 function tiger(pose) {
-  return make(62, 46, ({ p, e, r, l, s, A, after }) => {
+  return make(64, 46, ({ p, e, r, l, s, A, after }) => {
     const by = A.bob;
     // Runde 15: Tigermerkmale statt Katzengesicht – langer tiefer Körper, massive Schulter,
     // runder Kopf mit kurzer Schnauze, runde Ohren mit hellem Fleck, weiße Backenbart-Beule,
@@ -1376,55 +1347,67 @@ function tiger(pose) {
 
     // ---------- legs ----------
     const drawFront = (x, dx, lift, o) => {
-      const yTop = 26 + by, yBot = 43 - lift;
+      const yTop = 26 + by, yBot = 44 - lift;
+      const thick = o.thick ? 1 : 0;
       for (let y = yTop; y <= yBot; y++) {
         const t = (y - yTop) / Math.max(1, yBot - yTop);
-        const sw = dx * Math.min(1, Math.max(0, (y - yTop - 3) / 9));
+        const sw = dx * Math.min(1, Math.max(0, (y - yTop - 3) / 10));
         const cx = x + sw;
-        const ww = t < 0.5 ? 5 : 4;
-        const paw = y >= yBot - 1;
-        const left = Math.round(cx - (ww - 1) / 2) + (paw ? 1 : 0);
-        p.rect(left, y, ww + (paw ? 1 : 0), 1, C(paw ? o.paw : o.col));
-        if (paw && o.toe) p.set(left + ww, y, C(o.toe)); // helle Zehen vorn, keine Stiefel
+        const ww = (t < 0.48 ? 5 : 4) + (o.thick ? 1 : 0);
+        const paw = y >= yBot - (o.thick ? 2 : 1);
+        const left = Math.round(cx - (ww - 1) / 2) - (paw ? thick : 0) + (paw ? 1 : 0) - (paw && thick ? 1 : 0);
+        const pw = ww + (paw ? (o.thick ? 3 : 1) : 0);
+        p.rect(left, y, pw, 1, C(paw ? o.paw : o.col));
+        if (paw && o.toe) {
+          p.set(left + pw - 1, y, C(o.toe)); // helle Zehen vorn, runde dicke Pfote
+          if (o.thick) p.set(left + pw - 2, y, C(o.toe));
+        }
         if (o.hl && !paw && t > 0.3 && y < yBot - 4) p.set(left, y, C(o.hl));
       }
       if (o.band != null) {
         const yy = Math.round(yTop + (yBot - yTop) * o.band);
-        const sw = dx * Math.min(1, Math.max(0, (yy - yTop - 3) / 9));
-        const ww = (yy - yTop) / Math.max(1, yBot - yTop) < 0.5 ? 5 : 4;
+        const sw = dx * Math.min(1, Math.max(0, (yy - yTop - 3) / 10));
+        const ww = ((yy - yTop) / Math.max(1, yBot - yTop) < 0.48 ? 5 : 4) + (o.thick ? 1 : 0);
         p.rect(Math.round(x + sw - (ww - 1) / 2 - 0.4), yy, 3, 1, C(dark));
       }
     };
     const drawHind = (x, dx, lift, o) => {
-      // broad thigh, tucked under the rump later
-      e(x - 0.6, 26.6 + by, 6.2, 6.0, o.thigh);
-      if (o.thighHl) e(x - 2.4, 25.0 + by, 3.0, 3.2, o.thighHl);
-      const yTop = 27 + by, yBot = 43 - lift;
-      const bendAt = (t) => (t < 0.4 ? -Math.sin((t / 0.4) * Math.PI * 0.5) * 1.5 : -1.5 + Math.sin(((t - 0.4) / 0.6) * Math.PI * 0.5) * 2.2);
+      // Runde 24: kräftige Keule, Hinterpfote weiter hinten und deutlich dicker
+      const trx = o.thick ? 7.4 : 6.2, try_ = o.thick ? 7.0 : 6.0;
+      e(x - 0.8, 26.8 + by, trx, try_, o.thigh);
+      if (o.thighHl) e(x - 3.0, 24.8 + by, trx * 0.46, 3.4, o.thighHl);
+      const yTop = 27 + by, yBot = 44 - lift;
+      const thick = o.thick ? 1 : 0;
+      // the hock bends back, the paw plants itself firmly further behind the rump
+      const bendAt = (t) => (t < 0.42 ? -Math.sin((t / 0.42) * Math.PI * 0.5) * 2.4 : -2.4 + Math.sin(((t - 0.42) / 0.58) * Math.PI * 0.5) * 3.0);
       for (let y = yTop; y <= yBot; y++) {
         const t = (y - yTop) / Math.max(1, yBot - yTop);
-        const sw = dx * Math.min(1, Math.max(0, (y - yTop - 4) / 9));
+        const sw = dx * Math.min(1, Math.max(0, (y - yTop - 4) / 10));
         const cx = x + sw + bendAt(t);
-        const ww = t < 0.34 ? 5 : 4;
-        const paw = y >= yBot - 1;
-        const left = Math.round(cx - (ww - 1) / 2) + (paw ? 1 : 0);
-        p.rect(left, y, ww + (paw ? 1 : 0), 1, C(paw ? o.paw : o.col));
-        if (paw && o.toe) p.set(left + ww, y, C(o.toe));
+        const ww = (t < 0.36 ? 5 : 4) + (o.thick ? 1 : 0);
+        const paw = y >= yBot - (o.thick ? 2 : 1);
+        const left = Math.round(cx - (ww - 1) / 2) - (paw ? thick : 0);
+        const pw = ww + (paw ? (o.thick ? 3 : 1) : 0);
+        p.rect(left, y, pw, 1, C(paw ? o.paw : o.col));
+        if (paw && o.toe) {
+          p.set(left + pw - 1, y, C(o.toe));
+          if (o.thick) p.set(left + pw - 2, y, C(o.toe));
+        }
         if (o.hl && !paw && t > 0.52 && y < yBot - 3) p.set(left, y, C(o.hl));
       }
       for (const f of o.bands || []) {
         const yy = Math.round(yTop + (yBot - yTop) * f);
-        const sw = dx * Math.min(1, Math.max(0, (yy - yTop - 4) / 9));
-        p.rect(Math.round(x + sw + bendAt(f) - 1.5), yy, 3, 1, C(dark));
+        const sw = dx * Math.min(1, Math.max(0, (yy - yTop - 4) / 10));
+        p.rect(Math.round(x + sw + bendAt(f) - 1.8), yy, 3, 1, C(dark));
       }
     };
 
     // far legs first: one step darker and a little narrower
-    drawHind(20.6, A.a, A.liftA, { thigh: farShade, col: farShade, paw: farShade });
-    drawFront(36.4, A.b, A.liftB, { col: farCoat, paw: farCoat });
-    // near legs: orange with small pale toe tips instead of cream boots
-    drawHind(16.6, A.a, A.liftA, { thigh: coatShade, thighHl: light, col: coatShade, hl: light, paw: coat, toe: creamMid, bands: [0.56, 0.74], bandCol: dark });
-    drawFront(40.8, A.b, A.liftB, { col: coat, hl: light, paw: coat, toe: creamMid, band: 0.42 });
+    drawHind(19.4, A.a, A.liftA, { thigh: farShade, col: farShade, paw: farShade });
+    drawFront(36.0, A.b, A.liftB, { col: farCoat, paw: farCoat });
+    // near legs: orange with small pale toe tips, thick mighty paws, hind paw further back
+    drawHind(12.8, A.a, A.liftA, { thigh: coatShade, thighHl: light, col: coatShade, hl: light, paw: coat, toe: creamMid, bands: [0.56, 0.74], thick: true });
+    drawFront(40.8, A.b, A.liftB, { col: coat, hl: light, paw: coat, toe: creamMid, band: 0.42, thick: true });
 
     // ---------- body: deep chest, level back, rump slightly lower, cream belly ----------
     const bodyMask = p.unionMask([
@@ -1476,40 +1459,40 @@ function tiger(pose) {
     }
     p.ox += hdx; p.oy += hdy;
 
-    // ---------- head ----------
-    const hx = 50.8, hy = 18.2 + by;
-    // ears: round, dark with a pale central spot (not cat triangles)
-    e(47.2, 10.4 + by, 3.0, 3.1, dark);
-    e(47.5, 10.8 + by, 1.5, 1.5, creamMid);
-    e(54.0, 9.8 + by, 2.5, 2.7, darkSoft);
-    e(54.1, 10.1 + by, 1.1, 1.2, creamShade);
+    // ---------- head (Runde 24: breiteres Tigergesicht wie eine Tigerdame) ----------
+    const hx = 51.2, hy = 18.2 + by;
+    // ears: round, dark with a pale central spot (not cat triangles), set a bit wider
+    e(46.6, 9.8 + by, 3.0, 3.1, dark);
+    e(46.9, 10.2 + by, 1.5, 1.5, creamMid);
+    e(55.8, 9.4 + by, 2.6, 2.8, darkSoft);
+    e(55.9, 9.7 + by, 1.1, 1.2, creamShade);
 
     const headMask = p.unionMask([
-      [hx, hy, 6.7, 6.0],
-      [hx - 3.2, hy + 1.2, 4.6, 4.0],
-      [hx + 4.2, hy + 2.6, 4.2, 3.4],
-      [hx - 1.0, hy - 3.6, 5.2, 3.0],
+      [hx, hy, 7.8, 6.2],
+      [hx - 4.4, hy + 1.4, 5.0, 4.2],
+      [hx + 4.6, hy + 2.7, 4.4, 3.6],
+      [hx - 1.0, hy - 3.7, 6.0, 3.0],
     ]);
     p.paintMask(headMask, (x, y) => {
       const yy = y - by;
       if (yy <= 13.8) return C(hi);
       if (yy <= 16.2) return C(light);
-      if (x < 47.5 && yy > 20.5) return C(coatShade);
+      if (x < 46.8 && yy > 20.5) return C(coatShade);
       if (yy >= 23.2) return C(creamMid);
       return C(coat);
     });
-    // white muzzle, white brow patches and short forehead bars, all inside the head
-    for (let y = 8; y <= 28; y++) {
-      for (let x = 40; x <= 61; x++) {
+    // white muzzle, wide-set white brow patches and short forehead bars, all inside the head
+    for (let y = 8; y <= 29; y++) {
+      for (let x = 38; x <= 63; x++) {
         if (!p.maskHas(headMask, x, y)) continue;
         const yy = y - by;
-        const mx = (x - (hx + 4.9)) / 3.9, my = (yy - (hy + 3.4)) / 2.7;
+        const mx = (x - (hx + 5.0)) / 4.3, my = (yy - (hy + 3.4)) / 2.8;
         if (mx * mx + my * my <= 1) {
           p.set(x, y, C(mx + my < -0.55 ? cream : mx + my > 0.55 ? creamShade : creamMid));
           continue;
         }
-        const bx = (x - (hx - 0.5)) / 1.8, byy = (yy - (hy - 2.7)) / 0.75;
-        const bx2 = (x - (hx + 4.2)) / 1.6, byy2 = (yy - (hy - 2.8)) / 0.7;
+        const bx = (x - (hx - 1.0)) / 1.9, byy = (yy - (hy - 2.7)) / 0.75;
+        const bx2 = (x - (hx + 4.4)) / 1.7, byy2 = (yy - (hy - 2.8)) / 0.7;
         if (bx * bx + byy * byy <= 1 || bx2 * bx2 + byy2 * byy2 <= 1) p.set(x, y, C(cream));
       }
     }
@@ -1522,46 +1505,50 @@ function tiger(pose) {
         }
       }
     };
-    headStripe(-5.6, -6.2, 3, 0.3, 2);
-    headStripe(-2.2, -6.4, 3, 0.0, 2);
-    headStripe(1.0, -6.2, 3, -0.2, 2);
+    headStripe(-6.4, -6.2, 3, 0.3, 2);
+    headStripe(-2.8, -6.5, 3, 0.0, 2);
+    headStripe(1.2, -6.3, 3, -0.2, 2);
     // dark cheek mark running back from the eye
-    for (const [dx, dy, col] of [[-1.4, 1.4, dark], [-2.2, 1.0, dark], [-3.0, 0.8, dark], [-3.8, 0.9, dark], [-1.8, 3.4, dark], [-2.6, 3.2, dark], [-3.4, 3.3, dark]]) {
+    for (const [dx, dy, col] of [[-1.7, 1.4, dark], [-2.5, 1.0, dark], [-3.3, 0.8, dark], [-4.1, 0.9, dark], [-2.1, 3.4, dark], [-2.9, 3.2, dark], [-3.7, 3.3, dark]]) {
       const px = Math.round(hx + dx), py = Math.round(hy + dy + by);
       if (p.maskHas(headMask, px, py)) p.set(px, py, C(col));
     }
-    // white cheek ruff sweeping back from the jaw, crossed by two dark bars
-    e(hx - 5.3, hy + 2.4 + by, 2.7, 2.5, cream);
-    e(hx - 6.1, hy + 4.3 + by, 2.2, 2.0, creamMid);
-    e(hx - 4.2, hy + 5.4 + by, 2.8, 1.9, creamMid);
-    e(hx - 3.6, hy + 6.2 + by, 2.4, 1.4, creamShade);
-    for (const [ax, ay] of [[-7.6, 2.6], [-6.6, 2.5], [-5.6, 2.3], [-7.3, 4.9], [-6.3, 4.7], [-5.3, 4.5]]) {
-      s(Math.round(hx + ax), Math.round(hy + ay + by), dark);
+    // broad white cheek ruff sweeping back from the jaw, crossed by dark bars (Tigress cheeks)
+    e(hx - 6.2, hy + 2.4 + by, 3.2, 2.8, cream);
+    e(hx - 7.1, hy + 4.4 + by, 2.7, 2.3, creamMid);
+    e(hx - 5.0, hy + 5.6 + by, 3.3, 2.2, creamMid);
+    e(hx - 4.2, hy + 6.4 + by, 2.8, 1.6, creamShade);
+    // right cheek fluff under the ear, gives the face a wide, strong jaw
+    e(hx + 7.3, hy + 4.8 + by, 2.4, 2.1, creamMid);
+    e(hx + 6.4, hy + 6.2 + by, 2.6, 1.7, creamShade);
+    for (const [ax, ay] of [[-8.6, 2.7], [-7.6, 2.6], [-6.6, 2.4], [-8.3, 5.0], [-7.3, 4.8], [-6.3, 4.6], [7.8, 4.8], [7.0, 5.0]]) {
+      const px = Math.round(hx + ax), py = Math.round(hy + ay + by);
+      if (p.maskHas(headMask, px, py) || ax < -5) s(px, py, dark);
     }
-    // eyes: dark block with one amber pixel, fierce and tiger-like
+    // eyes: wider set, dark block with one amber pixel, fierce and tiger-like
     if (A.blink) {
-      r(Math.round(hx - 0.6), Math.round(hy - 1.0), 2, 1, eyeC);
+      r(Math.round(hx - 1.2), Math.round(hy - 1.0), 2, 1, eyeC);
       r(Math.round(hx + 4.2), Math.round(hy - 1.0), 2, 1, eyeC);
     } else {
       // 2×2 dark eye with one amber pixel at the front (looking ahead), not a big white glint
-      r(Math.round(hx - 0.6), Math.round(hy - 1.9), 2, 2, eyeC);
-      s(Math.round(hx + 0.4), Math.round(hy - 1.9), amber);
+      r(Math.round(hx - 1.2), Math.round(hy - 1.9), 2, 2, eyeC);
+      s(Math.round(hx - 0.2), Math.round(hy - 1.9), amber);
       r(Math.round(hx + 4.2), Math.round(hy - 1.9), 2, 2, eyeC);
       s(Math.round(hx + 5.2), Math.round(hy - 1.9), amber);
     }
     // nose pad and short mouth line
     r(Math.round(hx + 6.2), Math.round(hy + 1.5), 2, 2, pink);
     s(Math.round(hx + 6.2), Math.round(hy + 1.5), pinkHi);
-    s(Math.round(hx + 6.4), Math.round(hy + 4.4), dark);
-    s(Math.round(hx + 5.5), Math.round(hy + 4.8), dark);
-    s(Math.round(hx + 4.6), Math.round(hy + 4.9), darkSoft);
+    s(Math.round(hx + 6.4), Math.round(hy + 4.6), dark);
+    s(Math.round(hx + 5.5), Math.round(hy + 5.0), dark);
+    s(Math.round(hx + 4.6), Math.round(hy + 5.1), darkSoft);
     p.ox -= hdx; p.oy -= hdy;
 
     // whiskers after the outline so they stay fine (follow the head offset)
     after(({ l: L }) => {
-      L(hx + 7.2 + hdx, hy + 3.7 + by + hdy, 61.6 + hdx, hy + 3.0 + by + hdy, "#fff3dc", 1);
-      L(hx + 7.2 + hdx, hy + 4.4 + by + hdy, 61.8 + hdx, hy + 5.0 + by + hdy, "#fff3dc", 1);
-      L(hx - 7.2 + hdx, hy + 5.8 + by + hdy, 42.2 + hdx, hy + 6.3 + by + hdy, "#fff3dc", 1);
+      L(hx + 7.4 + hdx, hy + 3.7 + by + hdy, 62.6 + hdx, hy + 3.0 + by + hdy, "#fff3dc", 1);
+      L(hx + 7.4 + hdx, hy + 4.4 + by + hdy, 62.6 + hdx, hy + 5.0 + by + hdy, "#fff3dc", 1);
+      L(hx - 8.2 + hdx, hy + 5.8 + by + hdy, 41.4 + hdx, hy + 6.3 + by + hdy, "#fff3dc", 1);
     });
   }, C("#2a1c12"), pose);
 }
@@ -1582,7 +1569,7 @@ export const ANIMALS = [
   { id: "horse", name: "Pferd", rarity: "rare", rarityLabel: "Selten", role: "Schnellläufer", note: "Ein schwarzes Pferd mit glänzendem Fell. Es galoppiert gern über die Wiese.", breed: "Mooswinkler Rappen", origin: "Von der großen Koppel im Tal", since: "Tag 12 – mit Handschlag geholt", fit: "Mini-Läufe und weite Strecken", lore: "Das schwarze Pferd ist der schnellste Läufer auf dem Hof. Seine Mähne weht bei jedem Galopp, und über die Wiese zu laufen scheint es nie müde zu werden. Es ist geduldig, aber es läuft am liebsten, wenn der Wind von vorn kommt.", stats: { attack: 7, defense: 5, health: 78, speed: 10, stamina: 9 }, defaultJob: "run", make: horse },
   { id: "mosscow", name: "Moosrind", rarity: "epic", rarityLabel: "Episch", role: "Waldriese", note: "Uraltes Waldrind mit Moosrücken und drei gelben Blüten. Sein Geweih ist symmetrisch.", breed: "Uraltes Moosrind", origin: "Aus dem tiefen Wald", since: "Tag 14 – zwischen den Bäumen gefunden", fit: "Ruhen, Vorrat und stilles Aushalten", lore: "Das Moosrind ist uralt und wirkt, als wäre es aus dem Wald selbst entstanden. Moos wächst auf seinem Rücken, drei gelbe Blüten leuchten darauf, und sein Geweih steht vollkommen gleichmäßig. Es bewegt sich langsam, aber nichts bringt es so leicht aus der Ruhe.", stats: { attack: 8, defense: 9, health: 100, speed: 2, stamina: 8 }, defaultJob: "rest", make: mosscow },
   { id: "tiger", name: "Tiger", rarity: "legendary", rarityLabel: "Legendär", role: "Jäger", note: "Legendäres Tier mit orangefarbenem Fell, schwarzen Streifen und weißem Bauch. Sein Ringelschwanz wiegt im Takt.", breed: "Mooswinkler Goldtiger", origin: "Aus den alten Dschungelruinen", since: "Tag 30 – als legendäres Tier eingezogen", fit: "Arena, Kämpfe und starke Aufgaben", lore: "Der Goldtiger taucht nur selten auf einem Hof auf, und wer ihn einmal gesehen hat, vergisst ihn nicht wieder. Sein Fell leuchtet wie Feuer im Schnee, die schwarzen Streifen laufen wie Wellen über den Rücken. Er ist stark, schnell und stolz – und er wählt selbst, neben wem er liegt.", stats: { attack: 10, defense: 7, health: 84, speed: 9, stamina: 8 }, defaultJob: "work", make: tiger },
-  { id: "cloudcamel", name: "Wolkenkamel", rarity: "epic", rarityLabel: "Episch", role: "Wolkenreiter", note: "Wolle wie Wolken und ein Höcker aus Wolken. Sein goldener Stern funkelt im Takt.", breed: "Wolkenkamel", origin: "Vom Rand des Himmels", since: "Tag 16 – auf einer Wolke angereist", fit: "Ruhen, Fokus und geduldige Aufgaben", lore: "Sein Vlies sieht aus wie Wolle und fühlt sich an wie eine Wolke. Auf dem Höcker trägt es einen goldenen Stern, der im Takt funkelt. Das Wolkenkamel ist ein ruhiger Träumer: Es schaut oft lange in den Himmel, als würde es auf eine Antwort warten.", stats: { attack: 4, defense: 6, health: 70, speed: 3, stamina: 8 }, defaultJob: "rest", make: cloudcamel },
+  { id: "goat", name: "Ziege", rarity: "common", rarityLabel: "Häufig", role: "Kletterin", note: "Gewöhnliche Hofziege mit Hörnern, Ziegenbart und Glöckchen. Sie klettert gern auf alles und knabbert an allem, was grün ist.", breed: "Mooswinkler Bergziege", origin: "Vom Nachbarhof", since: "Tag 16 – vom Nachbarhof zugelaufen", fit: "Ruhen, Milch und geduldige Aufgaben", lore: "Die Ziege ist ein ganz gewöhnliches Hoftier – und weiß das auch. Sie klettert auf jeden Stein, prüft jedes Zaunbrett und frisst am liebsten das Gras, das ihr gerade am besten schmeckt. Ihr Glöckchen verrät sie schon von Weitem, und wer sie einmal mit einem Stück Brot bestochen hat, hat eine Freundin fürs Leben.", stats: { attack: 4, defense: 4, health: 56, speed: 6, stamina: 6 }, defaultJob: "rest", make: goat },
 ];
 
 /* ============================================================
@@ -1605,7 +1592,7 @@ const ACTIONS = {
   peacock: { eat: { peak: 10, dx: 4, waves: [0.45, 0.95, 1, 0.7], ms: 230 }, sleep: 6 },
   horse: { eat: { peak: 12, dx: 5 }, sleep: 9 },
   mosscow: { eat: { peak: 9, dx: 3 }, sleep: 9 },
-  cloudcamel: { eat: { peak: 8, dx: 3 }, sleep: 8 },
+  goat: { eat: { peak: 7, dx: 3 }, sleep: 7 },
   tiger: { eat: { peak: 10, dx: 3 }, sleep: 8 },
 };
 const EAT_WAVES = [0.5, 0.85, 1, 0.85];
@@ -1732,7 +1719,7 @@ const WORK_HANDS = {
   peacock: { hand: [35, 27], len: 11, arm: "#34789d", armHi: "#62abc4" },
   horse: { hand: [44, 32], len: 16, arm: "#33333f", armHi: "#4d4d63" },
   mosscow: { hand: [42, 28], len: 15, arm: "#617b46", armHi: "#86a35a" },
-  cloudcamel: { hand: [37, 32], len: 13, arm: "#f5f9fc", armHi: "#ffffff" },
+  goat: { hand: [35, 26], len: 12, arm: "#ece1cc", armHi: "#fbf6e8" },
   tiger: { hand: [40, 27], len: 14, arm: "#e57a24", armHi: "#f59a3c" },
 };
 

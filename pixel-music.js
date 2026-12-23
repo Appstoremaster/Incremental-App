@@ -1,6 +1,8 @@
-/* Mooswinkel – Hof- und Stadtmusik (Runde 17, Lautstärken Runde 28)
+/* Mooswinkel – Hof- und Stadtmusik (Runde 17, Lautstärken Runde 28, Themesong Runde 29)
    Komponiert und spielt komplett im Browser: Web Audio API, keine Dateien, kein Netz.
-   Drei Stücke für den Hof, drei für die Stadt, dazu seltene, leise Umgebungsgeräusche.
+   Sechs Stücke (3 Hof, 3 Stadt) sind Variationen eines gemeinsamen Marktplatz-Themas:
+   weiche Fahrstuhl-/Bossa-/Lounge-Klänge mit Rhodes, Vibrafon, Flöte, Nylon-Gitarre,
+   Glockenspiel, Kontrabass und leiser Bürsten-Percussion. Dazu seltene Umgebungsgeräusche.
    Musik und Soundeffekte haben getrennte Regler (standardmäßig 80 % = bisherige Lautstärke).
    Öffentliche Schnittstelle: window.MoosMusic (siehe Ende der Datei). */
 (function () {
@@ -23,172 +25,187 @@
   var nextAmbient = 0;
   var ambientUntil = 0;
 
-  /* ---------- Noten, Akkorde, Skalen ---------- */
+  /* ---------- Noten, Akkorde, weiche Voicings ---------- */
 
   var NOTE = { C: 0, "C#": 1, Db: 1, D: 2, "D#": 3, Eb: 3, E: 4, F: 5, "F#": 6, Gb: 6, G: 7, "G#": 8, Ab: 8, A: 9, "A#": 10, Bb: 10, B: 11 };
+  var SHARP_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+  var FLAT_NAMES = ["C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B"];
 
   function mtof(m) {
     return 440 * Math.pow(2, (m - 69) / 12);
   }
 
-  function rngFrom(a) {
-    a = a >>> 0;
-    return function () {
-      a = (a + 0x6d2b79f5) | 0;
-      var t = Math.imul(a ^ (a >>> 15), 1 | a);
-      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-  }
+  // Akkord-Qualitäten: Dreiklang, Septime, None, 13 und Sus-Farben
+  var QUALITIES = {
+    "": [0, 4, 7],
+    "m": [0, 3, 7],
+    "6": [0, 4, 7, 9],
+    "6/9": [0, 4, 7, 9, 14],
+    "m6": [0, 3, 7, 9],
+    "7": [0, 4, 7, 10],
+    "maj7": [0, 4, 7, 11],
+    "m7": [0, 3, 7, 10],
+    "9": [0, 4, 7, 10, 14],
+    "maj9": [0, 4, 7, 11, 14],
+    "m9": [0, 3, 7, 10, 14],
+    "13": [0, 4, 7, 10, 14, 21],
+    "add9": [0, 4, 7, 14],
+    "sus4": [0, 5, 7],
+    "7sus4": [0, 5, 7, 10],
+    "9sus4": [0, 5, 7, 10, 14],
+    "m11": [0, 3, 7, 10, 14, 17],
+  };
+
+  // Rootless-Voicings für Klavier/Gitarre/Fläche: Terz, Quinte, Septime, None/13
+  var VOICINGS = {
+    "": [0, 4, 7],
+    "m": [0, 3, 7],
+    "6": [4, 7, 9, 14],
+    "6/9": [4, 7, 9, 14],
+    "m6": [3, 7, 9, 14],
+    "7": [4, 7, 10, 14],
+    "maj7": [4, 7, 11, 14],
+    "m7": [3, 7, 10, 14],
+    "9": [4, 7, 10, 14],
+    "maj9": [4, 7, 11, 14],
+    "m9": [3, 7, 10, 14],
+    "13": [4, 10, 14, 21],
+    "add9": [4, 7, 14],
+    "sus4": [5, 7, 14],
+    "7sus4": [5, 7, 10, 14],
+    "9sus4": [5, 7, 10, 14],
+    "m11": [3, 7, 10, 14, 17],
+  };
 
   function parseChord(name) {
-    var m = /^([A-G][#b]?)(m|7)?$/.exec(name);
-    var pc = NOTE[m ? m[1] : "C"] || 0;
+    var m = /^([A-G][#b]?)(.*)$/.exec(String(name || ""));
+    var pc = m && NOTE[m[1]] != null ? NOTE[m[1]] : 0;
     var q = m ? m[2] || "" : "";
-    var iv = q === "m" ? [0, 3, 7] : q === "7" ? [0, 4, 7, 10] : [0, 4, 7];
-    return { pc: pc, iv: iv };
-  }
-
-  function chordPcs(ch) {
-    var c = parseChord(ch);
-    return c.iv.map(function (i) { return (c.pc + i) % 12; });
-  }
-
-  function chordMidis(ch, base) {
-    var c = parseChord(ch);
-    var root = base + ((c.pc - (base % 12) + 12) % 12);
-    return c.iv.map(function (i) { return root + i; });
+    if (!QUALITIES[q]) q = "";
+    return { pc: pc, quality: q, iv: QUALITIES[q], voicing: VOICINGS[q] || VOICINGS[""] };
   }
 
   function rootMidi(pc, base) {
     return base + ((pc - (base % 12) + 12) % 12);
   }
 
-  /* ---------- Komposition: feste Schleifen aus Akkorden + Melodie ---------- */
-
-  var FARM_RHYTHMS = [
-    [1, 0, 0, 1, 0, 0, 1, 0],
-    [1, 0, 1, 0, 0, 1, 0, 0],
-    [1, 0, 0, 0, 1, 0, 1, 0],
-    [0, 0, 1, 0, 0, 1, 0, 0],
-    [1, 0, 0, 1, 0, 0, 0, 1],
-    [1, 0, 1, 0, 1, 0, 0, 0],
-  ];
-  var CITY_RHYTHMS = [
-    [1, 0, 1, 1, 0, 1, 0, 1],
-    [1, 1, 0, 1, 0, 1, 1, 0],
-    [1, 0, 1, 0, 1, 1, 0, 1],
-    [0, 1, 1, 0, 1, 0, 1, 1],
-    [1, 1, 0, 1, 1, 0, 1, 0],
-  ];
-
-  function snapToScale(pc, pcs) {
-    for (var d = 0; d <= 2; d++) {
-      if (pcs.indexOf(((pc - d) % 12 + 12) % 12) >= 0) return -d;
-      if (d > 0 && pcs.indexOf((pc + d) % 12) >= 0) return d;
-    }
-    return 0;
+  function chordMidis(ch, base) {
+    var c = parseChord(ch);
+    var root = rootMidi(c.pc, base == null ? 55 : base);
+    return c.voicing.map(function (i) { return root + i; });
   }
 
-  function composeMelody(def) {
-    var bars = def.reps * def.prog.length;
-    var rng = rngFrom(def.seed);
-    var pcs = def.scale.map(function (n) { return NOTE[n]; });
-    var notes = new Array(bars * 8);
-    for (var i = 0; i < notes.length; i++) notes[i] = null;
-    var prev = def.base + 4;
-    var lo = def.base - 2, hi = def.base + 14;
-    for (var b = 0; b < bars; b++) {
-      var tones = chordPcs(def.prog[b % def.prog.length]);
-      var rhythms = def.style === "city" ? CITY_RHYTHMS : FARM_RHYTHMS;
-      var rhythm = rhythms[Math.floor(rng() * rhythms.length)];
-      // alle vier Takte mal eine ruhige Pause gönnen (nur Hof)
-      var restBar = def.style !== "city" && rng() < 0.1;
-      var onsets = [];
-      for (var s = 0; s < 8; s++) if (rhythm[s]) onsets.push(s);
-      if (restBar) onsets = onsets.slice(0, 1);
-      for (var k = 0; k < onsets.length; k++) {
-        var step = onsets[k];
-        var strong = step === 0 || step === 4 || k === onsets.length - 1;
-        var midi;
-        if (strong && rng() < 0.8) {
-          // Akkordton in der Nähe der letzten Note suchen
-          var best = null, bestD = 99;
-          for (var m = lo; m <= hi; m++) {
-            if (tones.indexOf(((m % 12) + 12) % 12) < 0) continue;
-            var d = Math.abs(m - prev) + (rng() < 0.25 ? rng() * 3 : 0);
-            if (d < bestD) { bestD = d; best = m; }
-          }
-          midi = best == null ? prev : best;
-        } else {
-          var delta = [-2, -1, 1, 2, 1, -1, 2, 0][Math.floor(rng() * 8)];
-          var target = prev + delta;
-          // auf die Skala runden
-          target += snapToScale(((target % 12) + 12) % 12, pcs);
-          if (rng() < 0.2) {
-            // manchmal doch ein Akkordton
-            for (var tries = 0; tries < 4; tries++) {
-              var cand = target + tries - 1;
-              if (tones.indexOf(((cand % 12) + 12) % 12) >= 0) { target = cand; break; }
-            }
-          }
-          midi = Math.max(lo, Math.min(hi, target));
-        }
-        prev = midi;
-        var next = k + 1 < onsets.length ? onsets[k + 1] : 8;
-        notes[b * 8 + step] = { midi: midi, len: Math.max(1, next - step) };
+  function pitchName(pc, flats) {
+    var names = flats ? FLAT_NAMES : SHARP_NAMES;
+    return names[(((pc % 12) + 12) % 12)];
+  }
+
+  /* ---------- Runde 29: Das Marktplatz-Thema (gemeinsamer Themesong) ----------
+     Musiktheorie: I6/9–vi–IV–V | I6/9–vi–ii–V mit maj9/m9/13-Farben, sanfter Bossa-/Swing-
+     Rhythmus und einem kurzen, singbaren Achttakt-Motiv in D-Dur. Die Melodie steigt
+     in Takt 1–2 (F#–A–B–A / F#–E–D–F#), antwortet in Takt 3–4 über IV–V und führt
+     in Takt 5–8 über die obere Lage zurück zur Dominante (C# als Leitton).      */
+  var THEME = {
+    name: "Marktplatz-Thema",
+    key: "D-Dur",
+    roots: [2, 11, 7, 9, 2, 11, 4, 9], // D, B, G, A | D, B, E, A
+    bars: [
+      [[0, 78, 3], [3, 81, 1], [4, 83, 2], [6, 81, 2]], // D6/9:   F#–A–B–A
+      [[0, 78, 2], [2, 76, 2], [4, 74, 2], [6, 78, 2]], // Bm9:    F#–E–D–F#
+      [[0, 79, 2], [2, 83, 1], [3, 81, 1], [4, 79, 2], [6, 78, 2]], // Gmaj9: G–B–A–G–F#
+      [[0, 76, 3], [3, 74, 1], [4, 73, 2], [6, 76, 2]], // A13:    E–D–C#–E
+      [[0, 81, 2], [2, 83, 1], [3, 81, 1], [4, 78, 2], [6, 76, 2]], // D6/9: A–B–A–F#–E
+      [[0, 74, 2], [2, 78, 2], [4, 81, 2], [6, 78, 2]], // Bm9:    D–F#–A–F#
+      [[0, 79, 2], [2, 78, 2], [4, 76, 2], [6, 74, 2]], // Em9:    G–F#–E–D
+      [[0, 76, 2], [2, 74, 1], [3, 73, 1], [4, 71, 2], [6, 73, 2]], // A13: E–D–C#–B–C#
+    ],
+  };
+
+  function buildProg(qualities, transpose, flats) {
+    var tr = transpose || 0;
+    return THEME.roots.map(function (pc, i) {
+      return pitchName(pc + tr, flats) + qualities[i % qualities.length];
+    });
+  }
+
+  function buildThemeMelody(transpose) {
+    var tr = transpose || 0;
+    var arr = new Array(64);
+    for (var i = 0; i < 64; i++) arr[i] = null;
+    for (var b = 0; b < THEME.bars.length; b++) {
+      var bar = THEME.bars[b];
+      for (var k = 0; k < bar.length; k++) {
+        var n = bar[k];
+        arr[b * 8 + n[0]] = { midi: n[1] + tr, len: n[2] };
       }
     }
-    return notes;
+    return arr;
+  }
+
+  function makeThemeMelody(def) {
+    var base = buildThemeMelody(def.transpose || 0);
+    var out = new Array(def.totalSteps);
+    for (var r = 0; r < def.reps; r++) {
+      for (var i = 0; i < 64; i++) {
+        var n = base[i];
+        out[r * 64 + i] = n ? { midi: n.midi, len: n.len } : null;
+      }
+    }
+    return out;
   }
 
   function makeDef(o) {
     o.stepDur = 60 / o.bpm / 2; // ein Schritt = Achtelnote
+    o.prog = buildProg(o.qualities, o.transpose || 0, o.flats);
+    o.keyName = pitchName(THEME.roots[0] + (o.transpose || 0), o.flats) + "-Dur";
     o.totalSteps = o.reps * o.prog.length * 8;
-    o.melody = composeMelody(o);
+    o.melody = makeThemeMelody(o);
+    o.theme = THEME.name;
+    o.loopSeconds = Math.round(o.totalSteps * o.stepDur * 10) / 10;
     return o;
   }
 
   var DEFS = {
     farm: [
       makeDef({
-        name: "Morgenwiese", style: "farm", bpm: 72, reps: 3, seed: 1107, lead: "box", bassType: "sine",
-        scale: ["C", "D", "E", "F", "G", "A", "B"], base: 72, leadVol: 0.2,
-        prog: ["C", "Am", "F", "G", "C", "Em", "F", "G"],
+        name: "Morgenwiese", style: "farm", groove: "morning", bpm: 80, reps: 3, transpose: -2, flats: false,
+        lead: "nylon", leadVol: 0.17, bassType: "sine", legato: 0.92,
+        qualities: ["6/9", "m7", "maj7", "9", "6/9", "m7", "m7", "9"],
+        padVol: 0.05, compVol: 0.038,
       }),
       makeDef({
-        name: "Stalllaterne", style: "farm", bpm: 76, reps: 3, seed: 2211, lead: "flute", bassType: "triangle",
-        scale: ["G", "A", "B", "C", "D", "E", "F#"], base: 79, leadVol: 0.15,
-        prog: ["G", "Em", "C", "D", "G", "Bm", "C", "D"],
+        name: "Stalllaterne", style: "farm", groove: "lofi", bpm: 78, reps: 3, transpose: -7, flats: false,
+        lead: "rhodes", leadVol: 0.145, bassType: "triangle", legato: 0.92, swing: 0.13,
+        qualities: ["6/9", "m9", "maj7", "13", "6/9", "m9", "m9", "13"],
+        padVol: 0.052, compVol: 0.04,
       }),
       makeDef({
-        name: "Abendrot", style: "farm", bpm: 68, reps: 3, seed: 3309, lead: "pluck", bassType: "sine",
-        scale: ["F", "G", "A", "Bb", "C", "D", "E"], base: 77, leadVol: 0.2,
-        prog: ["F", "Dm", "Bb", "C", "F", "Am", "Bb", "C"],
+        name: "Abendrot", style: "farm", groove: "ballad", bpm: 68, reps: 3, transpose: -9, flats: true,
+        lead: "box", leadVol: 0.185, bassType: "sine", legato: 0.95,
+        qualities: ["6/9", "m7", "maj9", "9", "6/9", "m7", "m7", "9"],
+        padVol: 0.065, compVol: 0.03,
       }),
     ],
     city: [
       makeDef({
-        name: "Marktplatz", style: "city", bpm: 100, reps: 3, seed: 4401, lead: "reed", bassType: "triangle",
-        scale: ["D", "E", "F#", "G", "A", "B", "C#"], base: 74, leadVol: 0.13,
-        prog: ["D", "Bm", "G", "A", "D", "Bm", "Em", "A"],
+        name: "Marktplatz", style: "city", groove: "bossa", bpm: 102, reps: 3, transpose: 0, flats: false,
+        lead: "vibes", leadVol: 0.145, bassType: "sine", legato: 0.9,
+        qualities: ["6/9", "m9", "maj9", "13", "6/9", "m9", "m9", "13"],
+        padVol: 0.046, compVol: 0.042, arpVol: 0.032,
       }),
       makeDef({
-        name: "Glockenstraße", style: "city", bpm: 106, reps: 3, seed: 5517, lead: "flute", bassType: "triangle",
-        scale: ["A", "B", "C#", "D", "E", "F#", "G#"], base: 81, leadVol: 0.14,
-        prog: ["A", "F#m", "D", "E", "A", "F#m", "Bm", "E"],
+        name: "Glockenstraße", style: "city", groove: "swing", bpm: 110, reps: 3, transpose: -5, flats: false,
+        lead: "flute", leadVol: 0.14, bassType: "triangle", legato: 0.9, swing: 0.18,
+        qualities: ["6/9", "m7", "maj7", "13", "6/9", "m7", "m7", "13"],
+        padVol: 0.04, compVol: 0.042,
       }),
       makeDef({
-        name: "Wintermarkt", style: "city", bpm: 96, reps: 3, seed: 6623, lead: "box", bassType: "triangle",
-        scale: ["Bb", "C", "D", "Eb", "F", "G", "A"], base: 82, leadVol: 0.17,
-        prog: ["Bb", "Gm", "Eb", "F", "Bb", "Gm", "Cm", "F"],
+        name: "Wintermarkt", style: "city", groove: "winter", bpm: 92, reps: 3, transpose: -4, flats: true,
+        lead: "glock", leadVol: 0.155, bassType: "sine", legato: 0.95,
+        qualities: ["6/9", "m9", "maj9", "9", "6/9", "m9", "m9", "9"],
+        padVol: 0.058, compVol: 0.034, arpVol: 0.028,
       }),
     ],
-  };
-
-  var NAMES = {
-    farm: ["Morgenwiese", "Stalllaterne", "Abendrot"],
-    city: ["Marktplatz", "Glockenstraße", "Wintermarkt"],
   };
 
   /* ---------- Audio-Grundlagen ---------- */
@@ -321,87 +338,278 @@
     return g;
   }
 
-  /* ---------- Instrumente ---------- */
+  /* ---------- Instrumente (Runde 29: weiche Fahrstuhl-/Bossa-/Lounge-Klänge) ---------- */
 
+  // Warme Fläche: leiser, langsamer Streicher-/Orgel-Ersatz, tiefpassgefiltert
   function playPad(t, chord, dur, vol, dest) {
     var midis = chordMidis(chord, 48);
     for (var i = 0; i < midis.length; i++) {
-      osc(t, midis[i], dur, { type: "triangle", a: 0.9, hold: true, release: 1.5, vol: vol, lp: 700, detune: -5, dest: dest });
-      osc(t, midis[i], dur, { type: "triangle", a: 1.1, hold: true, release: 1.6, vol: vol * 0.6, lp: 620, detune: 6, dest: dest });
+      osc(t, midis[i], dur, { type: "triangle", a: 0.85, hold: true, release: 1.3, vol: vol, lp: 780, detune: -4, dest: dest });
+      osc(t, midis[i], dur, { type: "sine", a: 1.0, hold: true, release: 1.4, vol: vol * 0.45, lp: 900, detune: 5, dest: dest });
     }
   }
 
-  function playAcc(t, chord, dur, vol, dest) {
+  // Elektrisches Klavier (Rhodes-artig): weicher Sinus-Grundton mit Triangle-Körper und Glockenteil
+  function playEP(t, midi, dur, vol, dest) {
+    var d = Math.max(dur, 0.3);
+    osc(t, midi, d, { type: "sine", a: 0.012, hold: true, release: 0.4, vol: vol, lp: 2200, dest: dest });
+    osc(t, midi, d * 0.7, { type: "triangle", a: 0.016, hold: true, release: 0.3, vol: vol * 0.3, lp: 1200, dest: dest });
+    osc(t, midi + 12, Math.min(d, 0.4), { type: "sine", a: 0.005, vol: vol * 0.13, dest: dest });
+  }
+
+  function playChordEP(t, chord, dur, vol, dest) {
     var midis = chordMidis(chord, 55);
     for (var i = 0; i < midis.length; i++) {
-      osc(t, midis[i], dur, { type: "sawtooth", a: 0.035, hold: true, release: 0.1, vol: vol, lp: 880, q: 0.7, detune: -7, dest: dest });
-      osc(t, midis[i], dur, { type: "sawtooth", a: 0.045, hold: true, release: 0.12, vol: vol * 0.8, lp: 820, q: 0.7, detune: 7, dest: dest });
+      var v = vol * (i === midis.length - 1 ? 0.82 : 1);
+      osc(t, midis[i], dur, { type: "sine", a: 0.012, hold: true, release: 0.38, vol: v, lp: 1900, dest: dest });
+      osc(t, midis[i] + 12, Math.min(dur, 0.35), { type: "sine", a: 0.006, vol: v * 0.11, dest: dest });
     }
   }
 
+  // Vibrafon: weicher Anschlag, schimmernde Oktav-Obertöne (Marktplatz-Lead)
+  function playVibes(t, midi, dur, vol, dest) {
+    var d = Math.max(0.55, Math.min(dur, 2.2));
+    osc(t, midi, d, { type: "sine", a: 0.004, hold: true, release: 0.55, vol: vol, dest: dest });
+    osc(t, midi + 12, d * 0.8, { type: "sine", a: 0.003, vol: vol * 0.24, dest: dest });
+    osc(t, midi + 24, d * 0.5, { type: "sine", a: 0.002, vol: vol * 0.07, dest: dest });
+    osc(t, midi + 12, d * 0.55, { type: "sine", a: 0.003, detune: 7, vol: vol * 0.07, dest: dest });
+  }
+
+  // Glockenspiel/Celesta für Wintermarkt
+  function playGlock(t, midi, dur, vol, dest) {
+    var d = Math.max(0.5, Math.min(dur, 2.0));
+    osc(t, midi, d, { type: "sine", a: 0.003, vol: vol, dest: dest });
+    osc(t, midi + 12, d * 0.7, { type: "sine", a: 0.002, vol: vol * 0.22, dest: dest });
+    osc(t, midi + 24, d * 0.45, { type: "sine", a: 0.002, vol: vol * 0.08, dest: dest });
+  }
+
+  // Nylon-Gitarre: runder Zupf ohne harten Anschlag; soft=true für leise Begleitung
+  function playNylon(t, midi, dur, vol, dest, soft) {
+    var d = Math.max(0.3, Math.min(dur, 1.0));
+    osc(t, midi, d, { type: "triangle", a: 0.005, vol: vol, lp: 1500, dest: dest });
+    osc(t, midi + 12, Math.min(d, 0.3), { type: "sine", a: 0.004, vol: vol * 0.16, dest: dest });
+    if (!soft) noise(t, 0.022, dest, vol * 0.14, { type: "bandpass", from: 1900, to: 950, q: 1.2, attack: 0.002 });
+  }
+
+  // Musikdose / Spieluhr für Abendrot
+  function playBox(t, midi, dur, vol, dest) {
+    osc(t, midi, Math.min(Math.max(dur, 0.35), 1.4), { type: "sine", a: 0.004, vol: vol, dest: dest });
+    osc(t, midi + 12, Math.min(dur, 0.45), { type: "sine", a: 0.004, vol: vol * 0.24, dest: dest });
+    osc(t, midi + 24, 0.16, { type: "sine", a: 0.003, vol: vol * 0.07, dest: dest });
+  }
+
+  // Weiche Flöte (Glockenstraße): Dreieck + Sinus mit sanftem Vibrato und Hauch
+  function playFlute(t, midi, dur, vol, dest) {
+    osc(t, midi, dur + 0.12, { type: "triangle", a: 0.085, hold: true, release: 0.12, vol: vol, lp: 1650, vib: true, dest: dest });
+    osc(t, midi, dur + 0.1, { type: "sine", a: 0.12, vol: vol * 0.4, dest: dest });
+    noise(t, 0.12, dest, vol * 0.045, { type: "bandpass", from: 1300, to: 2000, q: 0.7, attack: 0.06 });
+  }
+
+  // Kontrabass: runder, tragender Sinus/Triangle mit kurzem Anschlag
   function playBass(t, midi, dur, vol, dest, type) {
-    osc(t, midi, dur, { type: type || "sine", a: 0.025, vol: vol, lp: 380, dest: dest });
-    if (type === "triangle") osc(t, midi, dur * 0.7, { type: "sine", a: 0.02, vol: vol * 0.5, dest: dest });
+    osc(t, midi, dur, { type: "sine", a: 0.018, hold: true, release: 0.26, vol: vol, lp: 420, dest: dest });
+    osc(t, midi, dur, { type: "triangle", a: 0.022, hold: true, release: 0.26, vol: vol * (type === "triangle" ? 0.5 : 0.22), lp: 320, dest: dest });
   }
 
   function playLead(kind, t, midi, dur, vol, dest) {
-    if (kind === "box") {
-      osc(t, midi, Math.min(Math.max(dur, 0.35), 1.3), { type: "sine", a: 0.004, vol: vol, dest: dest });
-      osc(t, midi + 12, Math.min(dur, 0.45), { type: "sine", a: 0.004, vol: vol * 0.26, dest: dest });
-      osc(t, midi + 24, 0.16, { type: "sine", a: 0.003, vol: vol * 0.08, dest: dest });
-    } else if (kind === "flute") {
-      osc(t, midi, dur + 0.12, { type: "triangle", a: 0.085, vol: vol, lp: 1700, vib: true, dest: dest });
-      osc(t, midi, dur + 0.1, { type: "sine", a: 0.12, vol: vol * 0.45, dest: dest });
-    } else if (kind === "pluck") {
-      osc(t, midi, Math.min(Math.max(dur, 0.3), 0.9), { type: "triangle", a: 0.006, vol: vol, lp: 1500, dest: dest });
-      osc(t, midi + 12, 0.22, { type: "sine", a: 0.004, vol: vol * 0.22, dest: dest });
-    } else { // reed – weiches Akkordeon/Klarinettenartig
-      osc(t, midi, dur + 0.05, { type: "sawtooth", a: 0.05, hold: true, release: 0.12, vol: vol * 0.5, lp: 980, q: 1.0, vib: true, dest: dest });
-      osc(t, midi, dur + 0.05, { type: "square", a: 0.055, hold: true, release: 0.12, vol: vol * 0.32, lp: 900, q: 0.8, dest: dest });
-    }
+    if (kind === "vibes") playVibes(t, midi, Math.max(dur * 1.35, 0.55), vol, dest);
+    else if (kind === "rhodes") playEP(t, midi, Math.max(dur * 1.05, 0.36), vol, dest);
+    else if (kind === "nylon" || kind === "pluck") playNylon(t, midi, dur * 1.05, vol, dest, false);
+    else if (kind === "glock") playGlock(t, midi, Math.max(dur * 1.45, 0.55), vol, dest);
+    else if (kind === "flute") playFlute(t, midi, dur, vol, dest);
+    else if (kind === "box") playBox(t, midi, dur, vol, dest);
   }
 
-  function woodblock(t, vol, dest) {
-    blip(t, 780, 640, 0.065, vol, "sine", dest);
-  }
+  // Percussion: weich und leise, keine harten Holzblock-Schläge
   function softKick(t, vol, dest) {
-    blip(t, 100, 46, 0.17, vol, "sine", dest);
+    blip(t, 92, 44, 0.18, vol, "sine", dest);
   }
   function brush(t, vol, dest) {
-    noise(t, 0.06, dest, vol, { type: "bandpass", from: 2900, q: 0.8 });
+    noise(t, 0.09, dest, vol, { type: "bandpass", from: 2500, to: 1700, q: 0.8, attack: 0.02 });
   }
   function shaker(t, vol, dest) {
-    noise(t, 0.045, dest, vol, { type: "highpass", from: 5200, q: 0.7 });
+    noise(t, 0.05, dest, vol, { type: "highpass", from: 4600, q: 0.7, attack: 0.008 });
+  }
+  function sleigh(t, vol, dest) {
+    noise(t, 0.07, dest, vol, { type: "bandpass", from: 5200, to: 4000, q: 1.1, attack: 0.01 });
+  }
+  function softRide(t, vol, dest) {
+    noise(t, 0.16, dest, vol, { type: "bandpass", from: 6200, to: 4800, q: 0.9, attack: 0.012 });
+  }
+  function rim(t, vol, dest) {
+    blip(t, 520, 380, 0.04, vol, "triangle", dest);
   }
 
-  /* ---------- Sequencer ---------- */
+  function chordArpNote(chord, idx, base) {
+    var midis = chordMidis(chord, base == null ? 60 : base);
+    return midis[((idx % midis.length) + midis.length) % midis.length];
+  }
+
+  /* ---------- Sequencer: sechs Variationen des Marktplatz-Themas ---------- */
 
   function scheduleStep(c, s) {
     var def = c.def, bus = c.bus;
-    var t = c.startTime + s * def.stepDur;
+    var stepDur = def.stepDur;
     var stp = s % 8;
     var bar = Math.floor(s / 8);
     var chord = def.prog[bar % def.prog.length];
-    var rootPc = parseChord(chord).pc;
-    var city = def.style === "city";
-    if (stp === 0) {
-      if (!city) playPad(t, chord, def.stepDur * 8, 0.085, bus);
-      playBass(t, rootMidi(rootPc, 36), def.stepDur * (city ? 2.8 : 5.5), city ? 0.22 : 0.2, bus, def.bassType);
-    }
-    if (city) {
-      if (stp === 0) playAcc(t, chord, def.stepDur * 2.3, 0.06, bus);
-      if (stp === 4) {
-        playAcc(t, chord, def.stepDur * 1.7, 0.046, bus);
-        playBass(t, rootMidi(rootPc, 36) + 7, def.stepDur * 2.1, 0.14, bus, def.bassType);
+    var info = parseChord(chord);
+    var rootPc = info.pc;
+    var bassRoot = rootMidi(rootPc, 36);
+    var bassFifth = bassRoot + 7;
+    var bassThird = bassRoot + (info.iv[1] != null ? info.iv[1] : 4);
+    var bassSixth = bassRoot + (info.iv.indexOf(3) >= 0 ? 8 : 9);
+    var groove = def.groove || (def.style === "city" ? "bossa" : "ballad");
+    var swing = def.swing || 0;
+    var baseT = c.startTime + s * stepDur;
+    var t = baseT + (swing && (s % 2) ? stepDur * swing : 0);
+    var leadNote = c.melody[s];
+
+    if (groove === "bossa") {
+      // Marktplatz: sanfter Bossa-Nova-Puls mit Rhodes, Vibrafon, Nylon-Arpeggio und Bürsten
+      if (stp === 0) {
+        playPad(t, chord, stepDur * 8, def.padVol, bus);
+        playChordEP(t, chord, stepDur * 2.2, def.compVol, bus);
+        playBass(t, bassRoot, stepDur * 3.1, 0.175, bus, def.bassType);
+        softKick(t, 0.05, bus);
+        shaker(t, 0.014, bus);
+      } else if (stp === 4) {
+        playBass(t, bassFifth, stepDur * 2.3, 0.13, bus, def.bassType);
+        softKick(t, 0.04, bus);
+        shaker(t, 0.013, bus);
+      } else if (stp === 3) {
+        playChordEP(t, chord, stepDur * 1.25, def.compVol * 0.8, bus);
+        rim(t, 0.018, bus);
+        shaker(t, 0.007, bus);
+      } else if (stp === 6) {
+        playChordEP(t, chord, stepDur * 1.55, def.compVol * 0.88, bus);
+        brush(t, 0.018, bus);
+        rim(t, 0.014, bus);
+        shaker(t, 0.011, bus);
+      } else if (stp === 2) {
+        brush(t, 0.017, bus);
+        shaker(t, 0.011, bus);
+      } else {
+        shaker(t, 0.007, bus);
       }
-      if (stp === 2 || stp === 6) woodblock(t, 0.07, bus);
-      if (stp === 0 || stp === 4) { brush(t, 0.038, bus); softKick(t, 0.11, bus); } else if (stp % 2 === 1) brush(t, 0.02, bus);
-    } else {
-      if (stp === 4) playBass(t, rootMidi(rootPc, 36) + 7, def.stepDur * 2.4, 0.09, bus, "sine");
-      if (stp === 3 || stp === 7) shaker(t, 0.016, bus);
+      if (stp === 1 || stp === 2 || stp === 5 || stp === 7) {
+        var arpIdx = stp === 1 ? 0 : stp === 2 ? 2 : stp === 5 ? 3 : 1;
+        playNylon(t, chordArpNote(chord, arpIdx, 60), stepDur * 0.9, def.arpVol * (stp === 2 ? 0.85 : 1), bus, true);
+      }
+      if (stp % 2 === 0) shaker(baseT + stepDur * 0.5, 0.005, bus); // leise Sechzehntel-Bewegung
+    } else if (groove === "morning") {
+      // Morgenwiese: ruhiger Bossa-Lite mit Nylon-Lead, weichem Pad und wenig Percussion
+      if (stp === 0) {
+        playPad(t, chord, stepDur * 8, def.padVol, bus);
+        playChordEP(t, chord, stepDur * 2.4, def.compVol, bus);
+        playBass(t, bassRoot, stepDur * 3.2, 0.165, bus, def.bassType);
+        softKick(t, 0.042, bus);
+        shaker(t, 0.012, bus);
+      } else if (stp === 4) {
+        playBass(t, bassFifth, stepDur * 2.3, 0.115, bus, def.bassType);
+        softKick(t, 0.032, bus);
+        shaker(t, 0.011, bus);
+      } else if (stp === 3) {
+        playChordEP(t, chord, stepDur * 1.25, def.compVol * 0.72, bus);
+        rim(t, 0.014, bus);
+        shaker(t, 0.006, bus);
+      } else if (stp === 6) {
+        playChordEP(t, chord, stepDur * 1.55, def.compVol * 0.82, bus);
+        brush(t, 0.015, bus);
+        shaker(t, 0.01, bus);
+      } else if (stp === 2) {
+        brush(t, 0.014, bus);
+        shaker(t, 0.009, bus);
+      } else {
+        shaker(t, 0.006, bus);
+      }
+    } else if (groove === "swing") {
+      // Glockenstraße: leichter Swing mit Flöte, Rhodes, Walking-Bass und Ride/Bürsten
+      if (stp === 0) {
+        playPad(t, chord, stepDur * 8, def.padVol, bus);
+        playChordEP(t, chord, stepDur * 2.6, def.compVol, bus);
+        playBass(t, bassRoot, stepDur * 1.7, 0.16, bus, def.bassType);
+        softKick(t, 0.048, bus);
+        softRide(t, 0.016, bus);
+      } else if (stp === 2) {
+        playBass(t, bassThird, stepDur * 1.6, 0.135, bus, def.bassType);
+        brush(t, 0.026, bus);
+        softRide(t, 0.015, bus);
+      } else if (stp === 4) {
+        playChordEP(t, chord, stepDur * 2.0, def.compVol * 0.76, bus);
+        playBass(t, bassFifth, stepDur * 1.7, 0.145, bus, def.bassType);
+        softKick(t, 0.04, bus);
+        brush(t, 0.02, bus);
+        softRide(t, 0.016, bus);
+      } else if (stp === 6) {
+        playBass(t, bassSixth, stepDur * 1.7, 0.125, bus, def.bassType);
+        brush(t, 0.024, bus);
+        softRide(t, 0.014, bus);
+      } else {
+        softRide(t, 0.008, bus);
+      }
+      if (stp % 2 === 1) brush(baseT + stepDur * 0.5 + stepDur * swing * 0.5, 0.012, bus);
+    } else if (groove === "winter") {
+      // Wintermarkt: luftiger Halbzeit-Lounge mit Glockenspiel, Schlittenglocken und Pad
+      if (stp === 0) {
+        playPad(t, chord, stepDur * 8, def.padVol, bus);
+        playChordEP(t, chord, stepDur * 3.6, def.compVol, bus);
+        playBass(t, bassRoot, stepDur * 4.6, 0.16, bus, def.bassType);
+        softKick(t, 0.038, bus);
+      } else if (stp === 4) {
+        playBass(t, bassFifth, stepDur * 2.8, 0.1, bus, def.bassType);
+        brush(t, 0.015, bus);
+        sleigh(t, 0.011, bus);
+      } else if (stp === 2 || stp === 6) {
+        brush(t, 0.014, bus);
+        sleigh(t, 0.01, bus);
+      } else {
+        sleigh(t, 0.009, bus);
+      }
+      if (stp === 2 || stp === 4 || stp === 6 || stp === 7) {
+        var wIdx = stp === 2 ? 0 : stp === 4 ? 2 : stp === 6 ? 1 : 3;
+        playNylon(t, chordArpNote(chord, wIdx, 60), stepDur * 1.1, def.arpVol, bus, true);
+      }
+    } else if (groove === "lofi") {
+      // Stalllaterne: warmer, langsamer Rhodes-Swing mit Bürsten
+      if (stp === 0) {
+        playPad(t, chord, stepDur * 8, def.padVol, bus);
+        playChordEP(t, chord, stepDur * 2.8, def.compVol, bus);
+        playBass(t, bassRoot, stepDur * 3.0, 0.16, bus, def.bassType);
+        softKick(t, 0.04, bus);
+      } else if (stp === 4) {
+        playChordEP(t, chord, stepDur * 2.2, def.compVol * 0.76, bus);
+        playBass(t, bassFifth, stepDur * 2.4, 0.11, bus, def.bassType);
+        brush(t, 0.025, bus);
+        softKick(t, 0.032, bus);
+      } else if (stp === 2 || stp === 6) {
+        brush(t, 0.022, bus);
+        if (stp === 6) rim(t, 0.012, bus);
+      } else {
+        softRide(t, 0.007, bus);
+      }
+      if (stp === 7) playBass(t, bassFifth, stepDur * 0.8, 0.07, bus, def.bassType);
+    } else if (groove === "ballad") {
+      // Abendrot: langsame Ballade mit Spieluhr, Pad und ganz wenig Percussion
+      if (stp === 0) {
+        playPad(t, chord, stepDur * 8, def.padVol, bus);
+        playChordEP(t, chord, stepDur * 4.4, def.compVol, bus);
+        playBass(t, bassRoot, stepDur * 5.0, 0.15, bus, def.bassType);
+        softKick(t, 0.034, bus);
+      } else if (stp === 4) {
+        playBass(t, bassFifth, stepDur * 3.2, 0.085, bus, def.bassType);
+        brush(t, 0.015, bus);
+      } else if (stp === 6) {
+        brush(t, 0.012, bus);
+        shaker(t, 0.007, bus);
+      } else if (stp === 3 || stp === 7) {
+        shaker(t, 0.006, bus);
+      }
     }
-    var n = c.melody[s];
-    if (n) playLead(def.lead, t, n.midi, n.len * def.stepDur * (city ? 0.86 : 0.95), def.leadVol, bus);
+
+    if (leadNote) {
+      playLead(def.lead, t, leadNote.midi, leadNote.len * stepDur * (def.legato || 0.92), def.leadVol, bus);
+    }
   }
 
   function advance(c) {
@@ -693,7 +901,28 @@
 
   function tracks(area) {
     if (area !== "farm" && area !== "city") return [];
-    return NAMES[area].map(function (name) { return { name: name }; });
+    return DEFS[area].map(function (d) {
+      return { name: d.name, key: d.keyName, bpm: d.bpm, groove: d.groove, lead: d.lead, theme: d.theme, loopSeconds: d.loopSeconds };
+    });
+  }
+
+  // Runde 29: lesbarer Bauplan aller sechs Themesong-Variationen (auch für Tests)
+  function plan() {
+    function pack(area) {
+      return DEFS[area].map(function (d) {
+        return {
+          name: d.name, key: d.keyName, bpm: d.bpm, groove: d.groove, lead: d.lead, leadVol: d.leadVol,
+          theme: d.theme, transpose: d.transpose || 0, reps: d.reps, bars: d.prog.length,
+          swing: d.swing || 0, legato: d.legato || 0.92,
+          loopSeconds: d.loopSeconds, prog: d.prog.slice(),
+          noteCount: d.melody.filter(function (n) { return !!n; }).length,
+        };
+      });
+    }
+    return {
+      theme: { name: THEME.name, key: THEME.key, bars: THEME.bars.map(function (b) { return b.map(function (n) { return n.slice(); }); }) },
+      tracks: { farm: pack("farm"), city: pack("city") },
+    };
   }
 
   function setEnabled(v) {
@@ -734,6 +963,8 @@
       unlocked: !!(ctx && ctx.state === "running"),
       playing: !!cur,
       activeTrack: cur ? cur.index : -1,
+      theme: THEME.name,
+      active: cur ? { name: cur.def.name, key: cur.def.keyName, bpm: cur.def.bpm, groove: cur.def.groove, lead: cur.def.lead, loopSeconds: cur.def.loopSeconds } : null,
       tracks: { farm: sel.farm, city: sel.city },
       masterLevel: master && ctx ? master.gain.value : musicTarget,
       musicGain: master && ctx ? master.gain.value : musicTarget,
@@ -758,6 +989,7 @@
     setMusicVolume: setMusicVolume,
     setSfxVolume: setSfxVolume,
     ambient: ambient,
+    plan: plan,
     playDoorBell: function () {
       if (!ensureCtx()) return false;
       startTimer();

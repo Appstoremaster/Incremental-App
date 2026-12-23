@@ -3906,3 +3906,239 @@ body.game-mode .stage__feed {
     margin-left: 0;
   }
 }
+
+/* ============================================================
+   Runde 21: Lager, Tier-Produkte, Laden-Seiten, Brutkasten, Tiere entfernen
+   ============================================================ */
+.hud__item--storage.is-full {
+  background: rgba(128, 42, 32, 0.62);
+  animation: hud-full 0.9s ease-in-out infinite alternate;
+}
+.hud__item--storage.is-full b { color: #ffd9cc; }
+@keyframes hud-full {
+  from { background: rgba(128, 42, 32, 0.45); }
+  to { background: rgba(170, 58, 42, 0.78); }
+}
+
+.modal__dialog--storage { width: min(680px, 100%); }
+.storage-meter {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 2px 0 6px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #5a4632;
+}
+.storage-meter__bar {
+  height: 12px;
+  border: 2px solid #3a2a1c;
+  border-radius: 7px;
+  background: #3a2a1c;
+  overflow: hidden;
+}
+.storage-meter__fill {
+  display: block;
+  height: 100%;
+  background: linear-gradient(180deg, #ffe38a, #e8b84a);
+  transition: width 0.2s linear;
+}
+.storage-meter__fill.is-full { background: linear-gradient(180deg, #f08a70, #c9483d); }
+.storage-meter__text { text-align: right; font-variant-numeric: tabular-nums; }
+
+.work-row.storage-row {
+  grid-template-columns: 46px minmax(0, 1fr) auto;
+  gap: 8px;
+  padding: 6px 10px;
+}
+.storage-row__thumb {
+  width: 42px;
+  height: 42px;
+  border-radius: 8px;
+}
+.storage-row__thumb img {
+  width: 32px;
+  height: 32px;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+.storage-row__count {
+  min-width: 2.2em;
+  text-align: right;
+  font-size: 1.05rem;
+  color: #6b5840;
+  font-variant-numeric: tabular-nums;
+}
+.storage-row.has-item .storage-row__count { color: #3a2a1c; }
+.storage-row:not(.has-item) { opacity: 0.72; }
+
+/* Laden-Seiten zum Rüberblättern */
+.shop-tabs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 2px 0 2px;
+}
+.shop-tabs[hidden] { display: none; }
+.shop-tabs__list {
+  flex: 1 1 auto;
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+}
+.shop-arrow,
+.shop-tab {
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  border: 2px solid #c9b48a;
+  border-radius: 999px;
+  background: #f9f3e4;
+  color: #5a4632;
+  padding: 5px 14px;
+  line-height: 1.1;
+  transition: background 0.12s ease, transform 0.08s ease, border-color 0.12s ease;
+}
+.shop-arrow { width: 38px; padding: 5px 0; font-size: 1.05rem; }
+.shop-arrow:hover:not(:disabled),
+.shop-tab:hover { background: #f0e4c8; border-color: #a98c5a; }
+.shop-arrow:active:not(:disabled),
+.shop-tab:active { transform: translateY(1px); }
+.shop-arrow:disabled { opacity: 0.38; cursor: default; }
+.shop-tab.is-active {
+  background: #6b4f2e;
+  border-color: #3a2a1c;
+  color: #fff3d0;
+}
+.shop-arrow:focus-visible,
+.shop-tab:focus-visible { outline: 2px solid #b8903e; outline-offset: 2px; }
+
+/* Brutkasten */
+.breeder-intro {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 2px solid #e0d2b6;
+  border-radius: 12px;
+  background: #fffdf8;
+}
+.breeder-intro__art {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 88px;
+  height: 74px;
+  border-radius: 10px;
+  background: linear-gradient(180deg, #f7efdd 0%, #efe2c8 100%);
+}
+.breeder-intro__art img { image-rendering: pixelated; image-rendering: crisp-edges; }
+.breeder-intro__text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.breeder-intro__name { font-size: 0.95rem; }
+.breeder-buy { white-space: nowrap; }
+.breeder-empty,
+.breeder-done {
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px dashed #cdb98f;
+  border-radius: 10px;
+  background: #f7f0e0;
+  font-size: 0.82rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  align-items: center;
+}
+.breeder-empty { color: #6b5840; }
+.breeder-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+}
+.breeder-row {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 2px solid #e0d2b6;
+  border-radius: 12px;
+  background: #fffdf8;
+}
+.breeder-row.is-active {
+  border-color: #e0b44a;
+  background: linear-gradient(180deg, #fff9e6 0%, #fdf2cf 100%);
+}
+.breeder-row img { image-rendering: pixelated; image-rendering: crisp-edges; justify-self: center; }
+.breeder-row__info { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.breeder-row__name { font-weight: 700; font-size: 0.93rem; }
+.breeder-row__status { font-size: 0.78rem; color: #6b5840; font-variant-numeric: tabular-nums; }
+.breeder-row__bar {
+  height: 9px;
+  border: 2px solid #3a2a1c;
+  border-radius: 6px;
+  background: #3a2a1c;
+  overflow: hidden;
+}
+.breeder-row__fill {
+  display: block;
+  height: 100%;
+  background: linear-gradient(180deg, #ffe38a, #e8b84a);
+  transition: width 0.12s linear;
+}
+.breeder-done__egg {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 700;
+  color: #3a2a1c;
+}
+.breeder-done__egg img { image-rendering: pixelated; image-rendering: crisp-edges; }
+
+/* Debug: Tiere entfernen */
+.debug-sub {
+  margin: 14px 0 2px;
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: #3a2a1c;
+}
+.debug-subhint {
+  margin: 0 0 8px;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+.debug-remove {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-bottom: 6px;
+}
+.debug-remove__row {
+  display: grid;
+  grid-template-columns: minmax(90px, 0.7fr) minmax(0, 1.4fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 8px;
+  border: 1px solid #e0d2b6;
+  border-radius: 9px;
+  background: #fffdf8;
+  font-size: 0.82rem;
+}
+.debug-remove__row.is-removed { background: #f5efe2; opacity: 0.8; }
+.debug-remove__name { font-weight: 700; color: #3a2a1c; }
+.debug-remove__where { font-size: 0.74rem; color: #6b5840; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.debug-remove__btn { padding: 4px 10px; font-size: 0.76rem; }
+.debug-remove__btn--remove { background: #fdf0ec; border-color: #d9a08f; color: #8f3230; }
+.debug-remove__btn--remove:hover { background: #f9dfd6; border-color: #b97562; }
+.debug-btn:disabled { opacity: 0.45; cursor: default; }
+
+@media (max-width: 640px) {
+  .breeder-intro { grid-template-columns: 64px minmax(0, 1fr); }
+  .breeder-intro__art { width: 64px; height: 58px; }
+  .breeder-intro__art img { width: 56px; height: 50px; }
+  .debug-remove__row { grid-template-columns: minmax(80px, 0.7fr) minmax(0, 1fr) auto; }
+}

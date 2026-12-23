@@ -350,3 +350,209 @@ export function makeDeco(id) {
   const fn = DECO_DRAW[id];
   return fn ? fn() : new Px(1, 1);
 }
+
+/* ============================================================
+   Runde 21: Tier-Produkte (Rohstoffe), Lager-Kisten, Brutkasten
+   ============================================================ */
+
+// Jedes Tier sammelt beim Arbeiten genau einen Rohstoff (1 pro Sekunde im Test).
+export const PRODUCTS = [
+  { id: "milch", animal: "cow", name: "Milch", desc: "Frische Milch von der Bergkuh." },
+  { id: "fundstueck", animal: "cat", name: "Fundstück", desc: "Ein glänzendes Fundstück, das die Katze im Gras entdeckt hat." },
+  { id: "stock", animal: "dog", name: "Stock", desc: "Ein sauberer Stock, den der Hund angeschleppt hat." },
+  { id: "samen", animal: "chicken", name: "Samen", desc: "Körner und Samen, die das Huhn zusammengepickt hat." },
+  { id: "wolle", animal: "sheep", name: "Wolle", desc: "Dichte Schafwolle vom Suffolk-Schaf." },
+  { id: "trueffel", animal: "pig", name: "Trüffel", desc: "Ein Trüffel, den das Schwein aus dem Boden gewühlt hat." },
+  { id: "feinwolle", animal: "alpaca", name: "Feinwolle", desc: "Weiche, feine Wolle vom Alpaka." },
+  { id: "feder", animal: "peacock", name: "Pfauenfeder", desc: "Eine schillernde Feder vom Pfau." },
+  { id: "maehne", animal: "horse", name: "Mähnenhaar", desc: "Ein Büschel glänzendes Mähnenhaar vom Rappen." },
+  { id: "moos", animal: "mosscow", name: "Moos", desc: "Uraltes Waldmoos vom Rücken des Moosrinds." },
+  { id: "goldhaar", animal: "tiger", name: "Goldhaar", desc: "Ein feines Büschel Goldfell vom Tiger." },
+  { id: "wolkenwolle", animal: "cloudcamel", name: "Wolkenwolle", desc: "Wolle leicht wie eine Wolke, vom Wolkenkamel." },
+];
+
+const PROD_DRAW = {
+  milch(p) {
+    // Milchflasche mit blauem Deckel
+    p.rect(6, 3, 4, 2, C("#7fa8c9"));
+    p.rect(5, 5, 6, 2, C("#cfe4f2"));
+    p.rect(4, 7, 8, 7, C("#f6fafc"));
+    p.rect(4, 7, 2, 7, C("#ffffff"));
+    p.rect(10, 8, 2, 6, C("#cfe0ec"));
+    p.rect(5, 9, 6, 3, C("#e5eff6"));
+    p.rect(4, 13, 8, 1, C("#9fb6c5"));
+  },
+  fundstueck(p) {
+    // goldener Knopf / Glitzerfund
+    p.ellipse(8, 9, 4.2, 4.2, C("#e8b84a"));
+    p.ellipse(8, 9, 2.8, 2.8, C("#ffe38a"));
+    p.set(7, 8, C("#fff7cc")); p.set(8, 8, C("#fff7cc")); p.set(7, 9, C("#f0c45a"));
+    p.set(8, 9, C("#a9762a")); p.set(9, 10, C("#a9762a"));
+    p.set(3, 4, C("#fff3b0")); p.set(12, 6, C("#fff3b0")); p.set(12, 3, C("#ffe38a"));
+  },
+  stock(p) {
+    // brauner Stock mit Ast
+    for (let i = 0; i < 10; i++) { const x = 3 + i, y = 11 - Math.round(i * 0.45); p.rect(x, y, 2, 2, C(i % 3 ? "#9a6b44" : "#7a5334")); }
+    p.rect(9, 5, 2, 3, C("#7a5334")); p.rect(11, 4, 2, 1, C("#9a6b44"));
+    p.set(4, 10, C("#c09060")); p.set(5, 10, C("#c09060"));
+  },
+  samen(p) {
+    // goldene Körner
+    for (const [x, y] of [[5, 6], [9, 5], [7, 10], [11, 10], [4, 11]]) {
+      p.ellipse(x, y, 2.2, 1.6, C("#d9a54a"));
+      p.set(x - 1, y - 1, C("#f5d184")); p.set(x + 1, y + 1, C("#a87a30"));
+    }
+  },
+  wolle(p) {
+    // flauschiges Wollknäuel
+    p.ellipse(8, 8, 5.6, 4.8, C("#f2f6f8"));
+    p.ellipse(6, 6.5, 3, 2.6, C("#ffffff"));
+    p.ellipse(10.5, 10, 3, 2.6, C("#cfdbe4"));
+    p.set(7, 9, C("#c4d2dc")); p.set(8, 9, C("#c4d2dc")); p.set(9, 8, C("#c4d2dc"));
+  },
+  trueffel(p) {
+    // dunkler Trüffel mit Erdkrümeln
+    p.ellipse(8, 9, 5, 4.2, C("#5a4030"));
+    p.ellipse(7, 8, 3, 2.4, C("#7a5a44"));
+    p.set(6, 7, C("#a58264")); p.set(9, 9, C("#3d2a1e")); p.set(10, 9, C("#3d2a1e"));
+    p.set(7, 11, C("#3d2a1e")); p.set(11, 7, C("#8a6a4c"));
+    p.rect(11, 3, 1, 3, C("#5b8a4a")); p.set(12, 3, C("#7fb060")); p.set(10, 4, C("#7fb060"));
+  },
+  feinwolle(p) {
+    // rosa-cremefarbenes Wollknäuel
+    p.ellipse(8, 8, 5.6, 4.8, C("#f6e2d8"));
+    p.ellipse(6, 6.5, 3, 2.6, C("#fff4ee"));
+    p.ellipse(10.5, 10, 3, 2.6, C("#e0c2b4"));
+    p.set(8, 9, C("#d4b3a4")); p.set(9, 9, C("#d4b3a4")); p.set(9, 8, C("#d4b3a4"));
+  },
+  feder(p) {
+    // Pfauenfeder mit Auge
+    for (let i = 0; i < 9; i++) { const x = 5 + Math.round(i * 0.5), y = 13 - i; p.set(x + 1, y, C("#3f8a6a")); p.set(x, y, C(i > 5 ? "#2f6a5a" : "#4fa07a")); }
+    p.ellipse(10, 5, 3.4, 4.2, C("#2f7a8a"));
+    p.ellipse(10, 5, 2.2, 2.8, C("#3fa0b0"));
+    p.ellipse(10, 5, 1.2, 1.6, C("#f0c95f"));
+    p.set(10, 5, C("#2a3f6a"));
+  },
+  maehne(p) {
+    // schwarzes Mähnenhaar mit Glanz
+    for (const [x0, len] of [[4, 8], [6, 10], [8, 10], [10, 9], [12, 7]]) {
+      for (let i = 0; i < len; i++) p.set(x0 + Math.round(Math.sin(i * 0.6) * 1.2), 12 - i, C(i < 3 ? "#1c222c" : i % 4 === 0 ? "#4a5a72" : "#2a3342"));
+    }
+    p.set(7, 4, C("#6a7f9c")); p.set(9, 3, C("#6a7f9c"));
+  },
+  moos(p) {
+    // Moosbüschel
+    p.ellipse(8, 10, 5.4, 2.8, C("#3f6a3c"));
+    for (const [x, y, r] of [[5, 8, 2.2], [8, 6.5, 2.6], [11, 8, 2.2], [8, 9.5, 2.8]]) {
+      p.ellipse(x, y, r, r * 0.9, C("#5a8a4a"));
+      p.set(Math.round(x - 1), Math.round(y - 1), C("#8ab464"));
+    }
+    p.set(7, 5, C("#f0d05a")); p.set(10, 7, C("#f0d05a"));
+  },
+  goldhaar(p) {
+    // orangefarbenes Fellbüschel mit schwarzen Streifen
+    for (const [x0, len, col] of [[4, 8, "#e08a3a"], [6, 10, "#f0a04a"], [8, 10, "#e08a3a"], [10, 9, "#f0a04a"], [12, 7, "#d07a2e"]]) {
+      for (let i = 0; i < len; i++) p.set(x0 + Math.round(Math.sin(i * 0.5) * 1), 12 - i, C(i === 2 || i === 3 ? "#2a2018" : i > 6 ? col : "#f5b866"));
+    }
+  },
+  wolkenwolle(p) {
+    // hellblau-weiße Wolkenwolle
+    p.ellipse(8, 8, 6, 4.6, C("#eef6fc"));
+    p.ellipse(5.5, 7, 3, 2.8, C("#ffffff"));
+    p.ellipse(10.5, 7.5, 3.2, 2.8, C("#f8fcff"));
+    p.ellipse(8, 10.5, 4, 2, C("#cfe0f0"));
+    p.set(7, 5.5, C("#ffffff")); p.set(11, 9, C("#bcd2e6"));
+  },
+};
+
+export function makeProductIcon(prod) {
+  const p = new Px(16, 16);
+  const fn = PROD_DRAW[prod.id];
+  if (fn) fn(p);
+  p.outline(C(RIM));
+  return p;
+}
+
+export function makeLagerIcon() {
+  const p = new Px(16, 16);
+  const wood = "#8a5f3c", hi = "#b08356", lo = "#5c3c26", deep = "#43312a";
+  p.rect(2, 5, 12, 9, C(wood));
+  p.rect(2, 5, 12, 2, C(hi));
+  p.rect(2, 12, 12, 2, C(deep));
+  p.rect(2, 5, 2, 9, C(lo));
+  p.rect(12, 5, 2, 9, C(lo));
+  for (const x of [5, 8, 11]) p.rect(x, 7, 1, 5, C(lo));
+  p.rect(7, 1, 2, 4, C("#6b4a30"));
+  p.rect(7, 1, 2, 1, C(hi));
+  p.outline(C(RIM));
+  return p;
+}
+
+export function makeStorageSprite() {
+  // kleines Lager: ein paar Kisten mit Schnee, Sack und Fass
+  const p = new Px(54, 42);
+  const wood = "#8a5f3c", hi = "#b08356", lo = "#5c3c26", deep = "#43312a";
+  const crate = (x, y, w, h, light) => {
+    p.rect(x, y, w, h, C(wood));
+    p.rect(x, y, w, 2, C(hi));
+    p.rect(x, y + h - 2, w, 2, C(deep));
+    p.rect(x, y, 2, h, C(light ? "#9a6f48" : lo));
+    p.rect(x + w - 2, y, 2, h, C(lo));
+    p.rect(x, y + Math.round(h / 2) - 1, w, 2, C(lo));
+    for (let i = x + 4; i < x + w - 3; i += 5) { p.rect(i, y + 3, 1, Math.round(h / 2) - 5, C(hi)); p.rect(i + 1, y + Math.round(h / 2) + 2, 1, Math.round(h / 2) - 5, C(deep)); }
+  };
+  // großes Fass hinten rechts
+  p.ellipse(43, 22, 7.5, 10.5, C("#7a5a40"));
+  p.ellipse(42, 22, 5.6, 9.4, C("#96714f"));
+  p.rect(36, 15, 14, 2, C("#4c3a2c")); p.rect(36, 26, 14, 2, C("#4c3a2c"));
+  p.ellipse(41, 13, 5.6, 1.8, C(SNOW));
+  // Kiste links unten
+  crate(5, 18, 24, 20, false);
+  // Kiste rechts unten
+  crate(25, 23, 19, 15, false);
+  // kleine Kiste oben auf der linken Kiste
+  crate(10, 5, 16, 14, true);
+  // Schnee auf den Deckeln
+  p.rect(11, 4, 14, 2, C(SNOW)); p.rect(13, 3, 8, 1, C(SNOW_HI));
+  p.rect(6, 17, 22, 2, C(SNOW)); p.rect(8, 16, 10, 1, C(SNOW_HI)); p.set(24, 17, C(SNOW_SH));
+  p.rect(26, 22, 17, 2, C(SNOW));
+  p.ellipse(40, 39, 8, 1.4, C("#cddfe9"));
+  // Sack an der Kiste
+  p.ellipse(22, 33, 5, 4.6, C("#d9c39a"));
+  p.rect(20, 27, 4, 3, C("#c4ab80")); p.set(20, 28, C("#8a7150")); p.set(23, 28, C("#8a7150"));
+  p.outline(C(RIM));
+  return p;
+}
+
+export function makeIncubatorSprite() {
+  // Brutkasten: Holzkasten mit Glasfenster und warmem Laempchen
+  const p = new Px(38, 34);
+  const wood = "#8a5f3c", hi = "#b08356", lo = "#5c3c26", deep = "#43312a";
+  // Fuesse
+  p.rect(6, 29, 4, 4, C(deep)); p.rect(28, 29, 4, 4, C(deep));
+  // Korpus
+  p.rect(4, 10, 30, 20, C(wood));
+  p.rect(4, 10, 30, 3, C(hi));
+  p.rect(4, 27, 30, 3, C(deep));
+  p.rect(4, 10, 3, 20, C(lo)); p.rect(31, 10, 3, 20, C(lo));
+  // Dach mit Schnee
+  p.rect(2, 7, 34, 4, C("#9a6f48"));
+  p.rect(2, 7, 34, 1, C(hi));
+  p.ellipse(12, 6, 8, 2, C(SNOW)); p.ellipse(26, 6, 7, 2, C(SNOW));
+  p.rect(8, 5, 8, 1, C(SNOW_HI));
+  // Glasfenster
+  p.rect(9, 14, 20, 11, C("#3d5a66"));
+  p.rect(9, 14, 20, 1, C("#7fa8b4"));
+  p.rect(9, 14, 1, 11, C("#7fa8b4"));
+  p.rect(27, 15, 2, 10, C("#2c444e"));
+  p.rect(9, 24, 20, 1, C("#263c44"));
+  // Gluehbirne oben im Fenster
+  p.rect(17, 15, 4, 2, C("#ffe38a")); p.set(18, 15, C("#fff7cc")); p.set(19, 15, C("#fff7cc"));
+  p.set(18, 16, C("#ffd05a")); p.set(19, 16, C("#ffd05a"));
+  // Kurbel rechts
+  p.rect(34, 17, 3, 2, C("#c9a25a")); p.rect(36, 15, 2, 6, C("#c9a25a"));
+  // kleine Lampe oben links
+  p.rect(5, 4, 2, 3, C("#ffe38a")); p.set(5, 4, C("#fff7cc"));
+  p.outline(C(RIM));
+  return p;
+}

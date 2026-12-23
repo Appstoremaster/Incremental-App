@@ -45,6 +45,27 @@
         "baseY": 181
       },
       {
+        "id": "storage",
+        "kind": "storage",
+        "src": "storage.png",
+        "x": 73,
+        "y": 108,
+        "w": 54,
+        "h": 42,
+        "baseY": 148
+      },
+      {
+        "id": "incubator",
+        "kind": "incubator",
+        "src": "incubator.png",
+        "x": 193,
+        "y": 155,
+        "w": 38,
+        "h": 34,
+        "baseY": 186,
+        "hidden": true
+      },
+      {
         "id": "lantern-junction",
         "kind": "lantern",
         "src": "lantern.png",
@@ -389,6 +410,112 @@
       "h": 42,
       "x": 10,
       "y": 302
+    },
+    "products": [
+      {
+        "id": "milch",
+        "animal": "cow",
+        "name": "Milch",
+        "desc": "Frische Milch von der Bergkuh.",
+        "icon": "icon-prod-milch.png"
+      },
+      {
+        "id": "fundstueck",
+        "animal": "cat",
+        "name": "Fundstück",
+        "desc": "Ein glänzendes Fundstück, das die Katze im Gras entdeckt hat.",
+        "icon": "icon-prod-fundstueck.png"
+      },
+      {
+        "id": "stock",
+        "animal": "dog",
+        "name": "Stock",
+        "desc": "Ein sauberer Stock, den der Hund angeschleppt hat.",
+        "icon": "icon-prod-stock.png"
+      },
+      {
+        "id": "samen",
+        "animal": "chicken",
+        "name": "Samen",
+        "desc": "Körner und Samen, die das Huhn zusammengepickt hat.",
+        "icon": "icon-prod-samen.png"
+      },
+      {
+        "id": "wolle",
+        "animal": "sheep",
+        "name": "Wolle",
+        "desc": "Dichte Schafwolle vom Suffolk-Schaf.",
+        "icon": "icon-prod-wolle.png"
+      },
+      {
+        "id": "trueffel",
+        "animal": "pig",
+        "name": "Trüffel",
+        "desc": "Ein Trüffel, den das Schwein aus dem Boden gewühlt hat.",
+        "icon": "icon-prod-trueffel.png"
+      },
+      {
+        "id": "feinwolle",
+        "animal": "alpaca",
+        "name": "Feinwolle",
+        "desc": "Weiche, feine Wolle vom Alpaka.",
+        "icon": "icon-prod-feinwolle.png"
+      },
+      {
+        "id": "feder",
+        "animal": "peacock",
+        "name": "Pfauenfeder",
+        "desc": "Eine schillernde Feder vom Pfau.",
+        "icon": "icon-prod-feder.png"
+      },
+      {
+        "id": "maehne",
+        "animal": "horse",
+        "name": "Mähnenhaar",
+        "desc": "Ein Büschel glänzendes Mähnenhaar vom Rappen.",
+        "icon": "icon-prod-maehne.png"
+      },
+      {
+        "id": "moos",
+        "animal": "mosscow",
+        "name": "Moos",
+        "desc": "Uraltes Waldmoos vom Rücken des Moosrinds.",
+        "icon": "icon-prod-moos.png"
+      },
+      {
+        "id": "goldhaar",
+        "animal": "tiger",
+        "name": "Goldhaar",
+        "desc": "Ein feines Büschel Goldfell vom Tiger.",
+        "icon": "icon-prod-goldhaar.png"
+      },
+      {
+        "id": "wolkenwolle",
+        "animal": "cloudcamel",
+        "name": "Wolkenwolle",
+        "desc": "Wolle leicht wie eine Wolke, vom Wolkenkamel.",
+        "icon": "icon-prod-wolkenwolle.png"
+      }
+    ],
+    "storage": {
+      "src": "storage.png",
+      "w": 54,
+      "h": 42,
+      "baseY": 40,
+      "capacity": 60,
+      "rate": 1,
+      "x": 100,
+      "y": 148
+    },
+    "incubator": {
+      "src": "incubator.png",
+      "w": 38,
+      "h": 34,
+      "baseY": 31,
+      "x": 212,
+      "y": 186,
+      "price": 2,
+      "hatchSec": 25
     },
     "puddle": {
       "src": "puddle.png",
@@ -1178,8 +1305,12 @@
         "src": "birds.png",
         "frameW": 16,
         "frameH": 12,
-        "kinds": 3,
-        "framesPerKind": 3
+        "kinds": 6,
+        "framesPerKind": 4
+      },
+      "incubator": {
+        "price": 2,
+        "hatchSec": 25
       }
     }
   },

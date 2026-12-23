@@ -1569,11 +1569,34 @@ function makeBirdFrame(kind, frame) {
   const p = new Px(16, 12);
   const s = (x, y, hex) => p.set(x, y, C(hex));
   const r = (x, y, w, h, hex) => p.rect(x, y, w, h, C(hex));
-  const pal = kind === 0
-    ? { body: "#3d4b5c", bodyHi: "#5d7086", belly: "#e9eef2", beak: "#e8ad4a", dark: "#222c38" }
-    : kind === 1
-    ? { body: "#7a5a3d", bodyHi: "#a67c52", belly: "#f6e6c8", beak: "#e8ad4a", dark: "#4a3220" }
-    : { body: "#f0c95f", bodyHi: "#ffe08a", belly: "#fff6cf", beak: "#d9862e", dark: "#8a5c22" };
+  const BIRD_PALS = [
+    { body: "#3d4b5c", bodyHi: "#5d7086", belly: "#e9eef2", beak: "#e8ad4a", dark: "#222c38" }, // Meise
+    { body: "#7a5a3d", bodyHi: "#a67c52", belly: "#f6e6c8", beak: "#e8ad4a", dark: "#4a3220" }, // Spatz
+    { body: "#f0c95f", bodyHi: "#ffe08a", belly: "#fff6cf", beak: "#d9862e", dark: "#8a5c22" }, // Zeisig
+    { body: "#1f2a36", bodyHi: "#34465a", belly: "#2c3a4a", beak: "#2c2f36", dark: "#0e141c" }, // Krähe
+    { body: "#e6edf2", bodyHi: "#ffffff", belly: "#fbfdff", beak: "#e8ad4a", dark: "#8a97a6" }, // Taube
+    { body: "#8a6448", bodyHi: "#b48a66", belly: "#f08a4a", beak: "#4a3a2a", dark: "#3c2a1e" }, // Rotkehlchen
+  ];
+  const pal = BIRD_PALS[((kind % BIRD_PALS.length) + BIRD_PALS.length) % BIRD_PALS.length];
+  if (frame === 3) {
+    // perched: wings folded, sitting on a roof or fence rail
+    r(5, 6, 6, 4, pal.body);
+    r(6, 5, 4, 1, pal.bodyHi);
+    r(7, 9, 4, 1, pal.belly);
+    // folded wing
+    r(6, 6, 4, 2, pal.bodyHi);
+    s(6, 8, pal.dark); s(7, 8, pal.dark); s(10, 7, pal.body);
+    // tail
+    s(3, 8, pal.dark); s(4, 8, pal.dark); s(4, 7, pal.body); s(5, 7, pal.body);
+    // head
+    r(10, 3, 3, 3, pal.body);
+    s(10, 3, pal.bodyHi); s(11, 2, pal.bodyHi); s(12, 3, pal.bodyHi);
+    r(13, 4, 2, 1, pal.beak); s(13, 4, pal.beak);
+    s(11, 4, pal.dark); s(11, 5, pal.body);
+    // legs
+    s(8, 10, pal.beak); s(8, 11, pal.dark); s(10, 10, pal.beak); s(10, 11, pal.dark);
+    return p;
+  }
   // facing right: 0 = upstroke, 1 = glide, 2 = downstroke
   if (frame === 0) {
     // wings high
@@ -1604,7 +1627,8 @@ function makeBirdFrame(kind, frame) {
 
 function buildBirdSheet() {
   const frames = [];
-  for (let k = 0; k < 3; k++) for (let f = 0; f < 3; f++) frames.push(makeBirdFrame(k, f));
+  // Runde 21: 6 Vogelarten, je 3 Flug-Frames + 1 Sitz-Frame (auf Dächern)
+  for (let k = 0; k < 6; k++) for (let f = 0; f < 4; f++) frames.push(makeBirdFrame(k, f));
   const sheet = new Px(16 * frames.length, 12);
   frames.forEach((fr, i) => sheet.blit(fr, i * 16, 0));
   return sheet;

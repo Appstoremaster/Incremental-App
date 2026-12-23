@@ -53,11 +53,9 @@
   const debugCloseBtn = debugModal.querySelector(".modal__close");
 
   const hudEl = document.getElementById("ranch-hud");
-  const resEls = {
-    stein: document.getElementById("res-stein"),
-    holz: document.getElementById("res-holz"),
-    erz: document.getElementById("res-erz"),
-  };
+  // Runde 21: Oben links steht nur noch die freie Lagerkapazität (plus Edelsteine)
+  const hudStorageEl = document.getElementById("hud-storage");
+  const resLagerEl = document.getElementById("res-lager");
   const hudGemsEl = document.getElementById("hud-gems");
   const gemEls = Array.from(document.querySelectorAll("#ranch-hud .hud__gem"));
   const debugHaresBtn = document.getElementById("debug-hares");
@@ -110,6 +108,15 @@
   const decoHint = document.getElementById("deco-hint");
   const decoList = document.getElementById("deco-list");
   const decoCloseBtn = decoModal ? decoModal.querySelector(".modal__close") : null;
+  // Runde 21: Lager, Laden-Seiten, Tiere entfernen
+  const storageModal = document.getElementById("storage-modal");
+  const storageHint = document.getElementById("storage-hint");
+  const storageMeter = document.getElementById("storage-meter");
+  const storageList = document.getElementById("storage-list");
+  const storageCloseBtn = storageModal ? storageModal.querySelector(".modal__close") : null;
+  const shopTabs = document.getElementById("shop-tabs");
+  const debugRemoveEl = document.getElementById("debug-remove");
+  const debugRestoreBtn = document.getElementById("debug-restore");
 
   const JOBS = [
     { id: "work", label: "Arbeiten", desc: "Sammelt langsam Material – auch offline.", hint: "Arbeitet: Bringt langsam Material, auch wenn du weg bist." },
@@ -204,7 +211,7 @@
   const owned = { skins: [], gear: [], decos: [], eggs: [] };
   // Runde 16: Ausrüstung (Sattel/Geschirr/Schuhe), bewegliche Gebäude, Gras, Deko
   const gearEquipped = {}; // animalId -> { saddle: id, harness: id, shoes: id }
-  const layout = { house: null, shed: null, pen: null, lanterns: [] }; // Runde 20: Laternen stehen mit im Layout
+  const layout = { house: null, shed: null, pen: null, lanterns: [], storage: null, incubator: null }; // Runde 20: Laternen; Runde 21: Lager & Brutkasten
   const staticBlocked = [];
   let groundCanvas = null;
   let groundDirty = true;
@@ -227,6 +234,28 @@
   let hareVisits = 0;
   let cityOpen = false; // Fenster eines Stadt-Ortes offen
   let cityPlace = null; // townhall | arena | shop | saddler | eggs
+  let cityPage = 0; // Runde 21: Seite im Laden (z. B. Skins/Deko, Eier/Brutkasten)
+  // Runde 21: Lager (Kisten), Tier-Produkte und Brutkasten
+  let storageOpen = false;
+  let storageDef = null; // { src, w, h, baseY, capacity, rate, x, y }
+  let storageHover = false;
+  let prodDefs = []; // Produkte aus dem Manifest
+  let prodByAnimal = {}; // Tier-ID -> Produkt
+  const prodAcc = {}; // Tier-ID -> gesammelte Sekunden
+  let fullWarnT = 0;
+  const incubator = { owned: false, price: 2, hatchSec: 25, def: null, progress: {}, hatched: [], flare: 0 };
+  let incubatorHover = false;
+  let breederLiveT = 0;
+  // Runde 21: Vögel, die auf Dächern sitzen, und weit entfernte Schwärme in V-Form
+  const perched = [];
+  const farFlocks = [];
+  let perchTimer = 14;
+  let farTimer = 9;
+  let skyColMask = null;
+  // Runde 21: Tiere entfernen (nur Debug-Menü)
+  const removedIds = new Set();
+  const removedPenIds = new Set(); // Runde 21: merkt sich, welche entfernten Tiere im Gehege wohnten
+  const REMOVE_STORE_KEY = "mooswinkel-preview-removed-v1";
   let cityCards = []; // Vorschau-Animationen im Stadt-Fenster
   let cityFlash = 0; // kurzer weißer Übergang nach der Ankunft
   let cityGateHovered = false;
@@ -240,6 +269,7 @@
   let penOpen = false;
   let penHovered = false;
   let lampHover = null; // Runde 20: Laterne unter dem Zeiger
+  let hoverStorage = false; // Runde 21: Lager unter dem Zeiger
   let penCards = [];
   let penIds = []; // Tiere, die im Gehege wohnen (nicht im Roster auf dem Hof)
   let rosterMax = 10;
@@ -821,6 +851,9 @@
     }
     separate();
     updateWork(dt);
+    updateProduction(dt);
+    updateIncubator(dt);
+    updateBreederLive(dt);
     updateHareHoles(dt);
     updateHares(dt);
     updateGemFlies(dt);
@@ -1371,16 +1404,29 @@
     return pt.x >= 262 && pt.x <= 378 && pt.y >= 314 && pt.y <= 358;
   }
 
-  function updateHud(key, pulse) {
-    const n = resEls[key];
-    if (n) n.textContent = String(resources[key] || 0);
-    if (pulse && hudEl) {
-      const item = hudEl.querySelector('[data-res="' + key + '"]');
-      if (item) {
-        item.classList.remove("hud__item--gain");
-        void item.offsetWidth;
-        item.classList.add("hud__item--gain");
-      }
+  /* ---------- Runde 21: Lager (Kisten) und Tier-Produkte ---------- */
+  function storageCapacity() {
+    return (storageDef && storageDef.capacity) || 60;
+  }
+  function storageTotal() {
+    let n = 0;
+    for (const k of Object.keys(resources)) n += resources[k] || 0;
+    return n;
+  }
+  function storageFree() {
+    return Math.max(0, storageCapacity() - storageTotal());
+  }
+
+  // Oben links steht nur, wie viel Lagerkapazität noch frei ist.
+  function updateHud() {
+    const cap = storageCapacity();
+    const used = storageTotal();
+    const free = Math.max(0, cap - used);
+    if (resLagerEl) resLagerEl.textContent = free <= 0 ? "voll" : free + " frei";
+    if (hudStorageEl) {
+      hudStorageEl.classList.toggle("is-full", free <= 0);
+      hudStorageEl.title = "Lager: " + used + " von " + cap + " belegt – " + free + " frei";
+      hudStorageEl.setAttribute("aria-label", "Lager: " + used + " von " + cap + " belegt, " + free + " frei");
     }
   }
 
@@ -1391,11 +1437,55 @@
     }
   }
 
+  function productOf(animalId) {
+    return prodByAnimal[animalId] || null;
+  }
+
   function addResource(key, x, y) {
+    // Runde 21: Alles landet im Lager. Ist es voll, geht nichts mehr rein.
+    if (storageFree() <= 0) {
+      if (fullWarnT <= 0) {
+        fullWarnT = 2.4;
+        floaters.push({ text: "VOLL", x, y, t: 0, life: 1.1 });
+      }
+      return false;
+    }
     resources[key] = (resources[key] || 0) + 1;
-    // Runde 12: kein Blinken mehr in der HUD – die Zahl steigt still
-    updateHud(key, false);
+    updateHud();
     floaters.push({ text: RES_FLOAT[key] || "+1", x, y, t: 0, life: 1.2 });
+    if (storageOpen) renderStorageModal();
+    return true;
+  }
+
+  // Jedes Tier sammelt beim Arbeiten seinen eigenen Rohstoff (im Test 1 pro Sekunde).
+  function isProducingAnimal(a) {
+    if (!a) return false;
+    if (stationOfAnimal(a.id)) return true;
+    if (inPen(a.id)) return false;
+    return jobOf(a.id) === "work";
+  }
+
+  function updateProduction(dt) {
+    if (!ready || !manifest) return;
+    fullWarnT = Math.max(0, fullWarnT - dt);
+    const rate = (storageDef && storageDef.rate) || 1;
+    for (const a of animals) {
+      const prod = productOf(a.id);
+      if (!prod) continue;
+      if (!isProducingAnimal(a)) { prodAcc[a.id] = 0; continue; }
+      prodAcc[a.id] = (prodAcc[a.id] || 0) + dt * rate;
+      while (prodAcc[a.id] >= 1) {
+        prodAcc[a.id] -= 1;
+        const st = stationOfAnimal(a.id);
+        let fx = a.x, fy = a.y - 32;
+        if (st) {
+          const slot = (st.station.slots && st.station.slots[st.slot]) || { x: a.x, y: a.y };
+          fx = slot.x + (st.slot === 0 ? 4 : 14);
+          fy = slot.y - (st.slot === 0 ? 44 : 50);
+        }
+        if (!addResource(prod.id, fx, fy)) break;
+      }
+    }
   }
 
   function spawnChips(key, x, y, n) {
@@ -1903,10 +1993,12 @@
       ["Streicheleinheiten", pets],
       ["Hasen-Besuche", hareVisits],
     ]);
-    cityFacts(cityBody, "Ressourcen", [
+    cityFacts(cityBody, "Rohstoffe im Lager", [
       ["Stein", resources.stein || 0],
       ["Holz", resources.holz || 0],
       ["Erz", resources.erz || 0],
+      ["Tier-Produkte", prodDefs.reduce((n, pr) => n + (resources[pr.id] || 0), 0)],
+      ["Lager belegt", storageTotal() + " von " + storageCapacity() + " (" + storageFree() + " frei)"],
     ]);
     cityFacts(cityBody, "Edelsteine", [
       ["Gefunden", gemsCollected],
@@ -1919,6 +2011,9 @@
       ["Ausrüstung", owned.gear.length + " von " + cat.gear.length],
       ["Deko", owned.decos.length + " von " + cat.decos.length + " (auf dem Hof: " + placedDecos.length + ")"],
       ["Eier im Korb", owned.eggs.length + " von " + cat.eggs.length],
+      ["Brutkasten", incubator.owned ? "freigeschaltet – steht auf dem Hof" : "noch nicht gekauft (Eierladen)"],
+      ["Eier im Brutkasten", currentEggOrder().length],
+      ["Eier geschlüpft", incubator.hatched.length],
     ]);
     if (workStations.length) {
       cityFacts(cityBody, "Außenstellen", workStations.map((st) => [st.name, (assignments[st.id] || []).length + " von 2 Tieren"]));
@@ -1972,7 +2067,7 @@
   const CITY_SHOP_TEXT = {
     shop: "Skins für deine Tiere und Deko für den Hof – bezahlt wird mit Edelsteinen.",
     saddler: "Sättel, Geschirr und Schuhe für deine Tiere. Jedes Teil verbessert etwas und hat einen Haken – bezahlt wird mit Edelsteinen.",
-    eggs: "Eier für deinen Korb – bezahlt wird mit Edelsteinen.",
+    eggs: "Eier für deinen Korb und den Brutkasten – bezahlt wird mit Edelsteinen.",
   };
 
   const GEAR_STAT_WORD = { attack: "Angriff", defense: "Verteidigung", health: "Leben", speed: "Tempo", stamina: "Ausdauer" };
@@ -2099,8 +2194,12 @@
       }
       cityBody.append(basket);
     }
-    // Runde 16: im Laden gibt es zusätzlich Deko für den Hof
-    if (place === "shop") {
+  }
+
+  // Runde 21: Deko hat im Laden eine eigene Seite (Skins | Deko)
+  function renderDecoShop() {
+    {
+      const cat = cityCatalogue();
       cityBody.append(el("h3", "city-sec", "Deko für den Hof"));
       const du = el("ul", "city-items");
       for (const item of cat.decos) {
@@ -2143,17 +2242,188 @@
     }
   }
 
+  // Runde 21: Seiten zum Rüberblättern im Laden
+  const CITY_PAGES = {
+    shop: [{ id: "skins", label: "Skins" }, { id: "deco", label: "Deko" }],
+    eggs: [{ id: "eggs", label: "Eier kaufen" }, { id: "breeder", label: "Brutkasten" }],
+  };
+  function cityPagesFor(place) {
+    return CITY_PAGES[place] || [];
+  }
+  function renderShopTabs() {
+    if (!shopTabs) return;
+    shopTabs.textContent = "";
+    const pages = cityPagesFor(cityPlace);
+    if (pages.length < 2) { shopTabs.hidden = true; return; }
+    shopTabs.hidden = false;
+    if (cityPage < 0) cityPage = 0;
+    if (cityPage >= pages.length) cityPage = pages.length - 1;
+    const prev = el("button", "shop-arrow", "‹");
+    prev.type = "button";
+    prev.setAttribute("aria-label", "Vorherige Seite");
+    prev.disabled = cityPage <= 0;
+    prev.addEventListener("click", () => { if (cityPage > 0) { cityPage -= 1; renderCityPlace(); } });
+    const tabs = el("div", "shop-tabs__list");
+    tabs.setAttribute("role", "tablist");
+    pages.forEach((pg, i) => {
+      const b = el("button", "shop-tab" + (i === cityPage ? " is-active" : ""));
+      b.type = "button";
+      b.setAttribute("role", "tab");
+      b.setAttribute("aria-selected", i === cityPage ? "true" : "false");
+      b.textContent = pg.label + (pg.id === "breeder" && incubator.owned ? " (" + (currentEggOrder().length) + ")" : "");
+      b.addEventListener("click", () => { cityPage = i; renderCityPlace(); });
+      tabs.append(b);
+    });
+    const next = el("button", "shop-arrow", "›");
+    next.type = "button";
+    next.setAttribute("aria-label", "Nächste Seite");
+    next.disabled = cityPage >= pages.length - 1;
+    next.addEventListener("click", () => { if (cityPage < pages.length - 1) { cityPage += 1; renderCityPlace(); } });
+    shopTabs.append(prev, tabs, next);
+  }
+
+  function buyIncubator() {
+    if (!cityOpen || cityPlace !== "eggs" || cityPage !== 1) return { ok: false, reason: "place" };
+    if (incubator.owned) return { ok: false, reason: "owned" };
+    if (gemsWallet < incubator.price) {
+      setCityNote("Zu wenig Edelsteine – sammle erst mehr bei den Hasen.");
+      return { ok: false, reason: "poor" };
+    }
+    gemsWallet -= incubator.price;
+    incubator.owned = true;
+    syncIncubatorProps();
+    for (const a of animals) {
+      const I = layout.incubator;
+      if (I && !inPen(a.id) && !stationOfAnimal(a.id) && Math.hypot(a.x - I.x, a.y - I.y) < 26) clampRoam(a);
+    }
+    renderCityPlace();
+    updatePurse(true);
+    setCityNote("Brutkasten gekauft! Er steht jetzt auf dem Hof und brütet deine Eier aus.");
+    redrawNow();
+    return { ok: true };
+  }
+
+  function renderBreederPage() {
+    const price = incubator.price;
+    if (cityHint) cityHint.textContent = incubator.owned
+      ? "Der Brutkasten steht auf dem Hof. Hier siehst du, welche Eier gerade ausbrüten."
+      : "Der Brutkasten ist noch nicht freigeschaltet. Kaufe ihn hier einmalig, dann brüten deine Eier auf dem Hof aus.";
+    if (!incubator.owned) {
+      const card = el("div", "breeder-intro");
+      const art = el("div", "breeder-intro__art");
+      const im = document.createElement("img");
+      im.src = BASE + "incubator.png";
+      im.alt = "";
+      im.width = 76;
+      im.height = 68;
+      art.append(im);
+      const text = el("div", "breeder-intro__text");
+      text.append(el("b", "breeder-intro__name", "Brutkasten"), el("span", "city-item__desc", "Ein Holzkasten mit Glasfenster und warmem Lämpchen. Einmal gekauft, steht er auf dem Hof und brütet gekaufte Eier nacheinander aus. Du siehst direkt am Kasten, welches Ei gerade dran ist."));
+      const buy = el("button", "city-buy breeder-buy");
+      buy.type = "button";
+      if (gemsWallet < price) { buy.textContent = "Zu wenig Edelsteine"; buy.disabled = true; }
+      else { buy.textContent = "Brutkasten kaufen"; buy.dataset.buyIncubator = "1"; buy.addEventListener("click", () => buyIncubator()); }
+      const pr = el("span", "city-item__price");
+      const gem = document.createElement("img");
+      gem.src = BASE + "icon-gem-rubin.png";
+      gem.alt = "";
+      gem.width = 16;
+      gem.height = 16;
+      pr.append(gem, el("b", null, String(price)), el("span", null, price === 1 ? "Edelstein" : "Edelsteine"));
+      card.append(art, text, pr, buy);
+      cityBody.append(card);
+      return;
+    }
+    const order = currentEggOrder();
+    cityBody.append(el("h3", "city-sec", "Eier im Brutkasten (" + order.length + ")"));
+    if (!order.length) {
+      cityBody.append(el("p", "breeder-empty", "Gerade brütet kein Ei. Kaufe auf der Seite „Eier kaufen“ ein Ei – es wandert dann hierher."));
+    } else {
+      const ul = el("ul", "breeder-list");
+      order.forEach((eggId, idx) => {
+        const it = eggDefById(eggId);
+        if (!it) return;
+        const li = el("li", "breeder-row" + (idx === 0 ? " is-active" : ""));
+        li.dataset.eggRow = eggId;
+        const im = document.createElement("img");
+        im.src = BASE + it.icon;
+        im.alt = "";
+        im.width = 40;
+        im.height = 40;
+        const info = el("div", "breeder-row__info");
+        info.append(el("span", "breeder-row__name", it.name));
+        const pr = Math.min(1, idx === 0 ? (incubator.progress[eggId] || 0) / incubator.hatchSec : 0);
+        const status = el("span", "breeder-row__status", idx === 0 ? "Brütet · noch " + Math.max(0, Math.ceil(incubator.hatchSec - (incubator.progress[eggId] || 0))) + " s" : "Wartet in der Reihe");
+        if (idx === 0) status.dataset.eggStatus = "1";
+        info.append(status);
+        if (idx === 0) {
+          const bar = el("div", "breeder-row__bar");
+          const fill = el("span", "breeder-row__fill");
+          fill.style.width = Math.round(pr * 100) + "%";
+          fill.dataset.eggFill = "1";
+          bar.append(fill);
+          info.append(bar);
+        }
+        li.append(im, info);
+        ul.append(li);
+      });
+      cityBody.append(ul);
+    }
+    if (incubator.hatched.length) {
+      cityBody.append(el("h3", "city-sec", "Geschlüpft (" + incubator.hatched.length + ")"));
+      const done = el("p", "breeder-done");
+      for (const eggId of incubator.hatched) {
+        const it = eggDefById(eggId);
+        if (!it) continue;
+        const tag = el("span", "breeder-done__egg");
+        const im = document.createElement("img");
+        im.src = BASE + it.icon;
+        im.alt = "";
+        im.width = 24;
+        im.height = 24;
+        tag.append(im, el("span", null, it.name));
+        done.append(tag);
+      }
+      cityBody.append(done);
+    }
+  }
+
+  function updateBreederLive(dt) {
+    if (!(cityOpen && cityPlace === "eggs" && cityPage === 1 && incubator.owned) || !cityBody) { breederLiveT = 0; return; }
+    breederLiveT -= dt;
+    if (breederLiveT > 0) return;
+    breederLiveT = 0.12;
+    const row = cityBody.querySelector("[data-egg-row]");
+    if (!row) return;
+    const id = row.getAttribute("data-egg-row");
+    if (currentEggOrder()[0] !== id) return;
+    const pr = Math.min(1, (incubator.progress[id] || 0) / incubator.hatchSec);
+    const fill = row.querySelector("[data-egg-fill]");
+    if (fill) fill.style.width = Math.round(pr * 100) + "%";
+    const st = row.querySelector("[data-egg-status]");
+    if (st) st.textContent = "Brütet · noch " + Math.max(0, Math.ceil(incubator.hatchSec - (incubator.progress[id] || 0))) + " s";
+  }
+
   function renderCityPlace() {
     const spot = cityHotspot(cityPlace);
     if (!spot || !cityBody) return;
     if (cityTitle) cityTitle.textContent = spot.name;
     cityBody.textContent = "";
     cityCards = [];
+    const pages = cityPagesFor(cityPlace);
+    if (pages.length) {
+      if (cityPage >= pages.length) cityPage = 0;
+      renderShopTabs();
+    } else if (shopTabs) {
+      shopTabs.hidden = true;
+      shopTabs.textContent = "";
+    }
+    const pg = pages.length ? pages[cityPage].id : null;
     if (cityPlace === "townhall") renderTownhall();
     else if (cityPlace === "arena") renderArena();
-    else if (cityPlace === "shop") renderShop("skins", "shop");
+    else if (cityPlace === "shop") { if (pg === "deco") renderDecoShop(); else renderShop("skins", "shop"); }
     else if (cityPlace === "saddler") renderShop("gear", "saddler");
-    else if (cityPlace === "eggs") renderShop("eggs", "eggs");
+    else if (cityPlace === "eggs") { if (pg === "breeder") renderBreederPage(); else renderShop("eggs", "eggs"); }
     if (cityPurse) cityPurse.textContent = purseText();
     const dlg = cityModal ? cityModal.querySelector(".modal__dialog") : null;
     if (dlg) dlg.scrollTop = 0;
@@ -2163,6 +2433,7 @@
     if (!ready || sceneMode !== "city" || !cityModal) return false;
     const spot = cityHotspot(id);
     if (!spot) return false;
+    if (cityPlace !== id) cityPage = 0;
     if (modalOpen) closeBookSilent();
     if (petOpen) {
       petOpen = false;
@@ -2175,6 +2446,7 @@
     }
     if (workOpen) closeWorkSilent();
     if (penOpen) closePenSilent();
+    if (storageOpen) closeStorage(true);
     cityPlace = id;
     cityOpen = true;
     cityHoverDoor = null; // Runde 14: offene Tür schließt mit dem Fenster
@@ -2216,7 +2488,7 @@
     gemsWallet -= item.price;
     owned[kind].push(id);
     let extra = "";
-    if (kind === "eggs") extra = " Das Ei liegt in deinem Korb.";
+    if (kind === "eggs") extra = incubator.owned ? " Das Ei liegt in deinem Korb und wandert in den Brutkasten." : " Das Ei liegt in deinem Korb. Mit einem Brutkasten (Seite „Brutkasten“) brütet es auf dem Hof aus.";
     else if (kind === "skins") {
       const meta = metaOf(item.animal);
       extra = meta ? " " + meta.name + " trägt jetzt den neuen Skin." : "";
@@ -2258,6 +2530,11 @@
       debugModal.hidden = true;
     }
     if (workOpen) closeWorkSilent();
+    if (storageOpen) closeStorage(true);
+    // Runde 21: Voegel, die gerade fliegen oder sitzen, bleiben beim Fahrtwechsel zurueck
+    birds.length = 0;
+    perched.length = 0;
+    farFlocks.length = 0;
     drive.active = true;
     drive.to = to;
     drive.t = 0;
@@ -3104,36 +3381,145 @@
     }
   }
 
-  /* ---------- Vögel: kleine Gruppen ziehen über den Himmel ---------- */
+  /* ---------- Vögel: Gruppen am Himmel, sitzend auf Dächern, weit weg in V-Form (Runde 21) ---------- */
   const BIRD_DY = [0, 6, -6, 11, -11];
 
   function spawnFlock(n) {
     if (!birdInfo) return 0;
     const dir = Math.random() < 0.5 ? 1 : -1;
-    const kind = Math.floor(Math.random() * birdInfo.kinds);
-    const count = Math.max(1, Math.min(5, n || 2 + Math.floor(Math.random() * 3)));
+    const kinds = birdInfo.kinds || 6;
+    const kind = Math.floor(Math.random() * kinds);
+    const mixed = Math.random() < 0.3; // manchmal ein gemischter Schwarm
+    const count = Math.max(1, Math.min(6, n || 2 + Math.floor(Math.random() * 4)));
     const leaderX = dir > 0 ? -16 : SW + 16;
-    const baseY = 22 + Math.random() * 46;
-    const speed = 40 + Math.random() * 22;
+    const baseY = 20 + Math.random() * 50;
+    const speed = 40 + Math.random() * 24;
     const ph0 = Math.random() * 6.28;
     for (let i = 0; i < count; i++) {
       birds.push({
         x: leaderX - dir * i * 11,
         y: baseY,
-        baseY: baseY + BIRD_DY[Math.min(i, 4)],
-        dir, speed, kind, phase: ph0 + i * 0.55, amp: 2.2,
+        baseY: baseY + BIRD_DY[Math.min(i, 5)],
+        dir, speed,
+        kind: mixed ? Math.floor(Math.random() * kinds) : kind,
+        phase: ph0 + i * 0.55, amp: 2.2,
       });
     }
     birdFlocks += 1;
     return count;
   }
 
+  // Setzt einen Vogel selten auf ein Hausdach oder Scheunendach.
+  function spawnPerchedBird() {
+    if (!birdInfo || sceneMode !== "farm") return null;
+    const hosts = [];
+    if (layout.house) hosts.push({ host: "house", spots: [[-30, -114], [4, -117], [34, -110]] });
+    if (layout.shed) hosts.push({ host: "shed", spots: [[-12, -59], [12, -61]] });
+    if (!hosts.length) return null;
+    for (let t = 0; t < 6; t++) {
+      const h = hosts[Math.floor(Math.random() * hosts.length)];
+      const off = h.spots[Math.floor(Math.random() * h.spots.length)];
+      if (perched.some((p) => p.host === h.host && p.ox === off[0] && p.oy === off[1])) continue;
+      const p = {
+        kind: Math.floor(Math.random() * (birdInfo.kinds || 6)),
+        host: h.host, ox: off[0], oy: off[1],
+        dir: Math.random() < 0.5 ? 1 : -1,
+        t: 0, life: 7 + Math.random() * 7, phase: Math.random() * 6.28,
+      };
+      perched.push(p);
+      return p;
+    }
+    return null;
+  }
+  function perchPos(p) {
+    const o = layout[p.host];
+    if (!o) return { x: p.ox, y: 100 };
+    return { x: o.ax + p.ox, y: o.ay + p.oy };
+  }
+
+  // Weit entfernter Schwarm in V-Form: nur kleine dunkle Punkte, die hinter Bäumen verschwinden.
+  function spawnFarFlock(n) {
+    if (!birdInfo) return 0;
+    const dir = Math.random() < 0.5 ? 1 : -1;
+    const count = Math.max(5, Math.min(11, n || 6 + Math.floor(Math.random() * 4)));
+    const members = [];
+    for (let i = 0; i < count; i++) {
+      members.push({ row: i === 0 ? 0 : Math.ceil(i / 2), side: i % 2 ? -1 : 1, ph: Math.random() * 6.28 });
+    }
+    const f = {
+      x: dir > 0 ? -26 : SW + 26,
+      baseY: 8 + Math.random() * 38,
+      dir, speed: 12 + Math.random() * 8,
+      gapX: 4.4 + Math.random() * 1.6, gapY: 1.8 + Math.random() * 0.7,
+      members,
+    };
+    farFlocks.push(f);
+    birdFlocks += 1;
+    return count;
+  }
+  function updateFarFlocks(dt) {
+    for (let i = farFlocks.length - 1; i >= 0; i--) {
+      const f = farFlocks[i];
+      f.x += f.dir * f.speed * dt;
+      if (f.x < -70 || f.x > SW + 70) farFlocks.splice(i, 1);
+    }
+  }
+  function setupSkyColMask() {
+    skyColMask = null;
+    if (!bg) return;
+    try {
+      const c = document.createElement("canvas");
+      c.width = SW; c.height = SH;
+      const g = c.getContext("2d", { willReadFrequently: true });
+      g.drawImage(bg, 0, 0, SW, SH);
+      const d = g.getImageData(0, 0, SW, SH).data;
+      const m = new Uint8Array(SW * SH);
+      for (let i = 0; i < m.length; i++) {
+        const r = d[i * 4], gg = d[i * 4 + 1], b = d[i * 4 + 2];
+        // Himmel (helles Blau) und ferne Hügel zählen; Schnee, Bäume und Wiese nicht.
+        m[i] = b > r + 10 && b >= 150 && r < 236 && gg > r ? 1 : 0;
+      }
+      skyColMask = m;
+    } catch (err) {
+      skyColMask = null;
+    }
+  }
+  function drawFarBirds() {
+    if (!farFlocks.length || !skyColMask) return;
+    ctx.save();
+    for (const f of farFlocks) {
+      for (let i = 0; i < f.members.length; i++) {
+        const m = f.members[i];
+        const x = Math.round(f.x - f.dir * m.row * f.gapX);
+        const y = Math.round(f.baseY + m.side * m.row * f.gapY + Math.sin(elapsed * 4.4 + m.ph) * 0.7);
+        if (x < 0 || x >= SW || y < 0 || y >= SH) continue;
+        if (!skyColMask[y * SW + x]) continue; // hinter Bäumen und Dächern unsichtbar
+        ctx.fillStyle = "#1c2630";
+        ctx.fillRect(x * SCALE, y * SCALE, SCALE, SCALE);
+        if (m.row === 0) ctx.fillRect(x * SCALE, (y + (Math.sin(elapsed * 7 + m.ph) > 0 ? -1 : 1)) * SCALE, SCALE, SCALE);
+      }
+    }
+    ctx.restore();
+  }
+
   function updateBirds(dt) {
     if (!birdInfo) return;
     birdTimer -= dt;
     if (birdTimer <= 0) {
-      spawnFlock();
+      if (sceneMode !== "drive") spawnFlock();
       birdTimer = 11 + Math.random() * 19;
+    }
+    // selten setzt sich ein Vogel auf ein Dach
+    perchTimer -= dt;
+    if (perchTimer <= 0) {
+      if (Math.random() < 0.65) spawnPerchedBird();
+      perchTimer = 15 + Math.random() * 17;
+    }
+    // weit entfernte V-Schwärme
+    farTimer -= dt;
+    if (farTimer <= 0) {
+      if (sceneMode === "farm" && Math.random() < 0.8) spawnFarFlock();
+      farTimer = 11 + Math.random() * 15;
     }
     for (let i = birds.length - 1; i >= 0; i--) {
       const b = birds[i];
@@ -3141,6 +3527,16 @@
       b.y = b.baseY + Math.sin(elapsed * 2.1 + b.phase) * b.amp;
       if (b.x < -28 || b.x > SW + 28) birds.splice(i, 1);
     }
+    for (let i = perched.length - 1; i >= 0; i--) {
+      const p = perched[i];
+      p.t += dt;
+      if (p.t >= p.life) {
+        const hp = perchPos(p);
+        birds.push({ x: hp.x, y: hp.y, baseY: Math.max(12, hp.y - 3), dir: p.dir, speed: 44 + Math.random() * 12, kind: p.kind, phase: p.phase, amp: 1.8 });
+        perched.splice(i, 1);
+      }
+    }
+    updateFarFlocks(dt);
   }
 
   function callBirds(n) {
@@ -3149,9 +3545,20 @@
   }
 
   function drawBirds() {
-    if (!birdSheet || !birdInfo || !birds.length) return;
-    const fw = birdInfo.frameW, fh = birdInfo.frameH, fpk = birdInfo.framesPerKind, kinds = birdInfo.kinds;
+    if (!birdSheet || !birdInfo || (!birds.length && !perched.length)) return;
+    const fw = birdInfo.frameW, fh = birdInfo.frameH, fpk = birdInfo.framesPerKind || 4, kinds = birdInfo.kinds;
     ctx.imageSmoothingEnabled = false;
+    // sitzende Vögel (auf Dächern): Frame 3 = angelegte Flügel
+    for (const p of perched) {
+      const hp = perchPos(p);
+      const frame = (p.kind % kinds) * fpk + 3;
+      const bob = Math.sin(elapsed * 2.2 + p.phase) * 0.4;
+      ctx.save();
+      ctx.translate(Math.round(hp.x * SCALE), Math.round((hp.y + bob) * SCALE));
+      if (p.dir < 0) ctx.scale(-1, 1);
+      ctx.drawImage(birdSheet, frame * fw, 0, fw, fh, -Math.round((fw * SCALE) / 2), -Math.round((fh - 1) * SCALE), fw * SCALE, fh * SCALE);
+      ctx.restore();
+    }
     for (const b of birds) {
       const k = Math.floor(elapsed * 8 + b.phase * 1.4) % 4;
       const ph = [0, 1, 2, 1][k];
@@ -3925,6 +4332,7 @@
   function openArea() {
     if (!ready || sceneMode === "outside") return;
     if (modalOpen) closeBookSilent();
+    if (storageOpen) closeStorage(true);
     if (petOpen) {
       petOpen = false;
       petModal.hidden = true;
@@ -4208,7 +4616,33 @@
     for (const b of staticBlocked) list.push(b);
     // Runde 20: Laternenpfosten blockieren dort, wo die Laterne gerade steht
     for (const L of layout.lanterns) list.push({ cx: L.x, cy: L.y - 2, rx: 4, ry: 3 });
+    // Runde 21: Lager-Kisten und der Brutkasten (sobald gekauft) blockieren ebenfalls
+    if (layout.storage) { const S = layout.storage; list.push({ x0: S.x - 24, y0: S.y - 14, x1: S.x + 24, y1: S.y + 2 }); }
+    if (layout.incubator && incubator.owned) { const I = layout.incubator; list.push({ x0: I.x - 15, y0: I.y - 14, x1: I.x + 15, y1: I.y + 2 }); }
     return list;
+  }
+
+  function syncStorageProps() {
+    const p = props.find((q) => q.id === "storage");
+    const S = layout.storage;
+    if (!p || !S) return;
+    p.x = S.x - S.w / 2;
+    p.y = S.y - S.baseY;
+    p.baseY = S.y;
+    p.w = S.w;
+    p.h = S.h;
+  }
+
+  function syncIncubatorProps() {
+    const p = props.find((q) => q.id === "incubator");
+    const I = layout.incubator;
+    if (!p || !I) return;
+    p.x = I.x - I.w / 2;
+    p.y = I.y - I.baseY;
+    p.baseY = I.y;
+    p.w = I.w;
+    p.h = I.h;
+    p.hidden = !incubator.owned;
   }
 
   function syncLanternProps() {
@@ -4257,12 +4691,19 @@
       y: p.baseY,
       r: (p.light && p.light.r) || 60,
     }));
+    // Runde 21: Lager (Kisten) und Brutkasten stehen als eigene Props im Layout
+    const sd = manifest.scene.storage;
+    if (sd) layout.storage = { x: sd.x, y: sd.y, w: sd.w, h: sd.h, baseY: sd.baseY };
+    const ic = manifest.scene.incubator;
+    if (ic) layout.incubator = { x: ic.x, y: ic.y, w: ic.w, h: ic.h, baseY: ic.baseY };
     staticBlocked.length = 0;
     for (const b of manifest.roam.blocked) {
       if (b.cx != null && !layout.lanterns.some((L) => Math.hypot(L.x - b.cx, L.y - b.cy) < 12)) staticBlocked.push(b);
     }
     syncBuildingProps();
     syncLanternProps();
+    syncStorageProps();
+    syncIncubatorProps();
     buildSilhouettes();
     groundDirty = true;
     buildGround();
@@ -5048,7 +5489,7 @@
   }
   function feedAnimals() {
     if (!ready || sceneMode !== "farm" || feedCooldown > 0) return { ok: false, added: 0, called: 0 };
-    if (modalOpen || petOpen || workOpen || penOpen || decoOpen || cityOpen || debugOpen) return { ok: false, added: 0, called: 0 };
+    if (modalOpen || petOpen || workOpen || penOpen || decoOpen || storageOpen || cityOpen || debugOpen) return { ok: false, added: 0, called: 0 };
     feedCooldown = 0.8;
     feedCount++;
     let added = 0;
@@ -5082,36 +5523,74 @@
     return { x0: c.x - 2, y0: c.y - 2, x1: c.x + c.w + 2, y1: c.y + c.h + 2 };
   }
   function crateHitTest(pt) {
-    if (sceneMode !== "farm" || modalOpen || petOpen || debugOpen || workOpen || cityOpen || penOpen || decoOpen) return false;
+    if (sceneMode !== "farm" || modalOpen || petOpen || debugOpen || workOpen || cityOpen || penOpen || decoOpen || storageOpen) return false;
     const r = crateRect();
     return pt.x >= r.x0 && pt.x <= r.x1 && pt.y >= r.y0 && pt.y <= r.y1;
   }
+  // Runde 21: Deko-Hitboxen neu. Der Standpunkt (Fuß) darf nah an jeden Zaun,
+  // aber nie auf dem Zaun stehen; der Zaun selbst bleibt frei.
   function decoHitTest(pt) {
+    let best = null, bestY = -Infinity;
     for (let i = placedDecos.length - 1; i >= 0; i--) {
       const d = placedDecos[i];
       const def = decoDef(d.id);
       if (!def) continue;
-      if (pt.x >= d.x - def.w / 2 && pt.x <= d.x + def.w / 2 && pt.y >= d.y - def.baseY - 2 && pt.y <= d.y + (def.h - def.baseY) + 2) return d;
+      if (pt.x >= d.x - def.w / 2 && pt.x <= d.x + def.w / 2 && pt.y >= d.y - def.baseY - 1 && pt.y <= d.y + (def.h - def.baseY) + 2) {
+        if (d.y > bestY) { best = d; bestY = d.y; }
+      }
     }
-    return null;
+    return best;
+  }
+  function decoHalfW(def) {
+    return Math.max(6, (def ? def.w : 30) * 0.36);
+  }
+  function decoFoot(x, y, hw) {
+    return { x0: x - hw, y0: y - 4, x1: x + hw, y1: y + 2 };
+  }
+  // Zaunbaender: hinten y < 84, vorn y 322..345 (dahinter 346..352 ist wieder Wiese vor dem Zaun),
+  // links x < 44, rechts x > 596. Das Tor in der vorderen Mitte bleibt frei.
+  function fenceBaseOk(x, y) {
+    if (x < 44 || x > 596 || y < 84 || y > 352) return false;
+    if (y >= 322 && y <= 345) return false;
+    if (y > 345 && x > 262 && x < 378) return false;
+    return true;
   }
   function decoSpotFree(x, y, id, ignore) {
-    if (x < 60 || x > 580 || y < 108 || y > 334) return false;
-    for (const b of roamBlocked()) {
-      if (b.x0 != null) { if (x > b.x0 - 6 && x < b.x1 + 6 && y > b.y0 - 4 && y < b.y1 + 4) return false; }
-      else if (Math.hypot(x - b.cx, y - b.cy) < 12) return false;
+    if (!fenceBaseOk(x, y)) return false;
+    const def = decoDef(id);
+    const hw = decoHalfW(def);
+    const foot = decoFoot(x, y, hw);
+    for (const z of fixedZones()) {
+      if (rectsOverlap(foot, { x0: z.x0 - 1, y0: z.y0 - 1, x1: z.x1 + 1, y1: z.y1 + 1 })) return false;
     }
-    for (const z of fixedZones()) if (x > z.x0 - 2 && x < z.x1 + 2 && y > z.y0 - 2 && y < z.y1 + 2) return false;
+    if (rectsOverlap(foot, GATE_MOUTH)) return false;
     for (const key of ["house", "shed", "pen"]) {
       const o = layout[key];
       if (!o) continue;
+      const sr = solidRect(key, o.ax, o.ay, o.w, BUILD_TOP[key]);
+      if (rectsOverlap(foot, sr)) return false;
       const ez = entranceZone(key, o.ax, o.ay);
-      if (x > ez.x0 - 2 && x < ez.x1 + 2 && y > ez.y0 - 2 && y < ez.y1 + 2) return false;
+      if (rectsOverlap(foot, { x0: ez.x0 - 1, y0: ez.y0 - 1, x1: ez.x1 + 1, y1: ez.y1 + 1 })) return false;
+    }
+    const tp = props.find((q) => q.id === "trough");
+    if (tp && rectsOverlap(foot, { x0: tp.x + 2, y0: tp.y + 8, x1: tp.x + tp.w - 2, y1: tp.baseY + 1 })) return false;
+    for (const L of layout.lanterns) {
+      if (rectsOverlap(foot, { x0: L.x - 5, y0: L.y - 9, x1: L.x + 5, y1: L.y + 3 })) return false;
+    }
+    if (layout.storage) {
+      const S = layout.storage;
+      if (rectsOverlap(foot, storageFoot(S.x, S.y))) return false;
+    }
+    if (layout.incubator && incubator.owned) {
+      const I = layout.incubator;
+      if (rectsOverlap(foot, { x0: I.x - 17, y0: I.y - 20, x1: I.x + 17, y1: I.y + 3 })) return false;
     }
     for (const d of placedDecos) {
       if (d === ignore) continue;
-      const def = decoDef(d.id);
-      if (def && Math.abs(d.x - x) < (def.w + 8) / 2 && Math.abs(d.y - y) < 10) return false;
+      const od = decoDef(d.id);
+      if (!od) continue;
+      const ohw = decoHalfW(od);
+      if (rectsOverlap(foot, { x0: d.x - ohw + 2, y0: d.y - 3, x1: d.x + ohw - 2, y1: d.y + 2 })) return false;
     }
     return true;
   }
@@ -5119,10 +5598,10 @@
     if (!ready || decoStored(id) <= 0) return null;
     const def = decoDef(id);
     if (!def) return null;
-    const tries = [[140, 312], [186, 304], [96, 292], [236, 306], [402, 302], [480, 212], [120, 282], [258, 296], [430, 232], [566, 232], [170, 226], [250, 210]];
+    const tries = [[140, 314], [186, 306], [96, 292], [236, 308], [402, 304], [480, 212], [120, 282], [258, 298], [430, 232], [566, 232], [170, 226], [250, 210]];
     for (const [x, y] of tries) if (decoSpotFree(x, y, id, null)) return addPlacedDeco(id, x, y);
-    for (let i = 0; i < 120; i++) {
-      const x = 64 + Math.random() * 512, y = 112 + Math.random() * 216;
+    for (let i = 0; i < 180; i++) {
+      const x = 48 + Math.random() * 544, y = 88 + Math.random() * 260;
       if (decoSpotFree(x, y, id, null)) return addPlacedDeco(id, Math.round(x), Math.round(y));
     }
     return null;
@@ -5141,8 +5620,8 @@
     const g = dragGesture;
     if (!g || g.kind !== "deco") return;
     const d = g.d;
-    d.x = Math.max(58, Math.min(582, pt.x + g.offX));
-    d.y = Math.max(106, Math.min(336, pt.y + g.offY));
+    d.x = Math.max(44, Math.min(596, pt.x + g.offX));
+    d.y = Math.max(84, Math.min(352, pt.y + g.offY));
     g.overShed = shedHitTest(pt);
     shedHovered = g.overShed;
     g.valid = g.overShed || decoSpotFree(d.x, d.y, d.id, d);
@@ -5172,6 +5651,7 @@
     if (workOpen) closeWorkSilent();
     if (cityOpen) closeCityPlace(true);
     if (penOpen) closePenSilent();
+    if (storageOpen) closeStorage(true);
     hoveredId = null; hoveredHare = null; crateHovered = false; decoHover = null; shedHovered = false; penHovered = false; gateHovered = false; cityGateHovered = false;
     canvas.style.cursor = "default";
     decoOpen = true;
@@ -5237,7 +5717,7 @@
     drawShadow(ctx, d.x + 1, d.y, Math.round(def.w * 0.7), SCALE);
     const x = Math.round((d.x - def.w / 2) * SCALE), y = Math.round((d.y - def.baseY) * SCALE);
     ctx.drawImage(img, x, y, def.w * SCALE, def.h * SCALE);
-    if (decoHover === d && !modalOpen && !petOpen && !workOpen && !penOpen && !decoOpen) {
+    if (decoHover === d && !modalOpen && !petOpen && !workOpen && !penOpen && !decoOpen && !storageOpen) {
       ctx.save();
       ctx.globalAlpha = 0.35 + 0.2 * Math.sin(elapsed * 6);
       ctx.strokeStyle = "#fff6d8";
@@ -5297,14 +5777,288 @@
     ctx.restore();
   }
 
+  /* ---------- Runde 21: Lager (Kisten) – anklicken, verschieben, Rohstoffe ansehen ---------- */
+  function storageFoot(x, y) {
+    return { x0: x - 24, y0: y - 14, x1: x + 24, y1: y + 2 };
+  }
+  function storageHitTest(pt) {
+    if (sceneMode !== "farm" || !layout.storage || !ready) return false;
+    const S = layout.storage;
+    return pt.x >= S.x - S.w / 2 - 2 && pt.x <= S.x + S.w / 2 + 2 && pt.y >= S.y - S.baseY && pt.y <= S.y + 4;
+  }
+  function storageValid(x, y) {
+    if (x < 54 || x > 586 || y < 104 || y > 320) return false;
+    const f = storageFoot(x, y);
+    for (const z of fixedZones()) if (rectsOverlap(f, z)) return false;
+    if (rectsOverlap(f, GATE_MOUTH)) return false;
+    for (const id of ["house", "shed", "pen"]) {
+      const o = layout[id];
+      if (!o) continue;
+      const sr = solidRect(id, o.ax, o.ay, o.w, BUILD_TOP[id]);
+      if (rectsOverlap(f, { x0: sr.x0 - 4, y0: sr.y0 - 4, x1: sr.x1 + 4, y1: sr.y1 + 4 })) return false;
+      const ez = entranceZone(id, o.ax, o.ay);
+      if (rectsOverlap(f, { x0: ez.x0 - 2, y0: ez.y0 - 2, x1: ez.x1 + 2, y1: ez.y1 + 2 })) return false;
+    }
+    const tp = props.find((q) => q.id === "trough");
+    if (tp && rectsOverlap(f, { x0: tp.x + 2, y0: tp.y + 8, x1: tp.x + tp.w - 2, y1: tp.baseY + 1 })) return false;
+    for (const L of layout.lanterns) {
+      if (Math.abs(x - L.x) < 29 && y > L.y - 10 && y < L.y + 3) return false;
+    }
+    for (const d of placedDecos) {
+      const def = decoDef(d.id);
+      if (!def) continue;
+      const hw = Math.max(8, def.w * 0.35);
+      if (Math.abs(d.x - x) < hw + 25 && Math.abs(d.y - y) < 10) return false;
+    }
+    if (layout.incubator && incubator.owned) {
+      const I = layout.incubator;
+      if (Math.abs(I.x - x) < 40 && Math.abs(I.y - y) < 14) return false;
+    }
+    if (pointNearPaths(x, y, 16)) return false;
+    return true;
+  }
+  function commitStorage(x, y) {
+    const S = layout.storage;
+    if (!S) return;
+    S.x = Math.round(x);
+    S.y = Math.round(y);
+    syncStorageProps();
+    for (let i = grass.length - 1; i >= 0; i--) {
+      if (Math.hypot(grass[i].x - S.x, grass[i].y - S.y) < 26) removeGrass(grass[i]);
+    }
+    for (const a of animals) {
+      if (!inPen(a.id) && !stationOfAnimal(a.id) && Math.hypot(a.x - S.x, a.y - S.y) < 32) clampRoam(a);
+    }
+  }
+  function dragStorageTo(pt) {
+    const g = dragGesture;
+    if (!g || g.kind !== "storage") return;
+    const x = Math.max(54, Math.min(586, pt.x + g.offX));
+    const y = Math.max(104, Math.min(320, pt.y + g.offY));
+    g.cur = { x: Math.round(x), y: Math.round(y) };
+    g.valid = storageValid(g.cur.x, g.cur.y);
+    canvas.style.cursor = g.valid ? "grabbing" : "not-allowed";
+  }
+  function endStorageDrag(g, ev, allowAction) {
+    canvas.style.cursor = "default";
+    if (g.moved) {
+      if (g.valid) commitStorage(g.cur.x, g.cur.y);
+    } else if (allowAction) {
+      hoverStorage = false;
+      openStorage();
+      return;
+    }
+    if (ev && typeof ev.clientX === "number" && !modalOpen && !petOpen && !debugOpen && !workOpen && !penOpen && !decoOpen && !storageOpen && !cityOpen && sceneMode === "farm") updateHover(scenePoint(ev));
+    redrawNow();
+  }
+  function drawStorageGhost() {
+    const g = dragGesture;
+    if (!g || g.kind !== "storage" || !g.moved || !layout.storage) return;
+    const img = propImgs.storage;
+    const S = layout.storage;
+    const x = g.cur.x - S.w / 2, y = g.cur.y - S.baseY;
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.globalAlpha = 0.78;
+    if (img) ctx.drawImage(img, Math.round(x * SCALE), Math.round(y * SCALE), S.w * SCALE, S.h * SCALE);
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = g.valid ? "#9be86e" : "#f07a6a";
+    ctx.lineWidth = 2 * SCALE;
+    ctx.setLineDash([4 * SCALE, 3 * SCALE]);
+    ctx.strokeRect(Math.round(x * SCALE) + SCALE, Math.round(y * SCALE) + SCALE, S.w * SCALE - 2 * SCALE, S.h * SCALE - 2 * SCALE);
+    ctx.restore();
+  }
+  function openStorage() {
+    if (!ready || !storageModal) return false;
+    if (modalOpen) closeBookSilent();
+    if (petOpen) { petOpen = false; petModal.hidden = true; currentPetId = null; }
+    if (debugOpen) { debugOpen = false; debugModal.hidden = true; }
+    if (workOpen) closeWorkSilent();
+    if (cityOpen) closeCityPlace(true);
+    if (penOpen) closePenSilent();
+    if (decoOpen) { decoOpen = false; decoModal.hidden = true; }
+    hoveredId = null; hoveredHare = null; crateHovered = false; decoHover = null; shedHovered = false; penHovered = false; gateHovered = false; cityGateHovered = false; lampHover = null; hoverStorage = false;
+    canvas.style.cursor = "default";
+    storageOpen = true;
+    storageModal.hidden = false;
+    syncBodyLock();
+    renderStorageModal();
+    if (storageCloseBtn) storageCloseBtn.focus({ preventScroll: true });
+    return true;
+  }
+  function closeStorage(silent) {
+    if (!storageOpen) return;
+    storageOpen = false;
+    if (storageModal) storageModal.hidden = true;
+    if (!silent) {
+      syncBodyLock();
+      redrawNow();
+    }
+  }
+  function renderStorageModal() {
+    if (!storageList) return;
+    const cap = storageCapacity();
+    const used = storageTotal();
+    const free = Math.max(0, cap - used);
+    if (storageHint) storageHint.textContent = "Hier landen alle Rohstoffe: was die Tiere bei der Arbeit sammeln, und was draußen in Steinbruch, Holzfällerlager und Erzsteinbruch abgebaut wird. Das Lager ist " + used + " von " + cap + " Plätzen belegt, " + free + " sind noch frei.";
+    if (storageMeter) {
+      storageMeter.textContent = "";
+      const bar = el("div", "storage-meter__bar");
+      const fill = el("span", "storage-meter__fill" + (free <= 0 ? " is-full" : ""));
+      fill.style.width = Math.round((used / Math.max(1, cap)) * 100) + "%";
+      bar.append(fill);
+      storageMeter.append(bar, el("span", "storage-meter__text", used + " / " + cap + " belegt · " + (free <= 0 ? "Lager voll" : free + " frei")));
+    }
+    storageList.textContent = "";
+    const rows = [
+      { id: "stein", name: "Stein", icon: "icon-stein.png", from: "Arbeit im Steinbruch" },
+      { id: "holz", name: "Holz", icon: "icon-holz.png", from: "Arbeit im Holzfällerlager" },
+      { id: "erz", name: "Erz", icon: "icon-erz.png", from: "Arbeit im Erzsteinbruch" },
+    ];
+    for (const pr of prodDefs) {
+      const meta = metaOf(pr.animal);
+      rows.push({ id: pr.id, name: pr.name, icon: pr.icon, from: "von " + (meta ? meta.name : pr.animal), desc: pr.desc || "" });
+    }
+    for (const r of rows) {
+      const n = resources[r.id] || 0;
+      const row = el("div", "work-row storage-row" + (n > 0 ? " has-item" : ""));
+      row.dataset.item = r.id;
+      const thumb = el("div", "work-row__thumb storage-row__thumb");
+      const im = document.createElement("img");
+      im.src = BASE + r.icon;
+      im.alt = "";
+      im.width = 32;
+      im.height = 32;
+      thumb.append(im);
+      const who = el("div", "work-row__who");
+      who.append(el("span", "work-row__name", r.name), el("span", "work-row__meta", r.from));
+      if (r.desc) who.title = r.desc;
+      const count = el("b", "storage-row__count", String(n));
+      row.append(thumb, who, count);
+      storageList.append(row);
+    }
+  }
+
+  /* ---------- Runde 21: Brutkasten auf dem Hof ---------- */
+  function currentEggOrder() {
+    if (!incubator.owned) return [];
+    return owned.eggs.filter((id) => incubator.hatched.indexOf(id) < 0);
+  }
+  function incubatingEgg() {
+    const q = currentEggOrder();
+    return q.length ? q[0] : null;
+  }
+  function incubatorHitTest(pt) {
+    if (sceneMode !== "farm" || !incubator.owned || !layout.incubator) return false;
+    const I = layout.incubator;
+    return pt.x >= I.x - I.w / 2 - 2 && pt.x <= I.x + I.w / 2 + 2 && pt.y >= I.y - I.baseY && pt.y <= I.y + 4;
+  }
+  function updateIncubator(dt) {
+    incubator.flare = Math.max(0, incubator.flare - dt);
+    hatchToastT = Math.max(0, hatchToastT - dt);
+    if (!incubator.owned) return;
+    const eggId = incubatingEgg();
+    if (!eggId) return;
+    incubator.progress[eggId] = Math.min(incubator.hatchSec, (incubator.progress[eggId] || 0) + dt);
+    if (incubator.progress[eggId] >= incubator.hatchSec) {
+      incubator.hatched.push(eggId);
+      incubator.flare = 1.6;
+      const it = eggDefById(eggId);
+      hatchToastNow(it ? it.name + " ist geschlüpft!" : "Ein Ei ist geschlüpft!");
+      if (cityOpen) renderCityPlace();
+    }
+  }
+  function eggDefById(id) {
+    return cityCatalogue().eggs.find((e) => e.id === id) || null;
+  }
+  let hatchToastText = "", hatchToastT = 0;
+  function hatchToastNow(text) {
+    hatchToastText = text;
+    hatchToastT = 3.2;
+  }
+  const eggImgCache = {};
+  function eggImgFor(icon) {
+    if (!icon) return null;
+    let im = eggImgCache[icon];
+    if (!im) {
+      im = new Image();
+      im.src = BASE + icon;
+      eggImgCache[icon] = im;
+    }
+    return im.complete && im.naturalWidth ? im : null;
+  }
+  function drawHatchToast() {
+    if (hatchToastT <= 0 || !hatchToastText) return;
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, hatchToastT / 0.5);
+    ctx.font = "bold " + Math.round(6 * SCALE) + "px system-ui, sans-serif";
+    const tw = ctx.measureText(hatchToastText).width;
+    const bx = Math.max(4, Math.min(SW - 8 - tw / SCALE, 320 - tw / (2 * SCALE)));
+    const by = 84;
+    ctx.fillStyle = "rgba(46, 36, 26, 0.9)";
+    ctx.fillRect(Math.round(bx * SCALE) - 4, Math.round(by * SCALE) - 4, Math.round(tw) + 8, 12 * SCALE);
+    ctx.fillStyle = "#ffe9b0";
+    ctx.fillText(hatchToastText, Math.round(bx * SCALE), Math.round((by + 5) * SCALE));
+    ctx.restore();
+  }
+  function drawIncubatorEgg(p) {
+    if (!incubator.owned) return;
+    const I = layout.incubator;
+    if (!I) return;
+    const eggId = incubatingEgg();
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    // warmes Licht im Kasten
+    const lx = (I.x + 1) * SCALE, ly = (I.y - 14) * SCALE;
+    const glow = 0.2 + 0.08 * Math.sin(elapsed * 3.2) + (incubator.flare > 0 ? 0.4 * Math.min(1, incubator.flare) : 0);
+    ctx.globalAlpha = Math.min(0.85, glow);
+    ctx.fillStyle = "#ffe39a";
+    ctx.beginPath();
+    ctx.ellipse(lx, ly, 15 * SCALE, 10 * SCALE, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    const it = eggId ? eggDefById(eggId) : null;
+    const eimg = it ? eggImgFor(it.icon) : null;
+    if (eimg) {
+      const wob = Math.sin(elapsed * 4.2) * 1.1;
+      const ex = I.x - 4.5 + wob, ey = I.y - 24 - Math.abs(Math.sin(elapsed * 4.2)) * 0.6;
+      ctx.drawImage(eimg, Math.round(ex * SCALE), Math.round(ey * SCALE), 10 * SCALE, 12 * SCALE);
+      // kleiner Fortschrittsbalken über dem Kasten
+      const pr = Math.min(1, (incubator.progress[eggId] || 0) / incubator.hatchSec);
+      const bx = I.x - 14, by = I.y - I.baseY - 6;
+      ctx.fillStyle = "rgba(28, 20, 14, 0.78)";
+      ctx.fillRect(Math.round(bx * SCALE) - SCALE, Math.round(by * SCALE) - SCALE, 28 * SCALE + 2 * SCALE, 4 * SCALE + 2 * SCALE);
+      ctx.fillStyle = "#3a2a1c";
+      ctx.fillRect(Math.round(bx * SCALE), Math.round(by * SCALE), 28 * SCALE, 4 * SCALE);
+      ctx.fillStyle = "#ffd05a";
+      ctx.fillRect(Math.round(bx * SCALE), Math.round(by * SCALE), Math.round(28 * SCALE * pr), 4 * SCALE);
+    }
+    ctx.restore();
+  }
+
   function drawProp(p) {
     const img = p.id === "shed" ? shedImg || propImgs[p.id] : propImgs[p.id];
-    if (!img) return;
-    if (p.id === "shed" && shedHovered && !modalOpen && !petOpen && !debugOpen && !workOpen && !penOpen && !decoOpen) {
+    if (!img || p.hidden) return;
+    const quiet = modalOpen || petOpen || debugOpen || workOpen || penOpen || decoOpen || storageOpen || cityOpen;
+    if (p.id === "shed" && shedHovered && !quiet) {
       drawShedHover();
       return;
     }
-    ctx.drawImage(img, Math.round(p.x * SCALE), Math.round(p.y * SCALE), img.width * SCALE, img.height * SCALE);
+    // Runde 21: Lager und Brutkasten leuchten beim Drüberfahren warm auf
+    if (!quiet && ((p.id === "storage" && (storageHover || hoverStorage)) || (p.id === "incubator" && incubatorHover))) {
+      const rx = (p.w || img.width) * 0.62;
+      ctx.save();
+      ctx.globalAlpha = 0.3 + 0.16 * Math.sin(elapsed * 6);
+      ctx.fillStyle = "#fff3c8";
+      ctx.beginPath();
+      ctx.ellipse((p.x + (p.w || img.width) / 2) * SCALE, (p.baseY - 4) * SCALE, rx * SCALE, 9 * SCALE, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    const w = p.w || img.width, h = p.h || img.height;
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(img, Math.round(p.x * SCALE), Math.round(p.y * SCALE), w * SCALE, h * SCALE);
+    if (p.id === "incubator") drawIncubatorEgg(p);
   }
 
   function drawFarm() {
@@ -5312,6 +6066,7 @@
     ctx.globalCompositeOperation = "source-over";
     ctx.globalAlpha = 1;
     ctx.drawImage(bg, 0, 0, CW, CH);
+    drawFarBirds(); // Runde 21: weit entfernte V-Schwärme nur als schwarze Punkte im Himmel (hinter Bäumen)
     drawGroundLayer(); // Runde 16: Wege, Hofflächen und Schatten wandern mit den Gebäuden
     drawClouds();
     drawPuddles(); // Runde 15: Pfützen liegen auf der Wiese und wandern ab und zu
@@ -5358,7 +6113,7 @@
       const a = it.a;
       drawShadow(ctx, a.x + 2, a.y, a.meta.shadowW, SCALE);
       const frame = frameOf(a);
-      if (hoveredId === a.id && !modalOpen && !petOpen && !workOpen && !penOpen && !decoOpen) drawGlow(a, frame);
+      if (hoveredId === a.id && !modalOpen && !petOpen && !workOpen && !penOpen && !decoOpen && !storageOpen) drawGlow(a, frame);
       drawFrame(ctx, animalSheet(a.id), a.meta, frame, a.x, a.y, a.dir, SCALE);
       const gl = equippedGear(a.id);
       if (gl.length) drawGearAt(ctx, a.id, gl, a.x, a.y, a.dir, SCALE);
@@ -5384,7 +6139,7 @@
       ctx.fill();
       ctx.restore();
     }
-    if (penHovered && penInfo && !modalOpen && !petOpen && !workOpen && !penOpen && !decoOpen) {
+    if (penHovered && penInfo && !modalOpen && !petOpen && !workOpen && !penOpen && !decoOpen && !storageOpen) {
       // warm glow around the pen while the pointer is over it
       ctx.save();
       ctx.globalAlpha = 0.2 + 0.1 * Math.sin(elapsed * 6);
@@ -5412,8 +6167,10 @@
     drawFloaters();
     drawBuildingGhost();
     drawLampGhost();
+    drawStorageGhost();
     drawDragHint();
     drawCrate();
+    drawHatchToast();
   }
 
   function drawScene() {
@@ -5820,7 +6577,7 @@
   }
 
   function syncBodyLock() {
-    document.body.classList.toggle("modal-open", modalOpen || petOpen || debugOpen || workOpen || cityOpen || penOpen || decoOpen);
+    document.body.classList.toggle("modal-open", modalOpen || petOpen || debugOpen || workOpen || cityOpen || penOpen || decoOpen || storageOpen);
   }
 
   /* ============================================================
@@ -6072,6 +6829,7 @@
     }
     if (workOpen) closeWorkSilent();
     if (cityOpen) closeCityPlace(true);
+    if (storageOpen) closeStorage(true);
     hoveredId = null;
     hoveredHare = null;
     shedHovered = false;
@@ -6296,6 +7054,7 @@
       debugModal.hidden = true;
     }
     if (penOpen) closePenSilent();
+    if (storageOpen) closeStorage(true);
     hoveredId = null;
     hoveredHare = null;
     shedHovered = false;
@@ -6317,6 +7076,141 @@
     syncBodyLock();
     const btn = stId ? document.getElementById("site-" + stId) : null;
     if (btn && sceneMode === "outside") btn.focus({ preventScroll: true });
+  }
+
+  /* ---------- Runde 21: Tiere entfernen (nur Debug-Menü, für dich zum Testen) ---------- */
+  function loadRemovedIds() {
+    removedIds.clear();
+    try {
+      const raw = localStorage.getItem(REMOVE_STORE_KEY);
+      if (!raw) return;
+      const arr = JSON.parse(raw);
+      if (Array.isArray(arr)) for (const id of arr) if (typeof id === "string" && manifest.animals.some((m) => m.id === id)) removedIds.add(id);
+    } catch (err) { /* egal */ }
+  }
+  function saveRemovedIds() {
+    try {
+      if (!removedIds.size) localStorage.removeItem(REMOVE_STORE_KEY);
+      else localStorage.setItem(REMOVE_STORE_KEY, JSON.stringify([...removedIds]));
+    } catch (err) { /* egal */ }
+  }
+  function makeAnimalObject(m) {
+    const st = m.start;
+    return {
+      id: m.id, meta: m, x: st.x, y: st.y, dir: st.dir, speed: st.speed, r: m.radius || 12,
+      mode: "idle", act: null, jobFlash: 0, actFor: 0, goal: null, puddle: -1, splashT: 0, t: 0, idleFor: 2,
+      tx: st.x, ty: st.y, maxWalk: 0, grassUid: -1, biteT: 0, overShed: false,
+    };
+  }
+  function spawnAnimal(m) {
+    const existing = animalById(m.id);
+    if (existing) return existing;
+    const a = makeAnimalObject(m);
+    animals.push(a);
+    if (inPen(m.id)) placeInPen(a, true);
+    else if (m.start.mode === "walk") startWalk(a);
+    else startIdle(a, true);
+    return a;
+  }
+  function removeAnimal(id) {
+    if (!ready) return false;
+    const a = animalById(id);
+    if (!a) return false;
+    for (const st of workStations) {
+      const list = assignments[st.id];
+      const i = list ? list.indexOf(id) : -1;
+      if (i >= 0) { list.splice(i, 1); resetStationTimers(st.id); }
+    }
+    if (dragGesture && dragGesture.a === a) dragGesture = null;
+    if (hoveredId === id) hoveredId = null;
+    if (currentPetId === id && petOpen) { petOpen = false; petModal.hidden = true; currentPetId = null; }
+    releaseGrass(a);
+    const ai = animals.indexOf(a);
+    if (ai >= 0)     animals.splice(ai, 1);
+    if (inPen(id)) removedPenIds.add(id); else removedPenIds.delete(id);
+    penIds = penIds.filter((x) => x !== id);
+    penShowIds = penShowIds.filter((x) => x !== id);
+    removedIds.add(id);
+    delete prodAcc[id];
+    saveRemovedIds();
+    updateSiteTags();
+    syncBodyLock();
+    if (penOpen) renderPenModal();
+    if (workOpen) renderWorkModal();
+    refreshDebugRemove();
+    redrawNow();
+    return true;
+  }
+  function restoreAnimal(id) {
+    if (!ready || !removedIds.has(id)) return false;
+    const m = metaOf(id);
+    if (!m) return false;
+    removedIds.delete(id);
+    saveRemovedIds();
+    const backToPen = removedPenIds.has(id);
+    removedPenIds.delete(id);
+    if (backToPen && !inPen(id) && animals.length - penIds.length <= rosterMax) penIds.push(id);
+    const a = spawnAnimal(m);
+    if (inPen(id)) {
+      placeInPen(a, true);
+      const s = penSpot(a);
+      const mid = (s.lo + s.hi) / 2;
+      a.x = mid + (Math.random() - 0.5) * (s.hi - s.lo) * 0.6;
+      a.penTX = a.x;
+    }
+    updateSiteTags();
+    if (penOpen) renderPenModal();
+    if (workOpen) renderWorkModal();
+    refreshDebugRemove();
+    redrawNow();
+    return true;
+  }
+  function restoreAllAnimals() {
+    let n = 0;
+    for (const m of manifest.animals) if (removedIds.has(m.id) && restoreAnimal(m.id)) n++;
+    return n;
+  }
+  function animalWhereNow(id) {
+    const a = animalById(id);
+    if (!a) return "entfernt";
+    if (inPen(id)) return "im Stallgehege";
+    const st = stationOfAnimal(id);
+    if (st) return "bei der Arbeit: " + st.station.name;
+    return "auf dem Hof";
+  }
+  function buildDebugRemove() {
+    if (!debugRemoveEl) return;
+    if (!debugRemoveEl.dataset.built) {
+      debugRemoveEl.dataset.built = "1";
+      debugRemoveEl.addEventListener("click", (ev) => {
+        const btn = ev.target && ev.target.closest ? ev.target.closest("button[data-remove-animal], button[data-restore-animal]") : null;
+        if (!btn) return;
+        if (btn.dataset.restoreAnimal) {
+          if (restoreAnimal(btn.dataset.restoreAnimal) && debugStatus) debugStatus.textContent = btn.dataset.name + " ist zurück auf der Farm.";
+        } else if (btn.dataset.removeAnimal) {
+          if (removeAnimal(btn.dataset.removeAnimal) && debugStatus) debugStatus.textContent = btn.dataset.name + " wurde entfernt.";
+        }
+      });
+    }
+    refreshDebugRemove();
+  }
+  function refreshDebugRemove() {
+    if (!debugRemoveEl || !manifest) return;
+    debugRemoveEl.textContent = "";
+    for (const m of manifest.animals) {
+      const gone = removedIds.has(m.id);
+      const row = el("div", "debug-remove__row" + (gone ? " is-removed" : ""));
+      row.dataset.animal = m.id;
+      row.append(el("span", "debug-remove__name", m.name), el("span", "debug-remove__where", animalWhereNow(m.id)));
+      const b = el("button", "debug-btn debug-remove__btn" + (gone ? " debug-btn--ghost" : " debug-remove__btn--remove"));
+      b.type = "button";
+      b.dataset.name = m.name;
+      if (gone) { b.textContent = "Zurückholen"; b.dataset.restoreAnimal = m.id; }
+      else { b.textContent = "Entfernen"; b.dataset.removeAnimal = m.id; }
+      row.append(b);
+      debugRemoveEl.append(row);
+    }
+    if (debugRestoreBtn) debugRestoreBtn.disabled = removedIds.size === 0;
   }
 
   /* ---------- Debug-Menü (provisorisch) ---------- */
@@ -6453,6 +7347,7 @@
     if (workOpen) closeWorkSilent();
     if (cityOpen) closeCityPlace(true);
     if (penOpen) closePenSilent();
+    if (storageOpen) closeStorage(true);
     if (modalOpen) {
       closeBookSilent();
     }
@@ -6467,6 +7362,7 @@
     canvas.style.cursor = "default";
     buildDebugTable();
     refreshDebugTable();
+    buildDebugRemove();
     debugOpen = true;
     debugModal.hidden = false;
     debugStatus.textContent = "";
@@ -6498,6 +7394,7 @@
     if (!ready || !TENTATIVE.pet || !metaOf(id)) return;
     if (workOpen) closeWorkSilent();
     if (penOpen) closePenSilent();
+    if (storageOpen) closeStorage(true);
     if (modalOpen) closeBookSilent();
     if (debugOpen) {
       debugOpen = false;
@@ -6534,6 +7431,7 @@
     if (!ready) return;
     if (workOpen) closeWorkSilent();
     if (penOpen) closePenSilent();
+    if (storageOpen) closeStorage(true);
     if (petOpen) {
       petOpen = false;
       petModal.hidden = true;
@@ -6621,7 +7519,7 @@
     g.a.y = pt.y + g.offY;
     clampRoam(g.a);
     g.overShed = shedHitTest(pt);
-    shedHovered = !!g.overShed && !modalOpen && !petOpen && !debugOpen && !workOpen && !penOpen && !decoOpen;
+    shedHovered = !!g.overShed && !modalOpen && !petOpen && !debugOpen && !workOpen && !penOpen && !decoOpen && !storageOpen;
   }
 
   function beginAnimalDrag(g) {
@@ -6644,14 +7542,16 @@
 
   // pointer feedback on the farm: animal glow, Deko, Kiste, Gebäude, Laternen, hare hover or the two open gates
   function updateHover(pt) {
-    const blocked = modalOpen || petOpen || debugOpen || workOpen || penOpen || decoOpen || cityOpen;
+    const blocked = modalOpen || petOpen || debugOpen || workOpen || penOpen || decoOpen || storageOpen || cityOpen;
     if (sceneMode !== "farm" || blocked) {
-      hoveredId = null; hoveredHare = null; shedHovered = false; gateHovered = false; cityGateHovered = false; penHovered = false; decoHover = null; crateHovered = false; lampHover = null;
+      hoveredId = null; hoveredHare = null; shedHovered = false; gateHovered = false; cityGateHovered = false; penHovered = false; decoHover = null; crateHovered = false; lampHover = null; hoverStorage = false; incubatorHover = false;
       canvas.style.cursor = "default";
       return;
     }
     crateHovered = false;
     lampHover = null;
+    hoverStorage = false;
+    incubatorHover = false;
     const hit = hitTest(pt);
     if (hit) {
       hoveredId = hit.id;
@@ -6700,12 +7600,15 @@
     decoHover = null;
     const lHit = lampHitTest(pt);
     lampHover = lHit ? lHit.id : null;
-    penHovered = !lampHover && penHitTest(pt);
-    shedHovered = !lampHover && !penHovered && shedHitTest(pt);
-    const houseHov = !lampHover && !penHovered && !shedHovered && houseHitTest(pt);
-    cityGateHovered = !lampHover && !penHovered && !shedHovered && !houseHov && cityGateHitTest(pt);
-    gateHovered = !lampHover && !penHovered && !shedHovered && !houseHov && !cityGateHovered && gateHitTest(pt);
-    canvas.style.cursor = penHovered || shedHovered || gateHovered || cityGateHovered ? "pointer" : houseHov || lampHover ? "grab" : "default";
+    // Runde 21: Lager (Kisten) und Brutkasten
+    hoverStorage = !lampHover && storageHitTest(pt);
+    incubatorHover = !lampHover && !hoverStorage && incubatorHitTest(pt);
+    penHovered = !lampHover && !hoverStorage && !incubatorHover && penHitTest(pt);
+    shedHovered = !lampHover && !hoverStorage && !incubatorHover && !penHovered && shedHitTest(pt);
+    const houseHov = !lampHover && !hoverStorage && !incubatorHover && !penHovered && !shedHovered && houseHitTest(pt);
+    cityGateHovered = !lampHover && !hoverStorage && !incubatorHover && !penHovered && !shedHovered && !houseHov && cityGateHitTest(pt);
+    gateHovered = !lampHover && !hoverStorage && !incubatorHover && !penHovered && !shedHovered && !houseHov && !cityGateHovered && gateHitTest(pt);
+    canvas.style.cursor = penHovered || shedHovered || gateHovered || cityGateHovered || incubatorHover ? "pointer" : houseHov || lampHover || hoverStorage ? "grab" : "default";
   }
 
   function dropAnimal(a, ev) {
@@ -6755,6 +7658,8 @@
       endBuildingDrag(g, ev, allowAction);
     } else if (g.kind === "lamp") {
       endLampDrag(g);
+    } else if (g.kind === "storage") {
+      endStorageDrag(g, ev, allowAction);
     } else if (g.kind === "deco") {
       endDecoDrag(g, ev, allowAction);
     } else if (g.kind === "crate") {
@@ -6787,7 +7692,7 @@
       skipDrive();
       return;
     }
-    if (modalOpen || petOpen || debugOpen || workOpen || cityOpen || penOpen || decoOpen) return;
+    if (modalOpen || petOpen || debugOpen || workOpen || cityOpen || penOpen || decoOpen || storageOpen) return;
     if (sceneMode !== "farm") return;
     if (dragGesture) return;
     if (ev.pointerType === "mouse" && ev.button !== 0) return;
@@ -6817,6 +7722,39 @@
       beginCapture();
       ev.preventDefault();
       canvas.style.cursor = "pointer";
+    } else if (storageHitTest(pt)) {
+      // Runde 21: Lager – Klick oeffnet es, Ziehen verschiebt die Kisten
+      const S = layout.storage;
+      dragGesture = {
+        kind: "storage",
+        pointerId: ev.pointerId,
+        startX: ev.clientX,
+        startY: ev.clientY,
+        offX: S.x - pt.x,
+        offY: S.y - pt.y,
+        ox: S.x,
+        oy: S.y,
+        cur: { x: S.x, y: S.y },
+        valid: true,
+        moved: false,
+      };
+      beginCapture();
+      ev.preventDefault();
+      canvas.style.cursor = "grab";
+    } else if (incubatorHitTest(pt)) {
+      // Runde 21: Klick auf den Brutkasten sagt, welches Ei gerade dran ist
+      const eggId = incubatingEgg();
+      if (eggId) {
+        const it = eggDefById(eggId);
+        const left = Math.max(0, Math.ceil(incubator.hatchSec - (incubator.progress[eggId] || 0)));
+        hatchToastNow((it ? it.name : "Ei") + " brütet noch " + left + " s");
+      } else if (owned.eggs.length && currentEggOrder().length === 0) {
+        hatchToastNow("Alle Eier sind geschlüpft!");
+      } else {
+        hatchToastNow("Der Brutkasten ist leer – Eier gibt es im Eierladen");
+      }
+      ev.preventDefault();
+      redrawNow();
     } else if (decoHitTest(pt)) {
       const d = decoHitTest(pt);
       dragGesture = {
@@ -6894,6 +7832,7 @@
       if (g.kind === "animal") beginAnimalDrag(g);
       else if (g.kind === "building") canvas.style.cursor = "grabbing";
       else if (g.kind === "lamp") canvas.style.cursor = "grabbing";
+      else if (g.kind === "storage") canvas.style.cursor = "grabbing";
       else if (g.kind === "deco") canvas.style.cursor = "grabbing";
       else if (g.kind === "crate") canvas.style.cursor = "default";
     }
@@ -6906,6 +7845,9 @@
       redrawNow();
     } else if (g.kind === "lamp") {
       dragLampTo(pt);
+      redrawNow();
+    } else if (g.kind === "storage") {
+      dragStorageTo(pt);
       redrawNow();
     } else if (g.kind === "deco") {
       dragDecoTo(pt);
@@ -6951,10 +7893,12 @@
     decoHover = null;
     crateHovered = false;
     lampHover = null;
+    hoverStorage = false;
+    incubatorHover = false;
   }
 
   canvas.addEventListener("mousemove", (ev) => {
-    if (modalOpen || petOpen || debugOpen || workOpen || penOpen || decoOpen || cityOpen) return;
+    if (modalOpen || petOpen || debugOpen || workOpen || penOpen || decoOpen || storageOpen || cityOpen) return;
     if (sceneMode !== "farm") {
       clearHoverAll();
       canvas.style.cursor = "default";
@@ -7059,6 +8003,10 @@
   if (decoModal) {
     decoModal.querySelectorAll("[data-close-deco]").forEach((n) => n.addEventListener("click", closeDeco));
   }
+  // Runde 21: Lager-Fenster
+  if (storageModal) {
+    storageModal.querySelectorAll("[data-close-storage]").forEach((n) => n.addEventListener("click", () => closeStorage(false)));
+  }
   if (feedBtn) {
     feedBtn.addEventListener("click", () => feedAnimals());
   }
@@ -7156,6 +8104,12 @@
     debugOpenBtn.addEventListener("click", openDebug);
     debugModal.querySelectorAll("[data-close-debug]").forEach((el) => el.addEventListener("click", closeDebug));
     debugReset.addEventListener("click", resetStats);
+    if (debugRestoreBtn) {
+      debugRestoreBtn.addEventListener("click", () => {
+        const n = restoreAllAnimals();
+        debugStatus.textContent = n ? n + " Tiere zurückgeholt." : "Es ist kein Tier entfernt.";
+      });
+    }
     if (debugHaresBtn) {
       debugHaresBtn.addEventListener("click", () => {
         if (callHares()) {
@@ -7182,7 +8136,8 @@
   }
   document.addEventListener("keydown", (ev) => {
     if (ev.key === "Escape") {
-      if (decoOpen) closeDeco();
+      if (storageOpen) closeStorage(false);
+      else if (decoOpen) closeDeco();
       else if (cityOpen) closeCityPlace(false);
       else if (penOpen) closePen();
       else if (workOpen) closeWork();
@@ -7275,6 +8230,14 @@
       lightHaloImg = lightHalo;
       manifest = data;
       props = propDefs;
+      // Runde 21: Lager, Tier-Produkte und Brutkasten aus dem Manifest
+      storageDef = data.scene.storage || null;
+      prodDefs = data.scene.products || [];
+      prodByAnimal = {};
+      for (const pr of prodDefs) prodByAnimal[pr.animal] = pr;
+      incubator.def = data.scene.incubator || null;
+      incubator.price = (data.scene.city && data.scene.city.incubator && data.scene.city.incubator.price) || (incubator.def && incubator.def.price) || 2;
+      incubator.hatchSec = (data.scene.city && data.scene.city.incubator && data.scene.city.incubator.hatchSec) || (incubator.def && incubator.def.hatchSec) || 25;
       outsideBgImg = outsideBg;
       blockImg = blockSprite;
       logImg = logSprite;
@@ -7330,6 +8293,7 @@
         for (let p = 0, q = 3; p < sarr.length; p++, q += 4) sarr[p] = spx[q];
         shedAlpha = sarr;
       }
+      loadRemovedIds();
       manifest.animals.forEach((m, i) => {
         images[m.id] = sheets[i];
         // alpha masks for pixel-accurate clicks
@@ -7343,38 +8307,12 @@
         const arr = new Uint8Array(off.width * off.height);
         for (let p = 0, q = 3; p < arr.length; p++, q += 4) arr[p] = px[q];
         alphas[m.id] = { w: off.width, a: arr };
+        if (removedIds.has(m.id)) return; // Runde 21: im Debug-Menü entfernte Tiere
         const st = m.start;
-        const a = {
-          id: m.id,
-          meta: m,
-          x: st.x,
-          y: st.y,
-          dir: st.dir,
-          speed: st.speed,
-          r: m.radius || 12,
-          mode: "idle",
-          act: null,
-          jobFlash: 0,
-          actFor: 0,
-          goal: null,
-          puddle: -1,
-          splashT: 0,
-          t: 0,
-          idleFor: 2,
-          tx: st.x,
-          ty: st.y,
-          maxWalk: 0,
-          grassUid: -1,
-          biteT: 0,
-          overShed: false,
-        };
-        if (st.mode === "walk") {
-          animals.push(a);
-          startWalk(a);
-        } else {
-          animals.push(a);
-          startIdle(a, true);
-        }
+        const a = makeAnimalObject(m);
+        animals.push(a);
+        if (st.mode === "walk") startWalk(a);
+        else startIdle(a, true);
       });
       // Runde 12: Tiere, die im Gehege starten, stehen von Anfang an im geschlossenen Gehege
       // (über die Breite verteilt, damit sie sich nicht überlagern)
@@ -7391,7 +8329,8 @@
       });
       loadStatOverrides();
       updateSiteTags();
-      for (const key of Object.keys(resources)) updateHud(key, false);
+      setupSkyColMask();
+      updateHud();
       drawScene();
       ready = true;
       scheduleFit();
@@ -7528,6 +8467,100 @@
         res() {
           return { ...resources };
         },
+        storage() {
+          const p = props.find((q) => q.id === "storage");
+          const inc = props.find((q) => q.id === "incubator");
+          return {
+            open: storageOpen,
+            capacity: storageCapacity(),
+            used: storageTotal(),
+            free: storageFree(),
+            items: { ...resources },
+            products: prodDefs.map((pr) => ({ id: pr.id, animal: pr.animal, name: pr.name })),
+            def: layout.storage ? { x: layout.storage.x, y: layout.storage.y, w: layout.storage.w, h: layout.storage.h, baseY: layout.storage.baseY } : null,
+            prop: p ? { x: p.x, y: p.y, baseY: p.baseY, w: p.w, h: p.h } : null,
+            hover: hoverStorage,
+            hud: resLagerEl ? resLagerEl.textContent : null,
+            hudTitle: hudStorageEl ? hudStorageEl.title : null,
+            hudFull: !!(hudStorageEl && hudStorageEl.classList.contains("is-full")),
+            rows: storageList ? [...storageList.querySelectorAll(".storage-row")].map((r) => ({ id: r.dataset.item, count: (r.querySelector(".storage-row__count") || {}).textContent || "0" })) : [],
+            meter: storageMeter ? storageMeter.textContent : "",
+            hint: storageHint ? storageHint.textContent : "",
+            workers: animals.filter(isProducingAnimal).map((a) => a.id),
+            producing: Object.fromEntries(animals.filter(isProducingAnimal).map((a) => [a.id, productOf(a.id) ? productOf(a.id).id : null])),
+            prodList: Object.fromEntries(animals.map((a) => [a.id, productOf(a.id) ? productOf(a.id).id : null])),
+            incubatorPropHidden: inc ? !!inc.hidden : null,
+          };
+        },
+        openStorage() {
+          return openStorage();
+        },
+        closeStorage() {
+          closeStorage(false);
+          return true;
+        },
+        hitStorage(x, y) {
+          return storageHitTest({ x, y });
+        },
+        storageValid(x, y) {
+          return storageValid(x, y);
+        },
+        moveStorage(x, y) {
+          if (!layout.storage) return { ok: false, reason: "unknown" };
+          if (!storageValid(Math.round(x), Math.round(y))) return { ok: false, reason: "invalid" };
+          commitStorage(x, y);
+          redrawNow();
+          return { ok: true, x: layout.storage.x, y: layout.storage.y };
+        },
+        addResource(key) {
+          return addResource(key, layout.storage ? layout.storage.x : 320, 150);
+        },
+        incubatorInfo() {
+          const p = props.find((q) => q.id === "incubator");
+          return {
+            owned: incubator.owned,
+            price: incubator.price,
+            hatchSec: incubator.hatchSec,
+            queue: currentEggOrder().slice(),
+            acting: incubatingEgg(),
+            progress: { ...incubator.progress },
+            hatched: incubator.hatched.slice(),
+            eggs: owned.eggs.slice(),
+            prop: p ? { x: p.x, y: p.y, baseY: p.baseY, w: p.w, h: p.h, hidden: !!p.hidden } : null,
+            def: layout.incubator ? { ...layout.incubator } : null,
+            hover: incubatorHover,
+            page: cityPage,
+            toast: hatchToastT > 0 ? { text: hatchToastText, t: +hatchToastT.toFixed(2) } : null,
+          };
+        },
+        buyIncubator() {
+          return buyIncubator();
+        },
+        hitIncubator(x, y) {
+          return incubatorHitTest({ x, y });
+        },
+        shopInfo() {
+          return {
+            place: cityPlace,
+            page: cityPage,
+            tabs: shopTabs && !shopTabs.hidden ? [...shopTabs.querySelectorAll(".shop-tab")].map((b) => b.textContent + (b.classList.contains("is-active") ? "*" : "")) : [],
+            prevDisabled: !!(shopTabs && shopTabs.querySelector(".shop-arrow") && shopTabs.querySelector(".shop-arrow").disabled),
+            nextDisabled: !!(shopTabs && shopTabs.querySelectorAll(".shop-arrow")[1] && shopTabs.querySelectorAll(".shop-arrow")[1].disabled),
+            secs: cityBody ? [...cityBody.querySelectorAll(".city-sec, .city-item__name, .breeder-row__name, .breeder-row__status, .breeder-intro__name")].map((n) => n.textContent) : [],
+            rows: cityBody ? [...cityBody.querySelectorAll(".breeder-row")].map((r) => ({ id: r.dataset.eggRow, status: (r.querySelector(".breeder-row__status") || {}).textContent || "", fill: (r.querySelector(".breeder-row__fill") || {}).style ? r.querySelector(".breeder-row__fill").style.width : "" })) : [],
+            note: cityNote ? cityNote.textContent : "",
+            hint: cityHint ? cityHint.textContent : "",
+            buyDisabled: [...(cityBody ? cityBody.querySelectorAll(".city-buy") : [])].map((b) => ({ text: b.textContent, disabled: !!b.disabled })),
+          };
+        },
+        shopPage(i) {
+          if (!cityOpen) return false;
+          const pages = cityPagesFor(cityPlace);
+          if (i < 0 || i >= pages.length) return false;
+          cityPage = i;
+          renderCityPlace();
+          return true;
+        },
         openArea() {
           openArea();
           return sceneMode;
@@ -7564,7 +8597,7 @@
             floaters: floaters.map((f) => f.text),
             cards: workCards.length,
             areaUiHidden: !!areaUi && areaUi.hidden,
-            hud: Object.fromEntries(Object.keys(resources).map((k) => [k, resEls[k] ? resEls[k].textContent : null])),
+            hud: resLagerEl ? resLagerEl.textContent : null,
             stations: workStations.map((st) => ({
               id: st.id, name: st.name, res: st.res,
               workers: (assignments[st.id] || []).map((id, i) => {
@@ -7765,20 +8798,53 @@
           updatePurse(true);
           return gemsWallet;
         },
+        removeAnimal(id) {
+          return removeAnimal(id);
+        },
+        restoreAnimal(id) {
+          return restoreAnimal(id);
+        },
+        restoreAllAnimals() {
+          return restoreAllAnimals();
+        },
+        removedAnimals() {
+          return [...removedIds];
+        },
+        animalList() {
+          return animals.map((a) => a.id);
+        },
         cityGateHit(x, y) {
           return cityGateHitTest({ x, y });
         },
         birds() {
+          const fw = (birdInfo && birdInfo.frameW) || 16, fh = (birdInfo && birdInfo.frameH) || 12;
           return {
             ready: !!birdInfo,
+            kinds: birdInfo ? birdInfo.kinds : 0,
+            framesPerKind: birdInfo ? birdInfo.framesPerKind : 0,
+            sheetW: birdSheet ? birdSheet.naturalWidth : 0,
+            sheetH: birdSheet ? birdSheet.naturalHeight : 0,
+            fw, fh,
             timer: Number.isFinite(birdTimer) ? +birdTimer.toFixed(1) : null,
             flocks: birdFlocks,
             count: birds.length,
             list: birds.map((b) => ({ x: +b.x.toFixed(1), y: +b.y.toFixed(1), dir: b.dir, kind: b.kind, speed: +b.speed.toFixed(1) })),
+            perched: perched.map((p) => { const hp = perchPos(p); return { kind: p.kind, host: p.host, x: +hp.x.toFixed(1), y: +hp.y.toFixed(1), dir: p.dir, t: +p.t.toFixed(1), life: +p.life.toFixed(1) }; }),
+            perchTimer: +perchTimer.toFixed(1),
+            far: farFlocks.map((f) => ({ x: +f.x.toFixed(1), baseY: +f.baseY.toFixed(1), dir: f.dir, speed: +f.speed.toFixed(1), n: f.members.length })),
+            farTimer: +farTimer.toFixed(1),
+            skyMask: !!skyColMask,
           };
         },
         callBirds(n) {
           return callBirds(n);
+        },
+        callFarBirds(n) {
+          return spawnFarFlock(n);
+        },
+        perchNow() {
+          const p = spawnPerchedBird();
+          return p ? { kind: p.kind, host: p.host } : null;
         },
         tapHare(id) {
           const h = hares.find((x) => x.id === id);
@@ -7797,6 +8863,8 @@
             house: layout.house ? { ...layout.house } : null,
             shed: layout.shed ? { ...layout.shed } : null,
             pen: penInfo ? { x: penInfo.x, y: penInfo.y, baseY: penInfo.baseY, inner: { ...penInfo.inner } } : null,
+            storage: layout.storage ? { ...layout.storage } : null,
+            incubator: layout.incubator ? { ...layout.incubator } : null,
             paths: groundPaths.map((p) => ({ n: p.pts.length, start: { x: +p.pts[0].x.toFixed(1), y: +p.pts[0].y.toFixed(1) }, end: { x: +p.pts[p.pts.length - 1].x.toFixed(1), y: +p.pts[p.pts.length - 1].y.toFixed(1) } })),
             sil: Object.keys(groundSil),
           };
@@ -7878,6 +8946,16 @@
             hover: decoHover ? decoHover.id : null,
             crateHovered,
           };
+        },
+        decoValid(x, y, id) {
+          return decoSpotFree(x, y, id || "bench", null);
+        },
+        fenceOk(x, y) {
+          return fenceBaseOk(x, y);
+        },
+        decoAt(x, y) {
+          const d = decoHitTest({ x, y });
+          return d ? { uid: d.uid, id: d.id, x: d.x, y: d.y } : null;
         },
         placeDeco(id) {
           const d = placeDeco(id);

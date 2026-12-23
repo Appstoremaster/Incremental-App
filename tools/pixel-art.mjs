@@ -2282,7 +2282,7 @@ function buildPreviewHtml() {
     <section class="panel" aria-labelledby="hub-title">
       <div class="panel-head">
         <h2 id="hub-title">Der Hof – animiert</h2>
-        <p>12 Tiere · höchstens 10 auf dem Hof, 2 im Stallgehege · Gebäude verschieben mit wandernden Wegen · Gras wächst &amp; wird abgefressen · Futter geben · Sattler mit Sattel, Geschirr &amp; Schuhen · Deko, Kiste &amp; Einlagern in der Scheune · Stadt Moosstadt mit Pflasterstraßen, Schnee-Frosting &amp; großer Skyline · Musik &amp; Atmosphäre (3 Hof-Stücke, 3 Stadt-Stücke, an/aus) · Vögel (auch sitzend und als V-Schwarm) · Lager mit Tier-Rohstoffen (1 pro Sekunde) · Laden-Seiten &amp; Brutkasten · Deko bis an den Zaun · Layout-Werkstatt (Grafiken aufstellen, Stadt verschieben, Wege bauen, Layout speichern) · scharfe Auflösung passend zum Gerät · Vollbild für 1920 × 1080</p>
+        <p>12 Tiere · höchstens 10 auf dem Hof, 2 im Stallgehege · Gebäude verschieben mit wandernden Wegen · Gras wächst &amp; wird abgefressen · Futter geben · Sattler mit Sattel, Geschirr &amp; Schuhen · Deko, Kiste &amp; Einlagern in der Scheune · Stadt Moosstadt mit Pflasterstraßen, Schnee-Frosting &amp; großer Skyline · Musik &amp; Atmosphäre (3 Hof-Stücke, 3 Stadt-Stücke, an/aus) · Vögel (auch sitzend und als V-Schwarm) · Lager mit Tier-Rohstoffen (1 pro Sekunde) · Laden-Seiten &amp; Brutkasten · Deko bis an den Zaun · Layout-Werkstatt (Grafiken aufstellen, Stadt verschieben, Wege bauen, Layout speichern) · Sprechblasen &amp; Einstellungen (Sprechblasen an/aus, Musik und Soundeffekte lauter/leiser) · scharfe Auflösung passend zum Gerät · Vollbild für 1920 × 1080</p>
       </div>
       <div class="stage" id="stage">
         <div class="stage__view" id="stage-view">
@@ -2324,6 +2324,7 @@ function buildPreviewHtml() {
         <button class="stage__fs" id="stage-fs" type="button" aria-label="Vollbild öffnen" aria-pressed="false"><span class="stage__fs-label">Vollbild</span></button>
         <button class="stage__fs stage__feed" id="feed-btn" type="button" aria-label="Futter geben – frisches Gras wächst und die Tiere kommen zum Fressen">Futter geben</button>
         <button class="stage__fs stage__layout-btn" id="layout-open" type="button" aria-label="Layout-Werkstatt öffnen – Grafik auswählen und aufstellen">Layout</button>
+        <button class="stage__fs stage__settings-btn" id="settings-open" type="button" aria-label="Einstellungen öffnen" aria-haspopup="dialog" aria-expanded="false"><span class="stage__settings-long">Einstellungen</span><span class="stage__settings-short" aria-hidden="true">⚙</span></button>
         <div class="layout-panel" id="layout-panel" hidden aria-label="Layout-Werkstatt">
           <div class="layout-panel__head">
             <div class="layout-panel__title"><b>Layout-Werkstatt</b><span class="tentative">provisorisch</span></div>
@@ -2382,6 +2383,31 @@ function buildPreviewHtml() {
             <p class="layout-hint layout-hint--small">Alles wird automatisch in diesem Browser gespeichert. „Alles zurücksetzen“ stellt den Ausgangszustand wieder her.</p>
           </div>
         </div>
+        <div class="settings-panel" id="settings-panel" hidden role="dialog" aria-label="Einstellungen">
+          <div class="layout-panel__head">
+            <div class="layout-panel__title"><b>Einstellungen</b></div>
+            <button class="layout-panel__close" id="settings-close" type="button" aria-label="Einstellungen schließen">×</button>
+          </div>
+          <div class="layout-panel__body settings-panel__body">
+            <div class="settings-row">
+              <div class="settings-row__label">
+                <b>Sprechblasen</b>
+                <span>Alle 30 Sekunden zeigt ein zufälliges Tier ein Symbol.</span>
+              </div>
+              <button class="settings-toggle is-on" id="settings-bubbles" type="button" role="switch" aria-checked="true">An</button>
+            </div>
+            <div class="layout-sep"></div>
+            <label class="settings-slider">
+              <span class="settings-slider__top"><b>Musik</b><span id="settings-music-val">80 %</span></span>
+              <input id="settings-music" type="range" min="0" max="100" step="1" value="80" aria-label="Musik-Lautstärke">
+            </label>
+            <label class="settings-slider">
+              <span class="settings-slider__top"><b>Soundeffekte</b><span id="settings-sfx-val">80 %</span></span>
+              <input id="settings-sfx" type="range" min="0" max="100" step="1" value="80" aria-label="Lautstärke der Soundeffekte">
+            </label>
+            <p class="layout-hint layout-hint--small">Wird in diesem Browser gespeichert. „Musik an/aus“ unter der Szene schaltet nur die Musik stumm.</p>
+          </div>
+        </div>
       </div>
       <p class="stage-error" id="stage-error" hidden>Die Vorschau konnte nicht geladen werden. Bitte die Seite neu laden.</p>
       <div class="music-picker" id="music-picker" role="group" aria-label="Musik und Atmosphäre">
@@ -2409,6 +2435,8 @@ function buildPreviewHtml() {
         <li>Tier über dem Stallgehege loslassen: es wohnt jetzt im Stallgehege</li>
         <li>Deko-Kiste unten links: anklicken &amp; aufstellen; Deko auf dem Hof ziehen, über der Scheune loslassen = einlagern</li>
         <li>Deko ist fest: Tiere laufen um Schneemann, Heuballen, Vogelscheuche, Bank, Tannenkasten und Schlitten herum; Deko lässt sich nicht auf Tiere oder Layout-Bäume stellen</li>
+        <li>Sprechblasen: alle 30 Sekunden ploppt bei einem zufälligen Tier ein Symbol auf (Futter, Schlafen, Arbeit, Geschenk, Herz oder Spielen) – nie zweimal dasselbe Tier hintereinander; im Einstellungsmenü oben rechts an- und ausschaltbar</li>
+        <li>Einstellungen (Knopf oben rechts): Sprechblasen an/aus sowie Musik und Soundeffekte getrennt lauter und leiser stellen (0–100 %); die Werte bleiben in diesem Browser gespeichert</li>
         <li>Klick auf die Scheune: Tier-Buch</li>
         <li>Ruhe: Tiere verteilen sich, laufen weniger umher und schlafen länger mit ZZZ; wer im Schlaf angestupst wird, wacht auf</li>
         <li>Tiere finden ihren Weg um Haus, Scheune, Gehege, Laternen und Bäume herum</li>
@@ -2448,7 +2476,7 @@ function buildPreviewHtml() {
         <li>Eislaufbahn im Hintergrund: Familien laufen Schlittschuh, Zuschauer sitzen auf den Bänken; der See liegt weiter hinten und ist doch genauso groß</li>
         <li>Stadtboden: grüne Wiesen mit Schnee wie Zuckerguss, Pflasterstraßen aus richtigen Steinen, Laternen an den Straßenrändern</li>
         <li>Rathausuhr: zeigt die aktuelle Uhrzeit, Stunden-, Minuten- und Sekundenzeiger laufen mit</li>
-        <li>Musik: unter der Szene drei Stücke für den Hof und drei für die Stadt wählen, dazu „Musik an/aus“ – leise im Hintergrund, Stadt mit seltenen Geräuschen (Kinderlachen, fernes Auto, Tür), Hof mit Vögeln und einzelner Kuhglocke</li>
+        <li>Musik: unter der Szene drei Stücke für den Hof und drei für die Stadt wählen, dazu „Musik an/aus“ – leise im Hintergrund, Stadt mit seltenen Geräuschen (Kinderlachen, fernes Auto, Tür), Hof mit Vögeln und einzelner Kuhglocke; Lautstärke für Musik und Soundeffekte im Einstellungsmenü, „Musik aus“ schaltet nur die Musik stumm</li>
         <li>Stadtleben: Sattler bei der Arbeit, Rede am Rathaus, Schwertübung an der Arena, dazu Hund, Katze und Maus</li>
         <li>Zurück zum Hof: Klick auf den roten Truck unten am Eingang der Stadt</li>
         <li>Bezahlen mit Edelsteinen: die Zahl oben links zeigt, wie viele du gerade hast</li>
@@ -2466,9 +2494,10 @@ function buildPreviewHtml() {
     <section class="panel" aria-labelledby="new-title">
       <div class="panel-head">
         <h2 id="new-title">Was sich geändert hat</h2>
-        <p>Runde 27: Deko blockiert Tiere, Kollisionsprüfung · Runde 26: ruhigere Tiere, Wegfindung, Einlagern im Stallgehege, zappelnde Beine, neue Pfützen · Runde 25: Hasenlöcher sofort zu, mehr Gras, dünnere Schatten · Runde 24: Wanted-Schild weg, Hasensymbol &amp; neuer Hasen-Takt, Briefkasten, Ziege statt Wolkenkamel, Tiger, Wege &amp; Pfützen · Runde 23: Start mit 1000 Edelsteinen · Runde 22: Layout-Werkstatt · Runde 21: Lager &amp; Tier-Rohstoffe, Brutkasten, Vögel · Runde 20: Laternen verschiebbar</p>
+        <p>Runde 28: Sprechblasen &amp; Einstellungen mit Lautstärkereglern · Runde 27: Deko blockiert Tiere, Kollisionsprüfung · Runde 26: ruhigere Tiere, Wegfindung, Einlagern im Stallgehege, zappelnde Beine, neue Pfützen · Runde 25: Hasenlöcher sofort zu, mehr Gras, dünnere Schatten · Runde 24: Wanted-Schild weg, Hasensymbol &amp; neuer Hasen-Takt, Briefkasten, Ziege statt Wolkenkamel, Tiger, Wege &amp; Pfützen · Runde 23: Start mit 1000 Edelsteinen · Runde 22: Layout-Werkstatt · Runde 21: Lager &amp; Tier-Rohstoffe, Brutkasten, Vögel · Runde 20: Laternen verschiebbar</p>
       </div>
       <ul class="changes">
+        <li><strong>Sprechblasen &amp; Einstellungen:</strong> Alle 30 Sekunden ploppt bei einem zufälligen Tier eine kleine Sprechblase mit einem Symbol auf: Karotte (Futter), Z (Schlafen), Hammer (Arbeit), Geschenk, Herz oder Ball (Spielen). Dasselbe Tier ist nie zweimal hintereinander dran, und auch das Symbol wiederholt sich nicht direkt. Der Knopf „Einstellungen“ oben rechts öffnet ein kleines Menü: Dort lassen sich die Sprechblasen an- und ausschalten und die Lautstärke von Musik und Soundeffekten getrennt regeln (0–100 %). Die Einstellungen bleiben in diesem Browser gespeichert. „Musik an/aus“ schaltet nur noch die Musik stumm; Umgebungsgeräusche und die Kuhglocke am Eierladen folgen dem Soundeffekt-Regler.<span class="tentative">provisorisch</span></li>
         <li><strong>Deko blockiert Tiere:</strong> Aufgestellte Deko ist jetzt fest. Tiere laufen nicht mehr durch Schneemann, Heuballen, Vogelscheuche, Bank, Tannenkasten oder Schlitten, sondern umrunden sie mit der Wegfindung. Deko lässt sich nicht mehr auf ein Tier stellen oder dorthin ziehen; auch Gebäude, Laternen und der Brutkasten dürfen nicht auf Deko geschoben werden. Gras unter Deko verschwindet, und laufende Tiere suchen sich sofort einen neuen Weg. Die Tiere bleiben gleich groß, denn der Hof hat auch mit Deko genug Platz.<span class="tentative">provisorisch</span></li>
         <li><strong>Ruhigere Tiere, Wegfindung &amp; neue Pfützen:</strong> Die Tiere verteilen sich besser, laufen kürzer und seltener umher und schlafen länger (9–15 Sekunden). Wer im Schlaf von einem anderen Tier angestupst wird, wacht auf. Mit einer kleinen Raster-Wegsuche laufen Tiere um Haus, Scheune, Gehege, Laternen und Bäume herum. Hasen laufen ohne Kollision durch die anderen Tiere. Tiere lassen sich jetzt über dem Stallgehege einlagern (nicht mehr über der Scheune) und zappeln beim Ziehen mit den Beinen in der Luft. Die Schlammpfützen haben einen unregelmäßigen Rand, Reflexe und feine Wellen; die zweite ist gespiegelt.<span class="tentative">provisorisch</span></li>
         <li><strong>Hasenlöcher, mehr Gras &amp; dünnere Schatten:</strong> Jedes Hasenloch schließt sich sofort, sobald sein Hase herausgeklettert ist – nicht erst beim Abgang. Auf der Wiese wachsen jetzt bis zu 22 Grasbüschel, gleichmäßig über alle Bereiche verteilt, dazu mehr kleine Grashalme im Hintergrund. Die Schatten von Wohnhaus und Scheune sind deutlich dünner, heller und in derselben Farbe wie die Tierschatten; die dicken dunklen Ränder sind weg.<span class="tentative">provisorisch</span></li>

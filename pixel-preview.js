@@ -160,6 +160,15 @@
   const layoutImportBtn = document.getElementById("layout-import-btn");
   const layoutImportInput = document.getElementById("layout-import");
   const debugLayoutBtn = document.getElementById("debug-layout");
+  // Runde 28: Einstellungen (Sprechblasen, Musik- und Soundeffekt-Lautstärke)
+  const settingsOpenBtn = document.getElementById("settings-open");
+  const settingsPanel = document.getElementById("settings-panel");
+  const settingsCloseBtn = document.getElementById("settings-close");
+  const settingsBubblesBtn = document.getElementById("settings-bubbles");
+  const settingsMusicRange = document.getElementById("settings-music");
+  const settingsSfxRange = document.getElementById("settings-sfx");
+  const settingsMusicVal = document.getElementById("settings-music-val");
+  const settingsSfxVal = document.getElementById("settings-sfx-val");
 
   const JOBS = [
     { id: "work", label: "Arbeiten", desc: "Sammelt langsam Material – auch offline.", hint: "Arbeitet: Bringt langsam Material, auch wenn du weg bist." },
@@ -351,6 +360,41 @@
   const workTimers = { quarry: [], ore: [], wood: { t: 0, hit: false } };
   const chips = [];
   const floaters = [];
+  // Runde 28: Sprechblasen & Einstellungen (Bubbles, Musik- und Soundeffekt-Lautstärke)
+  const UI_SETTINGS_KEY = "mooswinkel-preview-settings-v1";
+  const DEFAULT_UI_SETTINGS = { bubbles: true, music: 0.8, sfx: 0.8 };
+  const SPEECH_INTERVAL = 30;
+  const SPEECH_LIFE = 4.6;
+  function clamp01(v, fallback) {
+    const n = Number(v);
+    return Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : fallback;
+  }
+  function loadUiSettings() {
+    const d = { ...DEFAULT_UI_SETTINGS };
+    try {
+      const raw = localStorage.getItem(UI_SETTINGS_KEY);
+      if (!raw) return d;
+      const p = JSON.parse(raw);
+      return {
+        bubbles: p && p.bubbles === false ? false : true,
+        music: p && p.music != null ? clamp01(p.music, d.music) : d.music,
+        sfx: p && p.sfx != null ? clamp01(p.sfx, d.sfx) : d.sfx,
+      };
+    } catch (err) {
+      return d;
+    }
+  }
+  function saveUiSettings() {
+    try {
+      localStorage.setItem(UI_SETTINGS_KEY, JSON.stringify(uiSettings));
+    } catch (err) { /* still */ }
+  }
+  let uiSettings = loadUiSettings();
+  let settingsOpen = false;
+  let speechTimer = SPEECH_INTERVAL;
+  let speech = null;
+  let speechLastId = null;
+  let speechLastSym = -1;
   const WORK_MS = { mine: 165, chop: 165, place: 170 };
   const WOOD_REST = 0.35;
   let snowSeeded = false;
@@ -1092,6 +1136,7 @@
     updateHares(dt);
     updateGemFlies(dt);
     updateBirds(dt);
+    updateSpeech(dt); // Runde 28: alle 30 Sekunden eine Sprechblase
     if (TENTATIVE.snow) updateSnow(dt);
     for (let i = splashes.length - 1; i >= 0; i--) {
       const sp = splashes[i];
@@ -1548,6 +1593,213 @@
     ctx.fillRect((bx + 6) * SCALE, (by + 1) * SCALE, SCALE, SCALE);
     ctx.fillRect((bx + 8) * SCALE, (by + 1) * SCALE, SCALE, SCALE);
     ctx.globalAlpha = 1;
+  }
+
+  /* ---------- Runde 28: kleine Sprechblasen mit Bedürfnis-Symbolen ---------- */
+  const SPEECH_SYMBOLS = [
+    {
+      id: "feed", label: "Futter",
+      pal: { D: "#8a4519", O: "#e57a26", o: "#ffae52", G: "#3f7f3a", g: "#7fbf5c" },
+      rows: [
+        ".....g.G...",
+        "....gGGGg..",
+        ".....GGg...",
+        "....DDOO...",
+        "...DOoOO...",
+        "...DOoOD...",
+        "..DOoOD....",
+        "..DOoD.....",
+        ".DOoD......",
+        ".DOD.......",
+        "..D........",
+      ],
+    },
+    {
+      id: "sleep", label: "Schlafen",
+      pal: { D: "#2f446e", L: "#b9cff0" },
+      rows: [
+        "...........",
+        "..DDDDDDD..",
+        "..DLLLLLD..",
+        "......DDD..",
+        ".....DDD...",
+        "....DDD....",
+        "...DDD.....",
+        "..DDD......",
+        "..DDDDDDD..",
+        "..DDDDDDD..",
+        "...........",
+      ],
+    },
+    {
+      id: "work", label: "Arbeit",
+      pal: { H: "#4b5560", W: "#a9b3bd", B: "#a8733f", D: "#63421f" },
+      rows: [
+        "...........",
+        "...HHHHH...",
+        "..HWWWWWH..",
+        "..HWWWWWH..",
+        "..HHHHHHH..",
+        ".....BD....",
+        ".....BD....",
+        "....BBD....",
+        "....BD.....",
+        "...BBD.....",
+        "...........",
+      ],
+    },
+    {
+      id: "gift", label: "Geschenk",
+      pal: { D: "#7d302d", R: "#d24f45", r: "#ef8375", Y: "#c8861c", y: "#f7d36b" },
+      rows: [
+        "...Yy.Yy...",
+        "....YyY....",
+        "..DDDDDDD..",
+        ".DRRRYRRRD.",
+        ".DRRRYRRRD.",
+        ".DDDDYDDDD.",
+        "..DRrYrRD..",
+        "..DRrYrRD..",
+        "..DRrYrRD..",
+        "..DDDDDDD..",
+        "...........",
+      ],
+    },
+    {
+      id: "heart", label: "Herz",
+      pal: { D: "#7d2a35", R: "#e85c70", r: "#ffb3be" },
+      rows: [
+        "...........",
+        "..DD...DD..",
+        ".DRRD.DRRD.",
+        ".DRrRDDRRD.",
+        ".DRRRRRRRD.",
+        ".DRRRRRRRD.",
+        "..DRRRRRD..",
+        "...DRRRD...",
+        "....DRD....",
+        ".....D.....",
+        "...........",
+      ],
+    },
+    {
+      id: "play", label: "Spielen",
+      pal: { D: "#38425c", W: "#fff7e8", B: "#4f93cc", R: "#e45d58" },
+      rows: [
+        "...........",
+        "...DDDDD...",
+        "..DWWBBRD..",
+        ".DWWWBBRRD.",
+        ".DWWBBRRRD.",
+        ".DWBBRRRRD.",
+        ".DBBRRRRRD.",
+        ".DBBRRRRRD.",
+        "..DBRRRRD..",
+        "...DDDDD...",
+        "...........",
+      ],
+    },
+  ];
+
+  function speechEligible() {
+    const held = draggedAnimal();
+    return animals.filter((a) => a !== held && !stationOfAnimal(a.id) && (!inPen(a.id) || penShown(a.id)));
+  }
+
+  function triggerSpeechBubble() {
+    if (!uiSettings.bubbles || sceneMode !== "farm") return null;
+    const all = speechEligible();
+    if (!all.length) return null;
+    let pool = all.filter((a) => a.id !== speechLastId);
+    if (!pool.length) pool = all;
+    const a = pool[Math.floor(Math.random() * pool.length)];
+    let syms = SPEECH_SYMBOLS.map((_, i) => i);
+    if (syms.length > 1) syms = syms.filter((i) => i !== speechLastSym);
+    const sym = syms[Math.floor(Math.random() * syms.length)];
+    speech = { id: a.id, sym, t: 0, life: SPEECH_LIFE };
+    speechLastId = a.id;
+    speechLastSym = sym;
+    return speech;
+  }
+
+  function updateSpeech(dt) {
+    if (speech) {
+      speech.t += dt;
+      if (speech.t >= speech.life) speech = null;
+      else {
+        const a = animals.find((x) => x.id === speech.id);
+        if (!a || stationOfAnimal(a.id) || (inPen(a.id) && !penShown(a.id))) speech = null;
+      }
+    }
+    if (sceneMode !== "farm") {
+      speech = null;
+      return;
+    }
+    if (!uiSettings.bubbles) return;
+    speechTimer -= dt;
+    if (speechTimer <= 0) {
+      speechTimer = SPEECH_INTERVAL;
+      triggerSpeechBubble();
+    }
+  }
+
+  function drawSpeechBubble() {
+    if (!speech || !uiSettings.bubbles) return;
+    const a = animals.find((x) => x.id === speech.id);
+    if (!a || stationOfAnimal(a.id) || (inPen(a.id) && !penShown(a.id))) return;
+    const cone = clipOf(a).name;
+    const held = draggedAnimal();
+    const baseY = a.y - (a === held ? 9 : 0);
+    const top = Math.round(baseY - a.meta.footY + clipTop(a, cone));
+    const sleeping = a.mode === "act" && a.act === "sleep";
+    const t = speech.t, life = speech.life;
+    const pin = Math.min(1, t / 0.26);
+    const pop = Math.round((1 - pin) * 4 - Math.sin(pin * Math.PI) * 2);
+    const bob = Math.round(Math.sin(elapsed * 3.1 + a.x * 0.07) * 0.8);
+    const out = t > life - 0.42 ? (t - (life - 0.42)) / 0.42 : 0;
+    const by = Math.max(5, top - 24 - (sleeping ? 9 : 0) + pop + bob - Math.round(out * 3));
+    const bx = Math.min(SW - 25, Math.max(4, Math.round(a.x - 10)));
+    const alpha = Math.min(1, t / 0.08) * Math.max(0, 1 - out);
+    if (alpha <= 0) return;
+    const B = (dx, dy, w, h, col) => {
+      ctx.fillStyle = col;
+      ctx.fillRect((bx + dx) * SCALE, (by + dy) * SCALE, w * SCALE, h * SCALE);
+    };
+    const rim = "#4a3622", cream = "#fbf4e2";
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    B(2, 0, 17, 15, rim);
+    B(1, 1, 19, 13, rim);
+    B(0, 2, 21, 11, rim);
+    B(2, 2, 17, 11, cream);
+    B(10, 14, 1, 1, cream);
+    B(9, 15, 3, 1, rim);
+    B(10, 15, 1, 1, cream);
+    B(10, 16, 1, 1, rim);
+    const sym = SPEECH_SYMBOLS[speech.sym];
+    if (sym) {
+      for (let ry = 0; ry < sym.rows.length; ry++) {
+        const row = sym.rows[ry];
+        for (let cx = 0; cx < row.length; cx++) {
+          const col = sym.pal[row[cx]];
+          if (!col) continue;
+          ctx.fillStyle = col;
+          ctx.fillRect((bx + 5 + cx) * SCALE, (by + 2 + ry) * SCALE, SCALE, SCALE);
+        }
+      }
+    }
+    if (t < 0.32) {
+      const k = t / 0.32;
+      const sp = 2 + Math.round(k * 4);
+      ctx.globalAlpha = alpha * (1 - k);
+      ctx.fillStyle = "#ffe9a8";
+      const dot = (dx, dy) => ctx.fillRect((bx + dx) * SCALE, (by + dy) * SCALE, SCALE, SCALE);
+      dot(-sp, 5);
+      dot(21 + sp, 4);
+      dot(2 - Math.round(k * 2), -sp);
+      dot(18 + Math.round(k * 2), -sp + 1);
+    }
+    ctx.restore();
   }
 
   function drawSplashes() {
@@ -2848,7 +3100,6 @@
   let cityTime = 0;
   let cityHoverDoor = null;
   let bellPlays = 0;
-  let bellCtx = null;
   // Türbereiche in Szenenkoordinaten (640×360), abgestimmt auf city-bg.png
   const CITY_DOORS = {
     townhall: { x0: 105, y0: 198, x1: 143, y1: 236 },
@@ -2916,49 +3167,11 @@
 
   function playDoorBell() {
     bellPlays += 1;
+    // Runde 28: Die Kuhglocke läuft über den Soundeffekt-Regler von MoosMusic.
+    const M = window.MoosMusic;
+    if (!M || !M.playDoorBell) return;
     try {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return;
-      if (!bellCtx) bellCtx = new AC();
-      if (bellCtx.state === "suspended") {
-        const res = bellCtx.resume();
-        if (res && res.catch) res.catch(() => {});
-      }
-      // Runde 17: Kuhglocke statt Praxis-Klingel – zwei weiche, tiefe Schläge ("klonk – dong") mit
-      // unharmonischen Teiltönen, leichtem Anschlag-Thump und langem, warmem Nachschwingen.
-      const now = bellCtx.currentTime + 0.02;
-      [0, 0.34].forEach((dt, i) => {
-        const base = i === 0 ? 552 : 522;
-        const vol = i === 0 ? 0.15 : 0.09;
-        const dur = i === 0 ? 1.7 : 1.15;
-        for (const [ratio, gain, type] of [[1, 1, "triangle"], [1.51, 0.5, "sine"], [2.34, 0.3, "sine"], [3.11, 0.14, "triangle"], [4.08, 0.06, "sine"]]) {
-          const osc = bellCtx.createOscillator();
-          const g = bellCtx.createGain();
-          osc.type = type;
-          osc.frequency.setValueAtTime(base * ratio * 1.02, now + dt);
-          osc.frequency.exponentialRampToValueAtTime(base * ratio, now + dt + 0.1);
-          g.gain.setValueAtTime(0.0001, now + dt);
-          g.gain.exponentialRampToValueAtTime(vol * gain, now + dt + 0.009);
-          g.gain.exponentialRampToValueAtTime(0.0001, now + dt + dur);
-          osc.connect(g);
-          g.connect(bellCtx.destination);
-          osc.start(now + dt);
-          osc.stop(now + dt + dur + 0.05);
-        }
-        // weicher Klöppel-Anschlag (dumpfer Thump, kein helles Klirren)
-        const th = bellCtx.createOscillator();
-        const tg = bellCtx.createGain();
-        th.type = "square";
-        th.frequency.setValueAtTime(150, now + dt);
-        th.frequency.exponentialRampToValueAtTime(90, now + dt + 0.035);
-        tg.gain.setValueAtTime(0.0001, now + dt);
-        tg.gain.exponentialRampToValueAtTime(0.045, now + dt + 0.004);
-        tg.gain.exponentialRampToValueAtTime(0.0001, now + dt + 0.055);
-        th.connect(tg);
-        tg.connect(bellCtx.destination);
-        th.start(now + dt);
-        th.stop(now + dt + 0.08);
-      });
+      M.playDoorBell();
     } catch (err) {
       // Der Ton ist optional – die Stadt funktioniert auch ohne Audio.
     }
@@ -6933,6 +7146,7 @@
   function openLayoutEdit(tab) {
     if (!ready || !layoutPanel || !TENTATIVE.layout) return false;
     if (debugOpen) closeDebug();
+    if (settingsOpen) closeSettings(false);
     layoutEdit.open = true;
     layoutEdit.tab = tab || (sceneMode === "city" ? "city" : layoutEdit.tab || "farm");
     layoutEdit.armed = null;
@@ -7453,6 +7667,7 @@
       if (a.act === "sleep") drawSleepZ(a);
       else if (a.act === "special" && a.id === "sheep") drawBleat(a);
     }
+    drawSpeechBubble(); // Runde 28: Sprechblasen über den Tieren
     drawGemFlies();
     drawHearts();
     drawChips();
@@ -8640,6 +8855,7 @@
   function openDebug() {
     if (!ready || !TENTATIVE.debug) return;
     if (layoutEdit.open) closeLayoutEdit();
+    if (settingsOpen) closeSettings(false);
     if (workOpen) closeWorkSilent();
     if (cityOpen) closeCityPlace(true);
     if (penOpen) closePenSilent();
@@ -9449,6 +9665,7 @@
       musicToggle.setAttribute("aria-pressed", on ? "true" : "false");
       musicToggle.classList.toggle("is-off", !on);
     }
+    syncSettingsUi();
   }
   function musicAreaForScene() {
     if (sceneMode === "city") return "city";
@@ -9472,6 +9689,8 @@
   function buildMusicUi() {
     const M = musicApi();
     if (!M || !M.tracks) return;
+    if (M.setMusicVolume) M.setMusicVolume(uiSettings.music);
+    if (M.setSfxVolume) M.setSfxVolume(uiSettings.sfx);
     for (const area of ["farm", "city"]) {
       const wrap = musicTrackEls[area];
       if (!wrap) continue;
@@ -9515,6 +9734,92 @@
   if (musicApi()) {
     musicApi().init();
     syncMusicUi();
+  }
+
+  /* ---------- Runde 28: Einstellungsmenü (Sprechblasen, Musik, Soundeffekte) ---------- */
+  function syncSettingsUi() {
+    const M = musicApi();
+    const ms = M && M.state ? M.state() : null;
+    if (settingsBubblesBtn) {
+      settingsBubblesBtn.textContent = uiSettings.bubbles ? "An" : "Aus";
+      settingsBubblesBtn.setAttribute("aria-checked", uiSettings.bubbles ? "true" : "false");
+      settingsBubblesBtn.classList.toggle("is-on", uiSettings.bubbles);
+    }
+    if (settingsMusicRange) settingsMusicRange.value = String(Math.round(uiSettings.music * 100));
+    if (settingsSfxRange) settingsSfxRange.value = String(Math.round(uiSettings.sfx * 100));
+    if (settingsMusicVal) settingsMusicVal.textContent = Math.round(uiSettings.music * 100) + " %" + (ms && ms.enabled === false ? " · aus" : "");
+    if (settingsSfxVal) settingsSfxVal.textContent = Math.round(uiSettings.sfx * 100) + " %";
+  }
+  function updateSettingsPanel() {
+    if (settingsPanel) settingsPanel.hidden = !settingsOpen;
+    if (settingsOpenBtn) {
+      settingsOpenBtn.classList.toggle("is-on", settingsOpen);
+      settingsOpenBtn.setAttribute("aria-expanded", settingsOpen ? "true" : "false");
+    }
+    syncSettingsUi();
+  }
+  function openSettings() {
+    if (!settingsPanel || !settingsOpenBtn) return false;
+    if (layoutEdit.open) closeLayoutEdit();
+    settingsOpen = true;
+    updateSettingsPanel();
+    return true;
+  }
+  function closeSettings(focusBtn) {
+    if (!settingsOpen) return false;
+    settingsOpen = false;
+    updateSettingsPanel();
+    if (focusBtn && settingsOpenBtn) settingsOpenBtn.focus({ preventScroll: true });
+    return true;
+  }
+  function settingsEscape() {
+    if (!settingsOpen) return false;
+    closeSettings(true);
+    return true;
+  }
+  function setBubblesEnabled(on) {
+    uiSettings.bubbles = !!on;
+    if (!uiSettings.bubbles) speech = null;
+    speechTimer = SPEECH_INTERVAL;
+    saveUiSettings();
+    syncSettingsUi();
+    redrawNow();
+    return uiSettings.bubbles;
+  }
+  function setMusicVolume(v) {
+    uiSettings.music = clamp01(v, DEFAULT_UI_SETTINGS.music);
+    const M = musicApi();
+    if (M && M.setMusicVolume) M.setMusicVolume(uiSettings.music);
+    saveUiSettings();
+    syncSettingsUi();
+    return uiSettings.music;
+  }
+  function setSfxVolume(v) {
+    uiSettings.sfx = clamp01(v, DEFAULT_UI_SETTINGS.sfx);
+    const M = musicApi();
+    if (M && M.setSfxVolume) M.setSfxVolume(uiSettings.sfx);
+    saveUiSettings();
+    syncSettingsUi();
+    return uiSettings.sfx;
+  }
+  if (settingsOpenBtn && settingsPanel) {
+    settingsOpenBtn.addEventListener("click", () => {
+      if (settingsOpen) closeSettings(false);
+      else openSettings();
+    });
+    if (settingsCloseBtn) settingsCloseBtn.addEventListener("click", () => closeSettings(true));
+    if (settingsBubblesBtn) settingsBubblesBtn.addEventListener("click", () => setBubblesEnabled(!uiSettings.bubbles));
+    if (settingsMusicRange) settingsMusicRange.addEventListener("input", () => setMusicVolume(Number(settingsMusicRange.value) / 100));
+    if (settingsSfxRange) settingsSfxRange.addEventListener("input", () => setSfxVolume(Number(settingsSfxRange.value) / 100));
+    document.addEventListener("pointerdown", (ev) => {
+      if (!settingsOpen) return;
+      const t = ev.target;
+      if (t && t.closest && (t.closest("#settings-panel") || t.closest("#settings-open"))) return;
+      closeSettings(false);
+    }, true);
+    updateSettingsPanel();
+  } else {
+    syncSettingsUi();
   }
   if (TENTATIVE.debug && debugOpenBtn) {
     debugOpenBtn.addEventListener("click", openDebug);
@@ -9666,6 +9971,7 @@
       else if (debugOpen) closeDebug();
       else if (petOpen) closePet();
       else if (modalOpen) closeModal();
+      else if (settingsEscape()) { /* Runde 28: Einstellungen */ }
       else if (layoutEscape()) { /* Runde 22: Layout-Werkstatt */ }
       else if (drive.active) skipDrive();
       return;
@@ -10361,6 +10667,55 @@
         musicAmbient(kind) {
           const M = musicApi();
           return !!(M && M.ambient && M.ambient(kind));
+        },
+        settings() {
+          const M = musicApi();
+          return {
+            open: settingsOpen,
+            bubbles: uiSettings.bubbles,
+            music: uiSettings.music,
+            sfx: uiSettings.sfx,
+            musicPct: Math.round(uiSettings.music * 100),
+            sfxPct: Math.round(uiSettings.sfx * 100),
+            panelHidden: settingsPanel ? settingsPanel.hidden : null,
+            toggleText: settingsBubblesBtn ? settingsBubblesBtn.textContent : "",
+            musicLabel: settingsMusicVal ? settingsMusicVal.textContent : "",
+            sfxLabel: settingsSfxVal ? settingsSfxVal.textContent : "",
+            musicState: M && M.state ? M.state() : null,
+          };
+        },
+        openSettings() {
+          openSettings();
+          return settingsOpen;
+        },
+        closeSettings() {
+          closeSettings(false);
+          return settingsOpen;
+        },
+        bubbles() {
+          return {
+            enabled: uiSettings.bubbles,
+            timer: +speechTimer.toFixed(2),
+            lastId: speechLastId,
+            lastSym: speechLastSym,
+            lastLabel: speechLastSym >= 0 && SPEECH_SYMBOLS[speechLastSym] ? SPEECH_SYMBOLS[speechLastSym].label : null,
+            symbols: SPEECH_SYMBOLS.map((s) => s.id),
+            active: speech ? {
+              id: speech.id,
+              symbol: SPEECH_SYMBOLS[speech.sym].id,
+              label: SPEECH_SYMBOLS[speech.sym].label,
+              t: +speech.t.toFixed(2),
+              life: speech.life,
+            } : null,
+          };
+        },
+        bubbleNow() {
+          const b = triggerSpeechBubble();
+          redrawNow();
+          return b ? { id: b.id, symbol: SPEECH_SYMBOLS[b.sym].id, label: SPEECH_SYMBOLS[b.sym].label } : null;
+        },
+        setBubbles(v) {
+          return setBubblesEnabled(!!v);
         },
         openCity(id) {
           return openCityPlace(id);

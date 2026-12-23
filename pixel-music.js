@@ -1,11 +1,14 @@
-/* Mooswinkel – Hof- und Stadtmusik (Runde 17)
+/* Mooswinkel – Hof- und Stadtmusik (Runde 17, Lautstärken Runde 28)
    Komponiert und spielt komplett im Browser: Web Audio API, keine Dateien, kein Netz.
    Drei Stücke für den Hof, drei für die Stadt, dazu seltene, leise Umgebungsgeräusche.
+   Musik und Soundeffekte haben getrennte Regler (standardmäßig 80 % = bisherige Lautstärke).
    Öffentliche Schnittstelle: window.MoosMusic (siehe Ende der Datei). */
 (function () {
   "use strict";
 
-  var MASTER_LEVEL = 0.15;
+  var MUSIC_MAX = 0.1875; // 80 % entsprechen dem bisherigen Wert 0.15
+  var SFX_MAX = 1.25;     // 80 % entsprechen dem bisherigen Wert 1.0
+  var DEFAULT_VOL = 0.8;
   var AC = typeof window !== "undefined" ? window.AudioContext || window.webkitAudioContext : null;
 
   var ctx = null;
@@ -14,7 +17,7 @@
   var noiseBuf = null;
   var schedTimer = null;
 
-  var st = { area: "farm", enabled: true };
+  var st = { area: "farm", enabled: true, musicVolume: DEFAULT_VOL, sfxVolume: DEFAULT_VOL };
   var sel = { farm: 0, city: 0 };
   var cur = null; // { area, index, def, bus, melody, startTime, nextStep }
   var nextAmbient = 0;
@@ -204,11 +207,13 @@
     try {
       ctx = new AC();
       master = ctx.createGain();
-      master.gain.value = st.enabled ? MASTER_LEVEL : 0;
+      master.gain.value = st.enabled ? MUSIC_MAX * st.musicVolume : 0;
       master.connect(ctx.destination);
+      // Runde 28: Soundeffekte hängen nicht mehr am Musik-Schalter, sondern am eigenen Regler
       sfxBus = ctx.createGain();
-      sfxBus.gain.value = 1;
-      sfxBus.connect(master);
+      sfxBus.gain.value = SFX_MAX * st.sfxVolume;
+      sfxBus.connect(ctx.destination);
+      nextAmbient = ctx.currentTime + 10 + Math.random() * 8;
       noiseBuf = buildNoise();
       ctx.onstatechange = function () {
         if (ctx && ctx.state === "running") evaluate();
@@ -421,7 +426,7 @@
         advance(cur);
       }
     }
-    if (st.enabled && now >= nextAmbient && now >= ambientUntil) {
+    if (st.sfxVolume > 0 && now >= nextAmbient && now >= ambientUntil) {
       var r = Math.random();
       var kind;
       if (st.area === "city" || (cur && cur.area === "city")) {
@@ -590,6 +595,42 @@
     ambientUntil = t + 0.85;
   }
 
+  // Runde 28: Kuhglocke am Eierladen – läuft über den Soundeffekt-Regler
+  function doorBell(t) {
+    [0, 0.34].forEach(function (dt, i) {
+      var base = i === 0 ? 552 : 522;
+      var vol = i === 0 ? 0.15 : 0.09;
+      var dur = i === 0 ? 1.7 : 1.15;
+      [[1, 1, "triangle"], [1.51, 0.5, "sine"], [2.34, 0.3, "sine"], [3.11, 0.14, "triangle"], [4.08, 0.06, "sine"]].forEach(function (p) {
+        var o = ctx.createOscillator();
+        var g = ctx.createGain();
+        o.type = p[2];
+        o.frequency.setValueAtTime(base * p[0] * 1.02, t + dt);
+        o.frequency.exponentialRampToValueAtTime(base * p[0], t + dt + 0.1);
+        g.gain.setValueAtTime(0.0001, t + dt);
+        g.gain.exponentialRampToValueAtTime(vol * p[1], t + dt + 0.009);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + dt + dur);
+        o.connect(g);
+        g.connect(sfxBus);
+        o.start(t + dt);
+        o.stop(t + dt + dur + 0.05);
+      });
+      var th = ctx.createOscillator();
+      var tg = ctx.createGain();
+      th.type = "square";
+      th.frequency.setValueAtTime(150, t + dt);
+      th.frequency.exponentialRampToValueAtTime(90, t + dt + 0.035);
+      tg.gain.setValueAtTime(0.0001, t + dt);
+      tg.gain.exponentialRampToValueAtTime(0.045, t + dt + 0.004);
+      tg.gain.exponentialRampToValueAtTime(0.0001, t + dt + 0.055);
+      th.connect(tg);
+      tg.connect(sfxBus);
+      th.start(t + dt);
+      th.stop(t + dt + 0.08);
+    });
+    ambientUntil = Math.max(ambientUntil, t + 1.7);
+  }
+
   function ambient(kind) {
     if (!ensureCtx()) return false;
     if (ctx.state !== "running" && ctx.resume) {
@@ -657,7 +698,7 @@
 
   function setEnabled(v) {
     st.enabled = !!v;
-    if (master && ctx) fade(master.gain, st.enabled ? MASTER_LEVEL : 0, 0.5);
+    if (master && ctx) fade(master.gain, st.enabled ? MUSIC_MAX * st.musicVolume : 0, 0.5);
     evaluate();
     return st.enabled;
   }
@@ -666,7 +707,27 @@
     return st.enabled;
   }
 
+  function clampVol(v, fallback) {
+    var n = Number(v);
+    if (!isFinite(n)) return fallback;
+    return Math.max(0, Math.min(1, n));
+  }
+
+  function setMusicVolume(v) {
+    st.musicVolume = clampVol(v, DEFAULT_VOL);
+    if (master && ctx) fade(master.gain, st.enabled ? MUSIC_MAX * st.musicVolume : 0, 0.12);
+    return st.musicVolume;
+  }
+
+  function setSfxVolume(v) {
+    st.sfxVolume = clampVol(v, DEFAULT_VOL);
+    if (sfxBus && ctx) fade(sfxBus.gain, SFX_MAX * st.sfxVolume, 0.12);
+    return st.sfxVolume;
+  }
+
   function apiState() {
+    var musicTarget = st.enabled ? MUSIC_MAX * st.musicVolume : 0;
+    var sfxTarget = SFX_MAX * st.sfxVolume;
     return {
       area: st.area,
       enabled: st.enabled,
@@ -674,7 +735,13 @@
       playing: !!cur,
       activeTrack: cur ? cur.index : -1,
       tracks: { farm: sel.farm, city: sel.city },
-      masterLevel: master && ctx ? master.gain.value : st.enabled ? MASTER_LEVEL : 0,
+      masterLevel: master && ctx ? master.gain.value : musicTarget,
+      musicGain: master && ctx ? master.gain.value : musicTarget,
+      sfxGain: sfxBus && ctx ? sfxBus.gain.value : sfxTarget,
+      musicTarget: musicTarget,
+      sfxTarget: sfxTarget,
+      musicVolume: st.musicVolume,
+      sfxVolume: st.sfxVolume,
     };
   }
 
@@ -688,7 +755,25 @@
     tracks: tracks,
     setEnabled: function (v) { return setEnabled(v); },
     isEnabled: isEnabled,
+    setMusicVolume: setMusicVolume,
+    setSfxVolume: setSfxVolume,
     ambient: ambient,
+    playDoorBell: function () {
+      if (!ensureCtx()) return false;
+      startTimer();
+      try {
+        if (ctx.state !== "running" && ctx.resume) {
+          var pr = ctx.resume();
+          if (pr && pr.catch) pr.catch(function () {});
+        }
+      } catch (e) { /* still */ }
+      try {
+        doorBell(ctx.currentTime + 0.02);
+        return true;
+      } catch (e) {
+        return false;
+      }
+    },
     state: apiState,
   };
 

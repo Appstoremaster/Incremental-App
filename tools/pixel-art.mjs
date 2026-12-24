@@ -10,6 +10,7 @@ import { buildRunArt } from "./pixel-run.mjs";
 import { buildSignTablets } from "./pixel-signs.mjs";
 import { buildOutsideBackground, outsideAssetFiles, OUTSIDE_RESOURCES, OUTSIDE_FAUNA } from "./pixel-outside.mjs";
 import { EQUIPMENT_ITEMS, buildEquipmentSprites, makePlusSlotIcon } from "./pixel-equipment.mjs";
+import { makeUiIcons } from "./pixel-ui-icons.mjs";
 
 const root = resolve(import.meta.dir, "..");
 const W = 640;
@@ -2278,21 +2279,21 @@ function buildPreviewHtml() {
           <canvas id="ranch-canvas" width="1280" height="720" aria-label="Animierte Pixel-Art: Ranch-Hub mit zwölf Tieren – zehn auf dem Hof, zwei im geschlossenen Stallgehege –, Ressourcen, Edelsteinen und Hasensymbol oben links, einem Tor unten zu den Rohstoffgebieten (Steinbruch, Holzfällerlager, Erzgrube), einem linken Tor in die Stadt Moosstadt, Vögeln am Himmel, einem Briefkasten am Weg sowie zwei kleinen Hasen, die zu Besuch kommen. Tiere lassen sich mit Maus oder Finger verschieben."></canvas>
           <div class="hud" id="ranch-hud" role="group" aria-label="Stein, Holz, Erz, Kiste, Edelsteine und Hasen-Hinweis">
             <div class="hud__row hud__row--raw" id="hud-raw">
-              <div class="hud__item hud__item--raw" data-res="stein" id="hud-stein" title="Stein: 0 · aktuell +0 pro Minute (kein Tier eingeteilt) · heute 0/300"><img src="assets/pixel/icon-stein.png" alt="" width="20" height="20"><span class="hud__name">Stein</span><b id="res-stein">0</b></div>
-              <div class="hud__item hud__item--raw" data-res="holz" id="hud-holz" title="Holz: 0 · aktuell +0 pro Minute (kein Tier eingeteilt) · heute 0/300"><img src="assets/pixel/icon-holz.png" alt="" width="20" height="20"><span class="hud__name">Holz</span><b id="res-holz">0</b></div>
-              <div class="hud__item hud__item--raw" data-res="erz" id="hud-erz" title="Erz: 0 · aktuell +0 pro Minute (kein Tier eingeteilt) · heute 0/300"><img src="assets/pixel/icon-erz.png" alt="" width="20" height="20"><span class="hud__name">Erz</span><b id="res-erz">0</b></div>
-              <div class="hud__item hud__item--storage" data-res="lager" id="hud-storage" title="Lager (Tier-Produkte): 0 von 1440 belegt – 1440 frei"><img src="assets/pixel/icon-lager.png" alt="" width="20" height="20"><span class="hud__name">Kiste</span><b id="res-lager">0 von 1440</b></div>
+              <div class="hud__item hud__item--raw" data-res="stein" id="hud-stein" title="Stein: 0 · aktuell +0 pro Minute (kein Tier eingeteilt) · heute 0/300"><img src="assets/pixel/icon-stein.png" alt="" width="20" height="20"><b id="res-stein">0</b></div>
+              <div class="hud__item hud__item--raw" data-res="holz" id="hud-holz" title="Holz: 0 · aktuell +0 pro Minute (kein Tier eingeteilt) · heute 0/300"><img src="assets/pixel/icon-holz.png" alt="" width="20" height="20"><b id="res-holz">0</b></div>
+              <div class="hud__item hud__item--raw" data-res="erz" id="hud-erz" title="Erz: 0 · aktuell +0 pro Minute (kein Tier eingeteilt) · heute 0/300"><img src="assets/pixel/icon-erz.png" alt="" width="20" height="20"><b id="res-erz">0</b></div>
+              <div class="hud__item hud__item--storage" data-res="lager" id="hud-storage" title="Lager (Tier-Produkte): 0 von 1440 belegt – 1440 frei"><img src="assets/pixel/icon-lager.png" alt="" width="20" height="20"><b id="res-lager">0/1440</b></div>
             </div>
             <div class="hud__row hud__row--gems">
               <div class="hud__item hud__item--gems" data-res="gems" id="hud-gems" title="Edelsteine: 0 – Sorten in der Sammlung: 0 von 6" aria-label="Edelsteine: 0"><img src="assets/pixel/icon-gem-rubin.png" alt="" width="20" height="20"><b id="res-gems">0</b></div>
               <div class="hud__item hud__item--gold" data-res="gold" id="hud-gold" title="Goldkonto (Stadtbank): 0 · Stufe 1" aria-label="Goldkonto: 0"><img src="assets/pixel/icon-gold.png" alt="" width="20" height="20"><b id="res-gold">0</b></div>
-              <div class="hud__item hud__item--level" id="hud-level" title="Spielerstufe 1 – 0 XP"><b id="res-level">Stufe 1</b></div>
+              <div class="hud__item hud__item--level" id="hud-level" title="Spielerstufe 1 – 0 XP" aria-label="Spielerstufe 1"><img class="hud__lv-ico" src="assets/pixel/ui-star.png" alt="" width="24" height="24"><b id="res-level">1</b></div>
               <div class="hud__hares" id="hud-hares" hidden title="Die Hasen sind gerade auf Cooldown – sie kommen bald wieder." aria-label="Die Hasen sind gerade auf Cooldown – sie kommen bald wieder."><img src="assets/pixel/icon-hares-hint.png" alt="" width="24" height="16"></div>
             </div>
           </div>
           <div class="area-ui" id="area-ui" hidden>
             <button class="site area-site area-exit" id="area-exit" type="button" style="--x:50%;--w:18%;--y:0%;--h:16%" aria-label="Zurück zum Hof – Weg nach oben">
-              <span class="site__tag"><span class="site__title">Zurück zum Hof</span><span class="site__sub">Weg nach oben</span></span>
+              <span class="site__tag"><span class="site__title"><img class="ui-ico ui-ico--sm" src="assets/pixel/ui-house.png" alt="" width="24" height="24">Zurück zum Hof</span><span class="site__sub">Weg nach oben</span></span>
             </button>
             <button class="site area-site" id="site-quarry" data-site="quarry" type="button" style="--x:3.75%;--w:29.7%;--y:31.1%;--h:46.1%" aria-label="Steinbruch – Steine abbauen, Tiere zuweisen">
               <span class="site__tag"><span class="site__title"><img src="assets/pixel/icon-stein.png" alt="" width="20" height="20">Steinbruch</span><span class="site__sub" id="site-sub-quarry">Stein · 0/2 Tiere · Vorrat 300/300</span></span>
@@ -2306,7 +2307,7 @@ function buildPreviewHtml() {
           </div>
           <div class="city-ui" id="city-ui" hidden>
             <button class="city-home" id="city-home" type="button" aria-label="Zurück zum Hof – mit dem Truck">
-              <span class="site__tag"><span class="site__title">Zurück zum Hof</span></span>
+              <span class="site__tag"><span class="site__title"><img class="ui-ico ui-ico--sm" src="assets/pixel/ui-house.png" alt="" width="24" height="24">Zurück zum Hof</span></span>
             </button>
             ${CITY_HOTSPOTS.map((h) => `<button class="site city-site" id="city-${h.id}" data-city="${h.id}" type="button" style="--x:${((h.x / 640) * 100).toFixed(2)}%;--w:${((h.w / 640) * 100).toFixed(2)}%;--y:${((h.y / 360) * 100).toFixed(2)}%;--h:${((h.h / 360) * 100).toFixed(2)}%" aria-label="${h.name}">
               <span class="site__tag"><span class="site__title">${h.name}</span></span>
@@ -2348,11 +2349,11 @@ function buildPreviewHtml() {
           </div>
           <div class="wild-ui" id="wild-ui" hidden>
             <div class="wild-chips" aria-label="Wildfahrtlichtung-Rekorde">
-              <div class="wild-chip"><span>Ruhm</span><b id="wild-renown">0</b></div>
-              <div class="wild-chip"><span>Beste Welle</span><b id="wild-round">–</b></div>
-              <div class="wild-chip"><span>Bosse</span><b id="wild-wins">0</b></div>
-              <div class="wild-chip"><span>Touren</span><b id="wild-tours">0</b></div>
-              <div class="wild-chip"><span>Kristalle</span><b id="wild-crystals">0</b></div>
+              <div class="wild-chip"><img class="ui-ico ui-ico--sm" src="assets/pixel/ui-star.png" alt="" width="24" height="24"><span>Ruhm</span><b id="wild-renown">0</b></div>
+              <div class="wild-chip"><img class="ui-ico ui-ico--sm" src="assets/pixel/ui-run.png" alt="" width="24" height="24"><span>Beste Welle</span><b id="wild-round">–</b></div>
+              <div class="wild-chip"><img class="ui-ico ui-ico--sm" src="assets/pixel/ui-skull.png" alt="" width="24" height="24"><span>Bosse</span><b id="wild-wins">0</b></div>
+              <div class="wild-chip"><img class="ui-ico ui-ico--sm" src="assets/pixel/ui-compass.png" alt="" width="24" height="24"><span>Touren</span><b id="wild-tours">0</b></div>
+              <div class="wild-chip"><img class="ui-ico ui-ico--sm" src="assets/pixel/ui-crystal.png" alt="" width="24" height="24"><span>Kristalle</span><b id="wild-crystals">0</b></div>
             </div>
             <button class="site wild-site" id="wild-pick" type="button" style="--x:36%;--w:21%;--y:58%;--h:28%" aria-label="Tier wählen – öffnet die Run-Vorbereitung mit deinen Tieren">
               <span class="site__tag"><span class="site__title"><img src="assets/pixel/icon-city-tiere.png" alt="" width="20" height="20">Tier wählen</span><span class="site__sub" id="wild-pick-sub">kein Tier frei</span></span>
@@ -2371,15 +2372,15 @@ function buildPreviewHtml() {
                 <button type="button" class="wild-picker__close" id="prep-close" aria-label="Run-Vorbereitung schließen">×</button>
               </div>
               <div class="prep-sec">
-                <h4 class="prep-h">1 · Pfad wählen <small>Schwierigkeitsgrad – weitere Pfade schaltest du mit Boss-Siegen frei</small></h4>
+                <h4 class="prep-h"><img class="ui-ico ui-ico--sm" src="assets/pixel/ui-compass.png" alt="" width="24" height="24">1 · Pfad wählen <small>Schwierigkeitsgrad – weitere Pfade schaltest du mit Boss-Siegen frei</small></h4>
                 <div class="prep-paths" id="prep-paths"></div>
               </div>
               <div class="prep-sec">
-                <h4 class="prep-h">2 · Tier wählen <small>eigene Tiere, die nicht in einem Rohstoffgebiet arbeiten</small></h4>
+                <h4 class="prep-h"><img class="ui-ico ui-ico--sm" src="assets/pixel/ui-paw.png" alt="" width="24" height="24">2 · Tier wählen <small>eigene Tiere, die nicht in einem Rohstoffgebiet arbeiten</small></h4>
                 <div class="prep-animals" id="prep-animals"></div>
               </div>
               <div class="prep-sec">
-                <h4 class="prep-h">3 · Nächster Boss</h4>
+                <h4 class="prep-h"><img class="ui-ico ui-ico--sm" src="assets/pixel/ui-skull.png" alt="" width="24" height="24">3 · Nächster Boss</h4>
                 <div class="prep-boss" id="prep-boss"></div>
               </div>
               <div class="prep-foot">
@@ -2394,23 +2395,23 @@ function buildPreviewHtml() {
           </div>
           <div class="run-ui" id="run-ui" hidden>
             <div class="run-top">
-              <div class="run-chip run-chip--time"><span>Abendglocke</span><b id="run-time">4:00</b></div>
-              <div class="run-chip run-chip--area"><span id="run-area">Welle 1 · Brombeerhain</span><b id="run-progress">Kampf 1/5</b></div>
-              <div class="run-chip"><b id="run-bag">Beutel 0 · 0 Gold</b></div>
-              <div class="run-chip run-chip--wish"><span>Wunsch</span><canvas id="run-wish" width="22" height="22" aria-hidden="true"></canvas></div>
-              <button class="run-quit" id="run-quit" type="button" title="Run aufgeben – die Beute im Beutel wird gesichert">Aufgeben</button>
+              <div class="run-chip run-chip--time" title="Abendglocke"><img class="ui-ico ui-ico--sm" src="assets/pixel/ui-clock.png" alt="" width="24" height="24"><b id="run-time">4:00</b><span class="sr-only">Abendglocke</span></div>
+              <div class="run-chip run-chip--area" title="Gebiet und Welle"><img class="ui-ico ui-ico--sm" src="assets/pixel/ui-compass.png" alt="" width="24" height="24"><span id="run-area">Welle 1 · Brombeerhain</span><b id="run-progress">Kampf 1/5</b></div>
+              <div class="run-chip run-chip--bag" id="run-bag-chip" title="Beutel"><b id="run-bag">Beutel 0 · 0 Gold</b></div>
+              <div class="run-chip run-chip--wish" title="Wunsch"><span class="sr-only">Wunsch</span><canvas id="run-wish" width="22" height="22" aria-hidden="true"></canvas></div>
+              <button class="run-quit" id="run-quit" type="button" title="Run aufgeben – die Beute im Beutel wird gesichert"><img class="ui-ico ui-ico--sm" src="assets/pixel/ui-run.png" alt="" width="24" height="24"><span>Aufgeben</span></button>
             </div>
             <div class="run-turn" id="run-turn" hidden aria-live="polite"></div>
             <div class="run-hud-left" id="run-player">
               <div class="run-name-row"><b id="run-pet-name"></b><span id="run-pet-job"></span><span id="run-pet-level"></span></div>
               <p class="run-hud-line" id="run-pet-aim"></p>
-              <div class="run-bar run-bar--hp"><i id="run-hp-fill"></i><span id="run-hp-text"></span></div>
-              <div class="run-status-row"><span>Ausdauer</span><span id="run-stamina"></span><span>Rationen</span><b id="run-rations">0</b></div>
-              <div class="run-buttons"><button id="run-special" type="button">Spezial</button><button id="run-ration" type="button">Ration füttern</button></div>
+              <div class="run-bar-row"><img class="ui-ico ui-ico--sm" src="assets/pixel/ui-health.png" alt="Leben" title="Leben" width="24" height="24"><div class="run-bar run-bar--hp"><i id="run-hp-fill"></i><span id="run-hp-text"></span></div></div>
+              <div class="run-status-row"><img class="ui-ico ui-ico--sm" src="assets/pixel/ui-stamina.png" alt="Ausdauer" title="Ausdauer" width="24" height="24"><span id="run-stamina"></span><img class="ui-ico ui-ico--sm" src="assets/pixel/ui-ration.png" alt="Rationen" title="Rationen" width="24" height="24"><b id="run-rations">0</b></div>
+              <div class="run-buttons"><button id="run-special" type="button" title="Spezialangriff"><img class="ui-ico ui-ico--sm" src="assets/pixel/ui-special.png" alt="" width="24" height="24"><span>Spezial</span></button><button id="run-ration" type="button" title="Eine Ration füttern"><img class="ui-ico ui-ico--sm" src="assets/pixel/ui-ration.png" alt="" width="24" height="24"><span>Füttern</span></button></div>
             </div>
             <div class="run-hud-right" id="run-enemy" hidden>
               <div class="run-enemy-name"><b id="run-enemy-name"></b><span id="run-enemy-level"></span><span id="run-enemy-tag"></span></div>
-              <div class="run-bar run-bar--enemy"><i id="run-enemy-fill"></i><span id="run-enemy-text"></span></div>
+              <div class="run-bar-row"><img class="ui-ico ui-ico--sm" src="assets/pixel/ui-skull.png" alt="Gegner" title="Gegner" width="24" height="24"><div class="run-bar run-bar--enemy"><i id="run-enemy-fill"></i><span id="run-enemy-text"></span></div></div>
               <p class="run-hud-line run-hud-line--enemy" id="run-enemy-aim"></p>
               <p class="run-enemy-note" id="run-enemy-note"></p>
             </div>
@@ -2436,18 +2437,18 @@ function buildPreviewHtml() {
             </div>
           </div>
         </div>
-        <button class="stage__fs" id="stage-fs" type="button" aria-label="Vollbild öffnen" aria-pressed="false"><span class="stage__fs-label">Vollbild</span></button>
-        <button class="stage__fs stage__feed" id="feed-btn" type="button" aria-label="Futter geben – frisches Gras wächst und die Tiere kommen zum Fressen">Futter geben</button>
-        <button class="stage__fs stage__layout-btn" id="layout-open" type="button" aria-label="Layout-Werkstatt öffnen – Grafik auswählen und aufstellen">Layout</button>
-        <button class="stage__fs stage__settings-btn" id="settings-open" type="button" aria-label="Einstellungen öffnen" aria-haspopup="dialog" aria-expanded="false"><span class="stage__settings-long">Einstellungen</span><span class="stage__settings-short" aria-hidden="true">⚙</span></button>
+        <button class="stage__fs icon-btn" id="stage-fs" type="button" aria-label="Vollbild öffnen" aria-pressed="false" title="Vollbild"><img class="ui-ico" src="assets/pixel/ui-fullscreen.png" alt="" width="24" height="24" draggable="false"><span class="icon-btn__label stage__fs-label">Vollbild</span></button>
+        <button class="stage__fs stage__feed icon-btn" id="feed-btn" type="button" aria-label="Futter geben – frisches Gras wächst und die Tiere kommen zum Fressen" title="Futter geben"><img class="ui-ico" src="assets/pixel/ui-feed.png" alt="" width="24" height="24" draggable="false"><span class="icon-btn__label">Futter</span></button>
+        <button class="stage__fs stage__layout-btn icon-btn" id="layout-open" type="button" aria-label="Layout-Werkstatt öffnen – Grafik auswählen und aufstellen" title="Layout-Werkstatt"><img class="ui-ico" src="assets/pixel/ui-layout.png" alt="" width="24" height="24" draggable="false"><span class="icon-btn__label">Layout</span></button>
+        <button class="stage__fs stage__settings-btn icon-btn" id="settings-open" type="button" aria-label="Einstellungen öffnen" aria-haspopup="dialog" aria-expanded="false" title="Einstellungen"><img class="ui-ico" src="assets/pixel/ui-settings.png" alt="" width="24" height="24" draggable="false"><span class="icon-btn__label">Einstellungen</span></button>
         <div class="layout-panel" id="layout-panel" hidden aria-label="Layout-Werkstatt">
           <div class="layout-panel__head">
-            <div class="layout-panel__title"><b>Layout-Werkstatt</b><span class="tentative">provisorisch</span></div>
+            <div class="layout-panel__title"><b><img class="ui-ico ui-ico--sm" src="assets/pixel/ui-layout.png" alt="" width="24" height="24">Layout-Werkstatt</b><span class="tentative">provisorisch</span></div>
             <button class="layout-panel__close" id="layout-close" type="button" aria-label="Layout-Werkstatt schließen">×</button>
           </div>
           <div class="layout-tabs" role="tablist">
-            <button class="layout-tab is-active" id="layout-tab-farm" type="button" data-layout-tab="farm">Hof</button>
-            <button class="layout-tab" id="layout-tab-city" type="button" data-layout-tab="city">Stadt</button>
+            <button class="layout-tab is-active" id="layout-tab-farm" type="button" data-layout-tab="farm"><img class="ui-ico ui-ico--sm" src="assets/pixel/ui-house.png" alt="" width="24" height="24">Hof</button>
+            <button class="layout-tab" id="layout-tab-city" type="button" data-layout-tab="city"><img class="pix-ico" src="assets/pixel/icon-city-townhall.png" alt="" width="14" height="14">Stadt</button>
           </div>
           <div class="layout-panel__body">
             <div id="layout-farm-pane">
@@ -2500,20 +2501,20 @@ function buildPreviewHtml() {
         </div>
         <div class="settings-panel" id="settings-panel" hidden role="dialog" aria-label="Einstellungen">
           <div class="layout-panel__head">
-            <div class="layout-panel__title"><b id="settings-title">Einstellungen</b></div>
+            <div class="layout-panel__title"><img class="ui-ico ui-ico--sm" src="assets/pixel/ui-settings.png" alt="" width="24" height="24"><b id="settings-title">Einstellungen</b></div>
             <button class="layout-panel__close" id="settings-close" type="button" aria-label="Einstellungen schließen">×</button>
           </div>
           <div class="settings-tabs" role="tablist" aria-label="Einstellungen und Hilfe">
-            <button class="settings-tab is-active" id="settings-tab-options" type="button" role="tab" aria-selected="true" aria-controls="settings-pane-options">Einstellungen</button>
-            <button class="settings-tab" id="settings-tab-help" type="button" role="tab" aria-selected="false" aria-controls="settings-pane-help">Hilfe &amp; Tipps</button>
+            <button class="settings-tab is-active" id="settings-tab-options" type="button" role="tab" aria-selected="true" aria-controls="settings-pane-options"><img class="ui-ico ui-ico--sm" src="assets/pixel/ui-settings.png" alt="" width="24" height="24">Einstellungen</button>
+            <button class="settings-tab" id="settings-tab-help" type="button" role="tab" aria-selected="false" aria-controls="settings-pane-help"><img class="ui-ico ui-ico--sm" src="assets/pixel/ui-help.png" alt="" width="24" height="24">Hilfe &amp; Tipps</button>
           </div>
           <div class="layout-panel__body settings-panel__body" id="settings-pane-options" role="tabpanel" aria-labelledby="settings-tab-options">
             <label class="settings-slider">
-              <span class="settings-slider__top"><b>Musik</b><span id="settings-music-val">80 %</span></span>
+              <span class="settings-slider__top"><b><img class="ui-ico ui-ico--sm" src="assets/pixel/ui-music.png" alt="" width="24" height="24">Musik</b><span id="settings-music-val">80 %</span></span>
               <input id="settings-music" type="range" min="0" max="100" step="1" value="80" aria-label="Musik-Lautstärke">
             </label>
             <label class="settings-slider">
-              <span class="settings-slider__top"><b>Soundeffekte</b><span id="settings-sfx-val">80 %</span></span>
+              <span class="settings-slider__top"><b><img class="ui-ico ui-ico--sm" src="assets/pixel/ui-sound.png" alt="" width="24" height="24">Soundeffekte</b><span id="settings-sfx-val">80 %</span></span>
               <input id="settings-sfx" type="range" min="0" max="100" step="1" value="80" aria-label="Lautstärke der Soundeffekte">
             </label>
             <p class="layout-hint layout-hint--small">Wird in diesem Browser gespeichert. „Musik an/aus“ unter der Szene schaltet nur die Musik stumm. Tipps zum Spiel findest du im Reiter „Hilfe &amp; Tipps“.</p>
@@ -2576,10 +2577,10 @@ function buildPreviewHtml() {
       </div>
       <p class="stage-error" id="stage-error" hidden>Die Vorschau konnte nicht geladen werden. Bitte die Seite neu laden.</p>
       <div class="music-picker" id="music-picker" role="group" aria-label="Musik und Atmosphäre">
-        <span class="music-picker__title">Musik</span>
-        <div class="music-picker__group" data-area="farm"><span class="music-picker__area">Hof</span><span class="music-picker__tracks" id="music-tracks-farm"></span></div>
-        <div class="music-picker__group" data-area="city"><span class="music-picker__area">Stadt</span><span class="music-picker__tracks" id="music-tracks-city"></span></div>
-        <button class="music-picker__toggle" id="music-toggle" type="button" aria-pressed="true">Musik an</button>
+        <span class="music-picker__title"><img class="ui-ico ui-ico--sm" src="assets/pixel/ui-music.png" alt="" width="24" height="24">Musik</span>
+        <div class="music-picker__group" data-area="farm"><span class="music-picker__area"><img class="ui-ico ui-ico--sm" src="assets/pixel/ui-house.png" alt="" width="24" height="24">Hof</span><span class="music-picker__tracks" id="music-tracks-farm"></span></div>
+        <div class="music-picker__group" data-area="city"><span class="music-picker__area"><img class="pix-ico" src="assets/pixel/icon-city-townhall.png" alt="" width="14" height="14">Stadt</span><span class="music-picker__tracks" id="music-tracks-city"></span></div>
+        <button class="music-picker__toggle" id="music-toggle" type="button" aria-pressed="true" title="Musik stumm schalten"><img class="ui-ico ui-ico--sm" src="assets/pixel/ui-music.png" alt="" width="24" height="24"><span class="music-picker__toggle-label">Musik an</span></button>
       </div>
       <ul class="legend" aria-label="Hinweise zur Vorschau">
         <li>12 Tiere – jedes einmal, davon ein legendärer Tiger</li>
@@ -2616,6 +2617,8 @@ function buildPreviewHtml() {
         <li>Tiere sammeln beim Arbeiten ihr Produkt: Kuh Milch, Schwein Trüffel, Katze Fundstück, Hund Stock, Huhn Eier, Schaf Wolle, Alpaka Feinwolle, Pfau Feder, Pferd Mähnenhaar, Moosrind Moos, Tiger Goldhaar, Ziege Ziegenmilch – jetzt 1 pro Minute pro Tier; das Lager fasst je nach Lagerstufe 40 bis 400 Plätze (Ausbau im Haus-Menü, Stufe 1–10)</li>
         <li><strong>Runde 39 – Langzeitspielwert:</strong> Spielerstufe mit XP, Arena-Kämpfe mit Freischaltung nach Stufe (nur Ruhm, kein Gold, keine Edelsteine), Ruhm-Umtausch im Rathaus, Gold am Marktstand (freier Verkauf + Kundenaufträge, Eier als Ersatzware für ein Fünftel), Tierladen mit festen Goldpreisen für alle 12 Tiere, Dungeon-Luke mit 4 Bossen und 6 starken Beute-Items, 10 besondere Items insgesamt (4 im Laden ab Stufe, 6 nur im Dungeon), 12 Skins und 6 Deko-Stücke nur für Edelsteine, Hasen lassen ab Stufe 10 Dungeonschlüssel fallen (spätestens nach 20 Edelstein-Abgaben), Wildpfad-Run für 200 Gold, Start ohne Tiere mit 999.000 von allem, Debug-Knöpfe für Stufe und Schlüssel</li>
         <li><strong>Runde 40 – Gold nur aus Runs, Tauschstand ohne Gold:</strong> Der Marktstand ist jetzt ein Tauschstand: Tier-Produkte werden nur gegen andere Waren getauscht (Kundenaufträge und feste Tauschbörse), Ersatzware gibt ein Fünftel, Gold gibt es dort nicht. Auch Ruhm-Umtausch im Rathaus und Dungeon-Wiederholungssiege geben Waren statt Gold. Goldmünzen findest du nur in den Roguelite-Runs (Kämpfe, Elite, Boss, Ereignisse); der Eintritt ist frei. Die Münzen werden am Run-Ende auf das Goldkonto (Stadtbank) eingezahlt; Kontostand, alle Einzahlungen aus Runs und die letzten Einzahlungen stehen im Rathaus.</li>
+        <li><strong>Runde 54 – Icon-First-Oberfläche:</strong> Die ganze Spiel-Oberfläche spricht jetzt über Symbole statt über lange Texte. Dafür gibt es eine eigene Symbolfamilie aus 28 gravierten Steinplatten (24×24, gemeinsame Kontur, Lichtkante oben links, Schattenkante unten rechts, warme Sandsteinfläche, dieselben Farbfamilien und dieselbe Lichtrichtung): Werte (Schwert = Angriff, Schild = Verteidigung, Herz = Leben, Flügelstiefel = Geschwindigkeit, Blitz = Ausdauer), Tätigkeiten (Hammer = Arbeiten, Mondsichel = Ruhen, Fahne = Mini-Lauf), Pfote, Ration, Funke, Grasbüschel (Futter), Vier Pfeile (Layout), Zahnrad, Vollbild-Ecken, Note, Lautsprecher, Buch (Hilfe), Haus, Tasche, Stern, Uhr, Lupe, Schloss, Info, Kompass, Schädel und Kristall. Werte in Tier-Fenster, Tier-Buch und Arbeitsfenster zeigen je Wert das eigene Symbol mit Balken und Zahl (Tooltip und Vorlesetext nennen den Namen); Ausrüstungs-Werte im Ausstatter stehen als Symbol mit +/−Zahl. Die HUD-Zeile oben links zeigt nur noch Symbole und Zahlen (Stein, Holz, Erz, Kiste als „0/1440“, Edelsteine, Gold, Stern mit Stufe); Namen und Erträge stehen im Tooltip. Die Knöpfe oben rechts in der Szene (Futter, Layout, Einstellungen, Vollbild) sind reine Symbolknöpfe mit Tooltip; auf Touch-Geräten erscheint zusätzlich das kurze Wort. Städte-Fenster tragen das Symbol ihres Ortes im Titel, Preise zeigen nur Münze/Edelstein und Zahl, die Stadtkasse zeigt Symbol-Chips. Im Haus-Menü werden Materialstand und Kosten als Rohstoff-Chips (Holz, Stein, Erz) dargestellt, Abschnitte tragen Symbole. Im Run zeigen Abendglocke (Uhr), Gebiet (Kompass), Beutel, Herz für Leben, Blitz für Ausdauer, Apfel für Rationen, Funke für Spezial und Fahne für Aufgeben ihre Symbole; die Vorbereitung führt mit Kompass, Pfote und Schädel durch die drei Schritte. Einstellungen, Layout-Werkstatt, Musik-Leiste, Tier-Buch (Lupe im Suchfeld), Wildpfad-Rekorde und Job-Knöpfe nutzen dieselbe Familie. Alle Tooltips, Beschriftungen für Vorleseprogramme und Funktionen bleiben erhalten.
+        </li>
         <li><strong>Runde 53 – Stadt Moosstadt auf Hof-Niveau:</strong> Die Stadt ist optisch auf das Niveau des Hofs gehoben und das Straßennetz neu geordnet; Farben, Gebäude, Perspektive und Anordnung bleiben unverändert. Der Marktplatz ist jetzt ein zusammenhängender Platz mit Bogenpflaster und Graniteinfassung, vor der Arena liegt ein Klinkervorplatz (der Arena-Kämpfer steht darauf), die Sandsteinterrasse vor dem Rathaus hat diagonales Rautenpflaster mit Randsteinen, davor liegen Kopfsteinpflaster für Ross und Reiter und der Ausstatter-Hof. Die Ladengasse vor Arena und Laden ist eine klar begrenzte Klinkerstraße mit eigener Kante zum Platz, Straßenecke mit Bank und Laterne und einer Gasse zum Eierladen (mit Türschwelle); die Hauptstraße ist Kopfsteinpflaster mit Bürgersteig, Pollern, Gullydeckel und sauber eingefasster Parkbucht. Bordsteine, Schneepolster und Schneewehen liegen an den Straßenrändern, an Gebäudesockeln nur eine dunkle Fugenlinie. Die Wiese hat dichtes Gras mit Halmen, Klee, Blüten und Schneeflecken, die Schneefläche weiche Wehen mit feinem Glitzer; Laternen, Bänke, Poller, Pflanzkästen und das P-Schild sind feiner gezeichnet, die Parkbucht ist bis unter den Truck gepflastert. Alle Wege, Figuren, Tiere und Klickpunkte liegen unverändert auf Pflaster. Die alte Malweise bleibt im Code umschaltbar (OVERHAUL_CITY in tools/pixel-city-overhaul.mjs).</li>
         <li><strong>Runde 52 – Wildpfad (Brunnenwiese &amp; Wildfahrtlichtung) auf Hof-Niveau:</strong> Beide Wildpfad-Szenen sind optisch überarbeitet; Perspektive, Wege, Schilder, Brunnen, Bachlauf und alle Stellplätze bleiben unverändert. Der Berg oben rechts ist jetzt ein schneebedeckter Gipfel mit Felsrippen, Klüften, Schneezungen, Geröll und dunkler Kontur; das Quellwasser tritt aus einer Felsgrotte aus. Der Bach ist neu gezeichnet: tiefes Wasserbett, helle Strömungsbahn, Himmelsreflex, zwei kleine Wasserfälle mit Gischt an den Becken, Wellenlinien und Riffel, Kiesel und Schneereste am Ufer, Steine mit Wasserlinie und eine Kiesbank an der Mündung. Die Bäume haben Kontur, geschichtete Kronen, Blattsprenkel und Schneehauben; die Wiese ist dichter texturiert (Halme, Klee, Blütenhorste), die Wege haben Randkiesel und Grasüberhang, die Schneeflächen sind unregelmäßig. Die Wildfahrtlichtung hat gestaffelte Abendhügel mit Sonnenkante, Tannen-Silhouetten mit Gegenlicht, dichteres Abendgras, feinere Schneeflächen, einen neu gezeichneten Steinkreis mit Scheiten und Glut sowie Sitzklotz, Scheitstapel und Schneebüsche im Hof-Stil. Die alte Malweise bleibt im Code umschaltbar (OVERHAUL_WILD in tools/pixel-wild-overhaul.mjs).</li>
         <li><strong>Runde 51 – Steinbruch &amp; Holzfällerlager neu gestaltet (2,5D):</strong> Beide Rohstoffgebiete sind komplett neu komponiert, mit eigener Farbpalette (kühles Felsblau für den Steinbruch, warme Hölzer für das Lager) und durchgehendem Licht von oben links. Der Steinbruch ist jetzt ein Terrassenbruch: verschneite Hochfläche mit Tannen, große geklüftete Felswand mit Schneebändern, Felsbank mit losen Blöcken, untere Wandstufe und ein Kiesboden, der bis an den Wandfuß reicht – dazu ein hölzerner Hebekran mit Seil und schwebendem Quader, eine Leiter an der Wand, ein Kieselteich und ein Schild. Das Holzfällerlager hat ein Sägewerk in Schrägsicht: Vorderwand mit Fenster, offene Sägehalle mit Sägeblatt und Laterne, Giebelseite mit Säge-Emblem, verschneites Dach mit Schornstein und Eiszapfen, Stammstapel auf der Rampe, Hackklotz mit Axt, Scheithaufen, Bretterstapel auf Böcken und Stämme am Waldrand. Die Steine, Tannen und Felsböden der Rohstoffgebiete sind neu gezeichnet. Die alte Fassung bleibt im Code umschaltbar erhalten.</li>
@@ -2818,6 +2821,7 @@ function buildPreviewHtml() {
           </div>
           <div class="book-search">
             <label class="sr-only" for="book-search">Tier suchen</label>
+            <img class="ui-ico ui-ico--sm book-search__ico" src="assets/pixel/ui-search.png" alt="" width="24" height="24">
             <input id="book-search" class="book-search__input" type="search" placeholder="Suchen: Hund, Kuh, Name …" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="book-suggest" aria-autocomplete="list">
             <ul class="book-suggest" id="book-suggest" role="listbox" aria-label="Suchergebnisse" hidden></ul>
           </div>
@@ -2856,9 +2860,9 @@ function buildPreviewHtml() {
               <p class="pet__caption">Idle-Animation</p>
             </div>
             <div class="pet__gear" id="pet-gear">
-              <h3 class="pet__sub">Ausrüstung <span class="pet__gear-hint">Artikel aufs Tier ziehen · antippen legt an</span></h3>
+              <h3 class="pet__sub"><img class="ui-ico ui-ico--sm" src="assets/pixel/ui-bag.png" alt="" width="24" height="24">Ausrüstung <span class="pet__gear-hint">Artikel aufs Tier ziehen · antippen legt an</span></h3>
               <div class="gear-slots" id="pet-gear-slots" aria-label="Vier Ausrüstungsplätze – Artikel aufs Tier ziehen"></div>
-              <h3 class="pet__sub">Inventar <span class="pet__gear-count" id="pet-gear-count"></span></h3>
+              <h3 class="pet__sub"><img class="ui-ico ui-ico--sm" src="assets/pixel/ui-bag.png" alt="" width="24" height="24">Inventar <span class="pet__gear-count" id="pet-gear-count"></span></h3>
               <div class="gear-inv" id="pet-gear-inv" aria-label="Inventar aller Ausrüstungsartikel"></div>
             </div>
           </div>
@@ -2866,7 +2870,7 @@ function buildPreviewHtml() {
             <p class="pet__meta"><span class="badge badge--common" id="pet-badge">Häufig</span> <span id="pet-role">Rolle</span></p>
             <p class="pet__note" id="pet-note"></p>
             <div class="pet-level" id="pet-level">
-              <h3 class="pet__sub">Tier-Level &amp; Spezialität</h3>
+              <h3 class="pet__sub"><img class="ui-ico ui-ico--sm" src="assets/pixel/ui-star.png" alt="" width="24" height="24">Tier-Level &amp; Spezialität</h3>
               <p class="pet-level__meta" id="pet-level-meta"></p>
               <div class="pet-level__bar" role="progressbar" aria-label="Tier-XP"><span id="pet-level-fill"></span></div>
               <p class="pet-level__text" id="pet-level-spec"></p>
@@ -2876,19 +2880,19 @@ function buildPreviewHtml() {
               <label for="pet-name">Name</label>
               <input id="pet-name" type="text" maxlength="18" autocomplete="off" spellcheck="false" placeholder="Eigener Name">
             </div>
-            <h3 class="pet__sub">Zuneigung</h3>
+            <h3 class="pet__sub"><img class="ui-ico ui-ico--sm" src="assets/pixel/ui-paw.png" alt="" width="24" height="24">Zuneigung</h3>
             <div class="pet-affection" id="pet-affection">
               <div class="pet-affection__bar" role="progressbar" aria-label="Zuneigung"><span id="pet-affection-fill"></span></div>
               <p class="pet-affection__meta" id="pet-affection-meta"></p>
               <p class="pet-affection__hint" id="pet-affection-hint"></p>
             </div>
-            <h3 class="pet__sub">Werte</h3>
+            <h3 class="pet__sub"><img class="ui-ico ui-ico--sm" src="assets/pixel/ui-attack.png" alt="" width="24" height="24">Werte</h3>
             <ul class="stats" id="pet-stats" aria-label="Werte"></ul>
-            <h3 class="pet__sub">Job</h3>
+            <h3 class="pet__sub"><img class="ui-ico ui-ico--sm" src="assets/pixel/ui-work.png" alt="" width="24" height="24">Job</h3>
             <div class="jobs" id="pet-jobs" role="radiogroup" aria-label="Job auswählen"></div>
             <p class="pet__hint" id="pet-jobhint"></p>
             <div class="pet__actions">
-              <button class="pet-btn" id="pet-heart" type="button">Streicheln</button>
+              <button class="pet-btn" id="pet-heart" type="button"><img class="ui-ico ui-ico--sm" src="assets/pixel/ui-paw.png" alt="" width="24" height="24">Streicheln</button>
               <p class="pet__pets" id="pet-pets"></p>
             </div>
           </div>
@@ -2909,8 +2913,8 @@ function buildPreviewHtml() {
         <div class="work-slots" id="work-slots" aria-label="Arbeitsplätze"></div>
         <p class="work-total" id="work-total" role="status"></p>
         <div class="work-list-head">
-          <h3>Tiere zuweisen</h3>
-          <span class="work-list-head__meta"><span class="work-star-legend" title="Ein Stern markiert Tiere, deren bester Wert zu diesem Ort passt.">★ passt gut</span><span id="work-count"></span></span>
+          <h3><img class="ui-ico ui-ico--sm" src="assets/pixel/ui-paw.png" alt="" width="24" height="24">Tiere zuweisen</h3>
+          <span class="work-list-head__meta"><span class="work-star-legend" title="Ein Stern markiert Tiere, deren bester Wert zu diesem Ort passt."><img class="ui-ico ui-ico--sm" src="assets/pixel/ui-star.png" alt="" width="24" height="24">passt gut</span><span id="work-count"></span></span>
         </div>
         <div class="work-list" id="work-list"></div>
       </div>
@@ -2928,7 +2932,7 @@ function buildPreviewHtml() {
         </div>
         <p class="modal__hint" id="pen-hint"></p>
         <div class="work-list-head">
-          <h3>Alle Tiere</h3>
+          <h3><img class="ui-ico ui-ico--sm" src="assets/pixel/ui-paw.png" alt="" width="24" height="24">Alle Tiere</h3>
           <span id="pen-count"></span>
         </div>
         <div class="work-list" id="pen-list"></div>
@@ -2962,14 +2966,14 @@ function buildPreviewHtml() {
         </div>
         <div class="house-grid">
           <section class="house-card house-card--build">
-            <h3 class="house-sec">Haus &amp; Hof <span class="house-count" id="house-mats"></span></h3>
-            <h4 class="house-sub">Hausstufe &amp; Aussehen</h4>
+            <h3 class="house-sec"><img class="ui-ico ui-ico--sm" src="assets/pixel/ui-house.png" alt="" width="24" height="24">Haus &amp; Hof <span class="house-count" id="house-mats"></span></h3>
+            <h4 class="house-sub"><img class="ui-ico ui-ico--sm" src="assets/pixel/ui-house.png" alt="" width="24" height="24">Hausstufe &amp; Aussehen</h4>
             <p class="house-note" id="house-level-note"></p>
             <div class="house-levels" id="house-levels"></div>
-            <h4 class="house-sub">Lagerstufe (Level 1–10)</h4>
+            <h4 class="house-sub"><img class="pix-ico" src="assets/pixel/icon-lager.png" alt="" width="16" height="16">Lagerstufe (Level 1–10)</h4>
             <p class="house-note" id="house-storage-note"></p>
             <div class="house-storage" id="house-storage"></div>
-            <h4 class="house-sub">Holen &amp; Bauen</h4>
+            <h4 class="house-sub"><img class="ui-ico ui-ico--sm" src="assets/pixel/ui-work.png" alt="" width="24" height="24">Holen &amp; Bauen</h4>
             <p class="house-note" id="house-build-note"></p>
             <div class="house-build" id="house-build"></div>
           </section>
@@ -2984,12 +2988,12 @@ function buildPreviewHtml() {
             <h3 class="house-sec">Eigener Charakter</h3>
             <p class="house-note">Deine Figur gestalten – das kommt in einer späteren Runde.</p>
             <button class="house-btn" id="house-character-btn" type="button" disabled>Charakter gestalten (bald)</button>
-            <h3 class="house-sec">Einstellungen</h3>
+            <h3 class="house-sec"><img class="ui-ico ui-ico--sm" src="assets/pixel/ui-settings.png" alt="" width="24" height="24">Einstellungen</h3>
             <p class="house-note">Musik und Soundeffekte lauter oder leiser stellen.</p>
             <button class="house-btn" id="house-open-settings" type="button">Einstellungen öffnen</button>
           </section>
           <section class="house-card house-card--inv">
-            <h3 class="house-sec">Inventar <span class="house-count" id="house-inv-count"></span></h3>
+            <h3 class="house-sec"><img class="ui-ico ui-ico--sm" src="assets/pixel/ui-bag.png" alt="" width="24" height="24">Inventar <span class="house-count" id="house-inv-count"></span></h3>
             <p class="house-note">Ausrüstung für deine Tiere: 50 Artikel für alle Tiere – vom Regenschirm über Sonnenbrille und Rose bis zu Hüten, Umhängen und Flügeln. Anlegen und frei platzieren kannst du sie im Tier-Fenster.</p>
             <div class="house-inv" id="house-inventory" aria-label="Inventar der Tier-Ausrüstung"></div>
           </section>
@@ -3082,7 +3086,7 @@ function buildPreviewHtml() {
         <div class="modal__head">
           <div>
             <p class="kicker">Moosstadt <span class="tentative">provisorisch</span></p>
-            <h2 id="city-title">Rathaus</h2>
+            <div class="modal__title-row"><img class="modal__place-ico" id="city-place-ico" src="assets/pixel/icon-city-townhall.png" alt="" width="28" height="28"><h2 id="city-title">Rathaus</h2></div>
           </div>
           <button class="modal__close" type="button" data-close-city aria-label="Fenster schließen">×</button>
         </div>
@@ -3267,6 +3271,10 @@ for (const [id, ic] of Object.entries(cityIcons)) {
 const foeIcons = makeFoeIcons();
 for (const [id, ic] of Object.entries(foeIcons)) {
   writeFileSync(resolve(root, `assets/pixel/icon-foe-${id}.png`), ic.toPNG());
+}
+// Runde 54: Icon-First – eigene Steinplatten-Symbolfamilie für die ganze Oberfläche
+for (const [id, ic] of Object.entries(makeUiIcons())) {
+  writeFileSync(resolve(root, `assets/pixel/ui-${id}.png`), ic.toPNG());
 }
 writeFileSync(resolve(root, "assets/pixel/icon-gem-purse.png"), makePurseIcon().toPNG());
 if (cityIcons.gold) writeFileSync(resolve(root, "assets/pixel/icon-gold.png"), cityIcons.gold.toPNG());

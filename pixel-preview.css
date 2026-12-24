@@ -7235,3 +7235,440 @@ body.game-mode .stage__settings-btn { right: calc(6px + env(safe-area-inset-righ
 .research.lt-exchange > p { flex: 0 0 auto; }
 /* Vorbereitung bleibt unter dem HUD (78 %), Tier-Liste scrollt innen weiter */
 .prep-animals { scrollbar-color: #c9b792 transparent; }
+
+/* ============================================================
+   Runde 54: Icon-First-Oberfläche
+   Eigene Steinplatten-Symbole (24×24) für Werte, Tätigkeiten und
+   Aktionen; kompakte Symbol+Zahl-Chips; kurze Wörter nur auf Touch.
+   ============================================================ */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+.ui-ico {
+  display: inline-block;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  vertical-align: middle;
+}
+img.ui-ico--sm {
+  width: 24px;
+  height: 24px;
+}
+.pix-ico {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  vertical-align: middle;
+}
+
+/* --- Symbolknöpfe oben rechts in der Szene --- */
+.stage__fs.icon-btn {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  justify-content: center;
+  gap: 0;
+  border-radius: 12px;
+  background: linear-gradient(180deg, #efdcb2 0%, #d2b680 100%);
+  box-shadow: 0 3px 0 #2e241a, 0 6px 14px rgba(20, 16, 10, 0.28);
+}
+.stage__fs.icon-btn:hover {
+  background: linear-gradient(180deg, #f8e7c0 0%, #e0c68f 100%);
+}
+.stage__fs.icon-btn:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 #2e241a;
+}
+.stage__fs.icon-btn.is-on {
+  background: linear-gradient(180deg, #dfefcf 0%, #bcd6a6 100%);
+}
+.stage__fs.stage__feed.icon-btn.is-fed {
+  background: linear-gradient(180deg, #dfefcf 0%, #bcd6a6 100%);
+}
+.stage__fs.stage__feed.icon-btn { right: 56px; }
+.stage__fs.stage__layout-btn.icon-btn { right: 104px; }
+.stage__fs.stage__settings-btn.icon-btn { right: 152px; }
+.icon-btn .icon-btn__label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+/* Touch: kurze Wörter unter dem Symbol, weil es kein Hover gibt */
+@media (hover: none) {
+  .stage__fs.icon-btn {
+    width: auto;
+    height: auto;
+    min-width: 40px;
+    padding: 3px 6px 4px;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .icon-btn .icon-btn__label {
+    position: static;
+    width: auto;
+    height: auto;
+    margin: 0;
+    clip: auto;
+    overflow: visible;
+    font-size: 0.58rem;
+    line-height: 1;
+    white-space: nowrap;
+  }
+  .stage__fs.stage__feed.icon-btn { right: 64px; }
+  .stage__fs.stage__layout-btn.icon-btn { right: 122px; }
+  .stage__fs.stage__settings-btn.icon-btn { right: 184px; }
+}
+
+/* --- HUD: nur Symbole und Zahlen, Details im Tooltip --- */
+.hud__name { display: none; }
+.hud__item img.hud__lv-ico {
+  width: 24px;
+  height: 24px;
+  margin: -3px 0;
+}
+.hud__item--level {
+  gap: 2px;
+  padding: 2px 7px 2px 3px;
+}
+.hud__item--level b {
+  font-size: clamp(0.72rem, 1.25vw, 0.92rem);
+  font-weight: 700;
+}
+.hud__item--raw, .hud__item--storage { gap: 3px; }
+
+/* --- Werte mit Symbolen (Tier-Fenster, Tier-Buch, Arbeitsfenster) --- */
+.stats li {
+  grid-template-columns: 24px minmax(0, 1fr) 62px;
+  gap: 8px;
+}
+.stat-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+}
+.stat-name { display: none; }
+.stats .stat-val { font-weight: 700; color: #5d4c39; }
+
+/* --- Abschnitts-Überschriften mit Symbol --- */
+.pet__sub,
+.house-sec,
+.house-sub,
+.work-list-head h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.house-sec .house-count { margin-left: auto; }
+.pet__sub .pet__gear-hint { margin-left: 2px; }
+.pet-level .pet__sub { margin: 0; }
+
+/* --- Job-Knöpfe --- */
+.job-btn { padding: 5px 10px; }
+.job-btn strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.pet-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+/* --- Städte: Titel-Symbol, kompakte Preise, Stadtkasse --- */
+.modal__title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.modal__title-row h2 { margin: 0; }
+.modal__place-ico {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+.city-item__price {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+}
+.gear-fx {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 6px;
+}
+.gear-fx__t {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.gear-fx__t img.ui-ico--sm {
+  width: 24px;
+  height: 24px;
+}
+.city-purse {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.purse-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px 2px 4px;
+  border-radius: 999px;
+  background: rgba(58, 42, 28, 0.08);
+  box-shadow: inset 0 0 0 1px rgba(58, 42, 28, 0.18);
+  font-size: 0.76rem;
+  line-height: 1.1;
+}
+.purse-chip img {
+  width: 16px;
+  height: 16px;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+.purse-chip--lv b { color: #33495f; }
+.purse-chip--gold b { color: #8a5a10; }
+.purse-chip--gem b { color: #7d3a55; }
+
+/* --- Haus-Menü: Material- und Kosten-Chips --- */
+.cost-chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.cost-chip,
+.res-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 6px 2px 4px;
+  border-radius: 6px;
+  background: rgba(58, 42, 28, 0.07);
+  box-shadow: inset 0 0 0 1px rgba(58, 42, 28, 0.16);
+  font-size: 0.72rem;
+  line-height: 1.1;
+  color: #4a3622;
+  font-variant-numeric: tabular-nums;
+}
+.cost-chip img,
+.res-chip img {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+.cost-chip b, .res-chip b { font-size: 0.72rem; }
+.cost-chip.is-short {
+  background: rgba(178, 69, 46, 0.12);
+  box-shadow: inset 0 0 0 1px rgba(178, 69, 46, 0.4);
+  color: #a13a25;
+}
+.cost-chip.is-short b { color: #a13a25; }
+.cost-free { font-size: 0.68rem; font-weight: 700; color: #3f6a35; }
+.house-count#house-mats {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.house-level__cost,
+.house-build__cost,
+.house-storage__cost {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.house-level__cost { justify-content: center; }
+.house-build__cost { justify-content: flex-end; }
+.house-storage__cost { flex: 1 1 190px; justify-content: flex-end; }
+.house-storage__lead { font-size: 0.66rem; font-weight: 700; color: #6b5a44; }
+.house-storage__time { font-size: 0.66rem; color: #6b5a44; white-space: nowrap; }
+@media (max-width: 700px) {
+  .house-storage__cost { justify-content: flex-start; }
+}
+
+/* --- Arbeitsfenster --- */
+.work-stats li {
+  gap: 0;
+  padding: 2px 2px 3px;
+}
+.work-stats li img.ui-ico--sm {
+  width: 24px;
+  height: 24px;
+  margin: 0 auto;
+}
+.work-stats li.is-key { background: #f7e6b8; box-shadow: inset 0 0 0 1px #d9b04a; }
+.work-row__star {
+  display: inline-flex;
+  align-items: center;
+}
+.work-slot__star { vertical-align: middle; }
+.work-star-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.work-slot__rate {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.work-slot__rate img,
+.work-total img.res-mini {
+  width: 16px;
+  height: 16px;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  flex: none;
+}
+.work-total {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.work-total b { color: #3f6a35; }
+.work-total__stock { font-weight: 400; color: #6b5a44; }
+
+/* --- Run-Oberfläche --- */
+.run-bar-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.run-bar-row .run-bar {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.run-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.run-chip--time b { font-variant-numeric: tabular-nums; }
+.run-quit {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.run-status-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.run-status-row > span, .run-status-row > b { margin-right: 6px; }
+.run-buttons button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+.run-bag__part {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-right: 5px;
+}
+.run-bag__part:last-child { margin-right: 0; }
+.run-bag__part img.res-mini {
+  width: 14px;
+  height: 14px;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  flex: none;
+}
+.run-bag__part img.ui-ico--sm { width: 24px; height: 24px; }
+.run-bag__part b { font-variant-numeric: tabular-nums; }
+.run-bag__gold b { color: #ffd77a; }
+.run-chip--bag b { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 2px 4px; }
+
+/* --- Vorbereitung, Rekorde, Musik, Einstellungen, Layout, Buch --- */
+.prep-h {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+}
+.wild-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 6px;
+}
+.wild-chip img.ui-ico--sm {
+  width: 24px;
+  height: 24px;
+  margin: -3px 0;
+}
+.music-picker__title,
+.music-picker__area,
+.music-picker__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.layout-panel__title b {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.layout-tab,
+.settings-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+.settings-slider__top b {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.book-search { position: relative; }
+.book-search__ico {
+  position: absolute;
+  left: 7px;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+  z-index: 1;
+}
+.book-search__input { padding-left: 36px; }
+.site__title img.ui-ico--sm {
+  width: 20px;
+  height: 20px;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+.hud__item { cursor: help; }

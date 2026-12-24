@@ -247,18 +247,56 @@
   const settingsPaneHelp = document.getElementById("settings-pane-help");
 
   const JOBS = [
-    { id: "work", label: "Arbeiten", desc: "Sammelt langsam Material – auch offline.", hint: "Arbeitet: Bringt langsam Material, auch wenn du weg bist." },
-    { id: "rest", label: "Ruhen", desc: "Chillt und erholt sich. Verliert nichts.", hint: "Ruht sich aus. Dabei verliert das Tier nichts." },
-    { id: "run", label: "Mini-Lauf", desc: "Kurzer aktiver Einsatz mit Loot.", hint: "Bereit für einen kurzen Mini-Lauf." },
+    { id: "work", label: "Arbeiten", desc: "Sammelt langsam Material – auch offline.", hint: "Arbeitet: Bringt langsam Material, auch wenn du weg bist.", icon: "work" },
+    { id: "rest", label: "Ruhen", desc: "Chillt und erholt sich. Verliert nichts.", hint: "Ruht sich aus. Dabei verliert das Tier nichts.", icon: "rest" },
+    { id: "run", label: "Mini-Lauf", desc: "Kurzer aktiver Einsatz mit Loot.", hint: "Bereit für einen kurzen Mini-Lauf.", icon: "run" },
   ];
   // Feste Werte pro Tier. Angriff, Verteidigung, Geschwindigkeit und Ausdauer gehen von 1 bis 10, Leben von 1 bis 100.
+  // Runde 54: Jeder Wert trägt sein eigenes Symbol aus der Steinplatten-Familie.
   const STAT_DEFS = [
-    { key: "attack", label: "Angriff", min: 1, max: 10 },
-    { key: "defense", label: "Verteidigung", min: 1, max: 10 },
-    { key: "health", label: "Leben", min: 1, max: 100 },
-    { key: "speed", label: "Geschwindigkeit", min: 1, max: 10 },
-    { key: "stamina", label: "Ausdauer", min: 1, max: 10 },
+    { key: "attack", label: "Angriff", min: 1, max: 10, icon: "attack" },
+    { key: "defense", label: "Verteidigung", min: 1, max: 10, icon: "defense" },
+    { key: "health", label: "Leben", min: 1, max: 100, icon: "health" },
+    { key: "speed", label: "Geschwindigkeit", min: 1, max: 10, icon: "speed" },
+    { key: "stamina", label: "Ausdauer", min: 1, max: 10, icon: "stamina" },
   ];
+  // Runde 54: Symbol aus der Steinplatten-Familie als Bildelement (24×24, pixelig).
+  function uiIcon(name, title) {
+    const im = document.createElement("img");
+    im.className = "ui-ico ui-ico--sm";
+    im.src = BASE + "ui-" + name + ".png";
+    im.alt = "";
+    im.width = 24;
+    im.height = 24;
+    im.draggable = false;
+    if (title) im.title = title;
+    return im;
+  }
+  // Runde 54: Beschriftung eines Run-Knopfes setzen, ohne das Symbol zu verlieren.
+  function setBtnLabel(btn, iconName, text) {
+    if (!btn) return;
+    let lab = btn.querySelector(".run-btn__label");
+    if (!lab) {
+      const ico = btn.querySelector("img.ui-ico");
+      btn.textContent = "";
+      btn.append(ico || uiIcon(iconName));
+      lab = document.createElement("span");
+      lab.className = "run-btn__label";
+      btn.append(lab);
+    }
+    lab.textContent = text;
+  }
+  // Runde 54: kleines Rohstoff-/Produkt-Symbol (14×14) für kompakte Zeilen.
+  function resIcon(file, cls) {
+    const im = document.createElement("img");
+    im.className = "res-mini" + (cls ? " " + cls : "");
+    im.src = BASE + file;
+    im.alt = "";
+    im.width = 14;
+    im.height = 14;
+    im.draggable = false;
+    return im;
+  }
   const STAT_BY_KEY = Object.fromEntries(STAT_DEFS.map((s) => [s.key, s]));
   const STAT_STORE_KEY = "mooswinkel.preview.stats.v1";
 
@@ -2713,7 +2751,7 @@
     const free = Math.max(0, cap - used);
     const full = free <= 0;
     // Runde 33: Die Kiste zeigt belegte Plätze („0 von 1440“) und bei vollem Lager zusätzlich „Lager voll“.
-    if (resLagerEl) resLagerEl.textContent = P.fmt(used) + " von " + P.fmt(cap) + (full ? " · Lager voll" : "");
+    if (resLagerEl) resLagerEl.textContent = P.fmt(used) + "/" + P.fmt(cap) + (full ? " voll" : "");
     if (hudStorageEl) {
       hudStorageEl.classList.toggle("is-full", full);
       hudStorageEl.title = "Lager (Tier-Produkte): " + P.fmt(used) + " von " + P.fmt(cap) + " belegt – " + (full ? "Lager voll" : P.fmt(free) + " frei");
@@ -3096,7 +3134,7 @@
     if (!P) return;
     const pr = P.xpProgress(xp);
     if (resGoldEl) resGoldEl.textContent = P.fmt(gold);
-    if (resLevelEl) resLevelEl.textContent = "Stufe " + pr.level;
+    if (resLevelEl) resLevelEl.textContent = String(pr.level);
     if (hudGoldEl) {
       const gt = "Goldkonto (Stadtbank): " + P.fmt(gold) + " · aus Runs eingezahlt: " + P.fmt(goldFromRuns) + " · Stufe " + pr.level + " · " + pr.into + "/" + pr.need + " XP bis Stufe " + (pr.level + 1) + (dungeonKeys ? " · Dungeonschlüssel: " + dungeonKeys : "");
       hudGoldEl.title = gt;
@@ -3335,7 +3373,7 @@
     if (gemsWallet === 1) {
       if (resGemsEl && resGemsEl.parentElement) resGemsEl.parentElement.setAttribute("aria-label", "Edelsteine: 1");
     } else if (resGemsEl && resGemsEl.parentElement) resGemsEl.parentElement.setAttribute("aria-label", "Edelsteine: " + gemsWallet);
-    if (cityPurse && cityOpen) cityPurse.textContent = purseText();
+    if (cityPurse && cityOpen) renderCityPurse();
     if (hudGemsEl) {
       const kinds = gemDefs().length || 6;
       hudGemsEl.title = "Edelsteine: " + gemsWallet + " · Sorten in der Sammlung: " + Math.min(gemsCollected, kinds) + " von " + kinds;
@@ -3648,6 +3686,30 @@
   function purseText() {
     const pr = P.xpProgress(xp);
     return "Stufe " + pr.level + " · Goldkonto: " + P.fmt(gold) + " · " + P.fmt(gemsWallet) + " Edelsteine" + (dungeonKeys ? " · " + dungeonKeys + " Dungeonschlüssel" : "");
+  }
+  // Runde 54: Stadtkasse als Symbol-Chips (Stern = Stufe, Münze = Gold, Rubin = Edelsteine, Schloss = Schlüssel).
+  function renderCityPurse() {
+    if (!cityPurse) return;
+    const full = purseText();
+    cityPurse.textContent = "";
+    cityPurse.title = full;
+    cityPurse.setAttribute("aria-label", full);
+    const add = (ico, val, title, cls) => {
+      const chip = el("span", "purse-chip" + (cls ? " " + cls : ""));
+      chip.title = title;
+      const im = document.createElement("img");
+      im.src = BASE + ico;
+      im.alt = "";
+      im.width = 14;
+      im.height = 14;
+      im.draggable = false;
+      chip.append(im, el("b", null, P.fmt(val)));
+      cityPurse.append(chip);
+    };
+    add("ui-star.png", P.xpProgress(xp).level, "Spielerstufe", "purse-chip--lv");
+    add("icon-gold.png", gold, "Goldkonto", "purse-chip--gold");
+    add("icon-gem-rubin.png", gemsWallet, "Edelsteine", "purse-chip--gem");
+    if (dungeonKeys) add("ui-lock.png", dungeonKeys, "Dungeonschlüssel", "purse-chip--key");
   }
 
   function setCityNote(text) {
@@ -3984,12 +4046,15 @@
 
   function priceTag(currency, amount) {
     const price = el("span", "city-item__price");
+    const label = currency === "gold" ? P.fmt(amount) + " Gold" : P.fmt(amount) + (amount === 1 ? " Edelstein" : " Edelsteine");
+    price.title = "Preis: " + label;
+    price.setAttribute("aria-label", "Preis: " + label);
     const im = document.createElement("img");
     im.src = BASE + (currency === "gold" ? "icon-gold.png" : "icon-gem-rubin.png");
     im.alt = "";
     im.width = 16;
     im.height = 16;
-    price.append(im, el("b", null, P.fmt(amount)), el("span", null, currency === "gold" ? "Gold" : amount === 1 ? "Edelstein" : "Edelsteine"));
+    price.append(im, el("b", null, P.fmt(amount)));
     return price;
   }
 
@@ -4016,11 +4081,16 @@
       const text = el("div", "city-item__text");
       text.append(el("span", "city-item__name", item.name), el("span", "city-item__desc", item.desc));
       text.append(el("span", "city-item__for", (item.style ? "Stil: " + item.style + " · " : "") + "für alle Tiere"));
-      const fxEl = el("span", "gear-fx");
+              const fxEl = el("span", "gear-fx");
       for (const def of STAT_DEFS) {
         const v = item.fx && item.fx[def.key];
         if (!v) continue;
-        fxEl.append(el("b", "gear-fx__t " + (v > 0 ? "gear-fx__plus" : "gear-fx__minus"), (v > 0 ? "+" : "−") + Math.abs(v) + " " + (GEAR_STAT_WORD[def.key] || def.label)));
+        const word = GEAR_STAT_WORD[def.key] || def.label;
+        const chip = el("b", "gear-fx__t " + (v > 0 ? "gear-fx__plus" : "gear-fx__minus"));
+        chip.title = (v > 0 ? "+" : "−") + Math.abs(v) + " " + word;
+        chip.setAttribute("aria-label", chip.title);
+        chip.append(uiIcon(def.icon, word), el("span", null, (v > 0 ? "+" : "−") + Math.abs(v)));
+        fxEl.append(chip);
       }
       text.append(fxEl);
       const price = priceTag("gold", priceGold);
@@ -4141,13 +4211,7 @@
         const text = el("div", "city-item__text");
         text.append(el("span", "city-item__name", item.name), el("span", "city-item__desc", item.desc));
         text.append(el("span", "city-item__for", ownedN ? "Im Besitz: " + ownedN + " · liegt in der Deko-Kiste" : "Deko für den Hof · landet in der Deko-Kiste"));
-        const price = el("span", "city-item__price");
-        const gem = document.createElement("img");
-        gem.src = BASE + "icon-gem-rubin.png";
-        gem.alt = "";
-        gem.width = 16;
-        gem.height = 16;
-        price.append(gem, el("b", null, String(item.price)), el("span", null, item.price === 1 ? "Edelstein" : "Edelsteine"));
+        const price = priceTag("gem", item.price);
         const btn = el("button", "city-buy");
         btn.type = "button";
         if (gemsWallet < item.price) {
@@ -4549,7 +4613,12 @@
       for (const sd of STAT_DEFS) {
         const v = def.fx && def.fx[sd.key];
         if (!v) continue;
-        fxEl.append(el("b", "gear-fx__t " + (v > 0 ? "gear-fx__plus" : "gear-fx__minus"), (v > 0 ? "+" : "−") + Math.abs(v) + " " + (GEAR_STAT_WORD[sd.key] || sd.label)));
+        const word = GEAR_STAT_WORD[sd.key] || sd.label;
+        const chip = el("b", "gear-fx__t " + (v > 0 ? "gear-fx__plus" : "gear-fx__minus"));
+        chip.title = (v > 0 ? "+" : "−") + Math.abs(v) + " " + word;
+        chip.setAttribute("aria-label", chip.title);
+        chip.append(uiIcon(sd.icon, word), el("span", null, (v > 0 ? "+" : "−") + Math.abs(v)));
+        fxEl.append(chip);
       }
       text.append(fxEl);
       const btn = el("button", "city-buy");
@@ -4587,7 +4656,12 @@
       for (const sd of STAT_DEFS) {
         const v = def.fx && def.fx[sd.key];
         if (!v) continue;
-        fxEl.append(el("b", "gear-fx__t " + (v > 0 ? "gear-fx__plus" : "gear-fx__minus"), (v > 0 ? "+" : "−") + Math.abs(v) + " " + (GEAR_STAT_WORD[sd.key] || sd.label)));
+        const word = GEAR_STAT_WORD[sd.key] || sd.label;
+        const chip = el("b", "gear-fx__t " + (v > 0 ? "gear-fx__plus" : "gear-fx__minus"));
+        chip.title = (v > 0 ? "+" : "−") + Math.abs(v) + " " + word;
+        chip.setAttribute("aria-label", chip.title);
+        chip.append(uiIcon(sd.icon, word), el("span", null, (v > 0 ? "+" : "−") + Math.abs(v)));
+        fxEl.append(chip);
       }
       text.append(fxEl);
       const btn = el("button", "city-buy");
@@ -4789,6 +4863,11 @@
     const spot = cityHotspot(cityPlace);
     if (!spot || !cityBody) return;
     if (cityTitle) cityTitle.textContent = spot.name;
+    const placeIco = document.getElementById("city-place-ico");
+    if (placeIco) {
+      const icoMap = { townhall: "townhall", arena: "arena", shop: "shop", saddler: "saddler", eggs: "eggs", tiere: "tiere", dungeon: "dungeon" };
+      placeIco.src = BASE + "icon-city-" + (icoMap[cityPlace] || "townhall") + ".png";
+    }
     cityBody.textContent = "";
     cityCards = [];
     const pages = cityPagesFor(cityPlace);
@@ -4808,7 +4887,7 @@
     else if (cityPlace === "markt") renderMarkt();
     else if (cityPlace === "tiere") renderAnimalShop();
     else if (cityPlace === "dungeon") renderDungeon();
-    if (cityPurse) cityPurse.textContent = purseText();
+    renderCityPurse();
     const dlg = cityModal ? cityModal.querySelector(".modal__dialog") : null;
     if (dlg) dlg.scrollTop = 0;
   }
@@ -13422,9 +13501,14 @@
     for (const def of STAT_DEFS) {
       const val = st[def.key];
       const li = document.createElement("li");
+      li.title = def.label + ": " + val + " von " + def.max;
       const nm = document.createElement("span");
-      nm.className = "stat-name";
-      nm.textContent = def.label;
+      nm.className = "stat-ico";
+      nm.append(uiIcon(def.icon, def.label));
+      const nmSr = document.createElement("span");
+      nmSr.className = "sr-only";
+      nmSr.textContent = def.label;
+      nm.append(nmSr);
       const bar = document.createElement("span");
       bar.className = "stat-bar";
       bar.setAttribute("role", "img");
@@ -13777,7 +13861,7 @@
       b.setAttribute("role", "radio");
       b.setAttribute("aria-checked", job.id === cur ? "true" : "false");
       const strong = document.createElement("strong");
-      strong.textContent = job.label;
+      strong.append(uiIcon(job.icon, job.label), document.createTextNode(job.label));
       const span = document.createElement("span");
       span.textContent = job.desc;
       b.append(strong, span);
@@ -14214,7 +14298,31 @@
 
   function renderHouseMats() {
     if (!houseMatsEl) return;
-    houseMatsEl.textContent = "Material: Holz " + P.fmt(resources.holz || 0) + " · Stein " + P.fmt(resources.stein || 0) + " · Erz " + P.fmt(resources.erz || 0);
+    const text = "Material: Holz " + P.fmt(resources.holz || 0) + " · Stein " + P.fmt(resources.stein || 0) + " · Erz " + P.fmt(resources.erz || 0);
+    houseMatsEl.textContent = "";
+    houseMatsEl.title = text;
+    houseMatsEl.setAttribute("aria-label", text);
+    for (const k of ["holz", "stein", "erz"]) {
+      const chip = el("span", "res-chip");
+      chip.title = rawNameShort(k) + ": " + P.fmt(resources[k] || 0);
+      chip.append(resIcon("icon-" + k + ".png"), el("b", null, P.fmt(resources[k] || 0)));
+      houseMatsEl.append(chip);
+    }
+  }
+  // Runde 54: Kosten als Rohstoff-Chips (Symbol + Zahl); rote Chips, wenn Material fehlt.
+  function rawCostEl(cost) {
+    const wrap = el("span", "cost-chips");
+    for (const k of ["holz", "stein", "erz"]) {
+      const n = (cost && cost[k]) || 0;
+      if (n <= 0) continue;
+      const short = (resources[k] || 0) < n;
+      const chip = el("span", "cost-chip" + (short ? " is-short" : ""));
+      chip.title = rawNameShort(k) + ": " + n + " nötig · " + P.fmt(resources[k] || 0) + " vorhanden";
+      chip.append(resIcon("icon-" + k + ".png"), el("b", null, String(n)));
+      wrap.append(chip);
+    }
+    if (!wrap.childElementCount) wrap.append(el("span", "cost-free", "frei"));
+    return wrap;
   }
   function renderHouseLevels() {
     if (houseLevelNoteEl) {
@@ -14255,7 +14363,10 @@
       } else {
         const cost = HOUSE_COST[id];
         const afford = !cost || canAffordCost(cost);
-        card.append(el("span", "house-level__cost" + (afford ? "" : " is-short"), rawCostText(cost)));
+        const costEl = el("span", "house-level__cost" + (afford ? "" : " is-short"));
+        costEl.title = "Kosten: " + rawCostText(cost) + (afford ? "" : " · es fehlt: " + rawCostMissing(cost));
+        costEl.append(rawCostEl(cost));
+        card.append(costEl);
         const btn = el("button", "house-level__btn", "Ausbauen");
         btn.type = "button";
         btn.disabled = !afford;
@@ -14290,7 +14401,10 @@
       im.width = 32; im.height = 32; im.draggable = false;
       const txt = el("span", "house-build__text");
       txt.append(el("strong", "house-build__name", it.name), el("span", "house-build__desc", it.desc));
-      row.append(im, txt, el("span", "house-build__cost" + (afford ? "" : " is-short"), rawCostText(it.cost)));
+      const costEl = el("span", "house-build__cost" + (afford ? "" : " is-short"));
+      costEl.title = "Kosten: " + rawCostText(it.cost) + (afford ? "" : " · es fehlt: " + rawCostMissing(it.cost));
+      costEl.append(rawCostEl(it.cost));
+      row.append(im, txt, costEl);
       if (!lvOk) row.append(el("span", "house-build__need", "Braucht Hausstufe " + it.level));
       const btn = el("button", "house-build__btn", "Bauen");
       btn.type = "button";
@@ -14354,7 +14468,10 @@
       return;
     }
     const afford = canAffordCost(nextCost);
-    row.append(el("span", "house-storage__cost" + (afford ? "" : " is-short"), "Nächste Stufe: " + rawCostText(nextCost) + " · " + nextMin + " Min." + (afford ? "" : " · es fehlt: " + rawCostMissing(nextCost))));
+    const upCost = el("span", "house-storage__cost" + (afford ? "" : " is-short"));
+    upCost.title = "Nächste Stufe: " + rawCostText(nextCost) + " · " + nextMin + " Min." + (afford ? "" : " · es fehlt: " + rawCostMissing(nextCost));
+    upCost.append(el("span", "house-storage__lead", "Nächste Stufe"), rawCostEl(nextCost), el("span", "house-storage__time", nextMin + " Min."));
+    row.append(upCost);
     const up = el("button", "house-build__btn house-storage__btn", "Lager ausbauen");
     up.type = "button";
     up.id = "storage-upgrade-btn";
@@ -14932,11 +15049,25 @@
         }
         const rec = isRecommended(st, list[i]);
         const rate = workRateFor(st, list[i]);
+        const nameEl = el("span", "work-slot__name");
+        nameEl.append(document.createTextNode(nameOf(list[i])));
+        if (rec) {
+          const recVal = statsOf(list[i])[keyStat];
+          const starIco = uiIcon("star", "Passt gut: " + statLabel + " " + recVal);
+          starIco.classList.add("work-slot__star");
+          nameEl.append(" ", starIco);
+        }
+        const rateEl = el("span", "work-slot__rate" + (exhausted ? " is-empty" : ""));
+        if (exhausted) rateEl.textContent = "Vorrat leer";
+        else {
+          rateEl.title = "Ausbeute: +" + fmtRate(rate) + " " + st.resName + " pro Minute";
+          rateEl.append(resIcon("icon-" + st.res + ".png"), el("span", null, "+" + fmtRate(rate) + "/Min."));
+        }
         info.append(
           el("span", "work-slot__role", "Platz " + (i + 1) + " · " + roleLabel(st, i)),
-          el("span", "work-slot__name", nameOf(list[i]) + (rec ? " ★" : "")),
+          nameEl,
           el("span", "work-slot__sub", (meta && (meta.breed || meta.role)) || ""),
-          el("span", "work-slot__rate" + (exhausted ? " is-empty" : ""), exhausted ? "Vorrat leer" : "+" + fmtRate(rate) + " " + st.resName + "/Min.")
+          rateEl
         );
         const btn = el("button", "work-slot__btn", "Entfernen");
         btn.type = "button";
@@ -14959,7 +15090,10 @@
       } else if (!list.length) {
         workTotal.textContent = "Noch kein Tier eingeteilt. Vorrat " + left + "/" + WORK_CAPACITY + ".";
       } else {
-        workTotal.textContent = "Ausbeute: +" + fmtRate(rawRatePerMinute(st)) + " " + st.resName + " pro Minute · Vorrat " + left + "/" + WORK_CAPACITY;
+        const rateTxt = "+" + fmtRate(rawRatePerMinute(st));
+        workTotal.textContent = "";
+        workTotal.title = "Ausbeute: " + rateTxt + " " + st.resName + " pro Minute · Vorrat " + left + "/" + WORK_CAPACITY;
+        workTotal.append(el("span", "work-total__lead", "Ausbeute"), resIcon("icon-" + st.res + ".png"), el("b", null, rateTxt + "/Min."), el("span", "work-total__stock", "· Vorrat " + left + "/" + WORK_CAPACITY));
       }
     }
     workList.textContent = "";
@@ -14985,8 +15119,9 @@
       const title = el("span", "work-row__title");
       title.append(el("span", "work-row__name", nameOf(id)));
       if (rec) {
-        const star = el("span", "work-row__star", "★");
+        const star = el("span", "work-row__star");
         star.title = "Passt gut: " + statLabel + " " + stt[keyStat];
+        star.append(uiIcon("star", star.title));
         title.append(star);
       }
       who.append(title, el("span", "work-row__meta", meta.breed || meta.role));
@@ -14996,7 +15131,7 @@
         const li = document.createElement("li");
         if (def.key === keyStat) li.className = "is-key";
         li.title = def.label + ": " + stt[def.key] + " von " + def.max + (def.key === keyStat ? " · zählt hier" : "");
-        li.append(el("span", null, workShortStat(def.key)), el("b", null, String(stt[def.key])));
+        li.append(uiIcon(def.icon, def.label), el("b", null, String(stt[def.key])));
         ul.append(li);
       }
       const btn = el("button", "work-row__btn");
@@ -16333,7 +16468,10 @@
     }
     if (musicToggle) {
       const on = !st || st.enabled !== false;
-      musicToggle.textContent = on ? "Musik an" : "Musik aus";
+      const mtLabel = musicToggle.querySelector(".music-picker__toggle-label");
+      if (mtLabel) mtLabel.textContent = on ? "Musik an" : "Musik aus";
+      else musicToggle.textContent = on ? "Musik an" : "Musik aus";
+      musicToggle.title = on ? "Musik stumm schalten" : "Musik einschalten";
       musicToggle.setAttribute("aria-pressed", on ? "true" : "false");
       musicToggle.classList.toggle("is-off", !on);
     }
@@ -18913,7 +19051,21 @@
     const upcomingFight = runUpcomingFightNumber();
     if (runProgressEl) runProgressEl.textContent = run.phase === "event" ? "Ereignis" : upcomingFight >= RUN_WAVE_FIGHTS ? "Boss" : "Kampf " + upcomingFight + "/" + RUN_WAVE_FIGHTS;
     const crystalBag = runCrystalSum(run.bag.crystals);
-    if (runBagEl) runBagEl.textContent = "Beutel " + runBagCount() + " · " + (run.bag.gold || 0) + " Gold" + (run.bag.gems ? " · " + run.bag.gems + " ◆" : "") + (crystalBag ? " · " + crystalBag + " Kristall" + (crystalBag === 1 ? "" : "e") : "");
+    if (runBagEl) {
+      const bagN = runBagCount(), goldN = run.bag.gold || 0, gemN = run.bag.gems || 0;
+      runBagEl.textContent = "";
+      runBagEl.title = "Beutel: " + bagN + " Stück · " + goldN + " Gold" + (gemN ? " · " + gemN + " Edelsteine" : "") + (crystalBag ? " · " + crystalBag + " Kristall" + (crystalBag === 1 ? "" : "e") : "");
+      runBagEl.setAttribute("aria-label", runBagEl.title);
+      const part = (ico, val, cls) => {
+        const s = el("span", "run-bag__part" + (cls ? " " + cls : ""));
+        s.append(ico, el("b", null, String(val)));
+        runBagEl.append(s);
+      };
+      part(uiIcon("bag"), bagN, "run-bag__count");
+      part(resIcon("icon-gold.png"), goldN, "run-bag__gold");
+      if (gemN) part(resIcon("icon-gem-rubin.png"), gemN, "run-bag__gem");
+      if (crystalBag) part(uiIcon("crystal"), crystalBag, "run-bag__crystal");
+    }
     drawRunSymbol(runWishEl, run.wishSym);
     if (runPetNameEl) runPetNameEl.textContent = run.name || "";
     if (runPetJobEl) runPetJobEl.textContent = run.jobLabel || "";
@@ -18940,16 +19092,16 @@
       const queued = !!(run.bt && run.bt.special && run.phase === "battle");
       runSpecialBtn.disabled = !can;
       const sp = run.build && run.build.special ? run.build.special.special : "Spezial";
-      if (queued) runSpecialBtn.textContent = sp + " kommt …";
-      else if (run.specialCd > 0) runSpecialBtn.textContent = sp + " " + Math.ceil(run.specialCd) + " s";
-      else runSpecialBtn.textContent = sp + " (2)";
+      if (queued) setBtnLabel(runSpecialBtn, "special", sp + " kommt …");
+      else if (run.specialCd > 0) setBtnLabel(runSpecialBtn, "special", sp + " " + Math.ceil(run.specialCd) + " s");
+      else setBtnLabel(runSpecialBtn, "special", sp + " (2)");
       runSpecialBtn.classList.toggle("is-queued", queued);
       runSpecialBtn.title = (run.build && run.build.special ? run.build.special.specialDesc : "") + " – Leertaste";
     }
     if (runRationBtn) {
       const needs = run.hp < run.maxHp || run.stamina < run.maxStamina;
       runRationBtn.disabled = !(run.active && run.phase !== "result" && run.rations > 0 && needs);
-      runRationBtn.textContent = "Ration füttern (" + (run.rations || 0) + ")";
+      setBtnLabel(runRationBtn, "ration", "Ration füttern (" + (run.rations || 0) + ")");
       runRationBtn.title = "Heilt 25 % Leben und gibt +1 Ausdauer – Taste F";
     }
     if (runEnemyEl) {

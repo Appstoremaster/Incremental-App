@@ -1,6 +1,7 @@
 import { Px, C, mulberry32 } from "./pixel-lib.mjs";
 import { grassBlades, flower, flowerPatch } from "./scene-kit.mjs";
 import { makeCityPine, makeCityBirch, makeCitySnowTree, makeCityBush } from "./pixel-trees.mjs";
+import { OVERHAUL_CITY, paintCityMeadow, paintCityStreets, paintCityGroundDetails, paintCityFurniture, cityManhole } from "./pixel-city-overhaul.mjs";
 
 const W = 640, H = 360;
 const OUTLINE = C("#2e241a");
@@ -1880,6 +1881,10 @@ function makeCityBackground() {
   ridge(p, (x) => 82 - (7.5 + Math.sin(x / 112 + 2.4) * 4.8 + Math.sin(x / 49 + 1.1) * 2.2), 96, { base: "#86a97e", hi: "#a9c59d", light: "#95b58a", deep: "#7da475", deepAfter: 5 }, 1.2);
 
   /* 2. Schneefeld im Hintergrund + Wiese */
+  if (OVERHAUL_CITY.landscape) {
+    // Runde 53: dichte Wiesenstruktur, weiche Schneewehen (tools/pixel-city-overhaul.mjs)
+    paintCityMeadow(p, rng);
+  } else {
   for (let y = 86; y < 150; y++) {
     const t = Math.min(1, (y - 86) / 50);
     const r0 = Math.round(232 + (212 - 232) * t), g0 = Math.round(241 + (226 - 241) * t), b0 = Math.round(244 + (234 - 244) * t);
@@ -1916,6 +1921,7 @@ function makeCityBackground() {
   }
   // Grasbüschel auf der Wiese (werden von See, Häusern und Pflaster überdeckt)
   grassBlades(p, rng, 1500, 0, 132, W, H, (x, y) => y > 142 && y < H - 2);
+  }
 
   /* 3. Ferne Stadt, kleine Viertel, See (Runde 49: ohne Weg zum See) */
   drawFarTown(p, rng);
@@ -1926,7 +1932,14 @@ function makeCityBackground() {
   drawLake(p);
 
   /* 4. Pflaster, Parkbucht, Gullydeckel */
-  const paved = paintPaving(p, rng);
+  let paved;
+  if (OVERHAUL_CITY.streets) {
+    // Runde 53: neues Straßennetz mit Bordsteinen (tools/pixel-city-overhaul.mjs)
+    paved = paintCityStreets(p, rng);
+    cityManhole(p);
+    if (OVERHAUL_CITY.landscape) paintCityGroundDetails(p, rng, paved);
+  } else {
+  paved = paintPaving(p, rng);
   drawManhole(p);
   // Schneeflecken auf der Wiese (nur außerhalb des Pflasters)
   for (const [cx, cy, rx, ry] of [[26, 352, 22, 5], [86, 352, 16, 4], [398, 354, 14, 3.6], [606, 342, 18, 4.5], [196, 202, 16, 4], [380, 204, 18, 4], [628, 300, 9, 3.5], [18, 304, 9, 3.5], [466, 340, 8, 3]]) {
@@ -1953,6 +1966,7 @@ function makeCityBackground() {
   drawSnowHeap(p, 478, 348, 10, 3.2);
   drawSnowHeap(p, 634, 322, 10, 3.2);
   drawSnowHeap(p, 12, 316, 9, 3);
+  }
 
   /* 5. Große Gebäude (jeweils auf eigener Ebene für die Hover-Umrandung) */
   // Schatten (auf die Szene, nicht in die Outline)
@@ -1987,6 +2001,10 @@ function makeCityBackground() {
   placeBuilding(p, buildDungeonHatch(), 0, "dungeon");
 
   /* 6. Möbel, Laternen, Hecken, Poller, Schnee */
+  if (OVERHAUL_CITY.furniture) {
+    // Runde 53: feiner gezeichnete Möbel und Schneehaufen (tools/pixel-city-overhaul.mjs)
+    paintCityFurniture(p);
+  } else {
   // Bänke am Platz (die See-Bänke stecken schon in drawLake)
   drawCityBench(p, 246, 294);
   drawCityBench(p, 468, 300);
@@ -2015,6 +2033,7 @@ function makeCityBackground() {
   drawSnowHeap(p, 636, 336, 14, 3.8);
   drawSnowHeap(p, 196, 344, 9, 2.8);
   drawSnowHeap(p, 288, 270, 8, 2.6);
+  }
   return p;
 }
 

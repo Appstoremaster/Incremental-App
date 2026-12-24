@@ -211,15 +211,270 @@
       "block": {
         "src": "chopping-block.png",
         "x": 301,
-        "y": 256,
+        "y": 216,
         "w": 42,
         "h": 18,
-        "baseY": 274
+        "baseY": 234
       },
       "log": {
         "src": "work-log.png",
         "w": 28,
         "h": 10
+      },
+      "resources": {
+        "wood": {
+          "groups": [
+            {
+              "src": "outside-tree-0.png",
+              "stumpSrc": "outside-tree-0-stump.png",
+              "x": 224,
+              "y": 130,
+              "w": 44,
+              "h": 74,
+              "baseY": 200
+            },
+            {
+              "src": "outside-tree-1.png",
+              "stumpSrc": "outside-tree-1-stump.png",
+              "x": 424,
+              "y": 120,
+              "w": 44,
+              "h": 74,
+              "baseY": 190
+            },
+            {
+              "src": "outside-tree-2.png",
+              "stumpSrc": "outside-tree-2-stump.png",
+              "x": 216,
+              "y": 176,
+              "w": 44,
+              "h": 74,
+              "baseY": 246
+            },
+            {
+              "src": "outside-tree-3.png",
+              "stumpSrc": "outside-tree-3-stump.png",
+              "x": 402,
+              "y": 174,
+              "w": 44,
+              "h": 74,
+              "baseY": 244
+            }
+          ]
+        },
+        "stone": {
+          "groups": [
+            {
+              "src": "outside-stone-0.png",
+              "stumpSrc": "outside-stone-0-stump.png",
+              "x": 40,
+              "y": 238,
+              "w": 36,
+              "h": 26,
+              "baseY": 262
+            },
+            {
+              "src": "outside-stone-1.png",
+              "stumpSrc": "outside-stone-1-stump.png",
+              "x": 18,
+              "y": 220,
+              "w": 36,
+              "h": 26,
+              "baseY": 244
+            },
+            {
+              "src": "outside-stone-2.png",
+              "stumpSrc": "outside-stone-2-stump.png",
+              "x": 86,
+              "y": 244,
+              "w": 36,
+              "h": 26,
+              "baseY": 268
+            },
+            {
+              "src": "outside-stone-3.png",
+              "stumpSrc": "outside-stone-3-stump.png",
+              "x": 178,
+              "y": 240,
+              "w": 36,
+              "h": 26,
+              "baseY": 264
+            }
+          ]
+        },
+        "ore": {
+          "groups": [
+            {
+              "src": "outside-ore-0.png",
+              "stumpSrc": "outside-ore-0-stump.png",
+              "x": 445,
+              "y": 216,
+              "w": 34,
+              "h": 28,
+              "baseY": 242
+            },
+            {
+              "src": "outside-ore-1.png",
+              "stumpSrc": "outside-ore-1-stump.png",
+              "x": 591,
+              "y": 258,
+              "w": 34,
+              "h": 28,
+              "baseY": 284
+            },
+            {
+              "src": "outside-ore-2.png",
+              "stumpSrc": "outside-ore-2-stump.png",
+              "x": 475,
+              "y": 238,
+              "w": 34,
+              "h": 28,
+              "baseY": 264
+            },
+            {
+              "src": "outside-ore-3.png",
+              "stumpSrc": "outside-ore-3-stump.png",
+              "x": 551,
+              "y": 252,
+              "w": 34,
+              "h": 28,
+              "baseY": 278
+            }
+          ]
+        }
+      },
+      "fauna": {
+        "squirrel": {
+          "src": "squirrel.png",
+          "frameW": 16,
+          "frameH": 16,
+          "footY": 14,
+          "axisX": 8,
+          "clips": {
+            "climb": {
+              "start": 0,
+              "count": 2,
+              "ms": 130
+            },
+            "sit": {
+              "start": 2,
+              "count": 2,
+              "ms": 520
+            },
+            "hop": {
+              "start": 4,
+              "count": 2,
+              "ms": 120
+            },
+            "nut": {
+              "start": 6,
+              "count": 3,
+              "ms": 280
+            },
+            "bury": {
+              "start": 9,
+              "count": 3,
+              "ms": 210
+            }
+          }
+        },
+        "mole": {
+          "src": "mole.png",
+          "frameW": 18,
+          "frameH": 18,
+          "footY": 16,
+          "axisX": 9,
+          "clips": {
+            "dig": {
+              "start": 0,
+              "count": 2,
+              "ms": 140
+            },
+            "peek": {
+              "start": 2,
+              "count": 2,
+              "ms": 280
+            },
+            "wiggle": {
+              "start": 4,
+              "count": 2,
+              "ms": 170
+            },
+            "sniff": {
+              "start": 6,
+              "count": 2,
+              "ms": 230
+            },
+            "dive": {
+              "start": 8,
+              "count": 2,
+              "ms": 120
+            },
+            "found": {
+              "start": 10,
+              "count": 2,
+              "ms": 260
+            }
+          }
+        },
+        "squirrelTrees": [
+          {
+            "x": 222,
+            "baseY": 176,
+            "topY": 104,
+            "dir": 1
+          },
+          {
+            "x": 430,
+            "baseY": 174,
+            "topY": 102,
+            "dir": -1
+          },
+          {
+            "x": 58,
+            "baseY": 140,
+            "topY": 68,
+            "dir": 1
+          }
+        ],
+        "moleSpots": [
+          {
+            "x": 196,
+            "y": 274
+          },
+          {
+            "x": 236,
+            "y": 284
+          },
+          {
+            "x": 284,
+            "y": 272
+          },
+          {
+            "x": 344,
+            "y": 276
+          },
+          {
+            "x": 396,
+            "y": 264
+          },
+          {
+            "x": 434,
+            "y": 284
+          },
+          {
+            "x": 128,
+            "y": 286
+          },
+          {
+            "x": 68,
+            "y": 276
+          },
+          {
+            "x": 494,
+            "y": 288
+          }
+        ]
       }
     },
     "equipment": {
@@ -235,23 +490,30 @@
           "resName": "Stein",
           "kind": "mine",
           "clip": "mine",
+          "keyStat": "stamina",
+          "hotspot": {
+            "x": 24,
+            "y": 112,
+            "w": 190,
+            "h": 166
+          },
           "slots": [
             {
-              "x": 128,
-              "y": 242,
-              "dir": -1,
+              "x": 130,
+              "y": 220,
+              "dir": 1,
               "impact": {
-                "x": 106,
-                "y": 236
+                "x": 152,
+                "y": 212
               }
             },
             {
               "x": 166,
-              "y": 278,
-              "dir": -1,
+              "y": 246,
+              "dir": 1,
               "impact": {
-                "x": 144,
-                "y": 272
+                "x": 188,
+                "y": 238
               }
             }
           ]
@@ -263,47 +525,61 @@
           "resName": "Holz",
           "kind": "wood",
           "clip": "chop",
+          "keyStat": "attack",
+          "hotspot": {
+            "x": 238,
+            "y": 122,
+            "w": 224,
+            "h": 136
+          },
           "blockImpact": {
             "x": 322,
-            "y": 254
+            "y": 214
           },
           "slots": [
             {
-              "x": 294,
-              "y": 276,
+              "x": 292,
+              "y": 236,
               "dir": 1
             },
             {
-              "x": 366,
-              "y": 276,
+              "x": 368,
+              "y": 236,
               "dir": -1
             }
           ]
         },
         {
           "id": "ore",
-          "name": "Erzsteinbruch",
+          "name": "Erzgrube",
           "res": "erz",
           "resName": "Erz",
           "kind": "mine",
           "clip": "mine",
+          "keyStat": "speed",
+          "hotspot": {
+            "x": 442,
+            "y": 112,
+            "w": 190,
+            "h": 172
+          },
           "slots": [
             {
-              "x": 520,
-              "y": 246,
+              "x": 500,
+              "y": 216,
               "dir": 1,
               "impact": {
-                "x": 546,
-                "y": 240
+                "x": 522,
+                "y": 208
               }
             },
             {
-              "x": 556,
-              "y": 282,
+              "x": 536,
+              "y": 242,
               "dir": 1,
               "impact": {
-                "x": 580,
-                "y": 276
+                "x": 558,
+                "y": 234
               }
             }
           ]

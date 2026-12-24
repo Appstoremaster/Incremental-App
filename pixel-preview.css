@@ -2684,6 +2684,86 @@ body.game-mode .stage__fs {
   color: var(--muted);
 }
 
+/* Runde 44: vereinfachtes Arbeitsfenster, Sterne-Empfehlung, Ausbeute */
+.work-slot__rate {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: #3f6a35;
+  font-variant-numeric: tabular-nums;
+}
+.work-slot__rate.is-empty { color: #a1543b; }
+.work-total {
+  margin: 0 0 12px;
+  padding: 7px 11px;
+  border-radius: 10px;
+  background: #f4ecdb;
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: #4a3622;
+  font-variant-numeric: tabular-nums;
+}
+.work-total:empty { display: none; }
+.work-list-head__meta {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.work-star-legend {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: #8a6218;
+  white-space: nowrap;
+  cursor: help;
+}
+.work-row.is-recommended {
+  border-color: #d9b04a;
+  background: linear-gradient(180deg, #fffdf3 0%, #fbf2d6 100%);
+}
+.work-row.is-recommended.work-row--here {
+  border-color: #7fa66a;
+  background: linear-gradient(180deg, #f6fbf0 0%, #ecf4e2 100%);
+}
+.work-row__title {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+.work-row__star {
+  flex: none;
+  color: #e0a11c;
+  font-size: 1rem;
+  line-height: 1;
+  text-shadow: 0 1px 0 #8a5a10;
+  cursor: help;
+}
+.work-stats li.is-key {
+  background: #f7e6b8;
+  box-shadow: inset 0 0 0 1px #d9b04a;
+}
+.work-stats li.is-key span { color: #7a5418; }
+.work-stats li.is-key b { color: #6f4408; }
+
+/* Runde 44: obere Ausgangs-Schaltfläche und Stationsflächen der Rohstoffgebiete */
+.area-site {
+  top: var(--y, 31%);
+  bottom: auto;
+  height: var(--h, 46%);
+}
+.area-exit .site__tag {
+  bottom: 6px;
+  border-color: #5c4a32;
+  background: linear-gradient(180deg, #f8e4bd 0%, #eccb8b 100%);
+  color: #3a2a1c;
+}
+.area-exit:hover .site__tag,
+.area-exit:focus-visible .site__tag {
+  transform: translateX(-50%) translateY(-3px);
+  background: linear-gradient(180deg, #fdeed0 0%, #f4d9a2 100%);
+}
+
 .work-slot__btn,
 .work-row__btn {
   padding: 5px 11px;
@@ -4957,6 +5037,93 @@ body.game-mode .stage__settings-btn { right: calc(6px + env(safe-area-inset-righ
 @media (orientation: landscape) and (max-height: 540px) {
   .settings-panel { top: 34px; max-height: calc(100% - 38px); width: min(250px, 50%); }
 }
+/* Runde 44: Reiter und Hilfe in den Einstellungen */
+.settings-panel { width: min(360px, 58%); }
+.settings-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 6px 8px 0;
+  background: linear-gradient(180deg, #edd3a3, #e4c894);
+  border-bottom: 2px solid #3a2a1c;
+}
+.settings-tab {
+  flex: 1;
+  padding: 5px 8px;
+  border: 2px solid #3a2a1c;
+  border-bottom: 0;
+  border-radius: 8px 8px 0 0;
+  background: #dcc290;
+  color: #5a4632;
+  font: inherit;
+  font-weight: 700;
+  font-size: 0.72rem;
+  line-height: 1.15;
+  cursor: pointer;
+}
+.settings-tab:hover { background: #f0deb6; }
+.settings-tab.is-active {
+  background: #faf2e0;
+  color: #3a2a1c;
+  position: relative;
+  top: 2px;
+  box-shadow: 0 2px 0 #faf2e0;
+}
+.settings-tab:focus-visible { outline: 3px solid #5f8c4c; outline-offset: 2px; }
+.settings-pane--options[hidden],
+#settings-pane-options[hidden],
+#settings-pane-help[hidden] { display: none; }
+.settings-help { gap: 7px; }
+.help-topic {
+  border: 1px solid #d4c29c;
+  border-radius: 9px;
+  background: #fffaf0;
+  padding: 5px 8px;
+  font-size: 0.72rem;
+  line-height: 1.35;
+  color: #4a3622;
+}
+.help-topic > summary {
+  font-weight: 700;
+  color: #3a2a1c;
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.help-topic > summary::-webkit-details-marker { display: none; }
+.help-topic > summary::before {
+  content: "▸";
+  flex: none;
+  color: #8a6a3a;
+  font-size: 0.8rem;
+  line-height: 1;
+}
+.help-topic[open] > summary::before { content: "▾"; }
+.help-topic__body { margin-top: 4px; }
+.help-topic__body p { margin: 0 0 5px; }
+.help-topic__body p:last-child { margin-bottom: 0; }
+.help-sub {
+  margin: 5px 0 0;
+  border: 1px solid #e2d5b8;
+  border-radius: 7px;
+  background: #f7efdd;
+  padding: 4px 7px;
+}
+.help-sub > summary {
+  font-weight: 700;
+  color: #5a4630;
+  cursor: pointer;
+  font-size: 0.7rem;
+}
+.help-sub .help-topic__body { font-size: 0.7rem; }
+@media (max-width: 700px) {
+  .settings-panel { width: min(320px, 78%); }
+}
+@media (max-width: 640px) {
+  .settings-panel { width: min(300px, 86%); }
+}
+
 /* Runde 41: Wildpfad-Lager – 2,5D-Hub am Waldrand */
 .wild-ui {
   position: absolute;

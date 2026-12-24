@@ -123,6 +123,7 @@
   const hubTitle = document.getElementById("hub-title");
   const areaUi = document.getElementById("area-ui");
   const areaBack = document.getElementById("area-back");
+  const areaExitBtn = document.getElementById("area-exit");
   const siteBtns = Array.from(document.querySelectorAll(".area-ui .site"));
   const siteSubEls = {
     quarry: document.getElementById("site-sub-quarry"),
@@ -131,7 +132,7 @@
   };
   const workModal = document.getElementById("work-modal");
   const workTitle = document.getElementById("work-title");
-  const workHint = document.getElementById("work-hint");
+  const workTotal = document.getElementById("work-total");
   const workSlots = document.getElementById("work-slots");
   const workList = document.getElementById("work-list");
   const workCount = document.getElementById("work-count");
@@ -228,6 +229,10 @@
   const settingsSfxRange = document.getElementById("settings-sfx");
   const settingsMusicVal = document.getElementById("settings-music-val");
   const settingsSfxVal = document.getElementById("settings-sfx-val");
+  const settingsTabOptions = document.getElementById("settings-tab-options");
+  const settingsTabHelp = document.getElementById("settings-tab-help");
+  const settingsPaneOptions = document.getElementById("settings-pane-options");
+  const settingsPaneHelp = document.getElementById("settings-pane-help");
 
   const JOBS = [
     { id: "work", label: "Arbeiten", desc: "Sammelt langsam Material – auch offline.", hint: "Arbeitet: Bringt langsam Material, auch wenn du weg bist." },
@@ -307,6 +312,13 @@
   const MEADOW_FISH_DELAY = 20;
   let outsideBgImg = null, blockImg = null, logImg = null;
   let outsideInfo = null;
+  // Runde 44: Ressourcen-Gruppen (voll/abgeerntet) und Kleintiere der Rohstoffgebiete
+  const outsideResImgs = {};
+  const RES_GROUP_KEY = { quarry: "stone", wood: "wood", ore: "ore" };
+  let squirrelSheet = null, moleSheet = null;
+  let faunaInfo = null;
+  let faunaInited = false;
+  const fauna = { squirrels: [], moles: [] };
   let workStations = [];
   let workOpen = false;
   let workStationId = null;
@@ -1276,6 +1288,7 @@
     }
     separate();
     updateWork(dt);
+    updateFauna(dt);
     updateProduction(dt);
     updateIncubator(dt);
     updateBreederLive(dt);
@@ -1646,7 +1659,7 @@
     if (overlayQuiet()) return null;
     if (cityGateHovered) return { text: "Zur Stadt", cx: 46, y: 148, pointer: "left" };
     if (wildGateHovered) return { text: "Zum Wildpfad", cx: 544, y: 142, pointer: "right" };
-    if (gateHovered) return { text: "Zur Mine", cx: 320, y: 300, pointer: "down" };
+    if (gateHovered) return { text: "Zu den Rohstoffgebieten", cx: 306, y: 296, pointer: "down" };
     return null;
   }
   function drawExitSigns() {
@@ -2258,12 +2271,58 @@
   /* ---------- Runde 21/31: Lager (Kisten), Tier-Produkte und separates Außenlager ---------- */
   const RAW_KEYS = ["stein", "holz", "erz"];
   const RAW_MAX = 999999;
-  const RAW_DAILY_LIMIT = 300;
+  const RAW_DAILY_LIMIT = 300; // Runde 44: nur noch Kompatibilität – die Stationen haben jetzt einen regenerierenden Vorrat
   const RAW_YIELD_SEC = 20;
+  // Runde 44: Vorrat je Rohstoffgebiet (300) mit Regeneration in 25-%-Schritten alle 3 Stunden
+  const WORK_CAPACITY = 300;
+  const WORK_REGEN_STEP_MS = 3 * 60 * 60 * 1000;
+  const WORK_KEY_STAT = { quarry: "stamina", wood: "attack", ore: "speed" };
+  const WORK_NAME_FALLBACK = { quarry: "Steinbruch", wood: "Holzfällerlager", ore: "Erzgrube" };
   let rawDayKey = "";
   let rawLimitNoteT = 0;
   const rawDaily = { stein: 0, holz: 0, erz: 0 };
   const rawYield = { quarry: 0, ore: 0, wood: 0 };
+  const workCycles = {
+    quarry: { used: 0, regenAt: 0 },
+    wood: { used: 0, regenAt: 0 },
+    ore: { used: 0, regenAt: 0 },
+  };
+  function cycleOf(st) {
+    const id = st && typeof st === "object" ? st.id : st;
+    if (!workCycles[id]) workCycles[id] = { used: 0, regenAt: 0 };
+    return workCycles[id];
+  }
+  function syncWorkCycle(st, now) {
+    const c = cycleOf(st);
+    const t = now == null ? Date.now() : now;
+    if (c.regenAt > 0) {
+      const k = Math.floor((t - c.regenAt) / WORK_REGEN_STEP_MS);
+      if (k > 0) {
+        c.used = Math.max(0, c.used - 75 * k);
+        c.regenAt = c.used > 0 ? c.regenAt + k * WORK_REGEN_STEP_MS : 0;
+      }
+      if (c.used <= 0) c.regenAt = 0;
+    }
+    c.used = Math.max(0, Math.min(WORK_CAPACITY, Math.round(Number(c.used) || 0)));
+    return c;
+  }
+  function stationKeyStat(st) {
+    if (!st) return "stamina";
+    return st.keyStat || WORK_KEY_STAT[st.id] || "stamina";
+  }
+  function cycleStage(st) {
+    const c = syncWorkCycle(st);
+    return Math.min(4, Math.floor(c.used / 75));
+  }
+  function standingGroups(st) {
+    return 4 - cycleStage(st);
+  }
+  function workShortStat(key) {
+    return { attack: "Angriff", defense: "Verteid.", health: "Leben", speed: "Geschw.", stamina: "Ausdauer" }[key] || key;
+  }
+  function workStatLong(key) {
+    return { attack: "Angriff", defense: "Verteidigung", health: "Leben", speed: "Geschwindigkeit", stamina: "Ausdauer" }[key] || key;
+  }
   function rawDayStamp() {
     const d = new Date();
     return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
@@ -2274,10 +2333,6 @@
     rawDayKey = k;
     for (const key of RAW_KEYS) rawDaily[key] = 0;
     for (const key of Object.keys(rawYield)) rawYield[key] = 0;
-  }
-  function rawLeftToday(key) {
-    ensureRawDay();
-    return Math.max(0, RAW_DAILY_LIMIT - (rawDaily[key] || 0));
   }
   function storageCapacity() {
     // Runde 39: Testzustand lagert 999.000 Stück von jedem der 12 Produkte.
@@ -2294,13 +2349,90 @@
     return Math.max(0, storageCapacity() - storageTotal());
   }
 
-  // Runde 33: Wie viel ein Außenlager gerade pro Minute sammelt (1 Rohstoff pro 20 Arbeitssekunden pro Tier).
-  function rawRatePerMinute(st) {
-    const workers = (assignments[st.id] || []).length;
-    if (!workers) return 0;
+  // Runde 44: Tempofaktor aus dem passenden Wert (1 → 0,6×, 5 → 1,0×, 10 → 1,5×); Grundrate 1 Rohstoff pro 20 s.
+  function workStatMult(st, id) {
+    const key = stationKeyStat(st);
+    const s = statsOf(id) || {};
+    const v = Math.max(1, Math.min(10, Number(s[key]) || 1));
+    return 0.5 + 0.1 * v;
+  }
+  // Runde 44: Empfehlungsstern – der passende Wert ist der höchste Arbeitswert des Tieres (Gleichstand zählt).
+  function isRecommended(st, id) {
+    const key = stationKeyStat(st);
+    const s = statsOf(id) || {};
+    const val = Number(s[key]) || 0;
+    const best = Math.max(Number(s.attack) || 0, Number(s.defense) || 0, Number(s.speed) || 0, Number(s.stamina) || 0);
+    return val > 0 && val >= best;
+  }
+  function workRateFor(st, id) {
+    if (!st || !id) return 0;
     if ((resources[st.res] || 0) >= RAW_MAX) return 0;
-    if (rawLeftToday(st.res) <= 0) return 0;
-    return Math.round((workers * 60) / RAW_YIELD_SEC);
+    const c = syncWorkCycle(st);
+    if (c.used >= WORK_CAPACITY) return 0;
+    return (60 / RAW_YIELD_SEC) * workStatMult(st, id);
+  }
+  function fmtRate(n) {
+    const v = Math.max(0, Number(n) || 0);
+    return (Math.round(v * 10) / 10).toFixed(1).replace(".", ",");
+  }
+  // Runde 44: Wie viel ein Rohstoffgebiet gerade pro Minute sammelt (Summe der Tiere, 0 bei leerem Vorrat).
+  function rawRatePerMinute(st) {
+    const list = assignments[st.id] || [];
+    if (!list.length) return 0;
+    if ((resources[st.res] || 0) >= RAW_MAX) return 0;
+    const c = syncWorkCycle(st);
+    if (c.used >= WORK_CAPACITY) return 0;
+    let sum = 0;
+    for (const id of list) sum += workStatMult(st, id);
+    return (60 / RAW_YIELD_SEC) * sum;
+  }
+  function workCycleInfo(stId) {
+    const st = stationById(stId);
+    if (!st) return null;
+    const now = Date.now();
+    const c = syncWorkCycle(st, now);
+    const used = c.used;
+    const left = Math.max(0, WORK_CAPACITY - used);
+    const exhausted = used >= WORK_CAPACITY;
+    const stage = Math.min(4, Math.floor(used / 75));
+    const since = c.regenAt > 0 ? Math.max(0, now - c.regenAt) : 0;
+    const stepsLeft = Math.ceil(used / 75);
+    const regenLeftMs = c.regenAt > 0 ? Math.max(0, WORK_REGEN_STEP_MS - (since % WORK_REGEN_STEP_MS)) : 0;
+    const regenFullMs = c.regenAt > 0 && used > 0 ? Math.max(0, stepsLeft * WORK_REGEN_STEP_MS - since) : 0;
+    const list = (assignments[st.id] || []).slice();
+    const keyStat = stationKeyStat(st);
+    const workers = list.map((id) => {
+      const s = statsOf(id) || {};
+      return {
+        id, name: nameOf(id),
+        stat: Math.max(1, Math.min(10, Number(s[keyStat]) || 1)),
+        mult: Math.round(workStatMult(st, id) * 100) / 100,
+        rate: Math.round(workRateFor(st, id) * 100) / 100,
+        recommended: isRecommended(st, id),
+      };
+    });
+    const slotIds = [0, 1].map((i) => list[i] || null);
+    const total = rawRatePerMinute(st);
+    return {
+      id: st.id, name: st.name || WORK_NAME_FALLBACK[st.id] || st.id, res: st.res, resName: st.resName,
+      keyStat, rate: Math.round(total * 100) / 100, totalRate: Math.round(total * 100) / 100,
+      capacity: WORK_CAPACITY, used, left, stage, standing: 4 - stage, exhausted,
+      regenStepMs: WORK_REGEN_STEP_MS, regenLeftMs, regenFullMs, workers,
+      slots: slotIds.map((id) => ({ id, rate: id ? Math.round(workRateFor(st, id) * 100) / 100 : 0, recommended: id ? isRecommended(st, id) : false })),
+    };
+  }
+  function setWorkCycleState(stId, used, regenAgoMs) {
+    const st = stationById(stId);
+    if (!st) return null;
+    const c = cycleOf(st);
+    c.used = Math.max(0, Math.min(WORK_CAPACITY, Math.floor(Number(used) || 0)));
+    const ago = Number(regenAgoMs);
+    c.regenAt = Number.isFinite(ago) && ago >= 0 ? Date.now() - ago : 0;
+    if (c.used >= WORK_CAPACITY && !c.regenAt) c.regenAt = Date.now();
+    syncWorkCycle(st);
+    updateSiteTags();
+    if (workOpen) renderWorkModal();
+    return workCycleInfo(stId);
   }
   // Runde 33: Oben links stehen Stein, Holz und Erz, daneben die Kiste (Lager) und darunter die Edelsteine.
   function updateHud() {
@@ -2314,14 +2446,17 @@
       valueEl.textContent = P.fmt(count);
       const workers = (assignments[st.id] || []).length;
       const rate = rawRatePerMinute(st);
+      const cyc = syncWorkCycle(st);
+      const exhausted = cyc.used >= WORK_CAPACITY;
       let note;
       if (count >= RAW_MAX) note = "Maximum erreicht";
-      else if (rawLeftToday(key) <= 0) note = "Tageslimit erreicht";
+      else if (exhausted) note = "Vorrat erschöpft – regeneriert";
       else if (!workers) note = "kein Tier eingeteilt";
       else note = workers + " von " + ((manifest && manifest.work && manifest.work.maxPerStation) || 2) + " Tieren eingeteilt";
-      const rateTxt = "aktuell +" + rate + " pro Minute";
-      itemEl.title = rawNames[key] + ": " + P.fmt(count) + " · " + rateTxt + " (" + note + ") · heute " + (rawDaily[key] || 0) + "/" + RAW_DAILY_LIMIT;
-      itemEl.setAttribute("aria-label", rawNames[key] + ": " + P.fmt(count) + " · " + rateTxt + " (" + note + ")");
+      const rateTxt = "aktuell +" + fmtRate(rate) + " pro Minute";
+      const stockTxt = "Vorrat " + Math.max(0, WORK_CAPACITY - cyc.used) + "/" + WORK_CAPACITY;
+      itemEl.title = rawNames[key] + ": " + P.fmt(count) + " · " + rateTxt + " (" + note + ") · " + stockTxt;
+      itemEl.setAttribute("aria-label", rawNames[key] + ": " + P.fmt(count) + " · " + rateTxt + " (" + note + ") · " + stockTxt);
     }
     const cap = storageCapacity();
     const used = storageTotal();
@@ -2341,7 +2476,11 @@
     ensureRawDay();
     for (const st of workStations) {
       const n = siteSubEls[st.id];
-      if (n) n.textContent = st.resName + " · " + ((assignments[st.id] || []).length) + "/2 Tiere · heute " + (rawDaily[st.res] || 0) + "/" + RAW_DAILY_LIMIT;
+      if (!n) continue;
+      const cyc = syncWorkCycle(st);
+      const left = Math.max(0, WORK_CAPACITY - cyc.used);
+      const exhausted = cyc.used >= WORK_CAPACITY;
+      n.textContent = st.resName + " · " + ((assignments[st.id] || []).length) + "/2 Tiere · Vorrat " + left + "/" + WORK_CAPACITY + (exhausted ? " · regeneriert" : "");
     }
     updateHud(); // Runde 33: HUD-Zahlen und Tooltips (Ertrag pro Minute) mit auffrischen
   }
@@ -2367,8 +2506,8 @@
     return true;
   }
 
-  // Runde 31: Stein, Holz und Erz liegen separat an den Außenstellen (bis 999.999),
-  // jede Station sammelt höchstens 300 Rohstoffe pro Tag.
+  // Runde 31/44: Stein, Holz und Erz liegen separat in den Rohstoffgebieten (bis 999.999).
+  // Der Vorrat (300) wird in updateWork hochgezählt; addRaw prüft nur noch das Maximum.
   function addRaw(key, x, y) {
     if (!RAW_KEYS.includes(key)) return false;
     ensureRawDay();
@@ -2380,16 +2519,8 @@
       updateHud(); // Runde 33: Tooltip zeigt +0 pro Minute und „Maximum erreicht“
       return false;
     }
-    if (rawDaily[key] >= RAW_DAILY_LIMIT) {
-      if (rawLimitNoteT <= 0) {
-        rawLimitNoteT = 2.4;
-        floaters.push({ text: "TAGESLIMIT", x, y, t: 0, life: 1.2 });
-      }
-      updateSiteTags();
-      return false;
-    }
     resources[key] = (resources[key] || 0) + 1;
-    rawDaily[key] += 1;
+    rawDaily[key] = (rawDaily[key] || 0) + 1;
     updateSiteTags(); // Runde 33: aktualisiert auch die HUD-Tooltips
     floaters.push({ text: RES_FLOAT[key] || "+1", x, y, t: 0, life: 1.2 });
     if (storageOpen) renderStorageModal();
@@ -2510,18 +2641,26 @@
 
   function updateWork(dt) {
     if (!manifest || !workStations.length) return;
+    const now = Date.now();
     for (const st of workStations) {
       const list = assignments[st.id] || [];
+      const cyc = syncWorkCycle(st, now);
       if (!list.length) {
         if (st.kind === "wood") workTimers.wood.t = 0;
         rawYield[st.id] = 0;
         continue;
       }
-      // Runde 31: 1 Rohstoff pro 20 Arbeitssekunden pro Tier (zeitbasiert, nicht pro Hieb)
-      rawYield[st.id] = (rawYield[st.id] || 0) + dt * list.length;
+      // Runde 44: 1 Rohstoff pro 20 Arbeitssekunden × Tempofaktor (Ausdauer/Angriff/Geschwindigkeit),
+      // gedeckelt durch den regenerierenden Vorrat (300) statt eines Tageslimits.
+      let mult = 0;
+      for (const id of list) mult += workStatMult(st, id);
+      if (cyc.used < WORK_CAPACITY && (resources[st.res] || 0) < RAW_MAX) {
+        rawYield[st.id] = (rawYield[st.id] || 0) + dt * mult;
+      } else {
+        rawYield[st.id] = 0;
+      }
       let yieldGuard = 0;
-      while (rawYield[st.id] >= RAW_YIELD_SEC && yieldGuard++ < 100000) {
-        if (rawLeftToday(st.res) <= 0) { rawYield[st.id] = 0; break; }
+      while (cyc.used < WORK_CAPACITY && rawYield[st.id] >= RAW_YIELD_SEC && yieldGuard++ < 100000) {
         let fx, fy;
         if (st.kind === "wood") {
           const im = st.blockImpact || { x: 322, y: 254 };
@@ -2532,6 +2671,8 @@
         }
         if (!addRaw(st.res, fx, fy)) { rawYield[st.id] = 0; break; }
         rawYield[st.id] -= RAW_YIELD_SEC;
+        cyc.used = Math.min(WORK_CAPACITY, cyc.used + 1);
+        if (cyc.used >= WORK_CAPACITY) { cyc.regenAt = now; rawYield[st.id] = 0; break; }
       }
       if (st.kind === "wood") {
         const wt = workTimers.wood;
@@ -2717,6 +2858,12 @@
   }
 
   function progressSnapshot() {
+    const now = Date.now();
+    const cycleSnap = {};
+    for (const id of Object.keys(workCycles)) {
+      const c = syncWorkCycle(id, now);
+      cycleSnap[id] = { used: c.used, regenAt: c.regenAt };
+    }
     return {
       v: 2, gold, goldFromRuns, bankLog: bankLog.map((e) => Object.assign({}, e)), gems: gemsWallet, xp, keys: dungeonKeys, keyPity, hareKeysFound,
       arenaWins: Object.assign({}, arenaWins), dungeonWins: Object.assign({}, dungeonWins),
@@ -2727,6 +2874,8 @@
       house: { skin: houseState.skin, unlocked: [1, 2, 3].filter((id) => houseState.unlocked[id]) },
       built: { trog: !!buildState.trog, laterne: !!buildState.laterne },
       affection: { points: { ...affection.points }, lastGain: { ...affection.lastGain } },
+      // Runde 44: Vorrat und Regenerationsanker der Rohstoffgebiete
+      workCycles: cycleSnap,
     };
   }
   function saveProgress() {
@@ -2794,6 +2943,22 @@
         if (af.points && typeof af.points === "object") for (const id of Object.keys(af.points)) if (ids.has(id)) affection.points[id] = Math.min(AFFECTION_MAX, Math.max(0, Math.floor(Number(af.points[id]) || 0)));
         if (af.lastGain && typeof af.lastGain === "object") for (const id of Object.keys(af.lastGain)) if (ids.has(id)) { const t = Number(af.lastGain[id]); if (Number.isFinite(t) && t > 0) affection.lastGain[id] = t; }
       }
+      // Runde 44: Vorrat/Regeneration laden (alte Spielstände: voller Vorrat, keine Regeneration)
+      const nowMs = Date.now();
+      for (const id of Object.keys(workCycles)) { workCycles[id].used = 0; workCycles[id].regenAt = 0; }
+      const wc = data.workCycles && typeof data.workCycles === "object" ? data.workCycles : null;
+      if (wc) {
+        for (const id of Object.keys(workCycles)) {
+          const e = wc[id];
+          if (!e || typeof e !== "object") continue;
+          const used = Math.max(0, Math.min(WORK_CAPACITY, Math.floor(Number(e.used) || 0)));
+          const ra = Number(e.regenAt);
+          workCycles[id].used = used;
+          workCycles[id].regenAt = used > 0 && Number.isFinite(ra) && ra > 0 ? Math.min(nowMs, ra) : 0;
+          if (used >= WORK_CAPACITY && !workCycles[id].regenAt) workCycles[id].regenAt = nowMs;
+          syncWorkCycle(id, nowMs);
+        }
+      }
       if (Array.isArray(data.penIds)) penIds = data.penIds.filter((id) => ownedAnimals.has(id) && ids.has(id));
     } else {
       // Testzustand: keine Starttiere, 999.000 von allem, alle Preise werden bezahlt.
@@ -2807,6 +2972,7 @@
       houseState.skin = 2; houseState.unlocked = { 1: true, 2: true, 3: false };
       buildState.trog = false; buildState.laterne = false;
       affection.points = {}; affection.lastGain = {};
+      for (const id of Object.keys(workCycles)) { workCycles[id].used = 0; workCycles[id].regenAt = 0; }
     }
     applyTestGoods();
     progressLoaded = true;
@@ -3275,11 +3441,13 @@
       ["Tier-Produkte", prodDefs.reduce((n, pr) => n + (resources[pr.id] || 0), 0)],
       ["Lager belegt", storageTotal() + " von " + storageCapacity() + " (" + storageFree() + " frei)"],
     ]);
-    cityFacts(cityBody, "Außenlager (separat, je bis 999.999)", [
-      ["Stein", (resources.stein || 0) + " · heute +" + (rawDaily.stein || 0) + "/" + RAW_DAILY_LIMIT],
-      ["Holz", (resources.holz || 0) + " · heute +" + (rawDaily.holz || 0) + "/" + RAW_DAILY_LIMIT],
-      ["Erz", (resources.erz || 0) + " · heute +" + (rawDaily.erz || 0) + "/" + RAW_DAILY_LIMIT],
-    ]);
+    cityFacts(cityBody, "Rohstoffgebiete (separat, je bis 999.999)", workStations.length
+      ? workStations.map((st) => {
+        const cyc = syncWorkCycle(st);
+        const left = Math.max(0, WORK_CAPACITY - cyc.used);
+        return [st.name, P.fmt(resources[st.res] || 0) + " · Vorrat " + left + "/" + WORK_CAPACITY + (cyc.used >= WORK_CAPACITY ? " · regeneriert" : "")];
+      })
+      : [["Stein", P.fmt(resources.stein || 0)], ["Holz", P.fmt(resources.holz || 0)], ["Erz", P.fmt(resources.erz || 0)]]);
     cityFacts(cityBody, "Edelsteine", [
       ["Gefunden", gemsCollected],
       ["Edelsteine", gemsWallet],
@@ -3296,7 +3464,7 @@
       ["Eier geschlüpft", incubator.hatched.length],
     ]);
     if (workStations.length) {
-      cityFacts(cityBody, "Außenstellen", workStations.map((st) => [st.name, (assignments[st.id] || []).length + " von 2 Tieren"]));
+      cityFacts(cityBody, "Rohstoffgebiete", workStations.map((st) => [st.name, (assignments[st.id] || []).length + " von 2 Tieren"]));
     }
     if (owned.eggs.length) {
       const basket = el("p", "city-basket");
@@ -7405,11 +7573,322 @@
     // er ploppt kurz darüber auf und fliegt dann als reines Sprite zur Leiste (siehe drawGemFlies).
   }
 
+  /* ============================================================
+     Runde 44: Rohstoffgebiete – Ressourcen-Gruppen, Eichhörnchen & Maulwürfe
+     ============================================================ */
+  const FAUNA_CLIPS = {
+    squirrel: {
+      climb: { start: 0, count: 2, ms: 130 }, sit: { start: 2, count: 2, ms: 520 }, hop: { start: 4, count: 2, ms: 120 },
+      nut: { start: 6, count: 3, ms: 280 }, bury: { start: 9, count: 3, ms: 210 },
+    },
+    mole: {
+      dig: { start: 0, count: 2, ms: 140 }, peek: { start: 2, count: 2, ms: 280 }, wiggle: { start: 4, count: 2, ms: 170 },
+      sniff: { start: 6, count: 2, ms: 230 }, dive: { start: 8, count: 2, ms: 120 }, found: { start: 10, count: 2, ms: 260 },
+    },
+  };
+  function resGroupKey(st) { return RES_GROUP_KEY[st && st.id] || "stone"; }
+  function faunaDef(kind) {
+    const baseMeta = kind === "squirrel" ? { frameW: 16, frameH: 16, footY: 14, axisX: 8 } : { frameW: 18, frameH: 18, footY: 16, axisX: 9 };
+    const d = (faunaInfo && faunaInfo[kind]) || {};
+    return {
+      frameW: d.frameW || baseMeta.frameW, frameH: d.frameH || baseMeta.frameH,
+      footY: d.footY == null ? baseMeta.footY : d.footY, axisX: d.axisX == null ? baseMeta.axisX : d.axisX,
+      clips: Object.assign({}, FAUNA_CLIPS[kind], d.clips || {}),
+    };
+  }
+  async function loadOutsideAssets(out) {
+    for (const k of Object.keys(outsideResImgs)) delete outsideResImgs[k];
+    const res = (out && out.resources) || {};
+    const jobs = [];
+    for (const key of ["wood", "stone", "ore"]) {
+      const groups = res[key] && Array.isArray(res[key].groups) ? res[key].groups : [];
+      groups.forEach((g, i) => {
+        if (g.src) jobs.push(loadImage(BASE + g.src).then((im) => { outsideResImgs[key + ":" + i + ":full"] = im; }).catch(() => {}));
+        if (g.stumpSrc) jobs.push(loadImage(BASE + g.stumpSrc).then((im) => { outsideResImgs[key + ":" + i + ":stump"] = im; }).catch(() => {}));
+      });
+    }
+    await Promise.all(jobs);
+    const f = (out && out.fauna) || null;
+    faunaInfo = f;
+    squirrelSheet = f && f.squirrel && f.squirrel.src ? await loadImage(BASE + f.squirrel.src).catch(() => null) : null;
+    moleSheet = f && f.mole && f.mole.src ? await loadImage(BASE + f.mole.src).catch(() => null) : null;
+    faunaInited = false;
+    fauna.squirrels.length = 0;
+    fauna.moles.length = 0;
+  }
+  function ensureFauna() {
+    if (faunaInited || !faunaInfo) return;
+    faunaInited = true;
+    fauna.squirrels.length = 0;
+    fauna.moles.length = 0;
+    const trees = Array.isArray(faunaInfo.squirrelTrees) ? faunaInfo.squirrelTrees : [];
+    const nSq = Math.min(2, trees.length);
+    for (let i = 0; i < nSq; i++) {
+      const tree = trees[i];
+      const maxH = Math.max(18, tree.baseY - tree.topY - 10);
+      const h = 16 + Math.random() * Math.max(4, maxH - 20);
+      fauna.squirrels.push({
+        tree, maxH, h, dir: tree.dir || 1,
+        state: "sit", t: 0, dur: 1.4 + Math.random() * 2.6,
+        targetH: h, climbDir: 1, gx: tree.x, hopFrom: tree.x, hopTX: tree.x,
+        animT: Math.random() * 2, pendingFind: false, findIn: 14 + i * 6 + Math.random() * 16, nutKind: i, buryNoted: false,
+      });
+    }
+    const spots = Array.isArray(faunaInfo.moleSpots) ? faunaInfo.moleSpots : [];
+    const nMole = Math.min(2, spots.length);
+    for (let i = 0; i < nMole; i++) {
+      fauna.moles.push({ spotIdx: -1, state: "hidden", t: 0, dur: 2.2 + i * 4.4 + Math.random() * 1.8, x: 0, y: 0, animT: Math.random() * 2, visible: false, alpha: 1, forceFound: false });
+    }
+  }
+  function resetFauna() {
+    faunaInited = false;
+    fauna.squirrels.length = 0;
+    fauna.moles.length = 0;
+    ensureFauna();
+  }
+  function sqSet(s, state, dur) {
+    s.state = state; s.t = 0; s.dur = dur || 0;
+    if (state === "nut") s.buryNoted = false;
+  }
+  function sqOnTree(s) { return s.state === "sit" || s.state === "climb"; }
+  function sqStartClimb(s, targetH) {
+    s.targetH = Math.max(0, Math.min(s.maxH, targetH));
+    s.climbDir = s.targetH >= s.h ? 1 : -1;
+    if (s.climbDir < 0) s.gx = s.tree.x; // beim Absteigen direkt am Stamm landen
+    sqSet(s, "climb", 0);
+  }
+  function updateSquirrel(s, dt) {
+    s.t += dt;
+    s.animT += dt;
+    if (s.state === "sit") {
+      if (!s.pendingFind) {
+        s.findIn -= dt;
+        if (s.findIn <= 0) s.pendingFind = true;
+      }
+      if (s.t >= s.dur) {
+        if (s.pendingFind) { sqStartClimb(s, 0); return; }
+        const r = Math.random();
+        if (r < 0.4) sqStartClimb(s, 14 + Math.random() * Math.max(6, s.maxH - 16));
+        else if (r < 0.64) sqStartClimb(s, 0);
+        else sqSet(s, "sit", 1.6 + Math.random() * 3.2);
+      }
+      return;
+    }
+    if (s.state === "climb") {
+      // ruckartiges Klettern: kurze Schübe mit Pausen dazwischen
+      const ph = s.t % 0.36;
+      if (ph < 0.2) s.h += s.climbDir * 62 * dt;
+      if ((s.climbDir > 0 && s.h >= s.targetH) || (s.climbDir < 0 && s.h <= s.targetH)) s.h = s.targetH;
+      if (Math.abs(s.h - s.targetH) <= 0.001) {
+        s.h = s.targetH;
+        if (s.targetH > 0) sqSet(s, "sit", 1.6 + Math.random() * 3.2);
+        else {
+          s.gx = s.tree.x; s.hopFrom = s.gx; s.hopTX = s.gx; s.dir = s.tree.dir || 1;
+          if (s.pendingFind) sqSet(s, "nut", 1.05);
+          else sqSet(s, "sitGround", 0.8 + Math.random() * 1.4);
+        }
+      }
+      return;
+    }
+    if (s.state === "hop") {
+      const k = s.dur > 0 ? Math.min(1, s.t / s.dur) : 1;
+      s.gx = s.hopFrom + (s.hopTX - s.hopFrom) * k;
+      if (s.t >= s.dur) { s.gx = s.hopTX; sqSet(s, "sitGround", 0.9 + Math.random() * 1.5); }
+      return;
+    }
+    if (s.state === "sitGround") {
+      if (s.t >= s.dur) {
+        if (s.pendingFind) { sqSet(s, "nut", 1.05); return; }
+        const r = Math.random();
+        if (r < 0.58) { s.gx = s.tree.x; sqStartClimb(s, 16 + Math.random() * Math.max(6, s.maxH - 18)); }
+        else {
+          const tx = Math.max(4, Math.min(636, s.tree.x + (Math.random() * 52 - 26)));
+          s.hopFrom = s.gx; s.hopTX = tx;
+          s.dir = tx >= s.gx ? 1 : -1;
+          sqSet(s, "hop", 0.55 + Math.random() * 0.35);
+        }
+      }
+      return;
+    }
+    if (s.state === "nut") {
+      if (s.t >= s.dur) sqSet(s, "bury", 1.0);
+      return;
+    }
+    if (s.state === "bury") {
+      if (!s.buryNoted) {
+        s.buryNoted = true;
+        const eichel = (s.nutKind++ % 2) === 1;
+        floaters.push({ text: eichel ? "EICHEL" : "NUSS", x: Math.round(s.gx), y: Math.round(s.tree.baseY - 16), t: 0, life: 1.35, col: "#ffe9a8" });
+      }
+      if (s.t >= s.dur) {
+        s.pendingFind = false;
+        s.findIn = 18 + Math.random() * 22;
+        sqSet(s, "sitGround", 0.7);
+      }
+    }
+  }
+  function pickMoleSpot(m) {
+    const spots = Array.isArray(faunaInfo.moleSpots) ? faunaInfo.moleSpots : [];
+    if (!spots.length) return -1;
+    const taken = {};
+    for (const o of fauna.moles) if (o !== m && o.spotIdx >= 0 && o.state !== "hidden") taken[o.spotIdx] = true;
+    const cand = [];
+    for (let i = 0; i < spots.length; i++) if (i !== m.spotIdx && !taken[i]) cand.push(i);
+    if (!cand.length) return m.spotIdx >= 0 ? (m.spotIdx + 1) % spots.length : 0;
+    return cand[(Math.random() * cand.length) | 0];
+  }
+  function moleSet(m, state, dur) { m.state = state; m.t = 0; m.dur = dur || 0; }
+  function updateMole(m, dt) {
+    m.t += dt;
+    m.animT += dt;
+    if (m.state === "hidden") {
+      if (m.t >= m.dur) {
+        const spots = Array.isArray(faunaInfo.moleSpots) ? faunaInfo.moleSpots : [];
+        const idx = pickMoleSpot(m);
+        if (idx < 0 || !spots[idx]) { m.t = 0; m.dur = 3; return; }
+        m.spotIdx = idx;
+        m.x = spots[idx].x; m.y = spots[idx].y;
+        m.visible = true; m.alpha = 1;
+        moleSet(m, "dig", 0.7 + Math.random() * 0.35);
+      }
+      return;
+    }
+    if (m.state === "dig") { if (m.t >= m.dur) moleSet(m, "peek", 0.95); return; }
+    if (m.state === "peek") { if (m.t >= m.dur) moleSet(m, "wiggle", 0.9 + Math.random() * 0.5); return; }
+    if (m.state === "wiggle") { if (m.t >= m.dur) moleSet(m, "sniff", 0.9); return; }
+    if (m.state === "sniff") {
+      if (m.t >= m.dur) {
+        const found = m.forceFound || Math.random() < 0.3;
+        m.forceFound = false;
+        if (found) {
+          moleSet(m, "found", 1.25);
+          floaters.push({ text: "WURM", x: Math.round(m.x), y: Math.round(m.y - 18), t: 0, life: 1.35, col: "#ffd9a0" });
+        } else moleSet(m, "dive", 0.5);
+      }
+      return;
+    }
+    if (m.state === "found") { if (m.t >= m.dur) moleSet(m, "dive", 0.5); return; }
+    if (m.state === "dive") { if (m.t >= m.dur) { moleSet(m, "hold", 2.2 + Math.random() * 2.2); m.alpha = 1; } return; }
+    if (m.state === "hold") {
+      m.alpha = Math.max(0, Math.min(1, (m.dur - m.t) / 1.1));
+      if (m.t >= m.dur) { m.visible = false; m.alpha = 1; moleSet(m, "hidden", 6 + Math.random() * 10); }
+    }
+  }
+  function updateFauna(dt) {
+    if (sceneMode !== "outside" || !faunaInfo) return;
+    ensureFauna();
+    for (const s of fauna.squirrels) updateSquirrel(s, dt);
+    for (const m of fauna.moles) updateMole(m, dt);
+  }
+  function drawFaunaSprite(sheet, meta, frame, x, y, dir, alpha) {
+    if (!sheet) return;
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, Math.min(1, alpha == null ? 1 : alpha));
+    drawFrame(ctx, sheet, meta, frame, x, y, dir || 1, SCALE);
+    ctx.restore();
+  }
+  function drawFaunaItem(it) {
+    if (it.kind === "squirrel") {
+      const s = it.s;
+      if (!squirrelSheet) return;
+      const meta = faunaDef("squirrel");
+      const name = s.state === "climb" ? "climb" : s.state === "hop" ? "hop" : s.state === "nut" ? "nut" : s.state === "bury" ? "bury" : "sit";
+      const clip = meta.clips[name] || meta.clips.sit;
+      const count = Math.max(1, clip.count || 1);
+      const idx = (clip.start || 0) + (Math.floor((s.animT * 1000) / Math.max(40, clip.ms || 200)) % count);
+      const onTree = sqOnTree(s);
+      if (!onTree) drawShadow(ctx, s.gx, s.tree.baseY, 12, SCALE);
+      const px = onTree ? s.tree.x + (s.tree.dir < 0 ? -1.5 : 1.5) : s.gx;
+      const py = onTree ? s.tree.baseY - s.h : s.tree.baseY;
+      drawFaunaSprite(squirrelSheet, meta, idx, px, py, onTree ? (s.tree.dir || 1) : (s.dir || 1), 1);
+      return;
+    }
+    if (it.kind === "mole") {
+      const m = it.m;
+      if (!moleSheet) return;
+      const meta = faunaDef("mole");
+      const hold = m.state === "hold";
+      const clip = meta.clips[hold ? "dive" : m.state] || meta.clips.peek;
+      const count = Math.max(1, clip.count || 1);
+      const idx = hold ? (clip.start || 0) + count - 1 : (clip.start || 0) + (Math.floor((m.animT * 1000) / Math.max(40, clip.ms || 200)) % count);
+      if (m.alpha > 0.35) drawShadow(ctx, m.x, m.y, 15, SCALE);
+      drawFaunaSprite(moleSheet, meta, idx, m.x, m.y, 1, m.alpha);
+    }
+  }
+  function faunaSnapshot() {
+    ensureFauna();
+    return {
+      active: sceneMode === "outside",
+      info: !!faunaInfo,
+      squirrels: fauna.squirrels.map((s, i) => {
+        const trees = faunaInfo && Array.isArray(faunaInfo.squirrelTrees) ? faunaInfo.squirrelTrees : [];
+        return { i, tree: trees.indexOf(s.tree), state: s.state, x: +(sqOnTree(s) ? s.tree.x : s.gx).toFixed(1), y: +(sqOnTree(s) ? s.tree.baseY - s.h : s.tree.baseY).toFixed(1), h: +s.h.toFixed(1), pendingFind: !!s.pendingFind };
+      }),
+      moles: fauna.moles.map((m, i) => ({ i, state: m.state, visible: !!m.visible, x: +m.x.toFixed(1), y: +m.y.toFixed(1), spot: m.spotIdx, alpha: +Number(m.alpha).toFixed(2) })),
+    };
+  }
+  function triggerFaunaEvent(kind, idx) {
+    if (sceneMode !== "outside" || !faunaInfo) return { ok: false, reason: "scene" };
+    ensureFauna();
+    const i = Math.max(0, Math.min(9, Number(idx) || 0));
+    if (kind === "nut" || kind === "nuss") {
+      const s = fauna.squirrels[i];
+      if (!s) return { ok: false, reason: "none" };
+      s.pendingFind = true;
+      if (s.state === "sit" || (s.state === "climb" && s.h > 0 && s.climbDir > 0)) { s.climbDir = -1; sqStartClimb(s, 0); }
+      else if (!sqOnTree(s) && s.state !== "nut" && s.state !== "bury") sqSet(s, "nut", 1.05);
+      return { ok: true, squirrel: i, state: s.state };
+    }
+    if (kind === "worm" || kind === "wurm" || kind === "found") {
+      const m = fauna.moles[i];
+      if (!m) return { ok: false, reason: "none" };
+      m.forceFound = true;
+      if (m.state === "hidden") m.t = m.dur;
+      return { ok: true, mole: i, state: m.state };
+    }
+    return { ok: false, reason: "kind" };
+  }
+  function outsideAssetInfo() {
+    const resDefs = (outsideInfo && outsideInfo.resources) || {};
+    const counts = { wood: 0, stone: 0, ore: 0 };
+    let full = 0, stump = 0;
+    for (const key of ["wood", "stone", "ore"]) {
+      const groups = resDefs[key] && Array.isArray(resDefs[key].groups) ? resDefs[key].groups : [];
+      counts[key] = groups.length;
+      for (let i = 0; i < groups.length; i++) {
+        if (outsideResImgs[key + ":" + i + ":full"]) full++;
+        if (outsideResImgs[key + ":" + i + ":stump"]) stump++;
+      }
+    }
+    return { resourceGroups: counts, loaded: { full, stump, squirrel: !!squirrelSheet, mole: !!moleSheet } };
+  }
+
   function drawOutside() {
     if (!outsideBgImg) return;
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(outsideBgImg, 0, 0, CW, CH);
+    const nowCycle = Date.now();
+    for (const st of workStations) syncWorkCycle(st, nowCycle);
     const items = [];
+    // Runde 44: Ressourcen-Gruppen – je 25 % Vorrat verschwindet eine Gruppe (Baum → Stumpf, Stein/Erz → Schutt)
+    const resDefs = (outsideInfo && outsideInfo.resources) || {};
+    for (const st of workStations) {
+      const key = resGroupKey(st);
+      const groups = resDefs[key] && Array.isArray(resDefs[key].groups) ? resDefs[key].groups : [];
+      if (!groups.length) continue;
+      const standing = Math.max(0, Math.min(groups.length, standingGroups(st)));
+      for (let i = 0; i < groups.length; i++) {
+        const g = groups[i];
+        const img = outsideResImgs[key + ":" + i + ":" + (i < standing ? "full" : "stump")];
+        if (!img) continue;
+        items.push({ y: g.baseY != null ? g.baseY : g.y + g.h, kind: "resGroup", img, g });
+      }
+    }
+    if (faunaInfo && sceneMode === "outside") {
+      ensureFauna();
+      for (const m of fauna.moles) if (m.visible) items.push({ y: m.y, kind: "mole", m });
+      for (const s of fauna.squirrels) items.push({ y: s.tree.baseY + 0.01, kind: "squirrel", s });
+    }
     for (const st of workStations) {
       const list = assignments[st.id] || [];
       for (let i = 0; i < list.length; i++) {
@@ -7420,6 +7899,12 @@
     if (outsideInfo && outsideInfo.block) items.push({ y: outsideInfo.block.baseY - 0.01, kind: "block" });
     items.sort((u, v) => u.y - v.y);
     for (const it of items) {
+      if (it.kind === "resGroup") {
+        const g = it.g;
+        ctx.drawImage(it.img, Math.round(g.x * SCALE), Math.round(g.y * SCALE), Math.round(g.w * SCALE), Math.round(g.h * SCALE));
+        continue;
+      }
+      if (it.kind === "squirrel" || it.kind === "mole") { drawFaunaItem(it); continue; }
       if (it.kind === "block") {
         const b = outsideInfo.block;
         if (blockImg) ctx.drawImage(blockImg, Math.round(b.x * SCALE), Math.round(b.y * SCALE), b.w * SCALE, b.h * SCALE);
@@ -7436,7 +7921,7 @@
       const v = workerView(st, slot, a);
       drawShadow(ctx, s.x + 2, s.y, a.meta.shadowW, SCALE);
       drawFrame(ctx, images[a.id], a.meta, v.clip.start + Math.min(v.clip.count - 1, Math.max(0, v.idx)), s.x, s.y, s.dir, SCALE);
-      // Runde 37: Ausrüstung ist auch an der Außenstelle sichtbar
+      // Runde 37: Ausrüstung ist auch im Rohstoffgebiet sichtbar
       const gl = equippedGear(a.id);
       if (gl.length) drawGearAt(ctx, a.id, gl, s.x, s.y, s.dir, SCALE);
     }
@@ -7473,7 +7958,7 @@
     if (cityUi) cityUi.hidden = true;
     if (wildUi) wildUi.hidden = true;
     if (meadowUi) meadowUi.hidden = true;
-    if (hubTitle) hubTitle.textContent = "Außenstellen – Übersicht";
+    if (hubTitle) hubTitle.textContent = "Rohstoffgebiete – Übersicht";
     updateSiteTags();
     syncBodyLock();
     redrawNow();
@@ -8247,7 +8732,7 @@
     // 2) Stadt- und Wildpfad-Tor hängen sich ans Netz an
     const gates = [
       { term: { x: 18, y: 220 }, skipZones: ["town-gate"], halfW: 6.2, pebbles: 40 },
-      { term: { x: 622, y: 220 }, skipZones: ["wild-gate"], halfW: 6.2, pebbles: 40 },
+      { term: { x: 634, y: 220 }, skipZones: ["wild-gate"], halfW: 6.2, pebbles: 40 },
     ];
     for (const g of gates) {
       const pts = attachPathBranch(net, g.term, pathObstacles([], g.skipZones), g.halfW, { minDist: 16 });
@@ -9373,8 +9858,13 @@
     const used = storageTotal();
     const free = Math.max(0, cap - used);
     const rawNames = { stein: "Stein", holz: "Holz", erz: "Erz" };
-    const rawText = RAW_KEYS.map((k) => rawNames[k] + " " + P.fmt(resources[k] || 0) + " (heute +" + (rawDaily[k] || 0) + "/" + RAW_DAILY_LIMIT + ")").join(" · ");
-    if (storageHint) storageHint.textContent = "Hier landen die Tier-Produkte: Milch, Eier, Wolle, Fundstücke und alles, was die Tiere bei der Arbeit sammeln. Das Lager ist " + P.fmt(used) + " von " + P.fmt(cap) + " Plätzen belegt, " + P.fmt(free) + " sind noch frei. Stein, Holz und Erz werden separat an den Außenstellen gelagert (bis 999.999, je höchstens " + RAW_DAILY_LIMIT + " pro Tag) – aktuell: " + rawText + ".";
+    const rawText = RAW_KEYS.map((k) => {
+      const st = workStations.find((s) => s.res === k);
+      const cyc = st ? syncWorkCycle(st) : { used: 0, regenAt: 0 };
+      const left = Math.max(0, WORK_CAPACITY - cyc.used);
+      return rawNames[k] + " " + P.fmt(resources[k] || 0) + " (Vorrat " + left + "/" + WORK_CAPACITY + (cyc.used >= WORK_CAPACITY ? ", regeneriert" : "") + ")";
+    }).join(" · ");
+    if (storageHint) storageHint.textContent = "Hier landen die Tier-Produkte: Milch, Eier, Wolle, Fundstücke und alles, was die Tiere bei der Arbeit sammeln. Das Lager ist " + P.fmt(used) + " von " + P.fmt(cap) + " Plätzen belegt, " + P.fmt(free) + " sind noch frei. Stein, Holz und Erz werden separat in den Rohstoffgebieten gelagert (bis 999.999, je Station 300 Vorrat, der sich mit der Zeit regeneriert) – aktuell: " + rawText + ".";
     if (storageMeter) {
       storageMeter.textContent = "";
       const bar = el("div", "storage-meter__bar");
@@ -12612,7 +13102,7 @@
     return true;
   }
 
-  /* ---------- Außenstelle: Tiere zuweisen (provisorisch) ---------- */
+  /* ---------- Rohstoffgebiet: Tiere zuweisen (Runde 44 vereinfacht) ---------- */
   function roleLabel(st, slot) {
     if (st.kind === "wood") {
       const two = (assignments.wood || []).length > 1;
@@ -12632,17 +13122,15 @@
   function renderWorkModal() {
     const st = stationById(workStationId);
     if (!st) return;
-    if (workTitle) workTitle.textContent = st.name;
-    if (workHint) {
-      ensureRawDay();
-      const todayN = rawDaily[st.res] || 0;
-      const rawTail = " Etwa alle " + RAW_YIELD_SEC + " Arbeitssekunden pro Tier gibt es +1 " + st.resName + ". Jede Außenstelle sammelt höchstens " + RAW_DAILY_LIMIT + " Rohstoffe pro Tag (heute " + todayN + "/" + RAW_DAILY_LIMIT + "). Der Rohstoff liegt separat von den Tier-Produkten und kann bis 999.999 wachsen. Maximal 2 Tiere pro Station.";
-      workHint.textContent = st.kind === "wood"
-        ? "Mit der Axt wird auf dem Hackklotz Holz gespalten. Sind zwei Tiere hier, legt das linke Tier den Stamm auf und das rechte Tier spaltet ihn. Ein einzelnes Tier macht beides nacheinander. Bei jedem Hieb fliegen Späne." + rawTail
-        : "Die Tiere schlagen mit einer Spitzhacke " + (st.id === "ore" ? "Erz" : "Steine") + " aus dem Fels. Bei jedem Treffer fliegen Brocken." + rawTail;
-    }
+    if (workTitle) workTitle.textContent = st.name || WORK_NAME_FALLBACK[st.id] || st.id;
+    const keyStat = stationKeyStat(st);
+    const statLabel = workStatLong(keyStat);
     workCards = [];
     const list = assignments[st.id] || [];
+    const cyc = syncWorkCycle(st);
+    const used = cyc.used;
+    const left = Math.max(0, WORK_CAPACITY - used);
+    const exhausted = used >= WORK_CAPACITY;
     workSlots.textContent = "";
     for (let i = 0; i < 2; i++) {
       const slotEl = el("div", "work-slot " + (list[i] ? "work-slot--filled" : "work-slot--empty"));
@@ -12662,10 +13150,13 @@
           }
           workCards.push(makeWorkCard(cv, meta, images[a.id], clip));
         }
+        const rec = isRecommended(st, list[i]);
+        const rate = workRateFor(st, list[i]);
         info.append(
           el("span", "work-slot__role", "Platz " + (i + 1) + " · " + roleLabel(st, i)),
-          el("span", "work-slot__name", nameOf(list[i])),
-          el("span", "work-slot__sub", meta.breed || meta.role)
+          el("span", "work-slot__name", nameOf(list[i]) + (rec ? " ★" : "")),
+          el("span", "work-slot__sub", (meta && (meta.breed || meta.role)) || ""),
+          el("span", "work-slot__rate" + (exhausted ? " is-empty" : ""), exhausted ? "Vorrat leer" : "+" + fmtRate(rate) + " " + st.resName + "/Min.")
         );
         const btn = el("button", "work-slot__btn", "Entfernen");
         btn.type = "button";
@@ -12675,11 +13166,21 @@
         art.textContent = "+";
         info.append(
           el("span", "work-slot__role", "Platz " + (i + 1) + " · " + roleLabel(st, i)),
-          el("span", "work-slot__hint", "Frei – unten ein Tier auswählen.")
+          el("span", "work-slot__hint", "Frei")
         );
         slotEl.append(art, info);
       }
       workSlots.append(slotEl);
+    }
+    if (workTotal) {
+      if (exhausted) {
+        const nextMs = cyc.regenAt > 0 ? Math.max(0, WORK_REGEN_STEP_MS - ((Date.now() - cyc.regenAt) % WORK_REGEN_STEP_MS)) : WORK_REGEN_STEP_MS;
+        workTotal.textContent = "Erschöpft – Vorrat regeneriert in " + fmtAffectionWait(nextMs) + " (" + left + "/" + WORK_CAPACITY + ").";
+      } else if (!list.length) {
+        workTotal.textContent = "Noch kein Tier eingeteilt. Vorrat " + left + "/" + WORK_CAPACITY + ".";
+      } else {
+        workTotal.textContent = "Ausbeute: +" + fmtRate(rawRatePerMinute(st)) + " " + st.resName + " pro Minute · Vorrat " + left + "/" + WORK_CAPACITY;
+      }
     }
     workList.textContent = "";
     const max = (manifest.work && manifest.work.maxPerStation) || 2;
@@ -12692,22 +13193,30 @@
       const here = list.includes(id);
       const other = stationOfAnimal(id);
       const inP = inPen(id);
-      const row = el("div", "work-row" + (here ? " work-row--here" : ""));
+      const stt = statsOf(id);
+      const rec = isRecommended(st, id);
+      const row = el("div", "work-row" + (here ? " work-row--here" : "") + (rec ? " is-recommended" : ""));
       const thumb = el("div", "work-row__thumb");
       const cv = document.createElement("canvas");
       thumb.append(cv);
       const workClip = here ? (st.kind === "wood" ? meta.chop || meta.place || meta.idle : meta.mine || meta.idle) : meta.idle;
       workCards.push(makeWorkCard(cv, meta, images[id], workClip));
       const who = el("div", "work-row__who");
-      who.append(el("span", "work-row__name", nameOf(id)), el("span", "work-row__meta", meta.breed || meta.role));
+      const title = el("span", "work-row__title");
+      title.append(el("span", "work-row__name", nameOf(id)));
+      if (rec) {
+        const star = el("span", "work-row__star", "★");
+        star.title = "Passt gut: " + statLabel + " " + stt[keyStat];
+        title.append(star);
+      }
+      who.append(title, el("span", "work-row__meta", meta.breed || meta.role));
       const ul = el("ul", "work-stats");
       ul.setAttribute("aria-label", "Werte von " + nameOf(id));
-      const stt = statsOf(id);
-      const shortStat = { attack: "Angriff", defense: "Verteid.", health: "Leben", speed: "Geschw.", stamina: "Ausdauer" };
       for (const def of STAT_DEFS) {
         const li = document.createElement("li");
-        li.title = def.label + ": " + stt[def.key] + " von " + def.max;
-        li.append(el("span", null, shortStat[def.key] || def.label), el("b", null, String(stt[def.key])));
+        if (def.key === keyStat) li.className = "is-key";
+        li.title = def.label + ": " + stt[def.key] + " von " + def.max + (def.key === keyStat ? " · zählt hier" : "");
+        li.append(el("span", null, workShortStat(def.key)), el("b", null, String(stt[def.key])));
         ul.append(li);
       }
       const btn = el("button", "work-row__btn");
@@ -12716,7 +13225,7 @@
         btn.textContent = "Arbeitet hier";
         btn.disabled = true;
       } else if (other) {
-        btn.textContent = "Im " + other.station.name;
+        btn.textContent = "Im " + (other.station.name || WORK_NAME_FALLBACK[other.station.id] || "Rohstoffgebiet");
         btn.disabled = true;
       } else if (inP) {
         // Runde 12: Gehegetiere arbeiten nicht draußen – erst auf den Hof holen
@@ -13930,6 +14439,7 @@
     btn.addEventListener("click", () => openWork(btn.dataset.site));
   });
   if (areaBack) areaBack.addEventListener("click", backToFarm);
+  if (areaExitBtn) areaExitBtn.addEventListener("click", backToFarm);
   // Runde 11: Stadt-Knöpfe, Zurück-Knopf, Fenster und Debug-Knöpfe
   cityBtns.forEach((btn) => {
     btn.addEventListener("click", () => openCityPlace(btn.dataset.city || btn.dataset.place));
@@ -14122,6 +14632,21 @@
     }
     syncSettingsUi();
   }
+  // Runde 44: Reiter in den Einstellungen (Einstellungen / Hilfe & Tipps)
+  let settingsTab = "options";
+  function setSettingsTab(name) {
+    settingsTab = name === "help" ? "help" : "options";
+    const pair = [[settingsTabOptions, "options"], [settingsTabHelp, "help"]];
+    for (const [btn, id] of pair) {
+      if (!btn) continue;
+      const on = settingsTab === id;
+      btn.classList.toggle("is-active", on);
+      btn.setAttribute("aria-selected", on ? "true" : "false");
+    }
+    if (settingsPaneOptions) settingsPaneOptions.hidden = settingsTab !== "options";
+    if (settingsPaneHelp) settingsPaneHelp.hidden = settingsTab !== "help";
+    return settingsTab;
+  }
   function openSettings() {
     if (!settingsPanel || !settingsOpenBtn) return false;
     if (layoutEdit.open) closeLayoutEdit();
@@ -14130,6 +14655,7 @@
       syncBodyLock();
     }
     settingsOpen = true;
+    setSettingsTab("options");
     updateSettingsPanel();
     return true;
   }
@@ -14167,6 +14693,8 @@
       else openSettings();
     });
     if (settingsCloseBtn) settingsCloseBtn.addEventListener("click", () => closeSettings(true));
+    if (settingsTabOptions) settingsTabOptions.addEventListener("click", () => setSettingsTab("options"));
+    if (settingsTabHelp) settingsTabHelp.addEventListener("click", () => setSettingsTab("help"));
     if (settingsMusicRange) settingsMusicRange.addEventListener("input", () => setMusicVolume(Number(settingsMusicRange.value) / 100));
     if (settingsSfxRange) settingsSfxRange.addEventListener("input", () => setSfxVolume(Number(settingsSfxRange.value) / 100));
     document.addEventListener("pointerdown", (ev) => {
@@ -14897,7 +15425,7 @@
     if (wildStartBtn) wildStartBtn.classList.toggle("is-locked", !b);
     if (wildTipEl) wildTipEl.textContent = b
       ? "Eintritt frei · max. 4 Minuten · Jeder Schlag läuft als eigene Animation. Goldmünzen und Waren findest du nur im Run; die Beute wird immer gesichert."
-      : "Kein Tier frei – kaufe ein Tier im Tierladen in Moosstadt oder hole es von einer Außenstelle zurück.";
+      : "Kein Tier frei – kaufe ein Tier im Tierladen in Moosstadt oder hole es aus einem Rohstoffgebiet zurück.";
     if (wildPetbar) {
       wildPetbar.textContent = "";
       if (b) {
@@ -14908,7 +15436,7 @@
         wildPetbar.append(el("b", null, "Wildfahrtlichtung"), el("span", null, "Hier wählst du dein Tier und startest den Run in die Wildnis."));
       }
     }
-    if (wildPickerNote) wildPickerNote.textContent = "Alle eigenen Tiere, die nicht gerade an einer Außenstelle arbeiten. Der Eintritt ist frei; das Tier bleibt unverletzt.";
+    if (wildPickerNote) wildPickerNote.textContent = "Alle eigenen Tiere, die nicht gerade in einem Rohstoffgebiet arbeiten. Der Eintritt ist frei; das Tier bleibt unverletzt.";
     if (wildPickerOpen) renderWildPicker();
   }
 
@@ -15932,7 +16460,7 @@
       runAgainBtn.disabled = gold < RUN_ENTRY_COST;
       runAgainBtn.textContent = RUN_ENTRY_COST > 0 ? "Nochmal (" + RUN_ENTRY_COST + " Gold)" : "Nochmal starten (Eintritt frei)";
     }
-    if (runLeaveBtn) runLeaveBtn.textContent = run.returnScene === "wild" ? "Zurück zum Wildpfad" : run.returnScene === "city" ? "Zurück zur Arena" : run.returnScene === "outside" ? "Zurück zu den Außenstellen" : "Zurück zum Hof";
+    if (runLeaveBtn) runLeaveBtn.textContent = run.returnScene === "wild" ? "Zurück zum Wildpfad" : run.returnScene === "city" ? "Zurück zur Arena" : run.returnScene === "outside" ? "Zurück zu den Rohstoffgebieten" : "Zurück zum Hof";
     runResultEl.hidden = false;
   }
   function leaveRun() {
@@ -16003,7 +16531,7 @@
       if (meadowUi) meadowUi.hidden = true;
     if (meadowUi) meadowUi.hidden = true;
       if (areaUi) areaUi.hidden = false;
-      if (hubTitle) hubTitle.textContent = "Außenstellen – Übersicht";
+      if (hubTitle) hubTitle.textContent = "Rohstoffgebiete – Übersicht";
       canvas.style.cursor = "default";
       syncMusicArea();
       updatePurse(false);
@@ -16588,6 +17116,8 @@
       equipSheetImg = equipSheet;
       // Runde 43: Glasebene des Brutkastens (über dem Ei)
       incubatorGlassImg = data.scene.incubator && data.scene.incubator.glassSrc ? await loadImage(BASE + data.scene.incubator.glassSrc).catch(() => null) : null;
+      // Runde 44: Ressourcen-Gruppen (Bäume/Steine/Erz) und Kleintiere der Rohstoffgebiete
+      await loadOutsideAssets(out);
       bg = bgImg;
       front = frontImg;
       shadowImg = shadowSprite;
@@ -17186,6 +17716,23 @@
         unassign(stId, id) {
           return unassignAnimal(stId, id);
         },
+        workInfo(stId) {
+          return workCycleInfo(stId || workStationId);
+        },
+        workAll() {
+          return workStations.map((st) => workCycleInfo(st.id));
+        },
+        setWorkCycle(stId, used, regenAgoMs) {
+          return setWorkCycleState(stId, used, regenAgoMs);
+        },
+        helpTab(name) {
+          if (name) setSettingsTab(name);
+          return settingsTab;
+        },
+        fauna() { return faunaSnapshot(); },
+        faunaReset() { resetFauna(); return faunaSnapshot(); },
+        faunaEvent(kind, i) { return triggerFaunaEvent(kind, i); },
+        outsideAssets() { return outsideAssetInfo(); },
         work() {
           return {
             mode: sceneMode,
@@ -17199,14 +17746,19 @@
             cards: workCards.length,
             areaUiHidden: !!areaUi && areaUi.hidden,
             hud: resLagerEl ? resLagerEl.textContent : null,
-            stations: workStations.map((st) => ({
-              id: st.id, name: st.name, res: st.res,
-              workers: (assignments[st.id] || []).map((id, i) => {
-                const a = animalById(id);
-                const v = a ? workerView(st, i, a) : null;
-                return { id, slot: i, clip: v ? v.name : "", idx: v ? v.idx : -1 };
-              }),
-            })),
+            stations: workStations.map((st) => {
+              const cyc = syncWorkCycle(st);
+              return {
+                id: st.id, name: st.name || WORK_NAME_FALLBACK[st.id] || st.id, res: st.res,
+                used: cyc.used, left: Math.max(0, WORK_CAPACITY - cyc.used), stage: Math.min(4, Math.floor(cyc.used / 75)),
+                exhausted: cyc.used >= WORK_CAPACITY, rate: Math.round(rawRatePerMinute(st) * 100) / 100,
+                workers: (assignments[st.id] || []).map((id, i) => {
+                  const a = animalById(id);
+                  const v = a ? workerView(st, i, a) : null;
+                  return { id, slot: i, clip: v ? v.name : "", idx: v ? v.idx : -1 };
+                }),
+              };
+            }),
           };
         },
         cards() {

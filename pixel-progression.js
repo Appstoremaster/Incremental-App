@@ -518,7 +518,7 @@
   }
 
   // ---------- Tiere: Basen, Level, Spezialitäten (Passives) ----------
-  const ANIMAL_IDS = ["cow", "cat", "dog", "chicken", "sheep", "pig", "alpaca", "peacock", "horse", "mosscow", "tiger", "goat"];
+  const ANIMAL_IDS = ["cow", "cat", "dog", "chicken", "sheep", "pig", "alpaca", "peacock", "horse", "mosscow", "tiger", "goat", "fox", "wolf", "owl", "otter", "turtle", "bat"];
   const ANIMAL_MAX_LEVEL = 10;
   const ANIMAL_XP_LEVELS = [0, 50, 130, 260, 430, 650, 920, 1240, 1620, 2060];
   const ANIMAL_COMBAT = {
@@ -534,6 +534,12 @@
     mosscow: { aim: 0.02, eva: -0.02 },
     tiger: { aim: 0.04, eva: 0.04 },
     goat: { aim: 0.06, eva: 0.03 },
+    fox: { aim: 0.10, eva: 0.06 },
+    wolf: { aim: 0.05, eva: 0.02 },
+    owl: { aim: 0.04, eva: 0.04 },
+    otter: { aim: 0.02, eva: 0.07 },
+    turtle: { aim: -0.04, eva: -0.02 },
+    bat: { aim: 0.06, eva: 0.09 },
   };
   function animalXpForLevel(level) {
     const l = Math.max(1, Math.min(ANIMAL_MAX_LEVEL, Math.floor(Number(level) || 1)));
@@ -644,6 +650,37 @@
       { level: 3, text: "Kletterkünstler: Ignoriert 2 Rüstung des Gegners.", mods: { armorPierce: 2 } },
       { level: 6, text: "Kopfstoß durchbricht die Rüstung ganz und macht +15 % Schaden gegen Bosse.", mods: { armorPierce: 99, bossMult: 1.15 } },
     ] },
+    // Runde 55: Spezialitäten der neu entdeckten Arten
+    fox: { name: "Spürsinn", stages: [
+      { level: 1, text: "Spürsinn: +8 % Chance auf +1 Beutestück.", mods: { extraLootChance: 0.08 } },
+      { level: 3, text: "Spürsinn: +14 % Chance auf +1 Beutestück.", mods: { extraLootChance: 0.14 } },
+      { level: 6, text: "Spürsinn: +14 % Chance auf +1 Beutestück und +6 % Gold aus Kämpfen.", mods: { extraLootChance: 0.14, goldMult: 1.06 } },
+    ] },
+    wolf: { name: "Jägerinstinkt", stages: [
+      { level: 1, text: "Jägerinstinkt: +6 % Schaden im Run.", mods: { dmgMult: 1.06 } },
+      { level: 3, text: "Jägerinstinkt: +12 % Schaden im Run.", mods: { dmgMult: 1.12 } },
+      { level: 6, text: "Jägerinstinkt: +12 % Schaden im Run und +10 % Gold aus Kämpfen.", mods: { dmgMult: 1.12, goldMult: 1.10 } },
+    ] },
+    owl: { name: "Nachtschlau", stages: [
+      { level: 1, text: "Nachtschlau: +15 % Tier-XP im Run.", mods: { xpMult: 1.15 } },
+      { level: 3, text: "Nachtschlau: +25 % Tier-XP und +2 % Ausweichen.", mods: { xpMult: 1.25, evaFlat: 0.02 } },
+      { level: 6, text: "Nachtschlau: +35 % Tier-XP, +2 % Ausweichen und 4 Schild zu Kampfbeginn.", mods: { xpMult: 1.35, evaFlat: 0.02, startShield: 4 } },
+    ] },
+    otter: { name: "Flinke Pfote", stages: [
+      { level: 1, text: "Flinke Pfote: Ausweichen +3 %.", mods: { evaFlat: 0.03 } },
+      { level: 3, text: "Flinke Pfote: Ausweichen +5 %.", mods: { evaFlat: 0.05 } },
+      { level: 6, text: "Flinke Pfote: Ausweichen +7 % und +10 % Gold aus Kämpfen.", mods: { evaFlat: 0.07, goldMult: 1.10 } },
+    ] },
+    turtle: { name: "Panzerhaut", stages: [
+      { level: 1, text: "Panzerhaut: Jeder Treffer richtet 1 Schaden weniger an; 4 Schild zu Kampfbeginn.", mods: { flatReduce: 1, startShield: 4 } },
+      { level: 3, text: "Panzerhaut: −2 Schaden je Treffer; 8 Schild zu Kampfbeginn.", mods: { flatReduce: 2, startShield: 8 } },
+      { level: 6, text: "Panzerhaut: −3 Schaden je Treffer; 12 Schild zu Kampfbeginn und +8 % max. Leben.", mods: { flatReduce: 3, startShield: 12, hpMult: 1.08 } },
+    ] },
+    bat: { name: "Echoortung", stages: [
+      { level: 1, text: "Echoortung: Ausweichen +4 %.", mods: { evaFlat: 0.04 } },
+      { level: 3, text: "Echoortung: Ausweichen +6 %.", mods: { evaFlat: 0.06 } },
+      { level: 6, text: "Echoortung: Ausweichen +8 %; der Spezialangriff trifft immer.", mods: { evaFlat: 0.08, specialAlwaysHit: true } },
+    ] },
   };
   function animalSpecialty(id, level) {
     const def = ANIMAL_SPECIALTIES[id];
@@ -655,6 +692,40 @@
     return {
       id, name: def.name, stage, stageLevel: cur.level, text: cur.text, mods: Object.assign({}, cur.mods),
       next: nx ? { level: nx.level, text: nx.text } : null, stages: def.stages,
+    };
+  }
+
+  // Runde 55: Tier-Entdeckungen und Hof-Auren (Passivboni aller Tiere auf dem Hof)
+  const ANIMAL_DISCOVERY = {
+    fox: { trigger: "runFinish", need: 1, area: "Wildpfad" },
+    wolf: { trigger: "dungeonWin", need: 1, area: "Dungeon" },
+    owl: { trigger: "npcSpeakerTalk", need: 3, area: "NPC" },
+    otter: { trigger: "fishCatch", need: 1, area: "Angeln" },
+    turtle: { trigger: "fishCatch", need: 5, area: "Angeln" },
+    bat: { trigger: "dungeonWin", need: 3, area: "Dungeon" },
+  };
+  function isDiscoveryAnimal(id) {
+    return Object.prototype.hasOwnProperty.call(ANIMAL_DISCOVERY, id);
+  }
+  /** Which discovery animals a counter unlocks: trigger = runFinish | dungeonWin | npcSpeakerTalk | fishCatch. */
+  function discoveryUnlocks(trigger, count) {
+    const n = Math.max(0, Math.floor(Number(count) || 0));
+    const out = [];
+    for (const id of Object.keys(ANIMAL_DISCOVERY)) {
+      const rule = ANIMAL_DISCOVERY[id];
+      if (rule.trigger === trigger && n >= rule.need) out.push(id);
+    }
+    return out;
+  }
+  function ownedAuraBonus(ids) {
+    const has = (id) => Array.isArray(ids) && ids.indexOf(id) !== -1;
+    return {
+      workExtraChance: has("fox") ? 0.10 : 0,
+      animalXpMult: has("owl") ? 1.10 : 1,
+      fishingExtra: has("otter") ? 1 : 0,
+      runDamageTakenMult: has("turtle") ? 0.90 : 1,
+      runDamageDealtMult: has("wolf") ? 1.08 : 1,
+      runEvasionBonus: has("bat") ? 0.05 : 0,
     };
   }
 
@@ -851,6 +922,7 @@
     RESEARCH_LINES, RESEARCH_MAX, researchCost, researchBonus, emptyResearch,
     ANIMAL_IDS, ANIMAL_MAX_LEVEL, ANIMAL_XP_LEVELS, animalXpForLevel, animalLevelFromXp, animalXpInfo, addAnimalXp,
     ANIMAL_COMBAT, ANIMAL_SPECIALTIES, animalSpecialty, animalLevelBonus,
+    ANIMAL_DISCOVERY, isDiscoveryAnimal, discoveryUnlocks, ownedAuraBonus,
     START_DEFAULTS, STORAGE_LEVELS, STORAGE_BUILD_MINUTES, storageCapacityFor, storageUpgradeCost, storageUpgradeMinutes, storageSkipGems,
     EGG_HATCH_REWARDS, eggHatchReward, incubatorHatchSeconds,
     fmt,

@@ -202,7 +202,9 @@ describe("R48 Trefferchance, Genauigkeit, Ausweichen", () => {
 
 describe("R48 Tier-Level und Spezialitäten", () => {
   test("12 Tiere, Schwellen und Aufstieg", () => {
-    expect(P.ANIMAL_IDS.length).toBe(12);
+    // Runde 55: 6 neue Tierarten erweitern den Bestand auf 18 (die 12 bisherigen bleiben unverändert)
+    expect(P.ANIMAL_IDS.length).toBe(18);
+    for (const id of ["cow", "cat", "dog", "chicken", "sheep", "pig", "alpaca", "peacock", "horse", "mosscow", "tiger", "goat"]) expect(P.ANIMAL_IDS).toContain(id);
     expect(P.ANIMAL_MAX_LEVEL).toBe(10);
     expect(P.ANIMAL_XP_LEVELS).toEqual([0, 50, 130, 260, 430, 650, 920, 1240, 1620, 2060]);
     expect(P.animalXpForLevel(1)).toBe(0);

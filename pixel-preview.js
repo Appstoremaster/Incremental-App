@@ -529,6 +529,95 @@
   let skyColMask = null;
   // Runde 21: Tiere entfernen (nur Debug-Menü)
   const removedIds = new Set();
+
+  /* ============================================================
+     Runde 55: Tier-Entdeckungen, Angeln am Brunnen und Playtest
+     Echte Funde liegen im normalen Spielstand (discoveries, fishCatches,
+     speakerTalks). Playtest-Freischaltungen liegen getrennt unter einem
+     eigenen localStorage-Schlüssel und werden nie in den Spielstand geschrieben.
+     ============================================================ */
+  const PLAYTEST_ANIMALS_KEY = "mooswinkel.playtest.animals.v1";
+  let animalDiscoveries = {};
+  let fishCatches = 0;
+  let speakerTalks = 0;
+  let playtestOwned = new Set();
+  let fishBusy = false;
+  let fishTimer = 0;
+  let discToastTimer = 0;
+  function loadPlaytestAnimals() {
+    try {
+      const raw = localStorage.getItem(PLAYTEST_ANIMALS_KEY);
+      const arr = raw ? JSON.parse(raw) : [];
+      playtestOwned = new Set(Array.isArray(arr) ? arr.filter((id) => typeof id === "string" && metaOf(id)) : []);
+    } catch (err) { playtestOwned = new Set(); }
+  }
+  function savePlaytestAnimals() {
+    try { localStorage.setItem(PLAYTEST_ANIMALS_KEY, JSON.stringify([...playtestOwned])); } catch (err) { /* optional */ }
+  }
+  function hasAnimal(id) { return ownedAnimals.has(id) || playtestOwned.has(id); }
+  function visibleAnimals() { return manifest ? manifest.animals.filter((m) => !m.discovery || hasAnimal(m.id)) : []; }
+  function portraitUrl(id) { const m = metaOf(id); return BASE + ((m && m.portrait) || "portrait-" + id + ".png"); }
+  function ownedAura() {
+    const ids = manifest ? manifest.animals.filter((m) => hasAnimal(m.id)).map((m) => m.id) : [];
+    return P.ownedAuraBonus(ids);
+  }
+  function notifyDiscovery(meta) {
+    if (!meta) return;
+    let t = document.getElementById("disc-toast");
+    if (!t) {
+      t = document.createElement("div");
+      t.id = "disc-toast";
+      t.className = "disc-toast";
+      t.setAttribute("role", "status");
+      document.body.append(t);
+    }
+    t.textContent = "";
+    const img = document.createElement("img");
+    img.src = portraitUrl(meta.id);
+    img.alt = "";
+    img.width = 48;
+    img.height = 48;
+    img.className = "disc-toast__face";
+    const txt = document.createElement("span");
+    txt.className = "disc-toast__text";
+    txt.append(el("b", null, "Neues Tier entdeckt: " + meta.name + "!"), el("span", null, (meta.passive ? meta.passive.name + " – " + meta.passive.text + " · " : "") + "Schau ins Tier-Buch!"));
+    t.append(img, txt);
+    t.classList.add("is-on");
+    window.clearTimeout(discToastTimer);
+    discToastTimer = window.setTimeout(() => t.classList.remove("is-on"), 4600);
+  }
+  function discoverAnimal(id, via) {
+    const meta = metaOf(id);
+    if (!meta || hasAnimal(id)) return false;
+    ownedAnimals.add(id);
+    animalDiscoveries[id] = { at: Date.now(), via: via || (meta.discovery ? meta.discovery.area : "") };
+    saveProgress();
+    spawnOwnedAnimals();
+    updateHud();
+    redrawNow();
+    notifyDiscovery(meta);
+    return true;
+  }
+  function pruneUnavailableAnimals() {
+    if (!Array.isArray(animals)) return;
+    for (let i = animals.length - 1; i >= 0; i--) {
+      const a = animals[i];
+      if (!a || hasAnimal(a.id)) continue;
+      animals.splice(i, 1);
+      const idx = hoveredId === a.id ? null : hoveredId;
+      if (hoveredId === a.id) hoveredId = null;
+      for (const k of Object.keys(assignments || {})) {
+        const list = assignments[k];
+        const j = Array.isArray(list) ? list.indexOf(a.id) : -1;
+        if (j >= 0) list.splice(j, 1);
+      }
+      if (Array.isArray(penIds)) penIds = penIds.filter((x) => x !== a.id);
+      if (Array.isArray(penShowIds)) penShowIds = penShowIds.filter((x) => x !== a.id);
+      if (favoriteAnimal === a.id) favoriteAnimal = null;
+      void idx;
+    }
+    if (typeof groundDirty !== "undefined") groundDirty = true;
+  }
   const removedPenIds = new Set(); // Runde 21: merkt sich, welche entfernten Tiere im Gehege wohnten
   const REMOVE_STORE_KEY = "mooswinkel-preview-removed-v1";
   // Runde 22: Layout-Werkstatt
@@ -2810,6 +2899,13 @@
     }
     resources[key] = (resources[key] || 0) + 1;
     rawDaily[key] = (rawDaily[key] || 0) + 1;
+    // Runde 55: Fuchs-Aura – 10 % Chance auf +1 Rohstoff beim Arbeiten
+    const workAura = ownedAura();
+    if (workAura.workExtraChance > 0 && (resources[key] || 0) < RAW_MAX && Math.random() < workAura.workExtraChance) {
+      resources[key] = (resources[key] || 0) + 1;
+      rawDaily[key] = (rawDaily[key] || 0) + 1;
+      floaters.push({ text: "+1 Fuchs", x, y: (y || 0) - 12, t: 0, life: 1.3, col: "#ffd27a" });
+    }
     updateSiteTags(); // Runde 33: aktualisiert auch die HUD-Tooltips
     floaters.push({ text: RES_FLOAT[key] || "+1", x, y, t: 0, life: 1.2 });
     if (storageOpen) renderStorageModal();
@@ -3178,6 +3274,10 @@
       favorite: favoriteAnimal || null,
       // Runde 48: Tier-XP (Level 1..10 je Tier); der Hof-Umbau ergänzt hier Forschung, Lager und Brutkasten.
       animalXp: Object.assign({}, animalXpState),
+      // Runde 55: echte Tier-Entdeckungen, Fischfänge und Bürgermeister-Gespräche (Playtest bleibt draußen)
+      discoveries: Object.assign({}, animalDiscoveries),
+      fishCatches,
+      speakerTalks,
     };
   }
   function saveProgress() {
@@ -3205,6 +3305,7 @@
     storageMsgShort = false;
   }
   function loadProgress() {
+    loadPlaytestAnimals();
     let data = null;
     try {
       const raw = localStorage.getItem(PROGRESS_STORE_KEY);
@@ -3238,6 +3339,18 @@
       ordersDone = num(data.ordersDone, 0);
       ownedAnimals.clear();
       for (const id of strList(data.ownedAnimals)) if (ids.has(id)) ownedAnimals.add(id);
+      // Runde 55: echte Funde laden (alte Spielstände: noch keine Funde)
+      animalDiscoveries = {};
+      if (data.discoveries && typeof data.discoveries === "object") {
+        for (const did of Object.keys(data.discoveries)) {
+          const dm = metaOf(did);
+          if (!dm || !dm.discovery || !ownedAnimals.has(did)) continue;
+          const rec = data.discoveries[did] && typeof data.discoveries[did] === "object" ? data.discoveries[did] : {};
+          animalDiscoveries[did] = { at: Math.max(0, Number(rec.at) || 0), via: String(rec.via || dm.discovery.area || "") };
+        }
+      }
+      fishCatches = Math.max(0, Math.floor(Number(data.fishCatches) || 0));
+      speakerTalks = Math.max(0, Math.floor(Number(data.speakerTalks) || 0));
       const o = data.owned && typeof data.owned === "object" ? data.owned : {};
       const setOwned = (key, valid) => { owned[key].length = 0; for (const id of strList(o[key])) if (!valid || valid(id)) owned[key].push(id); };
       const gearIds = new Set(cityCatalogue().gear.map((g) => g.id));
@@ -3330,6 +3443,7 @@
       xp = 0; dungeonKeys = 0; keyPity = 0; hareKeysFound = 0;
       arenaWins = {}; dungeonWins = {}; orders = [0, 1, 2]; orderNext = 3; ordersDone = 0;
       ownedAnimals.clear();
+      animalDiscoveries = {}; fishCatches = 0; speakerTalks = 0;
       for (const id of P.START_DEFAULTS.animals) if (ids.has(id)) ownedAnimals.add(id);
       owned.skins.length = 0; owned.gear.length = 0; owned.decos.length = 0; owned.eggs.length = 0;
       favoriteAnimal = null;
@@ -3346,7 +3460,7 @@
   }
   function spawnOwnedAnimals() {
     for (const m of manifest.animals) {
-      if (!ownedAnimals.has(m.id) || removedIds.has(m.id) || animalById(m.id)) continue;
+      if (!hasAnimal(m.id) || removedIds.has(m.id) || animalById(m.id)) continue;
       const a = spawnAnimal(m);
       if (inPen(m.id)) {
         const s = penSpot(a);
@@ -4505,6 +4619,9 @@
       dungeonWins[boss.id] = (dungeonWins[boss.id] || 0) + 1;
       runRecord.renown += result.renown;
       saveRunRecord();
+      // Runde 55: Dungeon-Funde – erster Sieg bringt den Wolf, drei Siege die Fledermaus
+      const totalDungeonWins = Object.keys(dungeonWins).reduce((n, k) => n + Math.max(0, Math.floor(Number(dungeonWins[k]) || 0)), 0);
+      for (const found of P.discoveryUnlocks("dungeonWin", totalDungeonWins)) discoverAnimal(found, "Dungeon");
       for (const gid of result.drops) {
         if (!owned.gear.includes(gid)) { owned.gear.push(gid); got.push(gid); }
       }
@@ -4705,6 +4822,7 @@
     cityBody.append(info);
     const ul = el("ul", "city-items lt-animals");
     for (const meta of manifest.animals) {
+      if (meta.discovery) continue; // Runde 55: Entdeckungstiere gibt es nicht im Laden
       const ownedNow = ownedAnimals.has(meta.id) && !removedIds.has(meta.id);
       const wasRemoved = ownedAnimals.has(meta.id) && removedIds.has(meta.id);
       const price = P.animalPrice(meta);
@@ -5332,10 +5450,16 @@
     if (cityHoverBuilding) { cityHoverBuilding = null; cityHoverDoor = null; }
     npcDialog = id;
     npcDialogOpenedAt = (typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now();
+    // Runde 55: Beim Bürgermeister mitzählen – nach drei Gesprächen zeigt sich die Eule
+    if (id === "speaker") {
+      speakerTalks += 1;
+      for (const found of P.discoveryUnlocks("npcSpeakerTalk", speakerTalks)) discoverAnimal(found, "NPC");
+      saveProgress();
+    }
     const role = npcDom("npc-dialog-role"), name = npcDom("npc-dialog-name"), text = npcDom("npc-dialog-text"), quest = npcDom("npc-dialog-quest");
     if (role) role.textContent = n.role;
     if (name) name.textContent = n.name;
-    if (text) text.textContent = n.text;
+    if (text) text.textContent = id === "speaker" && hasAnimal("owl") ? n.text + " Übrigens: Die Eule auf dem Rathausgiebel mag dich – sie hat es mir heute Morgen verraten." : n.text;
     if (quest) {
       const q = n.quest && (n.quest.title || n.quest.text) ? n.quest : null;
       if (q) { quest.textContent = (q.title ? q.title + ": " : "") + (q.text || ""); quest.hidden = false; }
@@ -13225,7 +13349,9 @@
     if (text != null) n.textContent = text;
     return n;
   };
-  const pageCount = () => (manifest ? manifest.animals.length + 1 : 1);
+  // Runde 55: Im Buch stehen nur entdeckte/verfügbare Tiere; unentdeckte Arten erscheinen als gesperrte Schatten.
+  const bookList = () => visibleAnimals();
+  const pageCount = () => (manifest ? bookList().length + 1 : 1);
   const normText = (s) =>
     String(s || "")
       .toLowerCase()
@@ -13256,36 +13382,56 @@
       el("div", "cover__rule"),
       leafSvg(),
       el("p", "cover__sub", "Geschichten, Steckbriefe und Werte aller Tiere auf dem Hof"),
-      el("p", "cover__count", manifest.animals.length + " Tiere eingetragen")
+      el("p", "cover__count", bookList().length + " von " + manifest.animals.length + " Tieren entdeckt")
     );
     bookLeft.append(cover, el("span", "page__num", "– " + (bookPage * 2 + 1) + " –"));
 
     bookRight.append(
       el("p", "page__kicker", "Ganz vorn"),
       el("h3", "page__title", "Inhalt"),
-      el("p", "page__hint", "Klicke auf ein Tier oder blättere unten um.")
+      el("p", "page__hint", "Klicke auf ein Gesicht, um den Steckbrief zu öffnen. Gesperrte Schatten warten noch auf ihre Entdeckung.")
     );
-    const toc = el("ol", "toc");
-    manifest.animals.forEach((m, i) => {
-      const li = document.createElement("li");
-      const b = el("button");
+    // Runde 55: Porträt-Übersicht – jedes entdeckte Tier als Gesicht, unentdeckte als Schloss-Schatten
+    const grid = el("div", "toc-grid");
+    const list = bookList();
+    manifest.animals.forEach((m) => {
+      const wrap = el("div", "toc-card-wrap");
+      const b = document.createElement("button");
       b.type = "button";
+      b.className = "toc-card";
+      if (m.discovery && !hasAnimal(m.id)) {
+        wrap.classList.add("is-locked");
+        b.classList.add("toc-card--locked");
+        b.disabled = true;
+        const lockIco = uiIcon("lock", "Noch unentdeckt");
+        lockIco.classList.add("toc-card__lock");
+        b.append(lockIco, el("span", "toc-card__unknown", "?"));
+        b.setAttribute("aria-label", "Noch nicht entdecktes Tier");
+        wrap.append(b);
+        grid.append(wrap);
+        return;
+      }
+      const i = list.findIndex((x) => x.id === m.id);
       const own = petState.names[m.id] && petState.names[m.id].trim();
-      b.append(el("span", "toc__num", String(i + 1)), el("span", "toc__name", own ? own : m.name));
-      if (own) b.append(el("span", "toc__sub", m.name));
-      else b.append(el("span", "toc__sub", m.role));
-      b.append(el("span", "toc__page", "S. " + (2 * (i + 1) + 1)));
+      const face = document.createElement("img");
+      face.className = "toc-card__face";
+      face.src = portraitUrl(m.id);
+      face.alt = "";
+      face.width = 48;
+      face.height = 48;
+      b.append(face, el("span", "toc-card__name", own ? own : m.name), el("span", "toc-card__page", "S. " + (2 * (i + 1) + 1)));
       b.setAttribute("aria-label", (own ? own + " (" + m.name + ")" : m.name) + " – Seite " + (2 * (i + 1) + 1) + " öffnen");
       b.addEventListener("click", () => goToBookPage(i + 1));
-      li.append(b);
-      toc.append(li);
+      wrap.append(b);
+      grid.append(wrap);
     });
-    bookRight.append(toc, el("span", "page__num", "– " + (bookPage * 2 + 2) + " –"));
+    bookRight.append(grid, el("span", "page__num", "– " + (bookPage * 2 + 2) + " –"));
   }
 
   function buildAnimalPage(id) {
+    const list = bookList();
     const meta = metaOf(id);
-    const idx = manifest.animals.findIndex((m) => m.id === id);
+    const idx = list.findIndex((m) => m.id === id);
     const own = petState.names[id] && petState.names[id].trim();
     const nm = nameOf(id);
     const pageL = bookPage * 2 + 1;
@@ -13294,12 +13440,18 @@
     bookLeft.textContent = "";
     bookRight.textContent = "";
 
-    // linke Seite: Name, Bilder, kurzer Satz
+    // linke Seite: Kopfporträt, Name, Bilder, kurzer Satz
     const head = el("div", "book-animal__head");
-    const headText = el("div");
+    const face = document.createElement("img");
+    face.className = "book-face";
+    face.src = portraitUrl(id);
+    face.alt = meta.name + " – Kopfporträt";
+    face.width = 64;
+    face.height = 64;
+    const headText = el("div", "book-animal__text");
     headText.append(el("h3", "page__title", nm), el("p", "page__species", own ? meta.name + " · eigener Name" : meta.role));
-    head.append(headText, el("span", "badge badge--" + meta.rarity, meta.rarityLabel));
-    bookLeft.append(el("p", "page__kicker", "Eintrag " + (idx + 1) + " von " + manifest.animals.length), head);
+    head.append(face, headText, el("span", "badge badge--" + meta.rarity, meta.rarityLabel));
+    bookLeft.append(el("p", "page__kicker", "Eintrag " + (idx + 1) + " von " + list.length), head);
 
     const art = el("div", "book-art");
     const img = images[id];
@@ -13338,6 +13490,9 @@
     addFact("Geeignet für", meta.fit || meta.role);
     addFact("Stärke", topDef.label + " (" + st[topDef.key] + ")");
     addFact("Schwäche", lowDef.label + " (" + st[lowDef.key] + ")");
+    if (meta.discovery) addFact("Fundort", meta.discovery.area + " – " + meta.discovery.how);
+    if (meta.passive) addFact("Passiv", meta.passive.name + ": " + meta.passive.text);
+    if (meta.specialtyName) addFact("Spezialität", meta.specialtyName + " (Stufe 1–3 über Tier-Level)");
     bookRight.append(facts);
     bookRight.append(el("h4", "page__sub", "Werte"));
     const ul = el("ul", "stats");
@@ -13350,8 +13505,10 @@
 
   function renderBookPage() {
     if (!manifest) return;
+    const list = bookList();
+    if (bookPage > list.length) bookPage = list.length;
     if (bookPage <= 0) buildCoverPage();
-    else buildAnimalPage(manifest.animals[bookPage - 1].id);
+    else buildAnimalPage(list[bookPage - 1].id);
     updateBookNav();
     for (const c of bookCanvases) drawCard(c);
   }
@@ -13417,7 +13574,7 @@
     const q = normText(query);
     if (!q) return [];
     const out = [];
-    manifest.animals.forEach((m, i) => {
+    bookList().forEach((m, i) => {
       const own = petState.names[m.id] ? petState.names[m.id].trim() : "";
       const hay = [m.name, own, m.role, m.breed, m.rarityLabel].map(normText);
       if (hay.some((h) => h && h.includes(q))) out.push({ meta: m, page: i + 1 });
@@ -13839,6 +13996,17 @@
     const meta = metaOf(currentPetId);
     const nm = nameOf(currentPetId);
     petTitle.textContent = nm;
+    // Runde 55: Kopfporträt und Passive/Fundort im Tier-Fenster
+    const petFaceEl = document.getElementById("pet-face");
+    if (petFaceEl) { petFaceEl.src = portraitUrl(currentPetId); petFaceEl.alt = meta.name; }
+    const petPassiveEl = document.getElementById("pet-passive");
+    if (petPassiveEl) {
+      const bits = [];
+      if (meta.passive) bits.push("Passiv „" + meta.passive.name + "“: " + meta.passive.text);
+      if (meta.discovery) bits.push("Fundort: " + meta.discovery.area + " – " + meta.discovery.how);
+      petPassiveEl.textContent = bits.join(" · ");
+      petPassiveEl.hidden = !bits.length;
+    }
     petBadge.textContent = meta.rarityLabel;
     petBadge.className = "badge badge--" + meta.rarity;
     petRole.textContent = meta.role;
@@ -14626,7 +14794,15 @@
       const row = el("div", "feed-row" + (info.max ? " is-max" : info.ready ? " is-ready" : ""));
       row.dataset.animal = a.id;
       const who = el("div", "feed-row__who");
-      who.append(el("strong", "feed-row__name", nameOf(a.id)), el("span", "feed-row__meta", (meta.name || a.id) + " · Stufe " + info.level + "/10"));
+      const feedName = el("strong", "feed-row__name");
+      const feedFace = document.createElement("img");
+      feedFace.className = "portrait-mini";
+      feedFace.src = portraitUrl(a.id);
+      feedFace.alt = "";
+      feedFace.width = 28;
+      feedFace.height = 28;
+      feedName.append(feedFace, document.createTextNode(nameOf(a.id)));
+      who.append(feedName, el("span", "feed-row__meta", (meta.name || a.id) + " · Stufe " + info.level + "/10"));
       const status = el("span", "feed-row__status" + (info.ready ? " is-ready" : ""), info.max ? "Maximalstufe erreicht" : info.ready ? "+1 Zuneigung möglich" : "Pause noch " + fmtAffectionWait(info.remainMs));
       const btn = el("button", "feed-row__btn", "Füttern");
       btn.type = "button";
@@ -14840,7 +15016,7 @@
       }
       penList.append(ctrl);
     }
-    const sorted = manifest.animals.slice().sort((a, b) => (inPen(a.id) ? 1 : 0) - (inPen(b.id) ? 1 : 0));
+    const sorted = visibleAnimals().slice().sort((a, b) => (inPen(a.id) ? 1 : 0) - (inPen(b.id) ? 1 : 0));
     for (const meta of sorted) {
       const id = meta.id;
       const a = animalById(id);
@@ -14855,7 +15031,14 @@
       thumb.append(cv);
       penCards.push(makeWorkCard(cv, meta, images[id], meta.idle));
       const who = el("div", "work-row__who");
-      const nameEl = el("span", "work-row__name", nameOf(id));
+      const nameEl = el("span", "work-row__name");
+      const penFace = document.createElement("img");
+      penFace.className = "portrait-mini";
+      penFace.src = portraitUrl(id);
+      penFace.alt = "";
+      penFace.width = 30;
+      penFace.height = 30;
+      nameEl.append(penFace, document.createTextNode(nameOf(id)));
       if (meta.rarity === "legendary") nameEl.append(" ", el("span", "badge badge--legendary badge--mini", meta.rarityLabel || "Legendär"));
       who.append(nameEl, el("span", "work-row__meta", penWhereText(id) + " · " + (meta.breed || meta.role)));
       if (inP && penIds.length > penShowLimit()) {
@@ -15100,7 +15283,7 @@
     const max = (manifest.work && manifest.work.maxPerStation) || 2;
     if (workCount) workCount.textContent = list.length + " von " + max + " Tieren zugewiesen";
     const full = list.length >= max;
-    for (const meta of manifest.animals) {
+    for (const meta of visibleAnimals()) {
       const id = meta.id;
       const a = animalById(id);
       if (!a) continue;
@@ -15117,7 +15300,15 @@
       workCards.push(makeWorkCard(cv, meta, images[id], workClip));
       const who = el("div", "work-row__who");
       const title = el("span", "work-row__title");
-      title.append(el("span", "work-row__name", nameOf(id)));
+      const workName = el("span", "work-row__name");
+      const workFace = document.createElement("img");
+      workFace.className = "portrait-mini";
+      workFace.src = portraitUrl(id);
+      workFace.alt = "";
+      workFace.width = 30;
+      workFace.height = 30;
+      workName.append(workFace, document.createTextNode(nameOf(id)));
+      title.append(workName);
       if (rec) {
         const star = el("span", "work-row__star");
         star.title = "Passt gut: " + statLabel + " " + stt[keyStat];
@@ -15474,6 +15665,112 @@
     refreshDebugTable();
   }
 
+  /* ---------- Runde 55: Playtest – alle Tiere freischalten, ansehen und prüfen ---------- */
+  function playtestRefresh() {
+    savePlaytestAnimals();
+    spawnOwnedAnimals();
+    pruneUnavailableAnimals();
+    if (debugOpen) renderPlaytestPanel();
+    updateHud();
+    redrawNow();
+  }
+  function playtestUnlockAll() {
+    if (!manifest) return false;
+    for (const m of manifest.animals) playtestOwned.add(m.id);
+    playtestRefresh();
+    if (debugStatus) debugStatus.textContent = "Playtest: Alle " + manifest.animals.length + " Tiere sind freigeschaltet (nur Testversion).";
+    return true;
+  }
+  function playtestReset() {
+    playtestOwned = new Set();
+    playtestRefresh();
+    if (debugStatus) debugStatus.textContent = "Playtest zurückgesetzt – es gelten wieder nur deine echten Tiere und Funde.";
+    return true;
+  }
+  function playtestResetFinds() {
+    if (!manifest) return false;
+    const removed = [];
+    for (const id of Object.keys(P.ANIMAL_DISCOVERY)) {
+      if (ownedAnimals.has(id)) { ownedAnimals.delete(id); removed.push(metaOf(id) ? metaOf(id).name : id); }
+    }
+    animalDiscoveries = {};
+    fishCatches = 0;
+    speakerTalks = 0;
+    removedIds.clear();
+    penIds = penIds.filter((id) => hasAnimal(id));
+    penShowIds = penShowIds.filter((id) => hasAnimal(id));
+    saveProgress();
+    playtestRefresh();
+    if (debugStatus) debugStatus.textContent = "Echte Funde zurückgesetzt: " + (removed.length ? removed.join(", ") + " entfernt." : "keine offenen Funde.") + " Rekorde, Gold und Dungeon-Siege bleiben.";
+    return true;
+  }
+  function playtestToggle(id, on) {
+    if (!metaOf(id)) return false;
+    const want = on == null ? !playtestOwned.has(id) : !!on;
+    if (want) playtestOwned.add(id);
+    else playtestOwned.delete(id);
+    playtestRefresh();
+    return want;
+  }
+  function playtestInspect(id) {
+    if (!metaOf(id)) return false;
+    if (!hasAnimal(id)) {
+      playtestOwned.add(id);
+      savePlaytestAnimals();
+      spawnOwnedAnimals();
+    }
+    openPet(id);
+    return true;
+  }
+  function renderPlaytestPanel() {
+    const box = document.getElementById("playtest-animals");
+    if (!box || !manifest) return;
+    box.textContent = "";
+    for (const meta of manifest.animals) {
+      const id = meta.id;
+      const real = ownedAnimals.has(id);
+      const dev = playtestOwned.has(id);
+      const state = real ? "Auf dem Hof" : dev ? "Playtest" : meta.discovery ? "Unentdeckt" : "Nicht gekauft";
+      const card = el("div", "playtest-card" + (real || dev ? " is-on" : " is-off"));
+      card.dataset.animal = id;
+      const face = document.createElement("img");
+      face.className = "playtest-card__face";
+      face.src = portraitUrl(id);
+      face.alt = meta.name + " – Kopfporträt";
+      face.width = 48;
+      face.height = 48;
+      const main = el("div", "playtest-card__main");
+      const top = el("div", "playtest-card__top");
+      top.append(el("b", null, meta.name), el("span", "badge badge--" + meta.rarity + " badge--mini", meta.rarityLabel), el("span", "playtest-state" + (real ? " is-real" : dev ? " is-dev" : ""), state));
+      const st = statsOf(id);
+      const statRow = el("div", "playtest-card__stats");
+      for (const def of STAT_DEFS) {
+        const s = el("span", "playtest-stat");
+        s.title = def.label + ": " + st[def.key];
+        s.append(uiIcon(def.icon, def.label), el("b", null, String(st[def.key])));
+        statRow.append(s);
+      }
+      const spec = P.animalSpecialty(id, 1);
+      const passTxt = meta.passive ? "Passiv „" + meta.passive.name + "“: " + meta.passive.text : "Kein Hof-Passiv (im Laden kaufbar)";
+      const findTxt = meta.discovery ? "Fundort: " + meta.discovery.area + " – " + meta.discovery.how : "Fundort: Tierladen in Moosstadt (Gold)";
+      main.append(top, statRow, el("span", "playtest-line", passTxt), el("span", "playtest-line", "Spezialität " + spec.name + ": " + (spec.stages[0] ? spec.stages[0].text.replace(spec.name + ": ", "") : "")), el("span", "playtest-line playtest-line--find", findTxt));
+      const btns = el("div", "playtest-card__btns");
+      const look = el("button", "debug-btn", "Ansehen");
+      look.type = "button";
+      look.dataset.playtestInspect = id;
+      look.title = "Tier-Fenster mit Animation, Werten und Passiv öffnen";
+      look.addEventListener("click", () => playtestInspect(id));
+      const tog = el("button", "debug-btn debug-btn--ghost", dev ? "Playtest aus" : "Playtest an");
+      tog.type = "button";
+      tog.dataset.playtestToggle = id;
+      tog.title = "Nur für die Testversion freischalten oder wieder sperren";
+      tog.addEventListener("click", () => playtestToggle(id));
+      btns.append(look, tog);
+      card.append(face, main, btns);
+      box.append(card);
+    }
+  }
+
   function openDebug() {
     if (!ready || !TENTATIVE.debug) return;
     if (layoutEdit.open) closeLayoutEdit();
@@ -15499,6 +15796,7 @@
     buildDebugTable();
     refreshDebugTable();
     buildDebugRemove();
+    renderPlaytestPanel(); // Runde 55: Playtest-Übersicht aller Tiere
     debugOpen = true;
     debugModal.hidden = false;
     debugStatus.textContent = "";
@@ -15528,6 +15826,7 @@
 
   function openPet(id) {
     if (!ready || !TENTATIVE.pet || !metaOf(id)) return;
+    if (!hasAnimal(id)) return; // Runde 55: unentdeckte Tiere öffnen sich nicht versehentlich
     if (houseOpen) closeHouseMenu(true);
     if (incubatorModalOpen) closeIncubator(true);
     if (workOpen) closeWorkSilent();
@@ -16751,6 +17050,13 @@
     hookLayoutUi();
     debugModal.querySelectorAll("[data-close-debug]").forEach((el) => el.addEventListener("click", closeDebug));
     debugReset.addEventListener("click", resetStats);
+    // Runde 55: Playtest-Knöpfe (alle Tiere freischalten, Playtest/Funde zurücksetzen)
+    const ptAllBtn = document.getElementById("playtest-unlock-all");
+    if (ptAllBtn) ptAllBtn.addEventListener("click", playtestUnlockAll);
+    const ptResetBtn = document.getElementById("playtest-reset");
+    if (ptResetBtn) ptResetBtn.addEventListener("click", playtestReset);
+    const ptFindsBtn = document.getElementById("playtest-reset-finds");
+    if (ptFindsBtn) ptFindsBtn.addEventListener("click", playtestResetFinds);
     if (debugRestoreBtn) {
       debugRestoreBtn.addEventListener("click", () => {
         const n = restoreAllAnimals();
@@ -17138,6 +17444,7 @@
   function runPickState(id) {
     const meta = metaOf(id);
     if (!meta) return { ok: false, reason: "Unbekanntes Tier" };
+    if (meta.discovery && !hasAnimal(id)) return { ok: false, reason: "Noch nicht entdeckt" };
     if (!animalById(id)) return { ok: false, reason: "Nicht gekauft" };
     if (removedIds.has(id)) return { ok: false, reason: "Entfernt" };
     if (stationOfAnimal(id)) return { ok: false, reason: "Bei der Arbeit" };
@@ -17246,7 +17553,8 @@
     const dmg = 4 + st.attack;
     const interval = Math.max(0.85, 1.7 - 0.07 * st.speed);
     const acc = P.runPlayerAccuracy({ speed: st.speed, animalId: id, animalLevel, bonusAim: 0 });
-    const eva = P.runPlayerEvasion({ speed: st.speed, animalId: id, animalLevel, evaFlat: mods.evaFlat || 0, bonusEva: 0 });
+    // Runde 55: Fledermaus-Aura – +5 % Ausweichen für alle Runs
+    const eva = P.runPlayerEvasion({ speed: st.speed, animalId: id, animalLevel, evaFlat: mods.evaFlat || 0, bonusEva: ownedAura().runEvasionBonus });
     const species = RUN_SPECIES[id] || { special: "Spezialangriff", specialDesc: "1,5× Schaden." };
     return {
       id, name: nameOf(id), meta, st, job, jobLabel, rank, xp, xpInfo, animalLevel, level: animalLevel,
@@ -17354,22 +17662,79 @@
   const meadowFishEl = document.getElementById("meadow-fish");
   const meadowFishNoteEl = document.getElementById("meadow-fish-note");
   const meadowTipEl = document.getElementById("meadow-tip");
+  const meadowFishBtn = document.getElementById("meadow-fish-btn");
+  const meadowFishLabel = document.getElementById("meadow-fish-label");
 
   function meadowFishVisible() { return meadowClock >= MEADOW_FISH_DELAY; }
   function updateMeadowUi() {
     if (!meadowUi) return;
     const fish = meadowFishVisible();
     if (meadowFishEl) meadowFishEl.textContent = fish ? "4 Fische" : "still";
-    if (meadowFishNoteEl) meadowFishNoteEl.textContent = fish
-      ? "Fische schwimmen im Brunnen! Der Bach bringt immer wieder neue – Angeln ist im Bau (Under Construction)."
-      : "Nach einer Weile zeigen sich Fische im Brunnen – Angeln ist im Bau (Under Construction).";
+    // Runde 55: Angeln am Brunnen ist jetzt spielbar
+    if (meadowFishNoteEl) {
+      if (fishBusy) meadowFishNoteEl.textContent = "Die Angel liegt im Brunnen … gleich zappelt etwas!";
+      else if (hasAnimal("otter")) meadowFishNoteEl.textContent = "Fische schwimmen im Brunnen! Dein Otter holt bei jedem Fang +1 Ware extra.";
+      else if (fish) meadowFishNoteEl.textContent = "Fische schwimmen im Brunnen! Klicke auf „Angeln“ und versuche dein Glück.";
+      else meadowFishNoteEl.textContent = "Nach einer Weile zeigen sich Fische im Brunnen. Setz dich ans Wasser und angle.";
+    }
     if (meadowTipEl) {
-      meadowTipEl.textContent = meadowHint || (fish
-        ? "Fische zeigen sich im Brunnen! Geangelt wird hier, sobald das Schild weg ist."
-        : "Ein stiller Ort zum Durchatmen. Nach etwa " + MEADOW_FISH_DELAY + " Sekunden zeigen sich Fische im Brunnen.");
+      meadowTipEl.textContent = meadowHint || (fishBusy
+        ? "Geduld … die Angel ist ausgeworfen."
+        : fish
+          ? "Fische zeigen sich im Brunnen! Klicke auf „Angeln“."
+          : "Ein stiller Ort zum Durchatmen. Nach etwa " + MEADOW_FISH_DELAY + " Sekunden zeigen sich Fische im Brunnen.");
     }
     if (meadowNorthBtn) meadowNorthBtn.classList.add("is-locked");
     if (meadowSouthBtn) meadowSouthBtn.classList.add("is-locked");
+  }
+
+  /* ---------- Runde 55: Angeln am Brunnen (Brunnenwiese) ---------- */
+  function setMeadowFishUi() {
+    if (meadowFishBtn) {
+      meadowFishBtn.disabled = fishBusy;
+      meadowFishBtn.classList.toggle("is-busy", fishBusy);
+    }
+    if (meadowFishLabel) meadowFishLabel.textContent = fishBusy ? "Warten …" : "Angeln";
+  }
+  function finishFishing() {
+    fishBusy = false;
+    fishCatches += 1;
+    const aura = ownedAura();
+    const extra = aura.fishingExtra || 0;
+    const pool = ["stock", "wolle", "moos", "feder", "fundstueck"];
+    const goods = {};
+    for (let i = 0; i < 1 + extra; i++) {
+      const key = pool[Math.floor(Math.random() * pool.length) % pool.length];
+      goods[key] = (goods[key] || 0) + 1;
+    }
+    addGoodsToStock(goods);
+    const gainText = (typeof goodsText === "function" && goodsText(goods)) || "1 Ware";
+    let msg = "Fang " + fishCatches + ": +" + gainText + (extra > 0 ? " (Otter-Bonus +1)" : "");
+    const foundNames = [];
+    for (const found of P.discoveryUnlocks("fishCatch", fishCatches)) {
+      if (discoverAnimal(found, "Angeln")) foundNames.push(metaOf(found).name);
+    }
+    if (foundNames.length) msg += " – " + foundNames.join(" & ") + " entdeckt!";
+    saveProgress();
+    meadowHint = msg;
+    meadowHintT = 5;
+    setMeadowFishUi();
+    updateMeadowUi();
+    updatePurse(false);
+    redrawNow();
+    return { catches: fishCatches, goods, discovered: foundNames };
+  }
+  function startFishing() {
+    if (fishBusy || sceneMode !== "meadow") return false;
+    fishBusy = true;
+    meadowHint = "";
+    meadowHintT = 0;
+    setMeadowFishUi();
+    updateMeadowUi();
+    redrawNow();
+    window.clearTimeout(fishTimer);
+    fishTimer = window.setTimeout(finishFishing, 2400);
+    return true;
   }
   function meadowFutureHint() {
     meadowHint = "Dieser Weg ist noch gesperrt – hier entsteht später ein neues Gebiet.";
@@ -17440,6 +17805,7 @@
   if (meadowEastBtn) meadowEastBtn.addEventListener("click", () => enterWild());
   if (meadowNorthBtn) meadowNorthBtn.addEventListener("click", meadowFutureHint);
   if (meadowSouthBtn) meadowSouthBtn.addEventListener("click", meadowFutureHint);
+  if (meadowFishBtn) meadowFishBtn.addEventListener("click", () => { startFishing(); });
   // Runde 45: Wegweiser-Texte nur bei Hover/Fokus/Tippen anzeigen (kein Dauertext)
   function bindMeadowSignHover(btn, dir) {
     if (!btn) return;
@@ -17540,7 +17906,7 @@
     }
     if (prepAnimalsEl) {
       prepAnimalsEl.textContent = "";
-      for (const m of manifest.animals) {
+      for (const m of visibleAnimals()) {
         const state = runPickState(m.id);
         const card = runBuild(m.id);
         const btn = el("button", "run-pick prep-animal" + (m.id === pick ? " is-selected is-on" : ""));
@@ -17548,10 +17914,17 @@
         btn.dataset.animal = m.id;
         btn.disabled = !state.ok;
         btn.setAttribute("aria-pressed", m.id === pick ? "true" : "false");
-        const nameRow = el("b");
-        nameRow.append(document.createTextNode(nameOf(m.id)));
+        const prepFace = document.createElement("img");
+        prepFace.className = "portrait-mini prep-animal__face";
+        prepFace.src = portraitUrl(m.id);
+        prepFace.alt = "";
+        prepFace.width = 32;
+        prepFace.height = 32;
+        const nameRow = el("b", "prep-animal__name");
+        nameRow.append(prepFace, document.createTextNode(nameOf(m.id)));
         nameRow.append(el("small", null, "Level " + (card ? card.animalLevel : 1) + " · Rang " + (card ? card.rank : 1)));
         btn.append(nameRow);
+        if (m.passive) btn.append(el("span", "prep-animal__passive", "Passiv „" + m.passive.name + "“: " + m.passive.text));
         if (card) {
           btn.append(el("span", null, "ANG " + card.st.attack + " · VER " + card.st.defense + " · LEB " + card.st.health + " · TEM " + card.st.speed + " · AUS " + card.st.stamina));
           btn.append(el("span", null, "Genauigkeit " + runPctText(card.acc, 0.98) + " · Ausweichen " + runPctText(card.eva) + (card.mods.startShield ? " · " + card.mods.startShield + " Schild" : "")));
@@ -17784,7 +18157,8 @@
     run.mods = b.mods || {};
     run.specialty = b.specialty;
     run.lvlBonus = b.lvlBonus;
-    run.dmgMult = (b.lvlBonus.dmgMult || 1) * (b.mods.dmgMult || 1);
+    // Runde 55: Wolf-Aura – +8 % Schaden in allen Runs
+    run.dmgMult = (b.lvlBonus.dmgMult || 1) * (b.mods.dmgMult || 1) * ownedAura().runDamageDealtMult;
     run.gearBonus = b.gearBonus;
     run.acc = b.acc;
     run.eva = b.eva;
@@ -18147,6 +18521,8 @@
         e.firstHit = false;
       }
       dmg = Math.max(1, Math.round(dmg * 12 / (12 + run.st.defense)));
+      // Runde 55: Schildkröten-Aura – 10 % weniger Schaden aus Angriffen
+      dmg = Math.max(1, Math.round(dmg * ownedAura().runDamageTakenMult));
       // Runde 48: Moosrind-Spezialität – je Treffer 1/2/3 Schaden weniger
       if (mods.flatReduce) dmg = Math.max(1, dmg - mods.flatReduce);
     } else if (opts.ignoreDefense) {
@@ -18798,8 +19174,13 @@
     run.levelUpAfterRun = false;
     const runXpRes = grantXp(runXp);
     run.levelUpAfterRun = runXpRes.levelsGained > 0;
+    // Runde 55: Wildpfad-Fund – der erste abgeschlossene Run bringt den Fuchs
+    for (const found of P.discoveryUnlocks("runFinish", 1)) discoverAnimal(found, "Wildpfad");
     // Runde 48: Tier-XP dem Run-Tier gutschreiben (auch bei Tod, Zeitablauf oder Aufgeben)
-    const axpRes = grantAnimalXp(run.animalId, run.animalXp || 0);
+    // Runde 55: Eulen-Aura (+10 %) und Eulen-Spezialität (xpMult) erhöhen die Tier-XP
+    const axpAura = ownedAura();
+    const axpGain = Math.max(0, Math.round((run.animalXp || 0) * (axpAura.animalXpMult || 1) * (((run.mods || {}).xpMult) || 1)));
+    const axpRes = grantAnimalXp(run.animalId, axpGain);
     run.animalXpResult = Object.assign({ id: run.animalId, name: run.name }, axpRes, P.animalXpInfo(axpRes.xp));
     saveProgress();
     updateRunHud(true);
@@ -20648,6 +21029,18 @@
         npcHover(x, y) { return npcSetHoverFromPoint(Number(x), Number(y)); },
         npcTalk(id) { return openNpcDialog(id); },
         npcClose() { return closeNpcDialog(); },
+        // Runde 55: Entdeckungen, Angeln und Playtest-Haken
+        discoveries() { return { found: Object.assign({}, animalDiscoveries), fishCatches, speakerTalks, playtest: [...playtestOwned], owned: [...ownedAnimals] }; },
+        hasAnimal(id) { return hasAnimal(id); },
+        portraitOf(id) { return portraitUrl(id); },
+        fish() { return startFishing(); },
+        fishBusy() { return fishBusy; },
+        playtestUnlockAll() { return playtestUnlockAll(); },
+        playtestReset() { return playtestReset(); },
+        playtestResetFinds() { return playtestResetFinds(); },
+        playtestToggle(id, on) { return playtestToggle(id, on); },
+        playtestInspect(id) { return playtestInspect(id); },
+        visibleAnimals() { return visibleAnimals().map((m) => m.id); },
         cityOutlines() { return Object.keys(cityOutlines); },
         cityHover(id) { setCityHoverBuilding(id || null); return { hover: cityHoverBuilding, door: cityHoverDoor }; },
         kids() { return cityKidsInfo(); },

@@ -1554,6 +1554,542 @@ function tiger(pose) {
 }
 
 /* ============================================================
+   13. Fuchs – schlanker Waldjäger mit buschigem Ringelschwanz.
+   ============================================================ */
+function fox(pose) {
+  return make(52, 40, ({ p, e, r, l, s, A, after }) => {
+    const by = A.bob;
+    const coat = "#e07b34", light = "#f39a4c", hi = "#ffbe74", shade = "#bf5f28", deep = "#9c4a22";
+    const cream = "#fff1d8", creamShade = "#e3c9a4", dark = "#3a251c", darkSoft = "#56382a";
+    const eyeC = "#2b1a13", amber = "#ffc24a";
+
+    // bushy tail: sweeps up behind the rump, white tip, sways with the walk
+    const tb = [[11.6, 22.4], [7.8, 24.2], [4.5, 22.0], [3.2, 17.6], [4.8, 13.2], [8.0, 10.4]];
+    const tp = tb.map(([x, y], i, arr) => [x + A.sway * 1.3 * (i / (arr.length - 1)), y + by]);
+    const cs = curvePoints(tp, 8);
+    const N = cs.length;
+    for (let i = 0; i < N; i++) {
+      const f = i / (N - 1);
+      const rr = 2.5 + Math.sin(Math.min(1, f * 1.2) * Math.PI) * 1.7 - (f > 0.72 ? (f - 0.72) * 2.4 : 0);
+      p.ellipse(cs[i][0], cs[i][1], rr, rr, C(f > 0.72 ? cream : coat));
+    }
+    for (let i = 0; i < N; i++) {
+      const f = i / (N - 1);
+      const [cx, cy] = cs[i];
+      if (f > 0.72) {
+        if (f < 0.88) p.ellipse(cx + 0.5, cy + 1.0, 1.1, 1.0, C(creamShade));
+        if (f > 0.8) p.ellipse(cx - 0.5, cy - 0.8, 0.9, 0.8, C("#ffffff"));
+        continue;
+      }
+      if (f > 0.08) p.ellipse(cx + 0.4, cy + 1.4, 1.2, 1.0, C(shade));
+      if (f > 0.06 && f < 0.62) p.ellipse(cx - 0.7, cy - 1.0, 0.9, 0.8, C(f < 0.34 ? hi : light));
+    }
+
+    // far legs: darker, a little set back
+    leg(p, 13.2, 26 + by, 13.2, 34, { w: 3, col: deep, hoof: dark, hoofH: 2, dx: A.a, lift: A.liftA });
+    leg(p, 25.6, 26 + by, 25.6, 34, { w: 3, col: deep, hoof: dark, hoofH: 2, dx: A.b, lift: A.liftB });
+
+    // body: slim, deep chest, bright flank
+    const bm = p.ellipseMask(21.4, 22.6 + by, 11.8, 7.4);
+    e(21.4, 22.6 + by, 11.8, 7.4, coat);
+    e(21.4, 26.6 + by, 10.6, 4.2, shade, bm);
+    e(19.4, 17.8 + by, 8.0, 2.6, light, bm);
+    e(15.8, 19.2 + by, 4.4, 2.1, hi, bm);
+    // pale throat bib between chest and chin
+    e(29.2, 24.2 + by, 4.4, 5.2, cream, bm);
+    e(30.6, 26.6 + by, 3.0, 2.6, creamShade, bm);
+
+    // near legs: orange with dark socks
+    leg(p, 16.4, 26.5 + by, 16.4, 35, { w: 3, col: coat, hl: light, hoof: dark, hoofH: 2, dx: A.b, lift: A.liftB });
+    leg(p, 28.4, 26.2 + by, 28.4, 35, { w: 3, col: coat, hl: light, hoof: dark, hoofH: 2, dx: A.a, lift: A.liftA });
+
+    // neck connector follows the head when it dips
+    const hx = A.hx || 0, hy = A.hy || 0;
+    if (hy > 0.5 || hx > 0.5) {
+      thickCurve(p, [[28.0, 21.8 + by], [30.8 + hx * 0.45, 22.0 + by + hy * 0.45], [33.0 + hx * 0.8, 19.4 + by + hy * 0.8]], 8.4, coat);
+      e(31.8 + hx * 0.45, 23.4 + by + hy * 0.45, 3.0, 2.2, cream);
+    }
+    p.ox += hx; p.oy += hy;
+
+    // ears: tall and pointed, dark tips, cream inside
+    earTri(p, 35.2, 3.0 + by, 11.4 + by, 3.2, 0.9, coat, cream);
+    earTri(p, 42.0, 2.4 + by, 11.2 + by, 3.2, 0.6, light, cream);
+    for (const [ex, ey, col] of [[35.6, 3.0, dark], [35.9, 4.0, dark], [36.2, 5.0, dark], [42.4, 2.4, dark], [42.7, 3.4, dark], [43.0, 4.4, dark], [35.2, 6.0, darkSoft], [42.2, 5.6, darkSoft]]) s(ex, ey + by, col);
+
+    // head: broad cheeks, white muzzle, dark nose
+    const hm = p.ellipseMask(38.4, 14.8 + by, 6.9, 5.9);
+    e(38.4, 14.8 + by, 6.9, 5.9, coat);
+    e(38.8, 11.6 + by, 5.2, 2.2, light, hm);
+    e(36.2, 12.0 + by, 3.0, 1.7, hi, hm);
+    e(38.0, 19.2 + by, 6.2, 2.0, shade, hm);
+    // white cheek ruff
+    e(33.6, 17.6 + by, 3.0, 2.8, cream, hm);
+    e(32.8, 19.8 + by, 2.5, 1.8, cream);
+    e(32.4, 21.2 + by, 1.8, 1.3, creamShade);
+    e(43.4, 17.4 + by, 3.4, 3.0, cream);
+    // muzzle
+    const mm = p.ellipseMask(44.6, 18.0 + by, 4.2, 3.0);
+    e(44.6, 18.0 + by, 4.2, 3.0, cream);
+    e(44.8, 20.2 + by, 3.6, 1.3, creamShade, mm);
+    // nose pad and smile
+    r(46.8, 15.6 + by, 3, 2, dark);
+    s(47.0, 15.6 + by, "#6b5142");
+    s(45.8, 19.0 + by, dark); s(46.8, 19.6 + by, darkSoft); s(45.0, 19.6 + by, darkSoft);
+    // eyes: dark with an amber pixel, alert and clever
+    if (A.blink) {
+      r(35.6, 13.8 + by, 2, 1, eyeC);
+      r(41.6, 13.6 + by, 2, 1, eyeC);
+    } else {
+      r(35.6, 12.8 + by, 2, 2, eyeC); s(36.6, 12.8 + by, amber);
+      r(41.6, 12.6 + by, 2, 2, eyeC); s(42.6, 12.6 + by, amber);
+    }
+    // soft blush on the cheeks
+    s(34.4, 16.4 + by, "#f6a98a"); s(34.4, 17.0 + by, "#f6a98a");
+    p.ox -= hx; p.oy -= hy;
+
+    // fine whiskers after the outline
+    after(({ l: L }) => {
+      L(45.2 + hx, 18.2 + by + hy, 50.2 + hx, 17.2 + by + hy, "#fff6e6", 1);
+      L(45.2 + hx, 19.2 + by + hy, 50.0 + hx, 20.2 + by + hy, "#fff6e6", 1);
+    });
+  }, C("#2a1c12"), pose);
+}
+
+/* ============================================================
+   14. Wolf – grauer Rudeljäger mit buschigem Schweif und hellem Brustkragen.
+   ============================================================ */
+function wolf(pose) {
+  return make(64, 46, ({ p, e, r, l, s, A }) => {
+    const by = A.bob;
+    const coat = "#7c8598", light = "#a3acbd", hi = "#c2cad8", shade = "#5d667a", deep = "#4a5266";
+    const cream = "#ece7d8", creamShade = "#cfc7b2", dark = "#2f3545", darkSoft = "#454c5e";
+    const eyeC = "#1f232e", amber = "#f5b742", pink = "#d98f8f";
+
+    // bushy tail hanging low behind the rump, dark tip
+    const tb = [[13.6, 24.2], [9.6, 25.4], [6.6, 27.8], [5.2, 30.8], [6.0, 33.6]];
+    const tp = tb.map(([x, y], i, arr) => [x + A.sway * 1.5 * (i / (arr.length - 1)), y + by]);
+    const cs = curvePoints(tp, 8);
+    const N = cs.length;
+    for (let i = 0; i < N; i++) {
+      const f = i / (N - 1);
+      const rr = 3.6 - 0.8 * f + Math.sin(Math.min(1, f * 1.5) * Math.PI) * 0.9;
+      p.ellipse(cs[i][0], cs[i][1], rr, rr, C(f > 0.8 ? dark : coat));
+    }
+    for (let i = 0; i < N; i++) {
+      const f = i / (N - 1);
+      const [cx, cy] = cs[i];
+      if (f > 0.8) continue;
+      if (f > 0.06) p.ellipse(cx + 1.0, cy + 0.6, 1.2, 1.4, C(shade));
+      if (f > 0.08 && f < 0.66) p.ellipse(cx - 0.9, cy - 1.1, 0.9, 0.9, C(f < 0.36 ? light : coat));
+    }
+
+    // far legs
+    leg(p, 16.2, 28 + by, 16.2, 41, { w: 4, col: deep, hoof: creamShade, hoofH: 2, dx: A.a, lift: A.liftA });
+    leg(p, 36.8, 28 + by, 36.8, 41, { w: 4, col: deep, hoof: creamShade, hoofH: 2, dx: A.b, lift: A.liftB });
+
+    // body: broad chest, grey saddle, lighter flank
+    const bm = p.ellipseMask(27.5, 24.2 + by, 15.4, 9.0);
+    e(27.5, 24.2 + by, 15.4, 9.0, coat);
+    e(27.5, 29.4 + by, 14.2, 4.6, shade, bm);
+    e(26.0, 18.2 + by, 11.8, 3.0, shade, bm);
+    e(24.6, 17.4 + by, 8.0, 1.8, darkSoft, bm);
+    e(20.6, 20.4 + by, 6.4, 2.6, light, bm);
+    // pale chest ruff with fur tips
+    e(40.2, 26.8 + by, 5.2, 5.6, cream);
+    e(42.6, 29.8 + by, 2.6, 2.6, cream);
+    e(38.6, 31.2 + by, 2.8, 2.2, creamShade);
+    e(43.4, 26.8 + by, 2.0, 2.8, "#f6f2e6");
+
+    // near legs with light socks
+    leg(p, 20.4, 28.5 + by, 20.4, 42, { w: 4, col: coat, hl: light, hoof: cream, hoofH: 2, dx: A.b, lift: A.liftB });
+    leg(p, 41.0, 28.5 + by, 41.0, 42, { w: 4, col: coat, hl: light, hoof: cream, hoofH: 2, dx: A.a, lift: A.liftA });
+
+    // neck connector
+    const hx = A.hx || 0, hy = A.hy || 0;
+    if (hy > 0.5 || hx > 0.5) {
+      thickCurve(p, [[38.6, 20.6 + by], [41.6 + hx * 0.45, 20.4 + by + hy * 0.45], [43.6 + hx * 0.8, 17.8 + by + hy * 0.8]], 11.0, coat);
+      e(41.4 + hx * 0.45, 24.2 + by + hy * 0.45, 4.2, 3.0, cream);
+    }
+    p.ox += hx; p.oy += hy;
+
+    // ears: pointed, wide at the base, dark inside
+    earTri(p, 44.0, 4.6 + by, 12.6 + by, 3.9, 0.8, coat, darkSoft);
+    earTri(p, 51.2, 4.0 + by, 12.4 + by, 3.8, 0.6, light, darkSoft);
+    s(44.6, 5.0 + by, darkSoft); s(51.6, 4.4 + by, darkSoft);
+
+    // head
+    const hm = p.ellipseMask(47.6, 15.4 + by, 7.4, 6.3);
+    e(47.6, 15.4 + by, 7.4, 6.3, coat);
+    e(47.4, 12.0 + by, 5.6, 2.4, light, hm);
+    e(45.0, 12.4 + by, 3.2, 1.6, hi, hm);
+    e(47.4, 19.6 + by, 6.4, 2.0, shade, hm);
+    // cheek ruff and white muzzle
+    e(42.8, 18.2 + by, 3.0, 3.0, light);
+    e(42.2, 20.6 + by, 2.6, 2.0, cream);
+    e(53.6, 17.0 + by, 3.6, 3.2, cream);
+    const mm = p.ellipseMask(54.2, 20.0 + by, 4.8, 3.5);
+    e(54.2, 20.0 + by, 4.8, 3.5, cream);
+    e(54.4, 22.6 + by, 4.0, 1.5, creamShade, mm);
+    // nose and firm mouth
+    r(57.4, 17.4 + by, 3, 2, dark);
+    s(57.6, 17.4 + by, "#5f6678");
+    s(56.2, 21.4 + by, dark); s(57.4, 21.8 + by, darkSoft); s(55.2, 22.0 + by, darkSoft);
+    // eyes: amber pixel in a dark block, strong brow
+    if (A.blink) {
+      r(44.8, 14.6 + by, 2, 1, eyeC);
+      r(50.8, 14.4 + by, 2, 1, eyeC);
+    } else {
+      r(44.8, 13.6 + by, 2, 2, eyeC); s(45.8, 13.6 + by, amber);
+      r(50.8, 13.4 + by, 2, 2, eyeC); s(51.8, 13.4 + by, amber);
+      s(44.6, 12.4 + by, darkSoft); s(45.6, 12.6 + by, darkSoft);
+      s(50.8, 12.2 + by, darkSoft); s(51.8, 12.4 + by, darkSoft);
+    }
+    // small scar on the cheek
+    s(49.6, 17.6 + by, "#c2cad8"); s(50.2, 18.4 + by, "#c2cad8");
+    p.ox -= hx; p.oy -= hy;
+  }, C("#1c2029"), pose);
+}
+
+/* ============================================================
+   15. Eule – rundes Federknäuel mit Federohren, großen Bernsteinaugen und Schleier.
+   ============================================================ */
+function owl(pose) {
+  return make(42, 40, ({ p, e, r, l, s, A }) => {
+    const by = A.bob;
+    const brown = "#8c6a47", light = "#b38c5e", hi = "#d4b07e", shade = "#674b32", dark = "#43301f";
+    const cream = "#f6e7c6", creamShade = "#dcc498", amber = "#ffc247", amberHi = "#ffe08a", eyeC = "#231810";
+    const beak = "#eda23a", beakShade = "#c07a26", talon = "#d9a23e", talonDark = "#a6742a";
+
+    // feet: small talons, step with the walk
+    leg(p, 15.8, 33.4 + by, 15.8, 35.6, { w: 3, col: talon, hoof: talonDark, hoofH: 1, footW: 4, dx: A.a, lift: A.liftA });
+    leg(p, 23.8, 33.4 + by, 23.8, 35.6, { w: 3, col: talon, hoof: talonDark, hoofH: 1, footW: 4, dx: A.b, lift: A.liftB });
+
+    // tail feathers peeking out behind
+    e(8.4, 31.2 + by, 3.0, 3.8, dark);
+    e(9.4, 31.8 + by, 1.2, 2.4, shade);
+
+    // body: round egg with brown back and feather rows
+    const bm = p.ellipseMask(19.8, 24.4 + by, 10.8, 10.8);
+    e(19.8, 24.4 + by, 10.8, 10.8, brown);
+    e(19.8, 30.6 + by, 9.8, 4.8, shade, bm);
+    e(16.8, 18.8 + by, 7.2, 3.2, light, bm);
+    // pale belly with scalloped feather rows
+    const belly = p.ellipseMask(22.0, 26.8 + by, 7.0, 6.8);
+    const bm2 = p.ellipseMask(22.0, 26.8 + by, 7.0, 6.8);
+    p.paintMask(bm2, (x, y) => {
+      const yy = y - by;
+      if (yy >= 30.4) return C(creamShade);
+      return C(cream);
+    });
+    for (const [fx, fy] of [[17.8, 24.6], [22.0, 24.4], [26.2, 24.6], [15.4, 27.8], [19.8, 27.8], [24.2, 27.8], [28.0, 27.8], [17.4, 31.0], [22.0, 31.0], [26.4, 31.0]]) {
+      const px = Math.round(fx), py = Math.round(fy + by);
+      if (p.maskHas(bm2, px, py)) s(fx - 1, fy + by, creamShade), s(fx + 1, fy + by, creamShade), s(fx, fy + 1 + by, creamShade);
+    }
+    // folded wing on the near side with layered feathers
+    e(12.8, 25.8 + by, 4.2, 8.4, "#77583b", bm);
+    for (const [wx, wy] of [[10.6, 25.0], [12.4, 24.4], [14.4, 25.0], [10.8, 28.2], [12.8, 27.6], [14.8, 28.2], [11.6, 31.2], [13.6, 30.8]]) s(wx, wy + by, light);
+    e(11.8, 33.2 + by, 2.2, 1.8, dark, bm);
+
+    // head block follows pose.hx/hy so it dips as one piece
+    const hx = A.hx || 0, hy = A.hy || 0;
+    p.ox += hx; p.oy += hy;
+
+    // feather tufts (twitch with A.ear)
+    const tuft = A.ear ? 1 : 0;
+    earTri(p, 12.4, 2.2 + by - tuft, 9.0 + by, 2.8, -0.7, shade, dark);
+    earTri(p, 28.0, 2.0 + by - tuft, 9.0 + by, 2.8, 0.7, shade, dark);
+    s(11.4, 4.0 + by - tuft, dark); s(28.6, 3.8 + by - tuft, dark);
+
+    // round head
+    const hm = p.ellipseMask(20.2, 13.6 + by, 9.2, 8.2);
+    e(20.2, 13.6 + by, 9.2, 8.2, brown);
+    e(20.2, 8.2 + by, 6.8, 2.4, light, hm);
+    e(18.6, 7.8 + by, 3.8, 1.3, hi, hm);
+    e(20.2, 19.8 + by, 7.4, 2.4, shade, hm);
+
+    // facial discs: pale heart-shaped veil around the eyes
+    e(15.2, 13.8 + by, 5.6, 5.8, creamShade);
+    e(25.2, 13.8 + by, 5.6, 5.8, creamShade);
+    e(15.2, 14.0 + by, 5.0, 5.2, cream);
+    e(25.2, 14.0 + by, 5.0, 5.2, cream);
+    e(20.2, 9.6 + by, 4.6, 1.8, brown);
+    // brows
+    l(12.4, 9.6 + by, 18.2, 11.0 + by, dark, 1);
+    l(22.2, 11.0 + by, 28.0, 9.6 + by, dark, 1);
+    // big amber eyes
+    for (const cx of [15.2, 25.2]) {
+      if (A.blink) {
+        r(Math.round(cx - 1.6), Math.round(13.8 + by), 3, 1, eyeC);
+      } else {
+        e(cx, 13.8 + by, 2.7, 2.9, amber);
+        e(cx - 0.4, 13.2 + by, 1.5, 1.6, amberHi);
+        r(Math.round(cx - 0.8), Math.round(13.2 + by), 2, 2, eyeC);
+        s(cx - 0.6, 12.8 + by, "#ffffff");
+        s(cx + 1.0, 15.0 + by, beakShade);
+      }
+    }
+    // beak: small hooked wedge between the discs
+    r(19, 15.4 + by, 3, 1, beak);
+    r(20, 16.4 + by, 2, 1, beak);
+    s(20, 17.4 + by, beakShade);
+    s(19, 15.4 + by, "#ffd27a");
+    p.ox -= hx; p.oy -= hy;
+  }, C("#221710"), pose);
+}
+
+/* ============================================================
+   16. Otter – langer, schlanker Schwimmer mit hellem Bauch und Schnurrhaaren.
+   ============================================================ */
+function otter(pose) {
+  return make(56, 34, ({ p, e, r, l, s, A, after }) => {
+    const by = A.bob;
+    const coat = "#7a5a40", light = "#987554", hi = "#b5906c", shade = "#5c4330", dark = "#3a2a1e";
+    const belly = "#f0dfc2", bellyShade = "#d6bf9d", eyeC = "#2a1c14", pink = "#c98a7a";
+
+    // long tapered tail trailing behind
+    const tb = [[10.0, 21.4], [6.6, 23.6], [3.8, 24.2], [1.8, 22.6]];
+    const tp = tb.map(([x, y], i, arr) => [x + A.sway * 1.0 * (i / (arr.length - 1)), y + by]);
+    const cs = curvePoints(tp, 8);
+    const N = cs.length;
+    for (let i = 0; i < N; i++) {
+      const f = i / (N - 1);
+      const rr = 2.9 - 1.5 * f;
+      p.ellipse(cs[i][0], cs[i][1], rr, rr, C(f > 0.86 ? dark : coat));
+    }
+    for (let i = 0; i < N; i++) {
+      const f = i / (N - 1);
+      if (f > 0.72) continue;
+      p.ellipse(cs[i][0] - 0.4, cs[i][1] - 0.9, 0.8, 0.7, C(f < 0.4 ? light : coat));
+    }
+
+    // far legs: short and dark
+    leg(p, 12.8, 24.5 + by, 12.8, 29, { w: 3, col: shade, hoof: dark, hoofH: 2, dx: A.a, lift: A.liftA });
+    leg(p, 30.6, 24.5 + by, 30.6, 29, { w: 3, col: shade, hoof: dark, hoofH: 2, dx: A.b, lift: A.liftB });
+
+    // low, long body: brown back, pale belly
+    const bm = p.ellipseMask(22.6, 20.4 + by, 14.8, 7.1);
+    e(22.6, 20.4 + by, 14.8, 7.1, coat);
+    e(22.6, 25.8 + by, 13.4, 3.6, shade, bm);
+    e(20.0, 15.6 + by, 9.4, 2.4, light, bm);
+    e(15.8, 16.6 + by, 4.8, 1.8, hi, bm);
+    e(24.6, 24.0 + by, 12.0, 4.2, belly, bm);
+    e(24.6, 26.6 + by, 10.4, 2.0, bellyShade, bm);
+    // throat patch flowing into the chin
+    e(36.2, 17.6 + by, 4.4, 4.8, belly);
+
+    // near legs: brown with dark paws
+    leg(p, 16.8, 25.2 + by, 16.8, 30, { w: 3, col: coat, hl: light, hoof: dark, hoofH: 2, dx: A.b, lift: A.liftB });
+    leg(p, 34.4, 24.6 + by, 34.4, 30, { w: 3, col: coat, hl: light, hoof: dark, hoofH: 2, dx: A.a, lift: A.liftA });
+
+    // neck connector follows the head
+    const hx = A.hx || 0, hy = A.hy || 0;
+    if (hy > 0.5 || hx > 0.5) {
+      thickCurve(p, [[33.8, 17.6 + by], [36.4 + hx * 0.45, 17.2 + by + hy * 0.45], [38.4 + hx * 0.8, 15.0 + by + hy * 0.8]], 9.4, coat);
+      e(35.6 + hx * 0.45, 18.4 + by + hy * 0.45, 3.2, 2.6, belly);
+    }
+    p.ox += hx; p.oy += hy;
+
+    // small round ears
+    e(37.2, 8.8 + by, 2.3, 2.0, coat);
+    e(37.2, 8.9 + by, 1.1, 0.9, shade);
+    e(45.6, 8.2 + by, 2.1, 1.8, coat);
+    e(45.6, 8.3 + by, 1.0, 0.8, shade);
+
+    // round head
+    const hm = p.ellipseMask(41.6, 14.0 + by, 7.0, 6.0);
+    e(41.6, 14.0 + by, 7.0, 6.0, coat);
+    e(40.4, 10.6 + by, 5.0, 2.3, light, hm);
+    e(39.0, 10.8 + by, 2.8, 1.4, hi, hm);
+    e(41.6, 18.6 + by, 5.8, 2.0, shade, hm);
+    e(38.0, 17.4 + by, 3.4, 2.8, belly, hm);
+    // muzzle: wide, pale, with a dark nose
+    const mm = p.ellipseMask(46.4, 16.6 + by, 4.3, 3.1);
+    e(46.4, 16.6 + by, 4.3, 3.1, belly);
+    e(46.6, 18.8 + by, 3.7, 1.4, bellyShade, mm);
+    r(49.4, 14.2 + by, 2, 2, dark);
+    s(49.4, 14.2 + by, "#6b5a4a");
+    s(48.8, 17.6 + by, dark); s(48.0, 18.2 + by, shade);
+    // dark friendly eyes
+    eye(p, 38.4, 12.8 + by, eyeC, A.blink);
+    eye(p, 44.2, 12.6 + by, eyeC, A.blink);
+    s(37.6, 15.4 + by, pink); s(38.4, 15.8 + by, pink);
+    p.ox -= hx; p.oy -= hy;
+
+    // whiskers after the outline
+    after(({ l: L }) => {
+      L(48.6 + hx, 16.2 + by + hy, 53.6 + hx, 15.2 + by + hy, "#fff6e2", 1);
+      L(48.6 + hx, 17.2 + by + hy, 53.4 + hx, 18.2 + by + hy, "#fff6e2", 1);
+      L(43.6 + hx, 17.0 + by + hy, 38.2 + hx, 16.2 + by + hy, "#fff6e2", 1);
+      L(43.6 + hx, 18.0 + by + hy, 38.4 + hx, 19.2 + by + hy, "#fff6e2", 1);
+    });
+  }, C("#241911"), pose);
+}
+
+/* ============================================================
+   17. Schildkröte – grüner Panzer mit Schildplatten, kurze Beine, gemütlicher Kopf.
+   ============================================================ */
+function turtle(pose) {
+  return make(48, 32, ({ p, e, r, l, s, A }) => {
+    const by = A.bob;
+    const shell = "#6f9a4f", shellLight = "#92bd68", shellHi = "#b5d98a", shellShade = "#4f7439", scute = "#446634";
+    const rim = "#d9c27a", rimShade = "#b39655";
+    const skin = "#a8bd70", skinLight = "#c2d68a", skinShade = "#829a52", skinDark = "#5f7440";
+    const plastron = "#e3cf96", plastronShade = "#c4ac72";
+    const eyeC = "#2b2519", pink = "#e9a07a";
+
+    // little tail
+    e(3.8, 22.4 + by, 2.2, 1.3, skinShade);
+
+    // far legs
+    leg(p, 10.8, 23.0 + by, 10.8, 27, { w: 4, col: skinDark, hoof: skinDark, hoofH: 1, dx: A.a, lift: A.liftA });
+    leg(p, 27.4, 23.0 + by, 27.4, 27, { w: 4, col: skinDark, hoof: skinDark, hoofH: 1, dx: A.b, lift: A.liftB });
+
+    // belly plate under the shell
+    e(18.8, 23.8 + by, 12.2, 3.0, plastron);
+    e(18.8, 25.4 + by, 10.6, 1.5, plastronShade);
+
+    // near legs: stubby with cream claws
+    leg(p, 15.0, 23.6 + by, 15.0, 28, { w: 4, col: skin, hl: skinLight, hoof: skinShade, hoofH: 2, dx: A.b, lift: A.liftB });
+    leg(p, 30.6, 23.6 + by, 30.6, 28, { w: 4, col: skin, hl: skinLight, hoof: skinShade, hoofH: 2, dx: A.a, lift: A.liftA });
+    s(14.6, 28 + by - A.liftB, "#f2e6bc"); s(31.4, 28 + by - A.liftA, "#f2e6bc");
+
+    // domed shell
+    const sm = p.ellipseMask(18.6, 16.4 + by, 14.4, 10.4);
+    e(18.6, 16.4 + by, 14.4, 10.4, shell);
+    e(18.6, 23.4 + by, 13.0, 4.4, shellShade, sm);
+    e(16.0, 11.4 + by, 9.4, 3.6, shellLight, sm);
+    e(13.4, 9.8 + by, 4.8, 1.7, shellHi, sm);
+    // scute plates: brick-like pattern drawn inside the shell mask
+    const scuteLine = (x0, y0, x1, y1) => {
+      const steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)) * 2;
+      for (let i = 0; i <= steps; i++) {
+        const t = i / Math.max(1, steps);
+        const px = Math.round(x0 + (x1 - x0) * t), py = Math.round(y0 + by + (y1 - y0) * t);
+        if (p.maskHas(sm, px, py)) p.set(px, py, C(scute));
+      }
+    };
+    scuteLine(8.0, 16.2, 29.4, 16.0);
+    scuteLine(5.0, 20.2, 32.2, 19.8);
+    for (const [x0, y0, x1, y1] of [[12.8, 11.4, 12.8, 16.2], [19.0, 9.8, 19.0, 16.2], [25.0, 11.4, 25.0, 16.2], [9.8, 16.2, 9.8, 20.0], [15.8, 16.2, 15.8, 20.0], [22.0, 16.2, 22.0, 20.0], [28.0, 16.2, 28.0, 19.8], [13.0, 20.0, 13.0, 23.6], [19.2, 20.0, 19.2, 24.4], [25.2, 20.0, 25.2, 23.6]]) scuteLine(x0, y0, x1, y1);
+    // soft glint on the upper plates
+    s(11.6, 12.4 + by, shellHi); s(17.8, 11.2 + by, shellHi); s(23.6, 12.6 + by, shellLight);
+
+    // pale rim along the bottom edge of the shell
+    thickCurve(p, [[5.0, 20.0 + by], [7.8, 23.4 + by], [13.2, 26.2 + by], [18.6, 26.8 + by], [24.0, 26.2 + by], [29.4, 23.4 + by], [32.2, 20.0 + by]], 2.2, rim);
+    thickCurve(p, [[7.0, 23.6 + by], [12.6, 26.6 + by], [18.6, 27.2 + by], [24.6, 26.6 + by], [30.2, 23.6 + by]], 1.1, rimShade);
+
+    // head block (pulls in for the shell special)
+    const hx = A.hx || 0, hy = A.hy || 0;
+    if (hy > 0.5 || hx < -0.5) {
+      thickCurve(p, [[29.2, 20.6 + by], [32.2 + hx * 0.4, 19.2 + by + hy * 0.4], [34.2 + hx * 0.8, 17.4 + by + hy * 0.8]], 6.2, skin);
+    }
+    p.ox += hx; p.oy += hy;
+    const hm = p.ellipseMask(37.2, 15.8 + by, 6.0, 4.7);
+    e(37.2, 15.8 + by, 6.0, 4.7, skin);
+    e(36.4, 12.8 + by, 4.0, 1.6, skinLight, hm);
+    e(37.4, 19.0 + by, 4.8, 1.5, skinShade, hm);
+    e(41.0, 17.2 + by, 2.8, 2.2, skinLight);
+    e(41.6, 18.6 + by, 2.2, 1.0, skinShade);
+    s(42.6, 16.2 + by, skinDark);
+    s(41.8, 18.8 + by, skinDark); s(40.8, 19.2 + by, skinDark); s(42.8, 18.8 + by, skinDark);
+    s(37.2, 17.4 + by, pink); s(38.0, 17.8 + by, pink);
+    if (A.blink) r(39, 15 + by, 2, 1, eyeC);
+    else { r(39, 14 + by, 2, 2, eyeC); s(40, 14 + by, "#fff8e8"); }
+    p.ox -= hx; p.oy -= hy;
+  }, C("#1f2a18"), pose);
+}
+
+/* ============================================================
+   18. Fledermaus – kleine Nachtschwärmerin mit großen Ohren und Lederschwingen.
+   ============================================================ */
+function bat(pose) {
+  return make(46, 40, ({ p, e, r, l, s, A, after }) => {
+    const coat = "#6d5a8c", light = "#917db3", hi = "#b29ad4", shade = "#4f416c", dark = "#352b4c";
+    const membrane = "#665388", membraneDark = "#4a3c6a", rib = "#3a2f52", pink = "#e3a0b5";
+    const eyeC = "#1c1428", amber = "#ffd257", fang = "#fff6e6";
+    const lift = A.mode === "walk" ? [0, -1, 0, -1][A.f] : 0;
+    const oy = A.bob + lift;
+    const armLift = (A.mode === "walk" ? [3.4, 0, 3.4, 0] : [0.4, 1.2, 2.0, 1.2])[A.f] + (A.mode === "special" ? 2.4 : 0) - lift;
+
+    // wings: two scalloped membranes spread left and right behind the body
+    for (const side of [-1, 1]) {
+      const x0 = 23 + side * 3, x1 = 23 + side * 20;
+      for (let xi = Math.min(x0, x1); xi <= Math.max(x0, x1); xi++) {
+        const t = Math.abs(xi - 23 - side * 3) / 17;
+        // leading arm: shoulder -> wrist -> tip
+        let yT;
+        if (t < 0.5) yT = 14.8 + (8.6 - 14.8) * (t / 0.5);
+        else yT = 8.6 + (6.0 - 8.6) * ((t - 0.5) / 0.5);
+        yT = yT + oy - armLift * (0.55 + 0.6 * t);
+        // trailing edge with four finger points and three scallops between
+        const fp = [[0.0, 22.8], [0.35, 19.4], [0.68, 15.2], [1.0, 6.0]];
+        let yB = fp[fp.length - 1][1];
+        for (let k = 0; k < fp.length - 1; k++) {
+          const a0 = fp[k], a1 = fp[k + 1];
+          if (t >= a0[0] && t <= a1[0]) {
+            const u = (t - a0[0]) / (a1[0] - a0[0]);
+            yB = a0[1] + (a1[1] - a0[1]) * u - Math.sin(u * Math.PI) * 1.6;
+            break;
+          }
+        }
+        yB = yB + oy - armLift * Math.pow(t, 1.15);
+        for (let y = Math.round(yT); y <= Math.round(yB); y++) {
+          let col = membrane;
+          if (y <= Math.round(yT) + 1) col = rib;
+          else if (y >= Math.round(yB) - 1) col = membraneDark;
+          else if (y <= Math.round(yT) + 3 && t > 0.12 && t < 0.5) col = membraneDark;
+          p.set(xi, y, C(col));
+        }
+      }
+      // light stripe along the wrist bone
+      p.line(23 + side * 4, 14.4 + oy - armLift * 0.62, 23 + side * 11.6, 8.9 + oy - armLift * 0.86, C(shade), 1);
+    }
+
+    // dangling little feet
+    e(20.8, 27.0 + oy, 1.6, 1.6, dark);
+    e(25.2, 27.0 + oy, 1.6, 1.6, dark);
+    s(20.2, 28.2 + oy, rib); s(25.8, 28.2 + oy, rib);
+
+    // body: small, fluffy, paler belly
+    const bm = p.ellipseMask(23, 19.8 + oy, 4.9, 7.2);
+    e(23, 19.8 + oy, 4.9, 7.2, coat);
+    e(23.4, 22.0 + oy, 3.2, 4.6, light, bm);
+    e(23.0, 25.6 + oy, 4.0, 1.8, shade, bm);
+    e(21.6, 15.6 + oy, 2.4, 2.0, hi, bm);
+
+    // head block
+    const hx = A.hx || 0, hy = A.hy || 0;
+    p.ox += hx; p.oy += hy;
+    // big pointed ears with pink inside
+    earTri(p, 18.8, 0.8 + oy, 9.6 + oy, 2.8, -0.6, coat, pink);
+    earTri(p, 27.2, 0.6 + oy, 9.6 + oy, 2.8, 0.6, light, pink);
+    s(18.4, 2.2 + oy, dark); s(27.6, 2.0 + oy, dark);
+
+    // round head
+    const hm = p.ellipseMask(23, 11.8 + oy, 6.2, 5.2);
+    e(23, 11.8 + oy, 6.2, 5.2, coat);
+    e(22.4, 8.8 + oy, 4.2, 1.9, light, hm);
+    e(21.4, 9.0 + oy, 2.2, 1.2, hi, hm);
+    e(23, 15.6 + oy, 5.0, 1.8, shade, hm);
+    // glowing amber eyes
+    for (const [cx, cy] of [[20.0, 11.0], [25.8, 10.8]]) {
+      if (A.blink || A.mode === "special") {
+        r(Math.round(cx), Math.round(cy + 1), 2, 1, eyeC);
+      } else {
+        r(Math.round(cx), Math.round(cy), 2, 2, eyeC);
+        s(cx + 1, cy, amber);
+        s(cx + 1, cy + 1, "#c98a1e");
+      }
+    }
+    // tiny nose and two little fangs
+    r(22, 13.8 + oy, 2, 1, pink);
+    s(21.2, 14.8 + oy, fang); s(21.2, 15.8 + oy, fang);
+    s(24.8, 14.6 + oy, fang); s(24.8, 15.6 + oy, fang);
+    p.ox -= hx; p.oy -= hy;
+  }, C("#1a1326"), pose);
+}
+
+/* ============================================================
    Metadata
    ============================================================ */
 
@@ -1570,6 +2106,25 @@ export const ANIMALS = [
   { id: "mosscow", name: "Moosrind", rarity: "epic", rarityLabel: "Episch", role: "Waldriese", note: "Uraltes Waldrind mit Moosrücken und drei gelben Blüten. Sein Geweih ist symmetrisch.", breed: "Uraltes Moosrind", origin: "Aus dem tiefen Wald", since: "Tag 14 – zwischen den Bäumen gefunden", fit: "Ruhen, Vorrat und stilles Aushalten", lore: "Das Moosrind ist uralt und wirkt, als wäre es aus dem Wald selbst entstanden. Moos wächst auf seinem Rücken, drei gelbe Blüten leuchten darauf, und sein Geweih steht vollkommen gleichmäßig. Es bewegt sich langsam, aber nichts bringt es so leicht aus der Ruhe.", stats: { attack: 8, defense: 9, health: 100, speed: 2, stamina: 8 }, defaultJob: "rest", make: mosscow },
   { id: "tiger", name: "Tiger", rarity: "legendary", rarityLabel: "Legendär", role: "Jäger", note: "Legendäres Tier mit orangefarbenem Fell, schwarzen Streifen und weißem Bauch. Sein Ringelschwanz wiegt im Takt.", breed: "Mooswinkler Goldtiger", origin: "Aus den alten Dschungelruinen", since: "Tag 30 – als legendäres Tier eingezogen", fit: "Arena, Kämpfe und starke Aufgaben", lore: "Der Goldtiger taucht nur selten auf einem Hof auf, und wer ihn einmal gesehen hat, vergisst ihn nicht wieder. Sein Fell leuchtet wie Feuer im Schnee, die schwarzen Streifen laufen wie Wellen über den Rücken. Er ist stark, schnell und stolz – und er wählt selbst, neben wem er liegt.", stats: { attack: 10, defense: 7, health: 84, speed: 9, stamina: 8 }, defaultJob: "work", make: tiger },
   { id: "goat", name: "Ziege", rarity: "common", rarityLabel: "Häufig", role: "Kletterin", note: "Gewöhnliche Hofziege mit Hörnern, Ziegenbart und Glöckchen. Sie klettert gern auf alles und knabbert an allem, was grün ist.", breed: "Mooswinkler Bergziege", origin: "Vom Nachbarhof", since: "Tag 16 – vom Nachbarhof zugelaufen", fit: "Ruhen, Milch und geduldige Aufgaben", lore: "Die Ziege ist ein ganz gewöhnliches Hoftier – und weiß das auch. Sie klettert auf jeden Stein, prüft jedes Zaunbrett und frisst am liebsten das Gras, das ihr gerade am besten schmeckt. Ihr Glöckchen verrät sie schon von Weitem, und wer sie einmal mit einem Stück Brot bestochen hat, hat eine Freundin fürs Leben.", stats: { attack: 4, defense: 4, health: 56, speed: 6, stamina: 6 }, defaultJob: "rest", make: goat },
+  // ---------- Runde 55: neue Tierarten, entdeckt durch Gameplay ----------
+  { id: "fox", name: "Fuchs", rarity: "rare", rarityLabel: "Selten", role: "Späher", note: "Schlauer Waldjäger mit buschigem Ringelschwanz. Erspäht jede Beute im Voraus.", breed: "Rotfuchs aus dem Wildpfad", origin: "Wildpfad, am Rand des Hains", since: "Entdeckt bei einem Wildpfad-Run", fit: "Runs, Beute und schnelle Ausflüge", lore: "Der Fuchs taucht auf, wenn ein Wildpfad-Run zu Ende geht. Er sitzt am Waldrand, den weißen Schwanzzipfel hochgestellt, und mustert jeden Schritt. Wer ihn einmal gesehen hat, erkennt ihn an den dunklen Stiefeln und dem weißen Latz sofort wieder. Er gilt als Glücksbringer für alle, die gern ein bisschen mehr finden möchten.", stats: { attack: 7, defense: 3, health: 44, speed: 9, stamina: 6 }, defaultJob: "run", make: fox,
+    discovery: { area: "Wildpfad", how: "Schließe einen Wildpfad-Run ab – egal ob Sieg oder Rückzug." },
+    passive: { name: "Spürnase", text: "+10 % Chance auf +1 Rohstoff beim Arbeiten." }, specialtyName: "Spürsinn" },
+  { id: "wolf", name: "Wolf", rarity: "epic", rarityLabel: "Episch", role: "Rudelführer", note: "Grauer Jäger mit hellem Brustkragen. Kämpft vorn und teilt kräftig aus.", breed: "Mooswinkler Grauwolf", origin: "Tiefe des Dungeons unter Moosstadt", since: "Entdeckt nach dem ersten Dungeon-Sieg", fit: "Kämpfe, Dungeon und starke Runs", lore: "Der Wolf erscheint, wenn der erste Dungeon-Boss gefallen ist. Sein Fell ist grau wie der Stein der Gewölbe, sein Brustkragen hell wie Mondlicht. Er heult gern, wenn der Kampf vorbei ist, und duldet niemanden zwischen sich und seinem Rudel. Mit ihm an der Seite schlagen alle kräftiger zu.", stats: { attack: 9, defense: 5, health: 78, speed: 8, stamina: 9 }, defaultJob: "work", make: wolf,
+    discovery: { area: "Dungeon", how: "Besiege deinen ersten Dungeon-Boss in Moosstadt." },
+    passive: { name: "Rudelstärke", text: "+8 % Schaden in allen Wildpfad-Runs." }, specialtyName: "Jägerinstinkt" },
+  { id: "owl", name: "Eule", rarity: "rare", rarityLabel: "Selten", role: "Gelehrte", note: "Weise Eule mit Federohren. Sie passt auf, lernt mit und bringt allen mehr bei.", breed: "Schleiereule des Rathausgiebels", origin: "Dachgiebel des Moosstädter Rathauses", since: "Entdeckt nach drei Gesprächen beim Bürgermeister", fit: "Ruhen und Tier-XP sammeln", lore: "Die Eule nistet im Giebel des Rathauses und hört jedes Wort mit. Wer dreimal beim Bürgermeister vorbeischaut, findet sie eines Tages auf dem Geländer sitzen. Ihre großen Bernsteinaugen verpassen nichts, und wer sie auf dem Hof hat, lernt schneller – im Wildpfad wächst jede Erfahrung ein Stück weiter.", stats: { attack: 4, defense: 4, health: 48, speed: 6, stamina: 7 }, defaultJob: "rest", make: owl,
+    discovery: { area: "NPC", how: "Sprich beim Rathaus dreimal mit dem Bürgermeister." },
+    passive: { name: "Weitblick", text: "+10 % Tier-XP in allen Wildpfad-Runs." }, specialtyName: "Nachtschlau" },
+  { id: "otter", name: "Otter", rarity: "rare", rarityLabel: "Selten", role: "Fischerin", note: "Verspielte Schwimmerin mit hellem Bauch. Sie kennt jeden Fisch im Brunnen.", breed: "Brunnenwiesen-Otter", origin: "Brunnen auf der Brunnenwiese", since: "Entdeckt beim ersten Fischfang", fit: "Arbeiten und Angeln", lore: "Der Otter zeigt sich zum ersten Mal, wenn am Brunnen der erste Fisch an die Angel geht. Er platscht vergnügt im Wasser, taucht unter die Seerosen und kommt mit einem Fisch im Maul wieder hoch. Wer ihn auf dem Hof hat, holt beim Angeln immer ein Stück mehr aus dem Brunnen.", stats: { attack: 5, defense: 3, health: 46, speed: 8, stamina: 6 }, defaultJob: "work", make: otter,
+    discovery: { area: "Angeln", how: "Fange deinen ersten Fisch am Brunnen auf der Brunnenwiese." },
+    passive: { name: "Fischerglück", text: "Jeder Fang am Brunnen bringt +1 Ware." }, specialtyName: "Flinke Pfote" },
+  { id: "turtle", name: "Schildkröte", rarity: "rare", rarityLabel: "Selten", role: "Schutzschild", note: "Gemütliche Schildkröte mit gemustertem Panzer. Sie hält jedem Treffer stand.", breed: "Mooswinkler Panzerschildkröte", origin: "Tiefer Brunnen der Brunnenwiese", since: "Entdeckt nach fünf Fischfängen", fit: "Ruhen, Verteidigung und lange Kämpfe", lore: "Die Schildkröte steigt erst aus den Tiefen des Brunnens, wenn man dort schon fünf Fische gefangen hat. Sie hat es nie eilig. Ihr grüner Panzer trägt ein Muster wie ein altes Mosaik, und ihr gelber Rand schimmert in der Sonne. Im Wildpfad nimmt sie allen im Team ein Stück des Schlags ab.", stats: { attack: 3, defense: 9, health: 96, speed: 2, stamina: 8 }, defaultJob: "rest", make: turtle,
+    discovery: { area: "Angeln", how: "Fange fünf Fische am Brunnen auf der Brunnenwiese." },
+    passive: { name: "Panzer", text: "−10 % erlittener Schaden in allen Wildpfad-Runs." }, specialtyName: "Panzerhaut" },
+  { id: "bat", name: "Fledermaus", rarity: "epic", rarityLabel: "Episch", role: "Schattenflügel", note: "Kleine Fledermaus mit großen Ohren. Sie tanzt um jeden Angriff herum.", breed: "Dungeon-Fledermaus", origin: "Gewölbe unter Moosstadt", since: "Entdeckt nach drei Dungeon-Siegen", fit: "Runs, Ausweichen und schnelle Ausfälle", lore: "Die Fledermaus flattert aus den Gewölben hervor, sobald drei Dungeon-Bosse besiegt sind. Ihre Ohren sind größer als ihr Kopf, und mit ihrem Echo findet sie jede Lücke im Angriff des Gegners. Sie hängt sich gern an den Türrahmen und beobachtet den Hof von oben.", stats: { attack: 6, defense: 2, health: 36, speed: 10, stamina: 5 }, defaultJob: "run", make: bat,
+    discovery: { area: "Dungeon", how: "Besiege insgesamt drei Dungeon-Bosse." },
+    passive: { name: "Nachtflug", text: "+5 % Ausweichen in allen Wildpfad-Runs." }, specialtyName: "Echoortung" },
 ];
 
 /* ============================================================
@@ -1594,6 +2149,12 @@ const ACTIONS = {
   mosscow: { eat: { peak: 5, dx: 3 }, sleep: 9 },
   goat: { eat: { peak: 7, dx: 3 }, sleep: 7 },
   tiger: { eat: { peak: 10, dx: 3 }, sleep: 8 },
+  fox: { eat: { peak: 5, dx: 2 }, sleep: 5, special: { type: "pounce" } },
+  wolf: { eat: { peak: 6, dx: 3 }, sleep: 7, special: { type: "howl", ms: 360 } },
+  owl: { eat: { peak: 4, dx: 2 }, sleep: 5, special: { type: "hoot", ms: 340 } },
+  otter: { eat: { peak: 5, dx: 2 }, sleep: 5, special: { type: "fish", ms: 320 } },
+  turtle: { eat: { peak: 3, dx: 2 }, sleep: 4, special: { type: "shell", ms: 380 } },
+  bat: { eat: { peak: 3, dx: 1, waves: [0.5, 1, 0.6, 0.9] }, sleep: 4, special: { type: "echo", ms: 320 } },
 };
 const EAT_WAVES = [0.5, 0.85, 1, 0.85];
 
@@ -1688,6 +2249,98 @@ function makeSpecial(a, sp, f, baseRow) {
     }
     return out;
   }
+  if (sp.type === "pounce") {
+    // fox: crouches down, then hops up with its head lifted and ears perked
+    const hop = [0, -3, -2, 0][f];
+    const hy = [2, 0, -1, 1][f];
+    return warpPixels(a.make({ mode: "special", f, hy, blink: f === 2 }), baseRow, () => hop);
+  }
+  if (sp.type === "howl") {
+    // wolf: lifts its head to the sky and opens its muzzle
+    const hy = [-1, -2, -2, -1][f];
+    const out = a.make({ mode: "special", f, hy, blink: f !== 0 });
+    const mx = 56.6, my = 21.4 + hy;
+    out.ellipse(mx, my, 3.0, 2.2, C("#2f3545"));
+    out.ellipse(mx - 0.2, my + 0.6, 2.2, 1.4, C("#5a2f3a"));
+    out.ellipse(mx - 0.4, my + 1.2, 1.4, 0.9, C("#d98f8f"));
+    out.rect(54, my - 0.6, 2, 1, C("#ece7d8"));
+    out.rect(56, my - 0.4, 1, 1, C("#ece7d8"));
+    // howl arcs after the outline
+    const cols = ["#fff3c4", "#f6e1a0", "#d9c07e"];
+    for (let k = 0; k < 3; k++) {
+      const r = 1.6 + k * 1.5;
+      for (let a = -0.8; a <= 0.8; a += 0.14) {
+        const px = Math.round(59.6 + Math.cos(a) * r * 0.72);
+        const py = Math.round(12.0 + hy + Math.sin(a) * r);
+        if (px >= 0 && px < out.w && py >= 0 && py < out.h) out.set(px, py, C(cols[k]));
+      }
+    }
+    return out;
+  }
+  if (sp.type === "hoot") {
+    // owl: bobs its head, opens its beak and hoots two soft notes
+    const hy = [0, 1, 0, 1][f];
+    const hx = [0, 0, 1, 0][f];
+    const out = a.make({ mode: "special", f, hy, hx });
+    out.rect(20, 17 + hy, 2, 2, C("#6b3b20"));
+    out.rect(20, 19 + hy, 2, 1, C("#eda23a"));
+    const note = (x, y, col) => {
+      out.ellipse(x, y + 4, 1.2, 1.0, C(col));
+      out.line(x + 1, y + 4, x + 1, y, C(col), 1);
+      out.line(x + 1, y, x + 3, y + 1.2, C(col), 1);
+    };
+    note(32.4 + hx, 5.6 + hy, "#ffe9a8");
+    if (f === 1 || f === 2 || f === 3) note(36.0 + hx, 2.6 + hy, "#fff6d0");
+    return out;
+  }
+  if (sp.type === "fish") {
+    // otter: lifts a paw and juggles a little fish beside its snout, eyes closed with joy
+    const out = a.make({ mode: "special", f, blink: f === 1 || f === 3, hy: [0, -1, 0, -1][f] });
+    const fx = 47.4 + [0, 0.6, 0.6, 0][f], fy = 6.4 + [0, -2, 1, -1][f];
+    // raised paw and arm reaching up from the chest
+    thickCurve(out, [[39.4, 21.6], [42.6, 16.4], [45.4, 11.0 + [0, -1, 0, -1][f] * 0.6]], 3.0, "#7a5a40");
+    thickCurve(out, [[40.2, 20.6], [42.8, 16.0], [45.0, 11.6]], 1.0, "#987554");
+    // fish: plump body, tail fin, pale belly, tiny eye
+    out.ellipse(fx, fy, 4.0, 2.5, C("#2f5870"));
+    out.ellipse(fx, fy, 3.4, 1.9, C("#6fb4d8"));
+    out.ellipse(fx + 0.4, fy + 0.7, 2.4, 0.9, C("#cfeaf5"));
+    out.ellipse(fx - 4.2, fy - 0.9, 1.7, 1.4, C("#3f6f8c"));
+    out.ellipse(fx - 4.2, fy - 0.6, 1.1, 1.0, C("#4a8ab4"));
+    out.ellipse(fx + 0.6, fy - 1.6, 1.3, 0.8, C("#4a8ab4"));
+    out.set(Math.round(fx + 2.0), Math.round(fy - 0.4), C("#1c2733"));
+    // paw holding the fish
+    out.ellipse(fx - 0.4, fy + 2.4, 1.8, 1.4, C("#4a382a"));
+    return out;
+  }
+  if (sp.type === "shell") {
+    // turtle: pulls its head in and the shell glints
+    const tuck = [1, 3, 4, 2][f];
+    const out = a.make({ mode: "special", f, hx: -tuck, hy: [0, 1, 1, 0][f], blink: true });
+    const glint = (x, y, col) => {
+      out.set(x, y, C("#fff6c4"));
+      out.set(x - 1, y, C(col)); out.set(x + 1, y, C(col));
+      out.set(x, y - 1, C(col)); out.set(x, y + 1, C(col));
+    };
+    if (f >= 1) glint(11, 10, "#ffe08a");
+    if (f >= 2) glint(24, 12, "#fff0b0");
+    if (f >= 3) glint(17, 8, "#ffe08a");
+    return out;
+  }
+  if (sp.type === "echo") {
+    // bat: closes its eyes and sends out fine echo rings ahead of its face
+    const out = a.make({ mode: "special", f, blink: true });
+    const rings = Math.min(3, f + 1);
+    for (let k = 0; k < rings; k++) {
+      const rad = 5.0 + k * 2.6;
+      const col = ["#fff2b8", "#ffe49a", "#e6c97e"][k];
+      for (let a = -0.6; a <= 0.6; a += 0.06) {
+        const px = Math.round(30.8 + Math.cos(a) * rad);
+        const py = Math.round(10.6 + Math.sin(a) * rad);
+        if (px >= 0 && px < out.w && py >= 0 && py < out.h) out.set(px, py, C(col));
+      }
+    }
+    return out;
+  }
   return a.make({ mode: "special", f });
 }
 
@@ -1721,6 +2374,10 @@ const WORK_HANDS = {
   mosscow: { hand: [42, 28], len: 15, arm: "#617b46", armHi: "#86a35a" },
   goat: { hand: [35, 26], len: 12, arm: "#ece1cc", armHi: "#fbf6e8" },
   tiger: { hand: [40, 27], len: 14, arm: "#e57a24", armHi: "#f59a3c" },
+  owl: { hand: [26, 25], len: 9, arm: "#8c6a47", armHi: "#b38c5e" },
+  otter: { hand: [37, 20], len: 10, arm: "#7a5a40", armHi: "#987554" },
+  turtle: { hand: [35, 18], len: 8, arm: "#a8bd70", armHi: "#c2d68a" },
+  bat: { hand: [33, 21], len: 8, arm: "#6d5a8c", armHi: "#917db3" },
 };
 
 // swing angles in degrees: wind-up, high, fast down-swing, impact and recover
@@ -1749,6 +2406,8 @@ const WORK_MOUTH = {
   mosscow: { mouth: [53.4, 34.6], x0: 22, up: 2, dip: 3, len: 8.0, pickK: 3.9, axeW: 3.4, lip: "#d6c5a4", lipHi: "#f0e4c8", dark: "#8d7c64", log: 13 },
   tiger:   { mouth: [57.0, 22.6], x0: 24, up: 2, dip: 3, len: 7.4, pickK: 3.6, axeW: 3.3, lip: "#fff1d0", lipHi: "#ffffff", dark: "#2b1a16", log: 11.4 },
   goat:    { mouth: [43.8, 17.0], x0: 19, up: 0, dip: 3, len: 6.4, pickK: 3.2, axeW: 3.0, lip: "#fbf4e6", lipHi: "#ffffff", dark: "#9c6a64", log: 10 },
+  fox:     { mouth: [47.2, 19.2], x0: 18, up: 2, dip: 3, len: 6.4, pickK: 3.2, axeW: 3.0, lip: "#fff1d8", lipHi: "#ffffff", dark: "#3a251c", log: 9.6 },
+  wolf:    { mouth: [56.8, 20.8], x0: 24, up: 2, dip: 3, len: 7.2, pickK: 3.5, axeW: 3.2, lip: "#ece7d8", lipHi: "#ffffff", dark: "#2f3545", log: 11.0 },
 };
 
 // Maul-Werkzeug: Winkel in Grad (0 = nach rechts, negativ = hoch, positiv = runter)

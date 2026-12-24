@@ -11,6 +11,7 @@ import { buildSignTablets } from "./pixel-signs.mjs";
 import { buildOutsideBackground, outsideAssetFiles, OUTSIDE_RESOURCES, OUTSIDE_FAUNA } from "./pixel-outside.mjs";
 import { EQUIPMENT_ITEMS, buildEquipmentSprites, makePlusSlotIcon } from "./pixel-equipment.mjs";
 import { makeUiIcons } from "./pixel-ui-icons.mjs";
+import { HEAD_CROPS, makePortrait } from "./pixel-portraits.mjs";
 
 const root = resolve(import.meta.dir, "..");
 const W = 640;
@@ -1968,11 +1969,13 @@ function drawBoulder(p, cx, cy, rx, ry, pal, opt = {}) {
 const AXIS_OVERRIDE = {
   peacock: { axisX: 28, shadowW: 28 },
   horse: { axisX: 29, shadowW: 34 },
+  bat: { axisX: 23, shadowW: 16 },
 };
 // footprint radius (scene pixels) for soft separation between animals
 const RADII = {
   cow: 15, cat: 10, dog: 12, chicken: 7, sheep: 12, pig: 13,
   alpaca: 10, peacock: 12, horse: 16, mosscow: 16, goat: 11, tiger: 17,
+  fox: 11, wolf: 15, owl: 9, otter: 11, turtle: 12, bat: 8,
 };
 // Runde 12: Tiere, die im Gehege starten (der Hof ist auf zehn Tiere begrenzt)
 const PEN_START = []; // Runde 39: Start ohne Tiere – jedes Tier wird im Tierladen gekauft
@@ -2026,6 +2029,12 @@ const START = {
   goat: { x: 560, y: 264, dir: -1, mode: "idle", speed: 18 },
   horse: { x: 336, y: 262, dir: -1, mode: "walk", speed: 30 },
   tiger: { x: 398, y: 226, dir: -1, mode: "idle", speed: 22 },
+  fox: { x: 248, y: 276, dir: 1, mode: "walk", speed: 26 },
+  wolf: { x: 322, y: 306, dir: -1, mode: "idle", speed: 22 },
+  owl: { x: 288, y: 206, dir: 1, mode: "idle", speed: 18 },
+  otter: { x: 430, y: 286, dir: 1, mode: "walk", speed: 24 },
+  turtle: { x: 470, y: 322, dir: -1, mode: "idle", speed: 10 },
+  bat: { x: 360, y: 198, dir: 1, mode: "idle", speed: 20 },
 };
 // which frame the static picture uses (index inside the 8-frame strip)
 const STATIC_FRAME = { peacock: 2 }; // peacock opens its fan on idle frame 2
@@ -2344,8 +2353,12 @@ function buildPreviewHtml() {
             <p class="wild-tip" id="meadow-tip" role="status"></p>
             <div class="wild-petbar" id="meadow-info">
               <b>Brunnenwiese</b><span>Hauptstraße · links zurück zum Hof, rechts zur Wildfahrtlichtung · oben und unten entstehen später neue Gebiete. Der Text der Wegweiser erscheint beim Drüberfahren.</span>
-              <span class="wild-petbar__special" id="meadow-fish-note">Nach einer Weile zeigen sich Fische im Brunnen – Angeln ist im Bau (Under Construction).</span>
+              <span class="wild-petbar__special" id="meadow-fish-note">Nach einer Weile zeigen sich Fische im Brunnen. Setz dich ans Wasser und angle.</span>
             </div>
+            <button class="meadow-fish-btn" id="meadow-fish-btn" type="button" title="Am Brunnen angeln" aria-label="Am Brunnen angeln">
+              <img class="ui-ico ui-ico--sm" src="assets/pixel/ui-paw.png" alt="" width="24" height="24">
+              <span id="meadow-fish-label">Angeln</span>
+            </button>
           </div>
           <div class="wild-ui" id="wild-ui" hidden>
             <div class="wild-chips" aria-label="Wildfahrtlichtung-Rekorde">
@@ -2617,6 +2630,8 @@ function buildPreviewHtml() {
         <li>Tiere sammeln beim Arbeiten ihr Produkt: Kuh Milch, Schwein Trüffel, Katze Fundstück, Hund Stock, Huhn Eier, Schaf Wolle, Alpaka Feinwolle, Pfau Feder, Pferd Mähnenhaar, Moosrind Moos, Tiger Goldhaar, Ziege Ziegenmilch – jetzt 1 pro Minute pro Tier; das Lager fasst je nach Lagerstufe 40 bis 400 Plätze (Ausbau im Haus-Menü, Stufe 1–10)</li>
         <li><strong>Runde 39 – Langzeitspielwert:</strong> Spielerstufe mit XP, Arena-Kämpfe mit Freischaltung nach Stufe (nur Ruhm, kein Gold, keine Edelsteine), Ruhm-Umtausch im Rathaus, Gold am Marktstand (freier Verkauf + Kundenaufträge, Eier als Ersatzware für ein Fünftel), Tierladen mit festen Goldpreisen für alle 12 Tiere, Dungeon-Luke mit 4 Bossen und 6 starken Beute-Items, 10 besondere Items insgesamt (4 im Laden ab Stufe, 6 nur im Dungeon), 12 Skins und 6 Deko-Stücke nur für Edelsteine, Hasen lassen ab Stufe 10 Dungeonschlüssel fallen (spätestens nach 20 Edelstein-Abgaben), Wildpfad-Run für 200 Gold, Start ohne Tiere mit 999.000 von allem, Debug-Knöpfe für Stufe und Schlüssel</li>
         <li><strong>Runde 40 – Gold nur aus Runs, Tauschstand ohne Gold:</strong> Der Marktstand ist jetzt ein Tauschstand: Tier-Produkte werden nur gegen andere Waren getauscht (Kundenaufträge und feste Tauschbörse), Ersatzware gibt ein Fünftel, Gold gibt es dort nicht. Auch Ruhm-Umtausch im Rathaus und Dungeon-Wiederholungssiege geben Waren statt Gold. Goldmünzen findest du nur in den Roguelite-Runs (Kämpfe, Elite, Boss, Ereignisse); der Eintritt ist frei. Die Münzen werden am Run-Ende auf das Goldkonto (Stadtbank) eingezahlt; Kontostand, alle Einzahlungen aus Runs und die letzten Einzahlungen stehen im Rathaus.</li>
+        <li><strong>Runde 55 – Tier-Entdeckungen, neue Arten &amp; Kopfporträts:</strong> Sechs neue Tierarten erweitern den Hof auf 18 Tiere: Fuchs (erster abgeschlossener Wildpfad-Run), Wolf (erster Dungeon-Sieg), Eule (drei Gespräche beim Bürgermeister), Otter (erster Fang am Brunnen), Schildkröte (fünf Fänge am Brunnen) und Fledermaus (drei Dungeon-Siege). Jede Art hat eigene Werte, Rarity, eine Spezialattacke im Run, eine Spezialität (Stufe 1–3) und ein echtes Hof-Passiv für alle Runs: Fuchs +10 % Chance auf +1 Rohstoff beim Arbeiten, Wolf +8 % Schaden, Eule +10 % Tier-XP, Otter +1 Ware beim Angeln, Schildkröte −10 % erlittener Schaden, Fledermaus +5 % Ausweichen. Unentdeckte Arten sind im normalen Spiel unsichtbar (Tierladen, Tier-Buch, Pflege, Arbeit, Vorbereitung) – im Tier-Buch erscheinen sie als Schloss-Schatten, bis sie entdeckt sind. Neu ist das Angeln am Brunnen auf der Brunnenwiese: Angeln werfen, 2,4 s warten, Ware einsammeln (mit Otter-Bonus). Das Debug-Menü hat jetzt einen Playtest-Bereich: alle Tiere freischalten, jedes Tier einzeln ansehen, Playtest oder echte Funde zurücksetzen – getrennt vom Spielstand. Jedes der 18 Tiere hat ein eigenes 48×48-Kopfporträt (aus dem Idle-Bild pixelgenau vergrößert), sichtbar in Tier-Fenster, Tier-Buch-Übersicht, Steckbrief, Arbeit, Gehege, Futter und Playtest-Liste.
+        </li>
         <li><strong>Runde 54 – Icon-First-Oberfläche:</strong> Die ganze Spiel-Oberfläche spricht jetzt über Symbole statt über lange Texte. Dafür gibt es eine eigene Symbolfamilie aus 28 gravierten Steinplatten (24×24, gemeinsame Kontur, Lichtkante oben links, Schattenkante unten rechts, warme Sandsteinfläche, dieselben Farbfamilien und dieselbe Lichtrichtung): Werte (Schwert = Angriff, Schild = Verteidigung, Herz = Leben, Flügelstiefel = Geschwindigkeit, Blitz = Ausdauer), Tätigkeiten (Hammer = Arbeiten, Mondsichel = Ruhen, Fahne = Mini-Lauf), Pfote, Ration, Funke, Grasbüschel (Futter), Vier Pfeile (Layout), Zahnrad, Vollbild-Ecken, Note, Lautsprecher, Buch (Hilfe), Haus, Tasche, Stern, Uhr, Lupe, Schloss, Info, Kompass, Schädel und Kristall. Werte in Tier-Fenster, Tier-Buch und Arbeitsfenster zeigen je Wert das eigene Symbol mit Balken und Zahl (Tooltip und Vorlesetext nennen den Namen); Ausrüstungs-Werte im Ausstatter stehen als Symbol mit +/−Zahl. Die HUD-Zeile oben links zeigt nur noch Symbole und Zahlen (Stein, Holz, Erz, Kiste als „0/1440“, Edelsteine, Gold, Stern mit Stufe); Namen und Erträge stehen im Tooltip. Die Knöpfe oben rechts in der Szene (Futter, Layout, Einstellungen, Vollbild) sind reine Symbolknöpfe mit Tooltip; auf Touch-Geräten erscheint zusätzlich das kurze Wort. Städte-Fenster tragen das Symbol ihres Ortes im Titel, Preise zeigen nur Münze/Edelstein und Zahl, die Stadtkasse zeigt Symbol-Chips. Im Haus-Menü werden Materialstand und Kosten als Rohstoff-Chips (Holz, Stein, Erz) dargestellt, Abschnitte tragen Symbole. Im Run zeigen Abendglocke (Uhr), Gebiet (Kompass), Beutel, Herz für Leben, Blitz für Ausdauer, Apfel für Rationen, Funke für Spezial und Fahne für Aufgeben ihre Symbole; die Vorbereitung führt mit Kompass, Pfote und Schädel durch die drei Schritte. Einstellungen, Layout-Werkstatt, Musik-Leiste, Tier-Buch (Lupe im Suchfeld), Wildpfad-Rekorde und Job-Knöpfe nutzen dieselbe Familie. Alle Tooltips, Beschriftungen für Vorleseprogramme und Funktionen bleiben erhalten.
         </li>
         <li><strong>Runde 53 – Stadt Moosstadt auf Hof-Niveau:</strong> Die Stadt ist optisch auf das Niveau des Hofs gehoben und das Straßennetz neu geordnet; Farben, Gebäude, Perspektive und Anordnung bleiben unverändert. Der Marktplatz ist jetzt ein zusammenhängender Platz mit Bogenpflaster und Graniteinfassung, vor der Arena liegt ein Klinkervorplatz (der Arena-Kämpfer steht darauf), die Sandsteinterrasse vor dem Rathaus hat diagonales Rautenpflaster mit Randsteinen, davor liegen Kopfsteinpflaster für Ross und Reiter und der Ausstatter-Hof. Die Ladengasse vor Arena und Laden ist eine klar begrenzte Klinkerstraße mit eigener Kante zum Platz, Straßenecke mit Bank und Laterne und einer Gasse zum Eierladen (mit Türschwelle); die Hauptstraße ist Kopfsteinpflaster mit Bürgersteig, Pollern, Gullydeckel und sauber eingefasster Parkbucht. Bordsteine, Schneepolster und Schneewehen liegen an den Straßenrändern, an Gebäudesockeln nur eine dunkle Fugenlinie. Die Wiese hat dichtes Gras mit Halmen, Klee, Blüten und Schneeflecken, die Schneefläche weiche Wehen mit feinem Glitzer; Laternen, Bänke, Poller, Pflanzkästen und das P-Schild sind feiner gezeichnet, die Parkbucht ist bis unter den Truck gepflastert. Alle Wege, Figuren, Tiere und Klickpunkte liegen unverändert auf Pflaster. Die alte Malweise bleibt im Code umschaltbar (OVERHAUL_CITY in tools/pixel-city-overhaul.mjs).</li>
@@ -2847,9 +2862,12 @@ function buildPreviewHtml() {
       <div class="modal__backdrop" data-close-pet></div>
       <div class="modal__dialog modal__dialog--pet" role="dialog" aria-modal="true" aria-labelledby="pet-title">
         <div class="modal__head">
-          <div>
-            <p class="kicker">Tier-Fenster <span class="tentative">provisorisch</span></p>
-            <h2 id="pet-title">Tier</h2>
+          <div class="pet-head">
+            <img class="pet-face" id="pet-face" width="48" height="48" alt="">
+            <div>
+              <p class="kicker">Tier-Fenster <span class="tentative">provisorisch</span></p>
+              <h2 id="pet-title">Tier</h2>
+            </div>
           </div>
           <button class="modal__close" type="button" data-close-pet aria-label="Tier-Fenster schließen">×</button>
         </div>
@@ -2869,6 +2887,7 @@ function buildPreviewHtml() {
           <div class="pet__info">
             <p class="pet__meta"><span class="badge badge--common" id="pet-badge">Häufig</span> <span id="pet-role">Rolle</span></p>
             <p class="pet__note" id="pet-note"></p>
+            <p class="pet__passive" id="pet-passive" hidden></p>
             <div class="pet-level" id="pet-level">
               <h3 class="pet__sub"><img class="ui-ico ui-ico--sm" src="assets/pixel/ui-star.png" alt="" width="24" height="24">Tier-Level &amp; Spezialität</h3>
               <p class="pet-level__meta" id="pet-level-meta"></p>
@@ -3116,6 +3135,14 @@ function buildPreviewHtml() {
           <h3 class="debug-sub">Tiere entfernen <span class="tentative">nur für dich</span></h3>
           <p class="debug-subhint">Entferne ein Tier mit einem Klick aus deiner Farm. Mit „Zurückholen“ ist es wieder da. Die Auswahl bleibt in diesem Browser gespeichert.</p>
           <div class="debug-remove" id="debug-remove"></div>
+          <h3 class="debug-sub">Playtest: Tiere &amp; Funde <span class="tentative">nur Testversion</span></h3>
+          <p class="debug-subhint">Schaltet alle Tiere nur für diese Testversion frei – der normale Spielstand (echte Funde, Gold, Rekorde) bleibt unberührt. Playtest-Freischaltungen werden getrennt gespeichert und nie in den Spielstand geschrieben. „Ansehen“ öffnet das Tier-Fenster mit Animation, Werten und Passiv; „Playtest an/aus“ schaltet einzelne Tiere frei oder sperrt sie wieder.</p>
+          <div class="playtest-actions">
+            <button class="debug-btn" id="playtest-unlock-all" type="button">Alle Tiere freischalten</button>
+            <button class="debug-btn debug-btn--ghost" id="playtest-reset" type="button">Playtest zurücksetzen</button>
+            <button class="debug-btn debug-btn--ghost" id="playtest-reset-finds" type="button">Echte Funde zurücksetzen</button>
+          </div>
+          <div class="playtest-grid" id="playtest-animals"></div>
         </div>
         <div class="debug-actions">
           <button class="debug-btn" id="debug-copy" type="button">Werte als JSON kopieren</button>
@@ -3160,6 +3187,8 @@ for (const a of ANIMALS) {
   const strip = new Px(fw * frames.length, fh);
   frames.forEach((fr, i) => strip.blit(fr, i * fw, 0));
   writeFileSync(resolve(root, `assets/pixel/animals/${a.id}.png`), strip.toPNG());
+  // Runde 55: Kopfporträt (48×48) aus dem Idle-Frame 0, pixelgenau vergrößert
+  writeFileSync(resolve(root, `assets/pixel/portrait-${a.id}.png`), makePortrait(frames[0], HEAD_CROPS[a.id]).toPNG());
   // axis and shadow come from the standing frames; extra poses rest on the same ground line
   const m = measureFrames(frames, frames.slice(0, CLIP_INFO.idle.count + CLIP_INFO.walk.count));
   const ov = AXIS_OVERRIDE[a.id] || {};
@@ -3179,7 +3208,11 @@ for (const a of ANIMALS) {
     lore: a.lore || "",
     stats: a.stats || null,
     defaultJob: a.defaultJob || "rest",
+    ...(a.discovery ? { discovery: a.discovery } : {}),
+    ...(a.passive ? { passive: a.passive } : {}),
+    ...(a.specialtyName ? { specialtyName: a.specialtyName } : {}),
     sheet: `animals/${a.id}.png`,
+    portrait: `portrait-${a.id}.png`,
     frameW: fw,
     frameH: fh,
     idle: { start: 0, count: CLIP_INFO.idle.count, ms: CLIP_INFO.idle.ms },

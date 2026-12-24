@@ -2617,6 +2617,7 @@
       },
       "defaultJob": "rest",
       "sheet": "animals/cow.png",
+      "portrait": "portrait-cow.png",
       "frameW": 62,
       "frameH": 44,
       "idle": {
@@ -2692,6 +2693,7 @@
       },
       "defaultJob": "run",
       "sheet": "animals/cat.png",
+      "portrait": "portrait-cat.png",
       "frameW": 40,
       "frameH": 36,
       "idle": {
@@ -2771,6 +2773,7 @@
       },
       "defaultJob": "work",
       "sheet": "animals/dog.png",
+      "portrait": "portrait-dog.png",
       "frameW": 46,
       "frameH": 38,
       "idle": {
@@ -2850,6 +2853,7 @@
       },
       "defaultJob": "work",
       "sheet": "animals/chicken.png",
+      "portrait": "portrait-chicken.png",
       "frameW": 34,
       "frameH": 30,
       "idle": {
@@ -2925,6 +2929,7 @@
       },
       "defaultJob": "rest",
       "sheet": "animals/sheep.png",
+      "portrait": "portrait-sheep.png",
       "frameW": 45,
       "frameH": 36,
       "idle": {
@@ -3004,6 +3009,7 @@
       },
       "defaultJob": "work",
       "sheet": "animals/pig.png",
+      "portrait": "portrait-pig.png",
       "frameW": 47,
       "frameH": 34,
       "idle": {
@@ -3083,6 +3089,7 @@
       },
       "defaultJob": "rest",
       "sheet": "animals/alpaca.png",
+      "portrait": "portrait-alpaca.png",
       "frameW": 38,
       "frameH": 46,
       "idle": {
@@ -3158,6 +3165,7 @@
       },
       "defaultJob": "rest",
       "sheet": "animals/peacock.png",
+      "portrait": "portrait-peacock.png",
       "frameW": 56,
       "frameH": 48,
       "idle": {
@@ -3233,6 +3241,7 @@
       },
       "defaultJob": "run",
       "sheet": "animals/horse.png",
+      "portrait": "portrait-horse.png",
       "frameW": 74,
       "frameH": 52,
       "idle": {
@@ -3308,6 +3317,7 @@
       },
       "defaultJob": "rest",
       "sheet": "animals/mosscow.png",
+      "portrait": "portrait-mosscow.png",
       "frameW": 70,
       "frameH": 50,
       "idle": {
@@ -3383,6 +3393,7 @@
       },
       "defaultJob": "work",
       "sheet": "animals/tiger.png",
+      "portrait": "portrait-tiger.png",
       "frameW": 68,
       "frameH": 46,
       "idle": {
@@ -3458,6 +3469,7 @@
       },
       "defaultJob": "rest",
       "sheet": "animals/goat.png",
+      "portrait": "portrait-goat.png",
       "frameW": 54,
       "frameH": 38,
       "idle": {
@@ -3510,6 +3522,540 @@
         "dir": -1,
         "mode": "idle",
         "speed": 18
+      }
+    },
+    {
+      "id": "fox",
+      "name": "Fuchs",
+      "rarity": "rare",
+      "rarityLabel": "Selten",
+      "role": "Späher",
+      "note": "Schlauer Waldjäger mit buschigem Ringelschwanz. Erspäht jede Beute im Voraus.",
+      "breed": "Rotfuchs aus dem Wildpfad",
+      "origin": "Wildpfad, am Rand des Hains",
+      "since": "Entdeckt bei einem Wildpfad-Run",
+      "fit": "Runs, Beute und schnelle Ausflüge",
+      "lore": "Der Fuchs taucht auf, wenn ein Wildpfad-Run zu Ende geht. Er sitzt am Waldrand, den weißen Schwanzzipfel hochgestellt, und mustert jeden Schritt. Wer ihn einmal gesehen hat, erkennt ihn an den dunklen Stiefeln und dem weißen Latz sofort wieder. Er gilt als Glücksbringer für alle, die gern ein bisschen mehr finden möchten.",
+      "stats": {
+        "attack": 7,
+        "defense": 3,
+        "health": 44,
+        "speed": 9,
+        "stamina": 6
+      },
+      "defaultJob": "run",
+      "discovery": {
+        "area": "Wildpfad",
+        "how": "Schließe einen Wildpfad-Run ab – egal ob Sieg oder Rückzug."
+      },
+      "passive": {
+        "name": "Spürnase",
+        "text": "+10 % Chance auf +1 Rohstoff beim Arbeiten."
+      },
+      "specialtyName": "Spürsinn",
+      "sheet": "animals/fox.png",
+      "portrait": "portrait-fox.png",
+      "frameW": 52,
+      "frameH": 40,
+      "idle": {
+        "start": 0,
+        "count": 4,
+        "ms": 600
+      },
+      "walk": {
+        "start": 4,
+        "count": 4,
+        "ms": 360
+      },
+      "eat": {
+        "start": 8,
+        "count": 4,
+        "ms": 300
+      },
+      "sleep": {
+        "start": 12,
+        "count": 4,
+        "ms": 880
+      },
+      "special": {
+        "start": 16,
+        "count": 4,
+        "ms": 290
+      },
+      "mine": {
+        "start": 20,
+        "count": 6,
+        "ms": 165
+      },
+      "chop": {
+        "start": 26,
+        "count": 6,
+        "ms": 165
+      },
+      "place": {
+        "start": 32,
+        "count": 6,
+        "ms": 170
+      },
+      "axisX": 21,
+      "footY": 36,
+      "shadowW": 29,
+      "ext": {
+        "left": 21,
+        "right": 31
+      },
+      "radius": 11,
+      "start": {
+        "x": 248,
+        "y": 276,
+        "dir": 1,
+        "mode": "walk",
+        "speed": 26
+      }
+    },
+    {
+      "id": "wolf",
+      "name": "Wolf",
+      "rarity": "epic",
+      "rarityLabel": "Episch",
+      "role": "Rudelführer",
+      "note": "Grauer Jäger mit hellem Brustkragen. Kämpft vorn und teilt kräftig aus.",
+      "breed": "Mooswinkler Grauwolf",
+      "origin": "Tiefe des Dungeons unter Moosstadt",
+      "since": "Entdeckt nach dem ersten Dungeon-Sieg",
+      "fit": "Kämpfe, Dungeon und starke Runs",
+      "lore": "Der Wolf erscheint, wenn der erste Dungeon-Boss gefallen ist. Sein Fell ist grau wie der Stein der Gewölbe, sein Brustkragen hell wie Mondlicht. Er heult gern, wenn der Kampf vorbei ist, und duldet niemanden zwischen sich und seinem Rudel. Mit ihm an der Seite schlagen alle kräftiger zu.",
+      "stats": {
+        "attack": 9,
+        "defense": 5,
+        "health": 78,
+        "speed": 8,
+        "stamina": 9
+      },
+      "defaultJob": "work",
+      "discovery": {
+        "area": "Dungeon",
+        "how": "Besiege deinen ersten Dungeon-Boss in Moosstadt."
+      },
+      "passive": {
+        "name": "Rudelstärke",
+        "text": "+8 % Schaden in allen Wildpfad-Runs."
+      },
+      "specialtyName": "Jägerinstinkt",
+      "sheet": "animals/wolf.png",
+      "portrait": "portrait-wolf.png",
+      "frameW": 64,
+      "frameH": 46,
+      "idle": {
+        "start": 0,
+        "count": 4,
+        "ms": 600
+      },
+      "walk": {
+        "start": 4,
+        "count": 4,
+        "ms": 360
+      },
+      "eat": {
+        "start": 8,
+        "count": 4,
+        "ms": 300
+      },
+      "sleep": {
+        "start": 12,
+        "count": 4,
+        "ms": 880
+      },
+      "special": {
+        "start": 16,
+        "count": 4,
+        "ms": 360
+      },
+      "mine": {
+        "start": 20,
+        "count": 6,
+        "ms": 165
+      },
+      "chop": {
+        "start": 26,
+        "count": 6,
+        "ms": 165
+      },
+      "place": {
+        "start": 32,
+        "count": 6,
+        "ms": 170
+      },
+      "axisX": 29.5,
+      "footY": 43,
+      "shadowW": 40,
+      "ext": {
+        "left": 29,
+        "right": 35
+      },
+      "radius": 15,
+      "start": {
+        "x": 322,
+        "y": 306,
+        "dir": -1,
+        "mode": "idle",
+        "speed": 22
+      }
+    },
+    {
+      "id": "owl",
+      "name": "Eule",
+      "rarity": "rare",
+      "rarityLabel": "Selten",
+      "role": "Gelehrte",
+      "note": "Weise Eule mit Federohren. Sie passt auf, lernt mit und bringt allen mehr bei.",
+      "breed": "Schleiereule des Rathausgiebels",
+      "origin": "Dachgiebel des Moosstädter Rathauses",
+      "since": "Entdeckt nach drei Gesprächen beim Bürgermeister",
+      "fit": "Ruhen und Tier-XP sammeln",
+      "lore": "Die Eule nistet im Giebel des Rathauses und hört jedes Wort mit. Wer dreimal beim Bürgermeister vorbeischaut, findet sie eines Tages auf dem Geländer sitzen. Ihre großen Bernsteinaugen verpassen nichts, und wer sie auf dem Hof hat, lernt schneller – im Wildpfad wächst jede Erfahrung ein Stück weiter.",
+      "stats": {
+        "attack": 4,
+        "defense": 4,
+        "health": 48,
+        "speed": 6,
+        "stamina": 7
+      },
+      "defaultJob": "rest",
+      "discovery": {
+        "area": "NPC",
+        "how": "Sprich beim Rathaus dreimal mit dem Bürgermeister."
+      },
+      "passive": {
+        "name": "Weitblick",
+        "text": "+10 % Tier-XP in allen Wildpfad-Runs."
+      },
+      "specialtyName": "Nachtschlau",
+      "sheet": "animals/owl.png",
+      "portrait": "portrait-owl.png",
+      "frameW": 42,
+      "frameH": 40,
+      "idle": {
+        "start": 0,
+        "count": 4,
+        "ms": 600
+      },
+      "walk": {
+        "start": 4,
+        "count": 4,
+        "ms": 360
+      },
+      "eat": {
+        "start": 8,
+        "count": 4,
+        "ms": 300
+      },
+      "sleep": {
+        "start": 12,
+        "count": 4,
+        "ms": 880
+      },
+      "special": {
+        "start": 16,
+        "count": 4,
+        "ms": 340
+      },
+      "mine": {
+        "start": 20,
+        "count": 6,
+        "ms": 165
+      },
+      "chop": {
+        "start": 26,
+        "count": 6,
+        "ms": 165
+      },
+      "place": {
+        "start": 32,
+        "count": 6,
+        "ms": 170
+      },
+      "axisX": 17.5,
+      "footY": 37,
+      "shadowW": 28,
+      "ext": {
+        "left": 13,
+        "right": 24
+      },
+      "radius": 9,
+      "start": {
+        "x": 288,
+        "y": 206,
+        "dir": 1,
+        "mode": "idle",
+        "speed": 18
+      }
+    },
+    {
+      "id": "otter",
+      "name": "Otter",
+      "rarity": "rare",
+      "rarityLabel": "Selten",
+      "role": "Fischerin",
+      "note": "Verspielte Schwimmerin mit hellem Bauch. Sie kennt jeden Fisch im Brunnen.",
+      "breed": "Brunnenwiesen-Otter",
+      "origin": "Brunnen auf der Brunnenwiese",
+      "since": "Entdeckt beim ersten Fischfang",
+      "fit": "Arbeiten und Angeln",
+      "lore": "Der Otter zeigt sich zum ersten Mal, wenn am Brunnen der erste Fisch an die Angel geht. Er platscht vergnügt im Wasser, taucht unter die Seerosen und kommt mit einem Fisch im Maul wieder hoch. Wer ihn auf dem Hof hat, holt beim Angeln immer ein Stück mehr aus dem Brunnen.",
+      "stats": {
+        "attack": 5,
+        "defense": 3,
+        "health": 46,
+        "speed": 8,
+        "stamina": 6
+      },
+      "defaultJob": "work",
+      "discovery": {
+        "area": "Angeln",
+        "how": "Fange deinen ersten Fisch am Brunnen auf der Brunnenwiese."
+      },
+      "passive": {
+        "name": "Fischerglück",
+        "text": "Jeder Fang am Brunnen bringt +1 Ware."
+      },
+      "specialtyName": "Flinke Pfote",
+      "sheet": "animals/otter.png",
+      "portrait": "portrait-otter.png",
+      "frameW": 56,
+      "frameH": 34,
+      "idle": {
+        "start": 0,
+        "count": 4,
+        "ms": 600
+      },
+      "walk": {
+        "start": 4,
+        "count": 4,
+        "ms": 360
+      },
+      "eat": {
+        "start": 8,
+        "count": 4,
+        "ms": 300
+      },
+      "sleep": {
+        "start": 12,
+        "count": 4,
+        "ms": 880
+      },
+      "special": {
+        "start": 16,
+        "count": 4,
+        "ms": 320
+      },
+      "mine": {
+        "start": 20,
+        "count": 6,
+        "ms": 165
+      },
+      "chop": {
+        "start": 26,
+        "count": 6,
+        "ms": 165
+      },
+      "place": {
+        "start": 32,
+        "count": 6,
+        "ms": 170
+      },
+      "axisX": 24,
+      "footY": 31,
+      "shadowW": 35,
+      "ext": {
+        "left": 24,
+        "right": 32
+      },
+      "radius": 11,
+      "start": {
+        "x": 430,
+        "y": 286,
+        "dir": 1,
+        "mode": "walk",
+        "speed": 24
+      }
+    },
+    {
+      "id": "turtle",
+      "name": "Schildkröte",
+      "rarity": "rare",
+      "rarityLabel": "Selten",
+      "role": "Schutzschild",
+      "note": "Gemütliche Schildkröte mit gemustertem Panzer. Sie hält jedem Treffer stand.",
+      "breed": "Mooswinkler Panzerschildkröte",
+      "origin": "Tiefer Brunnen der Brunnenwiese",
+      "since": "Entdeckt nach fünf Fischfängen",
+      "fit": "Ruhen, Verteidigung und lange Kämpfe",
+      "lore": "Die Schildkröte steigt erst aus den Tiefen des Brunnens, wenn man dort schon fünf Fische gefangen hat. Sie hat es nie eilig. Ihr grüner Panzer trägt ein Muster wie ein altes Mosaik, und ihr gelber Rand schimmert in der Sonne. Im Wildpfad nimmt sie allen im Team ein Stück des Schlags ab.",
+      "stats": {
+        "attack": 3,
+        "defense": 9,
+        "health": 96,
+        "speed": 2,
+        "stamina": 8
+      },
+      "defaultJob": "rest",
+      "discovery": {
+        "area": "Angeln",
+        "how": "Fange fünf Fische am Brunnen auf der Brunnenwiese."
+      },
+      "passive": {
+        "name": "Panzer",
+        "text": "−10 % erlittener Schaden in allen Wildpfad-Runs."
+      },
+      "specialtyName": "Panzerhaut",
+      "sheet": "animals/turtle.png",
+      "portrait": "portrait-turtle.png",
+      "frameW": 48,
+      "frameH": 32,
+      "idle": {
+        "start": 0,
+        "count": 4,
+        "ms": 600
+      },
+      "walk": {
+        "start": 4,
+        "count": 4,
+        "ms": 360
+      },
+      "eat": {
+        "start": 8,
+        "count": 4,
+        "ms": 300
+      },
+      "sleep": {
+        "start": 12,
+        "count": 4,
+        "ms": 880
+      },
+      "special": {
+        "start": 16,
+        "count": 4,
+        "ms": 380
+      },
+      "mine": {
+        "start": 20,
+        "count": 6,
+        "ms": 165
+      },
+      "chop": {
+        "start": 26,
+        "count": 6,
+        "ms": 165
+      },
+      "place": {
+        "start": 32,
+        "count": 6,
+        "ms": 170
+      },
+      "axisX": 23.5,
+      "footY": 30,
+      "shadowW": 30,
+      "ext": {
+        "left": 23,
+        "right": 24
+      },
+      "radius": 12,
+      "start": {
+        "x": 470,
+        "y": 322,
+        "dir": -1,
+        "mode": "idle",
+        "speed": 10
+      }
+    },
+    {
+      "id": "bat",
+      "name": "Fledermaus",
+      "rarity": "epic",
+      "rarityLabel": "Episch",
+      "role": "Schattenflügel",
+      "note": "Kleine Fledermaus mit großen Ohren. Sie tanzt um jeden Angriff herum.",
+      "breed": "Dungeon-Fledermaus",
+      "origin": "Gewölbe unter Moosstadt",
+      "since": "Entdeckt nach drei Dungeon-Siegen",
+      "fit": "Runs, Ausweichen und schnelle Ausfälle",
+      "lore": "Die Fledermaus flattert aus den Gewölben hervor, sobald drei Dungeon-Bosse besiegt sind. Ihre Ohren sind größer als ihr Kopf, und mit ihrem Echo findet sie jede Lücke im Angriff des Gegners. Sie hängt sich gern an den Türrahmen und beobachtet den Hof von oben.",
+      "stats": {
+        "attack": 6,
+        "defense": 2,
+        "health": 36,
+        "speed": 10,
+        "stamina": 5
+      },
+      "defaultJob": "run",
+      "discovery": {
+        "area": "Dungeon",
+        "how": "Besiege insgesamt drei Dungeon-Bosse."
+      },
+      "passive": {
+        "name": "Nachtflug",
+        "text": "+5 % Ausweichen in allen Wildpfad-Runs."
+      },
+      "specialtyName": "Echoortung",
+      "sheet": "animals/bat.png",
+      "portrait": "portrait-bat.png",
+      "frameW": 46,
+      "frameH": 40,
+      "idle": {
+        "start": 0,
+        "count": 4,
+        "ms": 600
+      },
+      "walk": {
+        "start": 4,
+        "count": 4,
+        "ms": 360
+      },
+      "eat": {
+        "start": 8,
+        "count": 4,
+        "ms": 300
+      },
+      "sleep": {
+        "start": 12,
+        "count": 4,
+        "ms": 880
+      },
+      "special": {
+        "start": 16,
+        "count": 4,
+        "ms": 320
+      },
+      "mine": {
+        "start": 20,
+        "count": 6,
+        "ms": 165
+      },
+      "chop": {
+        "start": 26,
+        "count": 6,
+        "ms": 165
+      },
+      "place": {
+        "start": 32,
+        "count": 6,
+        "ms": 170
+      },
+      "axisX": 23,
+      "footY": 30,
+      "shadowW": 16,
+      "ext": {
+        "left": 21,
+        "right": 22
+      },
+      "radius": 8,
+      "start": {
+        "x": 360,
+        "y": 198,
+        "dir": 1,
+        "mode": "idle",
+        "speed": 20
       }
     }
   ]

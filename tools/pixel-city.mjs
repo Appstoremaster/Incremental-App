@@ -483,7 +483,7 @@ function drawHouse(p, o) {
   }
 }
 
-// ---------- Ferne Stadtsilhouette hinter dem See ----------
+// ---------- Ferne Stadtsilhouette hinter dem See (Runde 49: warme Ziegeldächer, keine Türmchen) ----------
 function drawFarTown(p, rng) {
   // weicher Dunststreifen hinter der Silhouette
   for (let x = 0; x < W; x++) {
@@ -493,99 +493,39 @@ function drawFarTown(p, rng) {
     }
   }
   const lidar = mulberry32(8801);
+  // Ferne Häuser stehen im Dunst: Farben leicht mit hellem Blaugrau mischen, damit sie zurücktreten
+  const HZ = (hex, f = 0.26) => C(mixHex(hex, "#e6eef2", f));
   const farHouse = (bx, by, bw, bh, roofCol, wallCol) => {
-    p.rect(bx, by - bh, bw, bh, C(wallCol));
-    p.rect(bx, by - bh, 1, bh, C("#f2ece2"));
+    p.rect(bx, by - bh, bw, bh, HZ(wallCol));
+    p.rect(bx, by - bh, 1, bh, HZ("#f2ece2", 0.34));
     const rh = Math.max(3, Math.round(bw * 0.48));
     for (let k = 0; k < rh; k++) {
       const half = Math.round((bw / 2 + 1) * ((k + 1) / rh));
       const x0 = bx + Math.round(bw / 2) - half;
-      p.rect(x0, by - bh - rh + k, half * 2, 1, C(k === 0 ? "#f7fbfd" : k === 1 ? "#e3ecf2" : roofCol));
+      let col = roofCol;
+      if (k === 0) col = "#f1f7fa";
+      else if (k === 1) col = mixHex(roofCol, "#ffffff", 0.34);
+      else if (k === rh - 1) col = mixHex(roofCol, "#3a2c22", 0.2);
+      p.rect(x0, by - bh - rh + k, half * 2, 1, HZ(col, k < 2 ? 0.4 : 0.26));
     }
     for (let wx = bx + 2; wx < bx + bw - 3; wx += 5) {
       for (let wy = by - bh + 3; wy < by - 3; wy += 6) {
         if (lidar() < 0.7) {
-          p.rect(wx, wy, 2, 3, C(lidar() < 0.5 ? "#f4d99a" : "#7d93a4"));
-          p.set(wx, wy, C("#fff1c8"));
+          p.rect(wx, wy, 2, 3, HZ(lidar() < 0.5 ? "#efd79c" : "#7d93a4", 0.22));
+          p.set(wx, wy, HZ("#f7e6bc", 0.22));
         }
       }
     }
-    if (lidar() < 0.6) p.rect(bx + 2 + Math.floor(lidar() * Math.max(2, bw - 5)), by - bh - rh - 3, 2, 4, C("#9a8478"));
+    if (lidar() < 0.6) p.rect(bx + 2 + Math.floor(lidar() * Math.max(2, bw - 5)), by - bh - rh - 3, 2, 4, HZ("#8f6b58", 0.3));
   };
-  // Häuserzeile direkt hinter dem See (Füße hinter der Schneebank)
-  const roofs = ["#8f7f98", "#a08288", "#8a86a4", "#b0917f", "#96858f", "#7d88a0"];
-  const walls = ["#cfc5bc", "#d8cec4", "#c9c1ba", "#ddd4cc", "#d2c8be"];
-  for (let bx = 196; bx < 376;) {
-    const bw = 14 + Math.floor(lidar() * 9);
-    const bh = 16 + Math.floor(lidar() * 12);
-    farHouse(bx, 102 + Math.floor(lidar() * 3), bw, bh, roofs[Math.floor(lidar() * roofs.length)], walls[Math.floor(lidar() * walls.length)]);
+  // eine ruhige Reihe kleiner Giebelhäuser direkt hinter dem See – ohne Turm, der wie das Rathaus wirken könnte
+  const roofs = ["#9a6353", "#a86a55", "#8a5646", "#a06f5c", "#8f5f4c", "#9c6656"];
+  const walls = ["#d4cbc0", "#ddd4ca", "#cfc6bc", "#e0d7cd", "#d6cdc3"];
+  for (let bx = 232; bx < 348;) {
+    const bw = 12 + Math.floor(lidar() * 6);
+    const bh = 14 + Math.floor(lidar() * 8);
+    farHouse(bx, 103 + Math.floor(lidar() * 2), Math.min(bw, 349 - bx), bh, roofs[Math.floor(lidar() * roofs.length)], walls[Math.floor(lidar() * walls.length)]);
     bx += bw + 1;
-  }
-  // Kirchturmspitze + Rathausturm-Andeutung im Dunst
-  p.rect(226, 72, 10, 32, C("#cfc5bd"));
-  p.rect(226, 72, 2, 32, C("#e8dfd7"));
-  for (let k = 0; k < 20; k++) p.rect(231 - Math.round(k * 0.42), 72 - 20 + k, Math.round(k * 0.84) + 1, 1, C(k < 2 ? "#f4f8fa" : k % 3 === 0 ? "#7c7896" : "#8d87a4"));
-  p.rect(229, 54, 1, 8, C("#594231"));
-  p.ellipse(231, 84, 3, 3, C("#f6ead0"));
-  p.set(231, 83, C("#3a2a1c")); p.set(232, 84, C("#3a2a1c"));
-  p.rect(330, 80, 12, 24, C("#d1c8bf"));
-  p.rect(330, 80, 2, 24, C("#ebe3da"));
-  for (let k = 0; k < 11; k++) p.rect(336 - k, 80 - 11 + k, k * 2 + 2, 1, C(k < 2 ? "#f4f8fa" : k % 3 === 0 ? "#96858f" : "#a5939b"));
-  p.rect(335, 84, 3, 5, C("#f4d99a"));
-}
-
-// ---------- Wege zum See: Steinweg in Perspektive + schmale Seitenwege ----------
-function drawLakePath(p) {
-  // heller Steinweg, nach hinten schmaler & feiner (Perspektive)
-  const stone = (x, y, d, row) => {
-    const ly = (y - 131) - row * 3;
-    const hsh = Math.sin(x * 1.7 + row * 4.3) * 0.5 + Math.sin(x * 0.5 + row * 1.9) * 0.5;
-    if (ly === 2 && d > 0.5) return "#8f887c";
-    if (d > 0.86) return hsh > 0 ? "#aaa396" : "#928b7f";
-    let col = hsh > 0.35 ? "#dcd5c6" : hsh > -0.1 ? "#cdc6b8" : "#c0b9ab";
-    if (d < 0.36 && hsh > 0.5) col = "#e8e1d2";
-    if (ly === 0) col = mixHex(col, "#ffffff", 0.24);
-    if (d > 0.3 && d < 0.62 && ((y + (x % 2) * 2) % 8 < 2)) col = "#b3ac9f";
-    return col;
-  };
-  for (let y = 131; y <= 250; y++) {
-    const t = (y - 131) / 119;
-    const cx = 300 + Math.sin((y - 131) / 27) * 6 + t * 22;
-    const half = 4 + t * 13.5;
-    const row = Math.floor((y - 131) / 3);
-    for (let x = Math.round(cx - half - 4); x <= Math.round(cx + half + 4); x++) {
-      const d = Math.abs(x - cx) / half;
-      if (d > 1.44) continue;
-      if (d > 1.0) {
-        const wob = Math.sin(y * 0.55 + x * 0.17) * 0.5 + Math.sin(y * 0.21) * 0.3;
-        if (d <= 1.26 + wob * 0.24) p.set(x, y, C(d > 1.19 ? "#c6d9e5" : "#f7fbfd"));
-        else if ((x + y) % 7 === 0) p.set(x, y, C("#ffffff"));
-        continue;
-      }
-      const joint = ((x + row * 3) % 7 === 0) && d > 0.26;
-      p.set(x, y, C(joint ? "#8a8478" : stone(x, y, d, row)));
-    }
-  }
-  // kleiner Platz/Aufgang an der Seebank, wo der Steinweg ankommt
-  for (let y = 134; y <= 148; y++) {
-    const half = 6 + (y - 134) * 1.2;
-    for (let x = Math.round(300 - half - 2); x <= Math.round(300 + half + 2); x++) {
-      const d = Math.abs(x - 300) / half;
-      if (d > 1.0) {
-        if (d <= 1.34) p.set(x, y, C(d > 1.2 ? "#c6d9e5" : "#f7fbfd"));
-        continue;
-      }
-      const hs = Math.sin(x * 1.5 + y * 2.2) * 0.5 + 0.5;
-      let col = d > 0.78 ? "#b0a99c" : hs > 0.55 ? "#e4ddcf" : "#d2cbbe";
-      if (y % 3 === 2 && d > 0.2) col = "#958e82";
-      p.set(x, y, C(col));
-    }
-  }
-  // Übergang zum Platz: zwei Stufen / Steinplatten
-  for (const [sx, sy, sw] of [[292, 246, 28], [296, 252, 36], [300, 258, 40]]) {
-    p.rect(sx, sy, sw, 3, C("#b9b3a6")); p.rect(sx, sy, sw, 1, C("#e6dfd0")); p.rect(sx, sy + 2, sw, 1, C("#8a8478"));
-    for (let jx = sx + 7; jx < sx + sw - 3; jx += 9) p.set(jx, sy + 1, C("#8a8478"));
-    p.rect(sx + 2, sy, Math.min(10, sw - 4), 1, C("#ffffff"));
   }
 }
 
@@ -628,14 +568,10 @@ function drawLake(p) {
       if (x % 4 === 0) p.set(x + 1, Math.round(cy - half), C("#f4fafd"));
     }
   }
-  // Schlittschuhspuren & Risse (auf die neue Größe skaliert)
+  // Runde 49: keine Schlittschuhspuren mehr – nur natürliche Risse und Eiskanten
   const oldCx = 284, oldCy = 136, oldRx = 74, oldRy = 17.5;
   const sx = (v) => Math.round(cx + (v - oldCx) * (rx / oldRx));
   const sy = (v) => Math.round(cy + (v - oldCy) * (ry / oldRy));
-  const sr = (v, k) => Math.max(1, v * k);
-  for (const [acx, acy, arx, ary, a0, a1] of [[248, 138, 17, 6, 0.2, 2.7], [302, 134, 21, 5, 3.3, 5.7], [322, 142, 13, 4, 0.5, 2.3], [268, 130, 12, 4, 3.6, 5.4]]) {
-    for (let a = a0; a <= a1; a += 0.05) p.set(sx(acx + Math.cos(a) * arx), sy(acy + Math.sin(a) * ary), C("#f2fafd"));
-  }
   for (const [x0, y0, x1, y1] of [[236, 134, 246, 139], [300, 144, 310, 146], [330, 132, 340, 129]]) p.line(sx(x0), sy(y0), sx(x1), sy(y1), C("#8fbcd3", 200), 1);
   // Spiegelungen / Glitzer
   for (let i = 0; i < 12; i++) {
@@ -646,148 +582,55 @@ function drawLake(p) {
   for (const b of L.benches) drawCityBench(p, b.x, b.y, { lake: true });
 }
 
-// ---------- Wohnviertel links (Birken) & rechts (Schneebäume) ----------
+// ---------- Kleines Viertel links am Bildrand (Runde 49): steht neben dem Rathaus, nicht dahinter ----------
 function drawDistrictLeft(p) {
-  // Straßenlücken (Schneepisten, die nach hinten schmaler werden)
-  const lane = (xTop, xBot, yTop, yBot) => {
-    for (let y = yTop; y <= yBot; y++) {
-      const f = (y - yTop) / (yBot - yTop);
-      const xa = Math.round(xTop[0] + (xBot[0] - xTop[0]) * f);
-      const xb = Math.round(xTop[1] + (xBot[1] - xTop[1]) * f);
-      for (let x = xa; x <= xb; x++) {
-        let col = "#d6e2ea";
-        if (x === xa || x === xb) col = "#b6c7d2";
-        else if ((x + y) % 5 === 0) col = "#e9f1f6";
-        else if (Math.abs(x - (xa + xb) / 2) < 1.2) col = "#c3d2dc";
-        p.set(x, y, C(col));
-      }
-    }
-  };
-  // Gasse 1 (links): zwischen den Häusern nach hinten
-  lane([54, 60], [40, 72], 128, 186);
-
-  // Bäume hinter der ersten Häuserreihe (Birken)
-  const birchSpecs = [
-    [8, 150, 66, 11], [28, 146, 56, 12], [70, 142, 64, 13], [180, 152, 60, 15],
-  ];
-  for (const [x, base, h, seed] of birchSpecs) {
-    const t = makeCityBirch(h, seed);
-    p.blit(t, Math.round(x - t.w / 2), base - t.h + 2);
-  }
-
-  // Ferne Reihe (klein, dicht)
+  // Ferne Reihe: drei warm gedeckte Häuser am linken Bildrand
   const farRow = [
-    { x: -4, baseY: 140, w: 22, h: 26, wall: "#e6d3b0", roof: "#8a6f7a", seed: 11, steep: true },
-    { x: 20, baseY: 138, w: 18, h: 22, wall: "#e8c9b0", roof: "#a26a5a", seed: 12 },
-    { x: 64, baseY: 140, w: 24, h: 28, wall: "#f0dcae", roof: "#7c6f92", seed: 13, steep: true, timber: true },
-    { x: 90, baseY: 136, w: 20, h: 24, wall: "#cfe0c2", roof: "#8a6f7a", seed: 14 },
-    { x: 112, baseY: 140, w: 26, h: 30, wall: "#e9d8ba", roof: "#a65a4a", seed: 15, steep: true },
-    { x: 142, baseY: 136, w: 18, h: 24, wall: "#d9c2a8", roof: "#6f6a8e", seed: 16 },
-    { x: 164, baseY: 140, w: 24, h: 28, wall: "#f2e0bc", roof: "#8a6f7a", seed: 17, timber: true },
-    { x: 190, baseY: 138, w: 20, h: 26, wall: "#e2c7b0", roof: "#a26a5a", seed: 18 },
+    { x: -6, baseY: 140, w: 22, h: 26, wall: "#e6d3b0", roof: "#9a5a48", seed: 11, steep: true },
+    { x: 18, baseY: 137, w: 20, h: 24, wall: "#e8c9b0", roof: "#7d4f3c", seed: 12, chimney: true },
+    { x: 38, baseY: 139, w: 16, h: 22, wall: "#f0dcae", roof: "#a86a52", seed: 13, steep: true, timber: true },
   ];
   farRow.forEach((h) => drawHouse(p, h));
-
-  // Mittlere Reihe mit Lücken (Gasse 1 bleibt frei, Gasse 2 rechts)
+  // Mittlere Reihe mit Fachwerk und Vordach
   const midRow = [
-    { x: -6, baseY: 160, w: 30, h: 36, wall: "#efd9ad", roof: "#8f5f6a", seed: 21, steep: true, timber: true, awning: true },
-    { x: 28, baseY: 156, w: 24, h: 30, wall: "#e6c8a6", roof: "#6f6a8e", seed: 22, chimney: true },
-    { x: 68, baseY: 160, w: 30, h: 34, wall: "#f3e2c0", roof: "#9a5f52", seed: 23, steep: true, timber: true },
-    { x: 102, baseY: 158, w: 26, h: 32, wall: "#dfe8cf", roof: "#7c6f92", seed: 24 },
-    { x: 132, baseY: 160, w: 32, h: 36, wall: "#eed7b2", roof: "#8f5f6a", seed: 25, steep: true, awning: "#6f9c8a" },
-    { x: 168, baseY: 156, w: 26, h: 32, wall: "#e9d2b8", roof: "#6f6a8e", seed: 26, timber: true },
+    { x: -8, baseY: 164, w: 30, h: 36, wall: "#efd9ad", roof: "#8a4c3a", seed: 21, steep: true, timber: true, awning: true },
+    { x: 24, baseY: 160, w: 25, h: 31, wall: "#e6c8a6", roof: "#a06048", seed: 22, chimney: true, timber: true },
   ];
   midRow.forEach((h) => drawHouse(p, h));
-
-  // Große Birken vor/hinter den mittleren Häusern (Vordergrund links, nicht zu viele)
-  for (const [x, base, h, seed] of [[4, 178, 82, 31], [30, 168, 62, 32]]) {
-    const t = makeCityBirch(h, seed);
-    p.blit(t, Math.round(x - t.w / 2), base - t.h + 2);
-  }
-  // Niedrige Hecke am Fuß der Viertel (kantig)
-  const hedge1 = makeCityBush(26, 5); p.blit(hedge1, 34, 172 - hedge1.h + 2);
-  const hedge2 = makeCityBush(22, 7); p.blit(hedge2, 164, 172 - hedge2.h + 2);
+  // Eine Birke auf der freien Wiese links vom Rathaus: Stamm und Krone stehen frei,
+  // kein gelbes Laub mehr über dem Rathausdach. Weicher Bodenschatten statt Transparenz.
+  const t = makeCityBirch(62, 31);
+  p.ellipse(21, 203, 16, 3.4, C("#23402c", 88));
+  p.blit(t, Math.round(22 - t.w / 2), 204 - t.h + 2);
 }
 
+// ---------- Kleines Viertel rechts am Bildrand (Runde 49): neben dem Laden, nicht hinter Arena und Laden ----------
 function drawDistrictRight(p, rng) {
-  // Gassen (Schneepisten) rechts: zwei Durchfahrten
-  const lane = (xTop, xBot, yTop, yBot) => {
-    for (let y = yTop; y <= yBot; y++) {
-      const f = (y - yTop) / (yBot - yTop);
-      const xa = Math.round(xTop[0] + (xBot[0] - xTop[0]) * f);
-      const xb = Math.round(xTop[1] + (xBot[1] - xTop[1]) * f);
-      for (let x = xa; x <= xb; x++) {
-        let col = "#d6e2ea";
-        if (x === xa || x === xb) col = "#b6c7d2";
-        else if ((x + y) % 5 === 0) col = "#e9f1f6";
-        else if (Math.abs(x - (xa + xb) / 2) < 1.2) col = "#c3d2dc";
-        p.set(x, y, C(col));
-      }
-    }
-  };
-  lane([398, 406], [386, 420], 126, 150);
-  lane([552, 558], [540, 574], 128, 170);
-
-  // Schneebäume als Gruppe rechts: hohe Bäume HINTER den Häusern (Krone schaut über die Dächer)
-  const treeSpecs = [
-    [388, 142, 64, 41], [424, 138, 82, 42], [534, 138, 80, 43], [622, 138, 84, 45],
-  ];
-  for (const [x, base, h, seed] of treeSpecs) {
-    const t = makeCitySnowTree(h, seed);
-    p.blit(t, Math.round(x - t.w / 2), base - t.h + 2);
-  }
-
   const farRow = [
-    { x: 350, baseY: 138, w: 22, h: 26, wall: "#e8d6b4", roof: "#9a6a72", seed: 51, steep: true },
-    { x: 376, baseY: 136, w: 18, h: 22, wall: "#d9c2a8", roof: "#7c6f92", seed: 52 },
-    { x: 410, baseY: 138, w: 26, h: 30, wall: "#f0dcae", roof: "#a65a4a", seed: 53, steep: true, timber: true },
-    { x: 440, baseY: 136, w: 22, h: 26, wall: "#d5e2c6", roof: "#8a6f7a", seed: 54 },
-    { x: 466, baseY: 138, w: 26, h: 30, wall: "#eed7b2", roof: "#6f6a8e", seed: 55, steep: true },
-    { x: 494, baseY: 136, w: 22, h: 26, wall: "#e6c8a6", roof: "#9a6a72", seed: 56 },
-    { x: 518, baseY: 138, w: 26, h: 30, wall: "#f2e0bc", roof: "#a26a5a", seed: 57, timber: true },
-    { x: 562, baseY: 136, w: 22, h: 28, wall: "#e2c7b0", roof: "#7c6f92", seed: 58 },
-    { x: 586, baseY: 138, w: 26, h: 32, wall: "#e8d6b0", roof: "#8f5f6a", seed: 59, steep: true },
-    { x: 614, baseY: 136, w: 20, h: 26, wall: "#d9e2c8", roof: "#6f6a8e", seed: 60 },
-    { x: 630, baseY: 140, w: 18, h: 24, wall: "#ecd4ae", roof: "#a26a5a", seed: 61 },
+    { x: 592, baseY: 138, w: 21, h: 25, wall: "#e8d6b4", roof: "#9a5a48", seed: 51, steep: true, timber: true },
+    { x: 616, baseY: 135, w: 23, h: 28, wall: "#d9c2a8", roof: "#84493a", seed: 52, chimney: true },
+    { x: 638, baseY: 139, w: 14, h: 22, wall: "#f0dcae", roof: "#a86a52", seed: 53, steep: true },
   ];
   farRow.forEach((h) => drawHouse(p, h));
-
-  // Mittlere/nähere Reihe rechts (hinter Laden & Arena, rechts sichtbar)
   const nearRow = [
-    { x: 502, baseY: 160, w: 28, h: 34, wall: "#efd9ad", roof: "#7c6f92", seed: 71, steep: true },
-    { x: 576, baseY: 164, w: 28, h: 36, wall: "#f3e2c0", roof: "#8f5f6a", seed: 72, steep: true, timber: true },
-    { x: 606, baseY: 170, w: 26, h: 38, wall: "#e8c9b0", roof: "#6f6a8e", seed: 73, awning: true },
-    { x: 628, baseY: 164, w: 20, h: 32, wall: "#ead8b8", roof: "#a65a4a", seed: 74, hip: true },
+    { x: 596, baseY: 168, w: 27, h: 34, wall: "#efd9ad", roof: "#8a4c3a", seed: 71, steep: true, timber: true },
+    { x: 624, baseY: 164, w: 24, h: 33, wall: "#f3e2c0", roof: "#a06048", seed: 72, steep: true, chimney: true },
   ];
   nearRow.forEach((h) => drawHouse(p, h));
-
-  // Ein großer Schneebaum im Vordergrund rechts (neben dem Laden, nicht in der Gasse)
-  for (const [x, base, h, seed] of [[631, 194, 66, 82]]) {
-    const t = makeCitySnowTree(h, seed);
-    p.blit(t, Math.round(x - t.w / 2), base - t.h + 2);
-  }
-  // Hecken
-  const h3 = makeCityBush(24, 9); p.blit(h3, 580, 178 - h3.h + 2);
-  const h4 = makeCityBush(20, 11); p.blit(h4, 616, 204 - h4.h + 2);
+  // Ein Schneebaum auf der Wiese vor dem Viertel (rechts vom Laden, mit Bodenschatten)
+  const t = makeCitySnowTree(54, 82);
+  p.ellipse(630, 209, 15, 3.2, C("#23402c", 88));
+  p.blit(t, Math.round(630 - t.w / 2), 210 - t.h + 2);
 }
 
-// ---------- Bäume rund um den See: NUR Tannen + kantige Büsche ----------
-function drawLakeTrees(p, front) {
-  if (!front) {
-    // große Tannen links/rechts hinter dem See (Füße hinter der Schneebank)
-    for (const [x, base, h, seed] of [[204, 128, 66, 1], [226, 118, 38, 2], [344, 116, 36, 3], [372, 128, 62, 4]]) {
-      const t = makeCityPine(h, seed);
-      p.blit(t, Math.round(x - t.w / 2), base - t.h + 2);
-    }
-    return;
-  }
-  // ein paar kleine Tannen & kantige Büsche am Uferrand (nicht zu viele)
-  for (const [x, base, h, seed] of [[212, 131, 24, 6], [356, 131, 24, 7]]) {
+// ---------- Bäume am See (Runde 49): nur vier klare Tannen, mit Bodenschatten, kein Vordergrund-Gestrüpp ----------
+function drawLakeTrees(p) {
+  // Tannenpaare links und rechts am Ufer; die Füße verdeckt die Schneebank des Sees
+  for (const [x, base, h, seed] of [[196, 128, 50, 1], [214, 120, 30, 2], [354, 120, 30, 3], [372, 128, 50, 4]]) {
     const t = makeCityPine(h, seed);
+    p.ellipse(x + 2, base - 1, t.w * 0.27, 3, C("#1f3b30", 78));
     p.blit(t, Math.round(x - t.w / 2), base - t.h + 2);
   }
-  const bushA = makeCityBush(15, 21); p.blit(bushA, 222 - 8, 132 - bushA.h + 2);
-  const bushB = makeCityBush(14, 22); p.blit(bushB, 346 - 7, 131 - bushB.h + 2);
 }
 
 
@@ -1626,26 +1469,34 @@ function drawEggShopAtOld(p) {
 }
 
 
-// ---------- Pflaster mit Perspektive ----------
+// ---------- Pflaster mit Perspektive (Runde 49: altdeutsches Stadtpflaster) ----------
+// Parkbucht: beginnt am Platz (unter dem Truck) und wird nach vorn breiter.
+function bayPt(y) {
+  const hw = 50 + Math.max(0, y - 312) * 0.44;
+  return [Math.round(388 - hw), Math.round(388 + hw)];
+}
+
 function paintPaving(p, rng) {
   const ghash = (x, y) => {
     let n = (Math.imul(x, 374761393) + Math.imul(y, 668265263)) | 0;
     n = Math.imul(n ^ (n >>> 13), 1274126177);
     return ((n ^ (n >>> 16)) >>> 0);
   };
-  const paved = new Uint8Array(W * H);
-  const markRect = (x0, y0, x1, y1) => {
+  const paved = new Uint8Array(W * H);   // 0 Gras · 1 Pflaster · 2 Parkbucht
+  const zone = new Uint8Array(W * H);    // 1 Kopfstein · 3 Platten · 4 Bogenpflaster · 5 Klinker
+  const eachRect = (x0, y0, x1, y1, fn) => {
     for (let y = Math.max(176, Math.floor(y0)); y <= Math.min(H - 1, Math.floor(y1)); y++)
-      for (let x = Math.max(0, Math.floor(x0)); x <= Math.min(W - 1, Math.floor(x1)); x++) paved[y * W + x] = 1;
+      for (let x = Math.max(0, Math.floor(x0)); x <= Math.min(W - 1, Math.floor(x1)); x++) fn(x, y);
   };
-  const markEllipse = (cx, cy, rx, ry) => {
+  const eachEllipse = (cx, cy, rx, ry, fn) => {
     for (let y = Math.max(176, Math.floor(cy - ry)); y <= Math.min(H - 1, Math.ceil(cy + ry)); y++)
       for (let x = Math.floor(cx - rx); x <= Math.ceil(cx + rx); x++) {
+        if (x < 0 || x >= W) continue;
         const dx = (x - cx) / rx, dy = (y - cy) / ry;
-        if (dx * dx + dy * dy <= 1 && x >= 0 && x < W) paved[y * W + x] = 1;
+        if (dx * dx + dy * dy <= 1) fn(x, y);
       }
   };
-  const markPoly = (pts) => {
+  const eachPoly = (pts, fn) => {
     let y0 = 1e9, y1 = -1e9;
     for (const [, y] of pts) { y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
     for (let y = Math.max(176, Math.floor(y0)); y <= Math.min(H - 1, Math.ceil(y1)); y++) {
@@ -1657,128 +1508,262 @@ function paintPaving(p, rng) {
           const [xi, yi] = pts[i], [xj, yj] = pts[j];
           if ((yi > yc) !== (yj > yc) && xc < ((xj - xi) * (yc - yi)) / (yj - yi) + xi) inside = !inside;
         }
-        if (inside) paved[y * W + x] = 1;
+        if (inside) fn(x, y);
       }
     }
   };
-  // Straßen, Platz, Vorplätze und Gassen (Grobaufbau wie bisher, mehr Perspektive)
-  markPoly([[282, 360], [340, 360], [340, 308], [286, 308]]);        // Hauptstraße vom unteren Rand bis auf den Platz
-  markPoly([[446, 298], [468, 298], [504, 334], [506, 346], [484, 348], [468, 336], [452, 314]]); // Fußweg zum Eierladen
-  markEllipse(332, 284, 160, 35);                                     // großer Platz
-  markEllipse(326, 256, 88, 20);                                      // oberer Platz Richtung See
-  markEllipse(130, 280, 68, 22); markRect(66, 248, 190, 28);          // Rathaus-Vorplatz
-  markPoly([[386, 234], [470, 234], [476, 288], [382, 288]]);         // Arena-Vorplatz
-  markPoly([[470, 234], [604, 230], [604, 294], [476, 294]]);         // Gasse zum Laden
-  markRect(504, 222, 100, 40);
-  markPoly([[484, 336], [640, 328], [640, 352], [474, 350]]);         // Gasse zum Eierladen
-  markEllipse(574, 324, 48, 14);
-  markRect(8, 320, 108, 26); markEllipse(60, 330, 48, 16);            // Ausstatter-Vorplatz
-  markRect(96, 314, 96, 24); markEllipse(144, 326, 52, 17); markEllipse(186, 304, 30, 18); // Vorplatz für Pferd & Person (weich zum Platz)
-  // Parkbucht (etwas kühleres Pflaster, wird unten separat gefüllt)
-  const bayPt = (y) => [Math.round(340 - (y - 341) * 0.45), Math.round(444 + (y - 341) * 0.35)];
-  for (let y = 341; y < H; y++) { const [xa, xb] = bayPt(y); for (let x = xa; x <= xb; x++) if (x >= 0 && x < W) paved[y * W + x] = 2; }
-  // Mörtelgrund
-  for (let y = 176; y < H; y++) for (let x = 0; x < W; x++) if (paved[y * W + x]) p.set(x, y, C(y < 300 ? "#7f7e79" : "#767671"));
-  // Steine in perspektivischen Reihen (nach hinten schmaler & flacher)
-  const STONES = [
-    ["#b9b3a6", "#d8d2c4", "#9a958b"], ["#aaa59c", "#cac4b8", "#8d8981"], ["#c4bcae", "#e2dbcc", "#a39c91"],
-    ["#a19d96", "#c1bcb2", "#87837a"], ["#b3ada3", "#d2ccbf", "#948f87"], ["#cbc3b4", "#e8e2d4", "#aaa396"],
+  const paintArea = (val, fn) => fn((x, y) => { paved[y * W + x] = val; });
+  const paintZone = (val, fn) => fn((x, y) => { if (paved[y * W + x] === 1) zone[y * W + x] = val; });
+  // Straßen, Platz, Vorplätze und Gassen (Runde 49: der Marktplatz endet vor dem See, kein Weg mehr nach oben)
+  paintArea(1, (m) => {
+    eachPoly([[282, 360], [340, 360], [340, 308], [286, 308]], m);        // Hauptstraße vom unteren Rand bis auf den Platz
+    eachPoly([[446, 298], [468, 298], [504, 334], [506, 346], [484, 348], [468, 336], [452, 314]], m); // Fußweg zum Eierladen
+    eachEllipse(332, 288, 142, 37, m);                                    // großer Marktplatz
+    eachEllipse(130, 280, 68, 22, m); eachRect(66, 248, 256, 276, m);    // Rathaus-Vorplatz
+    eachPoly([[386, 234], [470, 234], [476, 290], [382, 290]], m);        // Arena-Vorplatz
+    eachPoly([[470, 234], [604, 230], [604, 294], [476, 294]], m);        // Gasse zum Laden
+    eachRect(504, 222, 604, 262, m);
+    eachPoly([[484, 336], [640, 328], [640, 352], [474, 350]], m);        // Gasse zum Eierladen
+    eachEllipse(574, 324, 48, 14, m);
+    eachRect(8, 320, 116, 346, m); eachEllipse(60, 330, 48, 16, m);      // Ausstatter-Vorplatz
+    eachRect(96, 314, 192, 338, m); eachEllipse(144, 326, 52, 17, m); eachEllipse(186, 304, 30, 18, m); // Vorplatz für Pferd & Person
+  });
+  // Schmuckflächen: Bogenpflaster auf dem Marktplatz (4), Platten am Rathaus (3), Klinker an Arena & Ladengasse (5)
+  paintZone(4, (m) => eachEllipse(332, 288, 142, 37, m));
+  paintZone(3, (m) => { eachEllipse(130, 280, 68, 22, m); eachRect(66, 248, 256, 276, m); });
+  paintZone(5, (m) => {
+    eachPoly([[386, 234], [470, 234], [476, 290], [382, 290]], m);
+    eachPoly([[470, 234], [604, 230], [604, 294], [476, 294]], m);
+    eachRect(504, 222, 604, 262, m);
+  });
+  // Parkbucht: kühleres Pflaster, beginnt am Platz und trägt den Truck
+  for (let y = 312; y < H; y++) {
+    const [xa, xb] = bayPt(y);
+    for (let x = Math.max(0, xa); x <= Math.min(W - 1, xb); x++) { paved[y * W + x] = 2; zone[y * W + x] = 0; }
+  }
+  // Mörtelgrund (warmes Dunkelgrau; an der Parkbucht kühler)
+  for (let y = 176; y < H; y++) for (let x = 0; x < W; x++) {
+    if (paved[y * W + x] === 1) p.set(x, y, C(y < 300 ? "#6f6659" : "#665e52"));
+    else if (paved[y * W + x] === 2) p.set(x, y, C("#525b65"));
+  }
+
+  // 1) Kopfsteinpflaster (Reihen, warme Sand-, Grau-, Schiefer- und Ziegeltöne)
+  const COBBLE = [
+    ["#b3a48c", "#d2c4aa", "#93856f"],
+    ["#a39a8c", "#c4baa9", "#857c6f"],
+    ["#97a0a6", "#bac4c9", "#7b868d"],
+    ["#ac8872", "#cba78d", "#8a6753"],
+    ["#c0af92", "#dfd0b2", "#9e8e74"],
+    ["#9c8b7a", "#bca994", "#7d6d5e"],
   ];
   for (let top = 176; top < H;) {
     const h = top < 208 ? 3 : top < 250 ? 4 : top < 322 ? 4 : 5;
     const t = (top - 176) / 184;
     const wsBase = 5 + Math.round(t * 4);
-    let x = -((top * 7) % (wsBase + 2));
-    let i = 0;
+    let x = -((top * 7) % (wsBase + 3)), i = 0;
     while (x < W) {
-      const ws = Math.max(4, wsBase + (ghash(i + top * 3, top) % 3) - 1);
-      const st = STONES[ghash(i * 3 + 7, top + 11) % STONES.length];
+      let ws = Math.max(4, wsBase + (ghash(i + top * 3, top) % 3) - 1);
+      if (ghash(i * 5 + 1, top + 29) % 9 === 0) ws += 2; // vereinzelt größere Steine
+      const pick = ghash(i * 3 + 7, top + 11) % (COBBLE.length + 1);
+      const st = COBBLE[pick % COBBLE.length];
+      const accent = pick === COBBLE.length; // einzelner dunkler Stein
       for (let yy = top; yy < top + h && yy < H; yy++) {
         for (let xx = Math.max(0, x); xx < Math.min(W, x + ws); xx++) {
-          if (paved[yy * W + xx] !== 1) continue;
+          if (paved[yy * W + xx] !== 1 || zone[yy * W + xx] !== 0) continue;
           const lx = xx - x, ly = yy - top;
-          if (lx === 0 || (lx === ws - 1 && h >= 4 && ly > 0 && ly < h - 1)) continue; // Fugen (Mörtel bleibt sichtbar)
+          if (lx === 0) continue; // Fuge
           let col = st[0];
-          if (ly === 0) col = mixHex(st[0], "#ffffff", 0.34);
+          if (ly === 0) col = st[1];
           else if (ly === h - 1) col = st[2];
-          if (lx === 1) col = mixHex(col, "#ffffff", 0.12);
-          const hs = ghash(xx * 3 + yy * 17, 5) % 23;
-          if (hs === 0 && ly > 0 && ly < h - 1) col = st[1];
-          if (hs === 7 && ly === Math.floor(h / 2)) col = st[2];
-          // hintere Reihen etwas heller (Luftperspektive)
-          if (t < 0.3 && hs % 4 === 0) col = mixHex(col, "#fff8ea", 0.22);
+          if (lx === 1 && ly > 0 && ly < h - 1) col = mixHex(col, "#ffffff", 0.12);
+          if (accent) col = mixHex(st[2], "#4c4038", 0.35);
+          else {
+            const hs = ghash(xx * 3 + yy * 17, 5) % 29;
+            if (hs === 0 && ly > 0 && ly < h - 1) col = st[1];
+            else if (hs === 9) col = st[2];
+          }
+          if (t < 0.3 && ghash(xx, yy) % 5 === 0) col = mixHex(col, "#fff6e6", 0.2);
           p.set(xx, yy, C(col));
         }
       }
-      x += ws;
-      i++;
+      x += ws; i++;
     }
     top += h;
   }
-  // Dezentes Platzmosaik: heller Ring + warme Mittelfläche + dunkle Außenlinie
-  const hexAt = (x, y) => {
-    const i = (y * W + x) * 4;
-    return "#" + ((1 << 24) | (p.d[i] << 16) | (p.d[i + 1] << 8) | p.d[i + 2]).toString(16).slice(1);
-  };
-  for (let y = 240; y <= 332; y++) {
-    for (let x = 156; x <= 508; x++) {
-      if (paved[y * W + x] !== 1) continue;
-      const dx = (x - 332) / 74, dy = (y - 284) / 18;
-      const d = Math.sqrt(dx * dx + dy * dy);
-      if (d > 1.2) continue;
-      const cur = hexAt(x, y);
-      if (d > 1.02 && d <= 1.1) p.set(x, y, C(mixHex(cur, "#3a3833", 0.22)));
-      else if (d >= 0.86 && d < 0.98 && ((x + y) % 2 === 0)) p.set(x, y, C(mixHex(cur, "#fbf3e2", 0.5)));
-      else if (d < 0.3 && ((x + y) % 2 === 0)) p.set(x, y, C(mixHex(cur, "#e9d8b8", 0.34)));
-      else if (d >= 0.3 && d < 0.38) p.set(x, y, C(mixHex(cur, "#3a3833", 0.16)));
+
+  // 2) Große Sandsteinplatten auf dem Rathaus-Vorplatz (versetzte Reihen, warme und rosige Töne)
+  const SLABS = [
+    ["#c3b08e", "#e0d0af", "#a08e70"],
+    ["#b5a287", "#d4c2a3", "#938266"],
+    ["#b99a83", "#d9bca4", "#987c68"],
+    ["#a9a69b", "#cdc9bd", "#89867c"],
+  ];
+  for (let top = 248; top < 282; top += 5) {
+    const row = (top - 248) / 5;
+    let x = 62 - (row % 2) * 6 - ((row * 5) % 4), i = 0;
+    while (x < 260) {
+      const ws = 10 + (ghash(i * 7 + 3, top + 5) % 5);
+      const st = SLABS[ghash(i * 3 + row * 11, 31) % SLABS.length];
+      for (let yy = top; yy < top + 5 && yy < H; yy++) for (let xx = Math.max(0, x); xx < Math.min(W, x + ws); xx++) {
+        if (paved[yy * W + xx] !== 1 || zone[yy * W + xx] !== 3) continue;
+        const lx = xx - x, ly = yy - top;
+        if (lx === 0 || ly === 4) continue; // Fuge
+        let col = st[0];
+        if (ly === 0) col = st[1];
+        else if (ly === 3) col = mixHex(st[0], st[2], 0.7);
+        if (lx === 1) col = mixHex(col, "#ffffff", 0.12);
+        if (lx === ws - 1) col = st[2];
+        if (ghash(xx * 5 + yy * 3, 41) % 37 === 0) col = st[2];
+        p.set(xx, yy, C(col));
+      }
+      x += ws; i++;
     }
   }
-  // Bordsteine & Schneeräum-Ränder an den Pflasterkanten
-  const isP = (x, y) => x >= 0 && y >= 0 && x < W && y < H && paved[y * W + x] === 1;
+
+  // 3) Klinkerpflaster vor der Arena und in der Ladengasse (flache Ziegel in wechselnden Rottönen)
+  const BRICKS = [
+    ["#946552", "#aa7c67", "#74503f"],
+    ["#8c604e", "#a17663", "#6c4839"],
+    ["#9c705b", "#b38872", "#7a5645"],
+    ["#87614f", "#9f7a67", "#694738"],
+  ];
+  for (let top = 222; top < 298; top += 3) {
+    const row = Math.floor((top - 222) / 3);
+    let x = 378 - (row % 2) * 4 - ((row * 3) % 5), i = 0;
+    while (x < 610) {
+      const ws = 7 + (ghash(i * 5 + row, top + 7) % 3);
+      const st = BRICKS[ghash(i * 3 + row * 7, 53) % BRICKS.length];
+      for (let yy = top; yy < top + 3 && yy < H; yy++) for (let xx = Math.max(0, x); xx < Math.min(W, x + ws); xx++) {
+        if (paved[yy * W + xx] !== 1 || zone[yy * W + xx] !== 5) continue;
+        const lx = xx - x, ly = yy - top;
+        if (lx === 0) continue; // Fuge
+        let col = st[0];
+        if (ly === 0) col = st[1];
+        else if (ly === 2) col = st[2];
+        if (lx === 1) col = mixHex(col, "#ffffff", 0.1);
+        if (ghash(xx * 7 + yy * 5, 61) % 31 === 0) col = mixHex(st[1], "#f0e2c8", 0.32);
+        p.set(xx, yy, C(col));
+      }
+      x += ws; i++;
+    }
+  }
+
+  // 4) Bogenpflaster auf dem Marktplatz: weite Steinbögen, die vom unteren Platzrand ausgehen,
+  //    mit wechselnden Sand-, Grau- und Schiefertönen; ein dunkler Granitrand fasst den Platz ein.
+  const FAN = [
+    ["#b8a98f", "#d6c8ac", "#95876f"],
+    ["#c7b79a", "#e4d6ba", "#a39379"],
+    ["#a29c90", "#c6c0b2", "#837d72"],
+    ["#90999f", "#b7c1c6", "#737d84"],
+    ["#b09a80", "#cfb99c", "#8d7860"],
+    ["#ab8a74", "#cba98f", "#886853"],
+    ["#c1b092", "#dfd0b2", "#9c8c71"],
+    ["#8c887f", "#b0aca2", "#6f6c64"],
+  ];
+  const FAN_BAND = 5.2, fcx = 332, fcy = 370;
+  const RIM = ["#7f776a", "#958d7e", "#6b6458", "#8a8172"];
+  for (let y = 248; y <= 328; y++) {
+    for (let x = 186; x <= 478; x++) {
+      if (paved[y * W + x] !== 1 || zone[y * W + x] !== 4) continue;
+      const ex = (x + 0.5 - 332) / 142, ey = (y + 0.5 - 288) / 37;
+      const ed = Math.sqrt(ex * ex + ey * ey);
+      if (ed > 0.93) {
+        // Granit-Einfassung: radial geteilte Randsteine, außen hell, innen dunkel
+        const arc = Math.atan2(ey, ex) * 148;
+        const idx = Math.floor(arc / 8.5);
+        const tf = arc / 8.5 - idx;
+        if (tf < 0.14) continue; // Fuge
+        let col = RIM[((idx % RIM.length) + RIM.length) % RIM.length];
+        if (ed > 0.985) col = mixHex(col, "#ffffff", 0.22);
+        else if (ed < 0.95) col = mixHex(col, "#3a342c", 0.25);
+        p.set(x, y, C(col));
+        continue;
+      }
+      const dx = (x + 0.5 - fcx) * 0.62;
+      const dy = y + 0.5 - fcy;
+      const r = Math.sqrt(dx * dx + dy * dy);
+      const k = Math.floor(r / FAN_BAND);
+      const tr = r - k * FAN_BAND;
+      const ang = Math.atan2(dx, -dy); // 0 in der Mitte, negativ links, positiv rechts
+      const segLen = 6.5 + (k % 3) * 0.8;
+      const pos = (ang * r) / segLen + (k % 2) * 0.5;
+      const idx = Math.floor(pos);
+      const ta = pos - idx;
+      if (tr < 0.85 || ta < 0.13) continue; // Fugen: Mörtel bleibt sichtbar
+      const pal = FAN[((k % FAN.length) + FAN.length) % FAN.length];
+      const pick = ghash(idx * 5 + 11, k * 7 + 3) % 7;
+      let col = pal[0];
+      if (pick === 0 || pick === 1) col = pal[1];
+      else if (pick === 2) col = pal[2];
+      else if (pick === 4) col = mixHex(pal[0], "#ffffff", 0.16);
+      if (tr > FAN_BAND - 1.3) col = mixHex(col, pal[1], 0.55); // Lichtkante außen (oben)
+      else if (tr < 1.9) col = mixHex(col, pal[2], 0.5);        // Schattenkante innen (unten)
+      if (ta < 0.24) col = mixHex(col, "#ffffff", 0.14);
+      p.set(x, y, C(col));
+    }
+  }
+
+  // 5) Parkbucht: feines, kühleres Kopfsteinpflaster mit dunklem Rand
+  for (let y = 312; y < H; y++) {
+    const [xa, xb] = bayPt(y);
+    const rowIdx = Math.floor((y - 312) / 3);
+    const rowTop = 312 + rowIdx * 3;
+    for (let x = Math.max(0, xa); x <= Math.min(W - 1, xb); x++) {
+      if (paved[y * W + x] !== 2) continue;
+      if (x === xa || x === xb) { p.set(x, y, C("#5b6570")); continue; }
+      if (x === xa + 1 || x === xb - 1) { p.set(x, y, C("#8692a0")); continue; }
+      const ly = y - rowTop;
+      const hs = ghash((x + (rowIdx % 2) * 3) * 3, rowTop);
+      let col = ["#8893a0", "#7c8793", "#949fab", "#828d99"][hs % 4];
+      if (ly === 0) col = "#a4aeb9"; else if (ly === 2) col = "#6d7884";
+      if ((x + (rowIdx % 2) * 3) % 7 === 0) col = "#606b77";
+      p.set(x, y, C(col));
+    }
+  }
+  // Parklinien: klare weiße Begrenzung der Bucht, leicht abgefahren; obere Kante hinter dem Truck
+  for (let y = 322; y < H; y++) {
+    const [xa, xb] = bayPt(y);
+    for (let k = 0; k < 2; k++) {
+      const lx = xa + 3 + k, rx = xb - 3 - k;
+      if (ghash(lx, y) % 9 !== 0) p.set(lx, y, C("#efe9dc"));
+      if (ghash(rx, y + 4) % 9 !== 0) p.set(rx, y, C("#efe9dc"));
+    }
+  }
+  {
+    const [txa, txb] = bayPt(322);
+    for (let x = txa + 3; x <= txb - 3; x++) {
+      if (ghash(x, 322) % 11 === 0) continue;
+      p.set(x, 322, C("#efe9dc"));
+      if (x < txb - 3) p.set(x, 323, C("#e3ddd0"));
+    }
+  }
+  // Schneereste an der Bucht (Bordsteinecken)
+  p.ellipse(453, 339, 4, 1.3, "#f4fafd"); p.ellipse(325, 348, 5, 1.5, "#eef6fb"); p.ellipse(456, 356, 5, 1.4, "#f4fafd");
+
+  // Bordsteine & Schneeräum-Ränder an den Pflasterkanten (für Pflaster und Parkbucht)
+  const isP = (x, y) => x >= 0 && y >= 0 && x < W && y < H && paved[y * W + x] > 0;
   for (let y = 178; y < H; y++) {
     for (let x = 0; x < W; x++) {
       if (!isP(x, y)) continue;
-      const up = isP(x, y - 1);
-      if (!up) {
+      if (!isP(x, y - 1)) {
         // oberer Rand: Schneerand + helle Kante
         p.set(x, y, C("#ffffff"));
         if (isP(x, y + 1)) p.set(x, y + 1, C((x + y) % 3 === 0 ? "#f4fafd" : "#e4eff6"));
         if (isP(x, y + 2) && (x + y) % 4 === 0) p.set(x, y + 2, C("#d3e3ed"));
       } else if (!isP(x, y + 1)) {
-        p.set(x, y, C((x + y) % 2 ? "#d0c9bb" : "#b6afa2")); // Bordkante unten
+        p.set(x, y, C((x + y) % 2 ? "#c9c1b2" : "#a9a193")); // Bordkante unten
       } else if (!isP(x - 1, y) || !isP(x + 1, y)) {
-        p.set(x, y, C(mixHex(p.d[(y * W + x) * 4] !== undefined ? "#b0a99c" : "#b0a99c", "#3a3833", 0.28))); // Seitenkante
+        if (paved[y * W + x] !== 2) p.set(x, y, C(mixHex("#a39a8c", "#3a342c", 0.34))); // Seitenkante
       }
     }
   }
-  // Mörtel-/Kantenkorrektur: Pflasterkanten leicht abdunkeln (Tiefe)
+  // Mörtel-/Kantenkorrektur: oberhalb der Pflasterkanten leicht abdunkeln (Tiefe)
   for (let y = 178; y < H; y++) {
     for (let x = 0; x < W; x++) {
       if (paved[y * W + x]) continue;
-      const below = isP(x, y + 1), right = isP(x + 1, y);
-      if (below) p.set(x, y, C("#5f5d58"));
+      if (isP(x, y + 1)) p.set(x, y, C("#5f594f"));
     }
   }
-  // Parkbucht füllen (kühleres Kopfsteinpflaster + Markierungen)
-  for (let y = 341; y < H; y++) {
-    const [xa, xb] = bayPt(y);
-    const rowTop = 341 + Math.floor((y - 341) / 3) * 3;
-    for (let x = xa; x <= xb; x++) {
-      if (x < 0 || x >= W) continue;
-      const ly = y - rowTop;
-      const hs = ghash(x + rowTop * 3, 17);
-      let col = ["#8b919b", "#7d838d", "#989ea8", "#858b95"][hs % 4];
-      if (ly === 0) col = "#a3a9b3"; else if (ly === 2) col = "#6f7580";
-      if (((x + (rowTop % 2) * 3) % 8) === 0) col = "#666c77";
-      p.set(x, y, C(col));
-    }
-  }
-  // Parklinien (leicht abgefahren, weiß)
-  const line = (x0, y0, x1, y1, col) => { for (let t = 0; t <= 1; t += 0.04) { const x = Math.round(x0 + (x1 - x0) * t), y = Math.round(y0 + (y1 - y0) * t); p.set(x, y, C(col)); if (x + 1 < W) p.set(x + 1, y, C(col)); } };
-  line(346, 343, 338, 359, "#efe9dc"); line(439, 343, 446, 359, "#efe9dc"); line(347, 343, 438, 343, "#efe9dc");
-  line(338, 359, 446, 359, "#d9d3c6");
-  // Schneereste an der Bucht
-  p.ellipse(345, 342, 6, 1.6, "#f4fafd"); p.ellipse(442, 346, 5, 1.4, "#eef6fb"); p.ellipse(350, 359, 9, 2, "#f4fafd");
   return paved;
 }
 
@@ -1870,8 +1855,8 @@ function drawSnowHeap(p, cx, cy, rx, ry) {
 }
 
 function paintParkingSign(p) {
-  // kleines blaues „P“-Schild rechts neben der Parkbucht
-  const x = 452, base = 340;
+  // kleines blaues „P“-Schild am rechten Rand der Parkbucht (Runde 49: frei stehend, nicht unter der Laterne)
+  const x = 460, base = 347;
   p.tag = base;
   p.ellipse(x, base + 1, 6, 2, C("#1f2a33", 60));
   p.rect(x - 1, base - 22, 3, 23, C("#4a4a52")); p.rect(x - 1, base - 22, 1, 23, C("#8a8a96"));
@@ -1932,15 +1917,13 @@ function makeCityBackground() {
   // Grasbüschel auf der Wiese (werden von See, Häusern und Pflaster überdeckt)
   grassBlades(p, rng, 1500, 0, 132, W, H, (x, y) => y > 142 && y < H - 2);
 
-  /* 3. Ferne Stadt, Wohnviertel, See, Weg zum See */
+  /* 3. Ferne Stadt, kleine Viertel, See (Runde 49: ohne Weg zum See) */
   drawFarTown(p, rng);
   drawDistrictLeft(p);
   drawDistrictRight(p, rng);
-  // Tannen hinter dem See zuerst (Schneebank verdeckt die Füße)
-  drawLakeTrees(p, true);
+  // Tannen am See zuerst (die Schneebank verdeckt die Füße)
+  drawLakeTrees(p);
   drawLake(p);
-  drawLakeTrees(p, false);
-  drawLakePath(p);
 
   /* 4. Pflaster, Parkbucht, Gullydeckel */
   const paved = paintPaving(p, rng);
@@ -2011,28 +1994,23 @@ function makeCityBackground() {
   drawCityLamp(p, 214, 326);
   drawCityLamp(p, 498, 284);
   drawCityLamp(p, 346, 226);
-  drawCityLamp(p, 454, 342);
   drawCityLamp(p, 30, 350);
   // Poller an der Hauptstraße (an den Grünstreifen links und rechts der Straße)
-  drawBollard(p, 275, 318); drawBollard(p, 347, 326); drawBollard(p, 269, 350);
+  drawBollard(p, 275, 318); drawBollard(p, 326, 330); drawBollard(p, 269, 350);
   drawBollard(p, 214, 344); drawBollard(p, 248, 344);
   // Pflanztröge mit kantigen Büschen an der Rathaus-Terrasse & am Platzrand
   drawPlanter(p, 58, 262, 31); drawPlanter(p, 176, 262, 32);
   drawPlanter(p, 520, 318, 33);
   // Hecken (kantig) auf den Rasenflächen (nicht vor dem Eierladen)
-  for (const [hx, hy, hw, seed] of [[626, 314, 18, 41], [624, 222, 22, 42], [14, 306, 18, 45]]) {
+  for (const [hx, hy, hw, seed] of [[14, 306, 18, 45]]) {
     const b = makeCityBush(hw, seed);
     p.tag = hy;
     p.blit(b, Math.round(hx - b.w / 2), hy - b.h + 2);
     p.tag = 0;
   }
-  // Parkplatz-Schild „P“ + Schneehaufen am Fuß
+  // Parkplatz-Schild „P“ am Rand der Parkbucht
   paintParkingSign(p);
-  // Vogelschutz? nein – ein paar Fußspuren im Schnee
-  for (let i = 0; i < 10; i++) p.set(280 - i * 2, 236 - i * 3 + (i % 2), C("#cfe0ea"));
-  // Schnee an der Parkbucht & an der Straße
-  drawSnowHeap(p, 334, 344, 9, 2.8);
-  drawSnowHeap(p, 446, 356, 8, 2.6);
+  // Schnee an der Parkbucht & an der Straße (Runde 49: die Bucht selbst bleibt frei)
   drawSnowHeap(p, 572, 334, 12, 3.4);
   drawSnowHeap(p, 636, 336, 14, 3.8);
   drawSnowHeap(p, 196, 344, 9, 2.8);

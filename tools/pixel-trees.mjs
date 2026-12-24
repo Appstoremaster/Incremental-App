@@ -44,12 +44,13 @@ export function makeCityPine(h, seed = 1) {
         else col = "#2a4c3d";
         if (y === y1) col = rel > 0.15 ? "#1f3b30" : "#2c5142";
         if (y === y0 && k > 0) col = rel < 0 ? "#6c9c7c" : "#3f6b57";
-        const snowLine = tierH * 0.46;
+        // Runde 49: etwas weniger Schnee, Schnee mit klaren Licht- und Schattenstufen (wirkt dichter, nicht grell)
+        const snowLine = tierH * 0.42;
         const snow = tt * tierH < snowLine - Math.abs(rel + 0.15) * 2.4 + 0.4;
         if (snow) {
-          if (rel < -0.05) col = rel < -0.45 ? "#ffffff" : "#f2f9fc";
-          else if (rel < 0.48) col = "#dcecf4";
-          else col = "#bfd6e4";
+          if (rel < -0.05) col = rel < -0.45 ? "#f8fbfd" : "#ecf5fa";
+          else if (rel < 0.48) col = "#d6e8f1";
+          else col = "#b6d0df";
         }
         if (!snow && rng() < 0.07) col = rel > 0.2 ? "#254436" : "#6a9c78";
         p.set(cx + dx, y, C(col));
@@ -240,12 +241,13 @@ export function makeCitySnowTree(h, seed = 1) {
       const dx = (x - cx) / rx;
       const dy = (y - cy) / r;
       // Schneegrenze: oberes Fünftel, leicht gewellt (Laub bleibt gut sichtbar)
-      const edge = -0.56 + Math.sin(x * 0.46 + seed) * 0.09 + Math.sin(x * 0.19 + seed * 2.1) * 0.06;
+      // Runde 49: Schneehaube etwas flacher, mit weicher Schattierungskante statt großer weißer Fläche
+      const edge = -0.62 + Math.sin(x * 0.46 + seed) * 0.09 + Math.sin(x * 0.19 + seed * 2.1) * 0.06;
       if (dy < edge) {
-        let col = "#f4fafd";
-        if (dy > edge - 0.16) col = "#cfe3ee";        // Schattenkante unten
+        let col = "#eef6fb";
+        if (dy > edge - 0.16) col = "#c9dfeb";        // Schattenkante unten
         else if (dy < edge - 0.4) col = "#ffffff";
-        if (dx > 0.2 && dy > edge - 0.34) col = "#dcebf3";
+        if (dx > 0.2 && dy > edge - 0.34) col = "#d2e6f0";
         if (dy < edge - 0.62 && dx < 0.2) col = "#ffffff";
         p.set(x, y, C(col));
       } else {

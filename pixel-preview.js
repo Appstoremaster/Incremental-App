@@ -1236,7 +1236,7 @@
     if (sceneMode === "meadow") updateMeadow(dt);
     else if (sceneMode === "wild") updateWildLife(dt);
     updateSky(dt);
-    updateCityLife(dt); // Runde 14: Stadtleben (Zeit, Schlittschuhläufer, Streuner)
+    updateCityLife(dt); // Runde 14: Stadtleben (Zeit, Streuner; Runde 49: Kinder auf dem Platz)
     if (cityFlash > 0) cityFlash = Math.max(0, cityFlash - dt);
     if (drive.active) updateDrive(dt);
     const held = draggedAnimal();
@@ -5176,6 +5176,7 @@
   }
   function clearCityHover() {
     let changed = false;
+    if (canvas && canvas.style.cursor === "pointer") canvas.style.cursor = "default";
     if (cityNpcHover) { cityNpcHover = null; if (cityUi) cityUi.classList.remove("is-npc-hover"); changed = true; }
     if (cityHoverBuilding) { cityHoverBuilding = null; cityHoverDoor = null; changed = true; }
     if (changed) redrawNow();
@@ -5192,6 +5193,14 @@
         if (sceneMode !== "city" || cityOpen || drive.active) return;
         const sp = cityPointerScene(ev);
         if (!sp) return;
+        // Runde 49: Klick auf ein Kind lässt es ausrutschen und hinfallen
+        const kid = kidAt(sp.x, sp.y);
+        if (kid >= 0) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          slipCityKid(kid);
+          return;
+        }
         const id = npcAt(sp.x, sp.y);
         if (!id) return;
         ev.preventDefault();
@@ -5375,16 +5384,70 @@
     } catch (err) { return false; }
   }
 
-  // sechs Schlittschuhläufer auf dem zugefrorenen See (Szene: Mitte 284,152)
-  // Runde 17: der See liegt 16 px weiter hinten (Mitte 284,136) – die Spuren wandern mit
-  const CITY_SKATERS = [
-    { lane: 130, span: 46, speed: 0.55, phase: 0.3, coat: "#c7584b", coatD: "#9c4036", hat: "#f6ead0", scarf: "#f2cf5b", kid: false },
-    { lane: 141, span: 30, speed: 0.45, phase: 2.1, coat: "#4f86d9", coatD: "#2c4f9c", hat: "#f2cf5b", scarf: "#f6ead0", kid: false },
-    { lane: 134, span: 56, speed: 0.62, phase: 4.0, coat: "#5f8a4c", coatD: "#456d3b", hat: "#c7584b", scarf: "#f6ead0", kid: false },
-    { lane: 145, span: 26, speed: 0.85, phase: 1.2, coat: "#e6bb58", coatD: "#b98d3e", hat: "#c7584b", scarf: "#ffffff", kid: true },
-    { lane: 127, span: 40, speed: 0.72, phase: 3.3, coat: "#a878d0", coatD: "#7e54a6", hat: "#f6ead0", scarf: "#f2cf5b", kid: true },
-    { lane: 137, span: 48, speed: 0.5, phase: 5.2, coat: "#3fa6a0", coatD: "#2a7d78", hat: "#f2cf5b", scarf: "#c7584b", kid: false },
+  // Runde 49: Keine Schlittschuhläufer mehr auf dem See. Zwei Kinder laufen auf dem Platz vor der Arena
+  // umher; ein Klick lässt sie ausrutschen, hinfallen und kurz benommen sitzen.
+  const CITY_KIDS = [
+    { name: "Mila", coat: "#e6bb58", coatD: "#b98d3e", coatHi: "#f6d680", hat: "#c7584b", hatD: "#9c4036", scarf: "#fff6e2", hair: "#7a4a2c",
+      x0: 352, x1: 392, y: 293.5, dir: 1, speed: 19, x: 364, pause: 0, walkT: 0, slipT: -1, fromX: 0, slideDir: 1, slideA: 0, slipCool: 0, turn: 0 },
+    { name: "Fritz", coat: "#9a78c8", coatD: "#7352a0", coatHi: "#b79be0", hat: "#f6ead0", hatD: "#cdbfa2", scarf: "#f2cf5b", hair: "#4a3020",
+      x0: 402, x1: 442, y: 295.5, dir: -1, speed: 22, x: 428, pause: 0.5, walkT: 1.2, slipT: -1, fromX: 0, slideDir: -1, slideA: 0, slipCool: 0, turn: 0 },
   ];
+  const KID_SLIP_END = 1.78;
+  function kidBox(k) {
+    if (k.slipT >= 0) {
+      if (k.slipT < 0.14) return { x0: k.x - 10, y0: k.y - 17, x1: k.x + 10, y1: k.y + 2 };
+      return { x0: k.x - 14, y0: k.y - 13, x1: k.x + 14, y1: k.y + 2 };
+    }
+    return { x0: k.x - 9, y0: k.y - 16, x1: k.x + 9, y1: k.y + 2 };
+  }
+  function kidAt(sx, sy) {
+    for (let i = CITY_KIDS.length - 1; i >= 0; i--) {
+      const b = kidBox(CITY_KIDS[i]);
+      if (sx >= b.x0 && sx <= b.x1 && sy >= b.y0 && sy <= b.y1) return i;
+    }
+    return -1;
+  }
+  function slipCityKid(i) {
+    const k = CITY_KIDS[i];
+    if (!k || k.slipT >= 0 || k.slipCool > 0) return false;
+    k.slipT = 0;
+    k.fromX = k.x;
+    k.slideDir = k.dir;
+    k.slideA = 0;
+    k.pause = 0;
+    k.slipCool = 0.3;
+    redrawNow();
+    return true;
+  }
+  function updateCityKids(dt) {
+    for (const k of CITY_KIDS) {
+      if (k.slipCool > 0) k.slipCool = Math.max(0, k.slipCool - dt);
+      if (k.slipT >= 0) {
+        k.slipT += dt;
+        // Rutschstrecke: erst zügig, dann ausrollend (0,14 s bis 0,85 s nach dem Klick)
+        const a = Math.max(0, Math.min(1, (k.slipT - 0.14) / 0.71));
+        const dist = 28 * (a - 0.5 * a * a);
+        k.x += k.slideDir * (dist - k.slideA);
+        k.slideA = dist;
+        if (k.x < k.x0 - 5) k.x = k.x0 - 5;
+        if (k.x > k.x1 + 5) k.x = k.x1 + 5;
+        if (k.slipT >= KID_SLIP_END) {
+          k.slipT = -1; k.slideA = 0;
+          k.dir = k.x > (k.x0 + k.x1) / 2 ? -1 : 1; // wieder aufstehen und umdrehen
+          k.pause = 0.5; k.walkT = 0;
+        }
+        continue;
+      }
+      if (k.pause > 0) { k.pause -= dt; continue; }
+      k.walkT += dt;
+      k.x += k.dir * k.speed * dt;
+      if (k.x >= k.x1) { k.x = k.x1; k.dir = -1; k.turn++; k.pause = k.turn % 2 ? 0.4 : 0.9; }
+      else if (k.x <= k.x0) { k.x = k.x0; k.dir = 1; k.turn++; k.pause = k.turn % 2 ? 0.4 : 0.9; }
+    }
+  }
+  function cityKidsInfo() {
+    return CITY_KIDS.map((k, i) => ({ i, name: k.name, x: +k.x.toFixed(1), y: k.y, dir: k.dir, slipT: +k.slipT.toFixed(2), box: kidBox(k) }));
+  }
   // Runde 42: Die Streuner folgen keinem festen Rundkurs mehr. Sie wandern frei über ein
   // Wegenetz aus sicheren Pflaster-Knoten (Platz, Straße, Gassen) und wählen ihre Aktivitäten
   // zufällig: Hund streift/schnüffelt/sitzt/bellt, Katze streift/sitzt/putzt sich/jagt die Maus,
@@ -5770,6 +5833,7 @@
     updatePetCat(dt);
     updatePetMouse(dt);
     updatePetHunt(dt);
+    updateCityKids(dt);
   }
 
   function petPoint(p) {
@@ -5868,6 +5932,14 @@
     if (sceneMode !== "city" || cityOpen || drive.active || npcDialog || modalOpen || petOpen || workOpen || penOpen || debugOpen || houseOpen || mailOpen || storageOpen || feedOpen || decoOpen) { clearCityHover(); return; }
     const sp = cityPointerScene(ev);
     if (!sp) { clearCityHover(); return; }
+    // Runde 49: Kinder zeigen den Zeigefinger und haben Vorrang vor NPCs/Gebäuden
+    if (kidAt(sp.x, sp.y) >= 0) {
+      if (cityNpcHover) setCityNpcHover(null);
+      setCityHoverBuilding(null);
+      canvas.style.cursor = "pointer";
+      return;
+    }
+    if (canvas.style.cursor === "pointer") canvas.style.cursor = "default";
     const npc = npcAt(sp.x, sp.y);
     if (npc) { setCityNpcHover(npc); return; }
     if (cityNpcHover) setCityNpcHover(null);
@@ -5881,57 +5953,159 @@
     btn.addEventListener("blur", () => { if (cityHoverBuilding === id) setCityHoverBuilding(null); });
   }
 
-  // Runde 42: Der See liegt weiter hinten; Bahnen, Spannen und Tempo skalieren mit seinen Maßen.
-  function skaterPos(sk) {
-    const L = cityScene().lake;
-    const t = cityTime * sk.speed + sk.phase;
-    return {
-      x: L.cx + Math.sin(t) * sk.span * (L.rx / 74),
-      y: L.cy + (sk.lane - 136) * (L.ry / 17.5) + Math.sin(cityTime * 3.1 + sk.phase) * 0.8,
-      dir: Math.cos(t) >= 0 ? 1 : -1,
-    };
-  }
-  function drawSkater(sk) {
-    const S = SCALE;
-    const pos = skaterPos(sk);
-    const x = Math.round(pos.x);
-    const y = Math.round(pos.y);
-    const dir = pos.dir;
-    const bob = Math.sin(cityTime * 6.4 + sk.phase * 3) > 0.2 ? 1 : 0;
-    const h = sk.kid ? 8 : 11;
-    const top = y - h - bob;
+  // Runde 49: Kinder auf dem Platz – Laufen, Erschrecken, Kippen, Ausrutschen (mit Schneestaub), Liegen mit Sternchen, Aufstehen
+  function drawKidShadow(x, y, w) {
     ctx.save();
     ctx.globalAlpha = 0.25;
     ctx.fillStyle = "#16303f";
     ctx.beginPath();
-    ctx.ellipse(x * S, (y + 1) * S, 5 * S, 1.5 * S, 0, 0, Math.PI * 2);
+    ctx.ellipse(x * SCALE, (y + 1) * SCALE, w * SCALE, 1.5 * SCALE, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
-    // Schlittschuhe
-    pxr(x - 2, y, 4, 1, "#e9eef2");
-    pxr(dir > 0 ? x - 3 : x, y + 1, 4, 1, "#7a8b96");
-    // Beine
-    pxr(x - 2, top + h - 3, 2, 3, "#2f3b4a");
-    pxr(x + 1, top + h - 3, 2, 3, "#2f3b4a");
-    // Mantel
-    pxr(x - 3, top + 3, 6, h - 5, sk.coat);
-    pxr(dir > 0 ? x + 1 : x - 3, top + 3, 2, h - 5, sk.coatD);
-    // Schal, flattert nach hinten
-    pxr(x - 2, top + 3, 4, 1, sk.scarf);
-    pxr(x - dir * 4 - 1, top + 3, 3, 1, sk.scarf);
-    pxr(x - dir * 5 - 1, top + 4, 2, 1, sk.scarf);
-    // Arme zum Balancehalten
-    pxr(x - 5, top + 5 + bob, 2, 2, sk.coat);
-    pxr(x + 3, top + 5, 2, 2, sk.coatD);
-    // Kopf und Mütze
-    pxr(x - 2, top, 4, 3, "#f0c9a4");
-    pxr(x - 2, top - 1, 4, 2, sk.hat);
-    pxr(x - 1, top - 2, 2, 1, sk.hat);
-    if (sk.kid) pxr(x - 1, top - 3, 2, 1, "#ffffff");
   }
-
-  function drawCitySkaters() {
-    for (const sk of CITY_SKATERS) drawSkater(sk);
+  function drawKidUpright(k, mode) {
+    const x = Math.round(k.x), y = Math.round(k.y);
+    const dir = k.dir;
+    const walking = mode === "walk";
+    const startle = mode === "startle";
+    const frame = walking ? Math.floor(k.walkT * 9) % 4 : 0;
+    const swing = walking ? [0, 1, 0, -1][frame] : 0;
+    const bob = walking && (frame === 1 || frame === 3) ? 1 : 0;
+    const top = y - 11 - bob;
+    drawKidShadow(x, y, 5.5);
+    if (startle) {
+      // Füße rutschen nach vorn weg, Arme fliegen hoch
+      pxr(x - 2, y - 3, 2, 3, "#3d4b5c"); pxr(x + 1, y - 3, 2, 3, "#33404f");
+      pxr(dir > 0 ? x + 2 : x - 4, y, 3, 1, "#3a2a1c");
+      pxr(dir > 0 ? x - 4 : x + 1, y, 3, 1, "#3a2a1c");
+      pxr(x - 5, top + 2, 2, 3, k.coatD); pxr(x + 3, top + 2, 2, 3, k.coat);
+      pxr(x - 5, top + 1, 2, 2, "#f0c9a4"); pxr(x + 3, top + 1, 2, 2, "#f0c9a4");
+    } else {
+      // Beine + Schuhe (Laufzyklus)
+      pxr(x - 2, y - 2, 2, 2, "#3d4b5c"); pxr(x + 1, y - 2, 2, 2, "#33404f");
+      pxr(x - 3 + swing, y, 3, 1, "#3a2a1c"); pxr(x + 1 + swing, y, 3, 1, "#3a2a1c");
+      // Arme schwingen gegenläufig
+      const aSw = walking ? -swing : 0;
+      pxr(x - 5, top + 5 + aSw, 2, 2, k.coatD); pxr(x + 3, top + 5 - aSw, 2, 2, k.coat);
+    }
+    // Mantel (mit Schattenseite und zwei Knöpfen)
+    pxr(x - 3, top + 4, 6, 6, k.coat);
+    pxr(dir > 0 ? x + 1 : x - 3, top + 4, 2, 6, k.coatD);
+    pxr(dir > 0 ? x - 2 : x + 1, top + 6, 1, 1, k.scarf);
+    pxr(dir > 0 ? x - 2 : x + 1, top + 8, 1, 1, k.scarf);
+    // Schal mit flatterndem Ende
+    pxr(x - 3, top + 4, 6, 1, k.scarf);
+    pxr(x - dir * 4 - 1, top + 5, 3, 1, k.scarf);
+    pxr(x - dir * 5 - 1, top + 6, 2, 1, k.scarf);
+    // Kopf, Haar, Auge, Mütze mit Bommel
+    pxr(x - 2, top + 1, 4, 3, "#f0c9a4");
+    pxr(dir > 0 ? x - 2 : x + 1, top + 1, 1, 3, k.hair);
+    pxr(dir > 0 ? x + 1 : x - 2, top + 2, 1, 1, "#3a2a1c");
+    pxr(x - 3, top - 1, 6, 3, k.hat);
+    pxr(dir > 0 ? x + 1 : x - 3, top - 1, 2, 3, k.hatD);
+    pxr(x - 3, top + 1, 6, 1, k.hatD);
+    pxr(x - 1, top - 2, 2, 1, "#ffffff");
+  }
+  function drawKidLeaning(k, lean, dir, t) {
+    const x = Math.round(k.x), y = Math.round(k.y);
+    const back = -dir;
+    drawKidShadow(x + dir, y, 7);
+    // Füße und Beine: Füße rutschen in Rutschrichtung weg, der Körper kippt nach hinten
+    pxr(dir > 0 ? x + 1 : x - 4, y, 3, 1, "#3a2a1c");
+    pxr(dir > 0 ? x - 3 : x, y, 3, 1, "#3a2a1c");
+    for (let r = 0; r < 3; r++) {
+      const sh = back * Math.round((lean * r) / 6) + dir * Math.round((lean * r) / 12);
+      pxr(x - 2 + sh, y - 3 + r, 2, 1, "#3d4b5c");
+      pxr(x + 1 + sh, y - 3 + r, 2, 1, "#33404f");
+    }
+    // Mantel: untere Reihen bleiben bei den Hüften, obere kippen zum Kopf hin
+    for (let r = 0; r < 6; r++) {
+      const sh = back * Math.round((lean * (6 - r)) / 6);
+      pxr(x - 3 + sh, y - 9 + r, 6, 1, k.coat);
+      pxr(x + (dir > 0 ? 1 : -3) + sh, y - 9 + r, 2, 1, k.coatD);
+    }
+    // Arme rudern nach oben, Schal weht zur Seite
+    const shTop = back * lean;
+    pxr(x - 5 + shTop, y - 11, 2, 3, k.coatD);
+    pxr(x + 3 + shTop, y - 11, 2, 3, k.coat);
+    pxr(x - 5 + shTop, y - 12, 2, 2, "#f0c9a4");
+    pxr(x + 3 + shTop, y - 12, 2, 2, "#f0c9a4");
+    pxr(x - 3 + shTop, y - 10, 6, 1, k.scarf);
+    pxr(x - 3 + shTop - dir * 4, y - 10, 3, 1, k.scarf);
+    // Kopf + Mütze (am stärksten geneigt)
+    const hx = x - 2 + back * (lean + 1);
+    pxr(hx, y - 13, 4, 3, "#f0c9a4");
+    pxr(back > 0 ? hx : hx + 3, y - 13, 1, 2, k.hair);
+    pxr(back > 0 ? hx : hx + 2, y - 12, 1, 1, "#3a2a1c");
+    pxr(hx - 1, y - 15, 6, 3, k.hat);
+    pxr(back > 0 ? hx - 1 : hx + 3, y - 15, 2, 3, k.hatD);
+    pxr(hx + 1, y - 16, 2, 1, "#ffffff");
+    // Schneestaub an den Füßen beim Rutschen
+    if (t !== undefined && t > 0.1 && t < 0.9) {
+      for (let j = 0; j < 3; j++) {
+        const p = (t - 0.1) / 0.8 + j * 0.16;
+        if (p <= 0 || p >= 1) continue;
+        pxr(Math.round(x + dir * (5 + p * 7) + (j - 1) * 2), Math.round(y - 1 - Math.sin(p * Math.PI) * (3 + j)), 1, 1, j === 1 ? "#ffffff" : "#e3eef5");
+      }
+    }
+  }
+  function drawKidLying(k, dir, t) {
+    const x = Math.round(k.x), y = Math.round(k.y);
+    drawKidShadow(x, y, 9);
+    // Balken entlang der Körperachse: Position a..b gemessen ab Körpermitte in Rutschrichtung
+    const bar = (a, b, yy, hh, col) => pxr(Math.min(x + dir * a, x + dir * b), yy, Math.abs(b - a) + 1, hh, col);
+    // Füße vorn (in Rutschrichtung), ein Bein hochgerissen
+    bar(6, 8, y - 5, 2, "#3a2a1c");
+    bar(5, 6, y - 4, 2, "#3d4b5c");
+    bar(5, 8, y - 1, 2, "#3a2a1c");
+    bar(4, 5, y - 2, 3, "#33404f");
+    // Mantel liegt flach: helle Oberkante, Schatten unten
+    bar(-1, 3, y - 4, 1, k.coatHi);
+    bar(-1, 3, y - 3, 2, k.coat);
+    bar(-1, 3, y - 1, 1, k.coatD);
+    // Ein Arm ragt hoch, der andere liegt neben dem Körper
+    bar(1, 2, y - 6, 2, k.coatD);
+    bar(1, 2, y - 7, 1, "#f0c9a4");
+    bar(-1, 0, y - 2, 1, k.coatD);
+    // Schal
+    bar(-2, -1, y - 4, 4, k.scarf);
+    // Kopf + Mütze hinten (entgegen der Rutschrichtung)
+    bar(-6, -3, y - 4, 3, "#f0c9a4");
+    pxr(x - dir * 5, y - 3, 1, 1, "#3a2a1c");
+    bar(-7, -4, y - 6, 2, k.hat);
+    bar(-8, -8, y - 6, 2, "#ffffff");
+    bar(-7, -4, y - 4, 1, k.hatD);
+    bar(-7, -6, y - 6, 2, k.hatD);
+    // Sternchen kreisen über dem Kopf, solange das Kind benommen liegt
+    if (t < 1.4) {
+      const st = t * 5.2;
+      for (let j = 0; j < 2; j++) {
+        const ph = st + j * Math.PI;
+        const sx = Math.round(x - dir * (4 + j * 2) + Math.cos(ph) * 3);
+        const sy = Math.round(y - 11 - j * 1.5 + Math.sin(ph) * 1.6);
+        const col = j ? "#fff3c4" : "#f2cf5b";
+        pxr(sx - 1, sy, 3, 1, col); pxr(sx, sy - 1, 1, 3, col);
+        if (j === 0) pxr(sx, sy, 1, 1, "#ffffff");
+      }
+    }
+    // Schnee-/Staubwirbel beim Ausrutschen
+    if (t < 0.95) {
+      for (let j = 0; j < 3; j++) {
+        const p = (t - 0.12) / 0.8 + j * 0.2;
+        if (p <= 0 || p >= 1) continue;
+        pxr(Math.round(x + dir * (5 + p * 8) + (j - 1) * 2), Math.round(y - 1 - Math.sin(p * Math.PI) * (3 + j)), 1, 1, j === 1 ? "#ffffff" : "#e3eef5");
+      }
+    }
+  }
+  function drawCityKids() {
+    for (const k of CITY_KIDS) {
+      if (k.slipT < 0) drawKidUpright(k, k.pause > 0 ? "idle" : "walk");
+      else if (k.slipT < 0.14) drawKidUpright(k, "startle");
+      else if (k.slipT < 0.38) drawKidLeaning(k, Math.round(1 + ((k.slipT - 0.14) / 0.24) * 5), k.slideDir, k.slipT);
+      else if (k.slipT < 1.35) drawKidLying(k, k.slideDir, k.slipT);
+      else if (k.slipT < 1.72) drawKidLeaning(k, Math.max(1, Math.round((1 - (k.slipT - 1.35) / 0.37) * 6)), k.slideDir);
+      else drawKidUpright(k, "idle");
+    }
   }
 
   /* ============================================================
@@ -6674,7 +6848,7 @@
     const b = cityScene().lake.benches || [];
     if (b[0]) {
       drawCitySitter(b[0].x - 5, b[0].y - 9, "#c7584b", "#9c4036", "#f6ead0", "#f2cf5b", false);
-      drawCitySitter(b[0].x + 4, b[0].y - 7, "#e6bb58", "#b98d3e", "#c7584b", "#f6ead0", true);
+      drawCitySitter(b[0].x + 4, b[0].y - 7, "#e6bb58", "#b98d3e", "#c7584b", "#f6ead0", false);
     }
     if (b[1]) {
       drawCitySitter(b[1].x - 6, b[1].y - 9, "#4f86d9", "#2c4f9c", "#f2cf5b", "#f6ead0", false);
@@ -6845,7 +7019,7 @@
     drawCityClouds();
     drawCityFlag();
     drawCityClock();
-    drawCitySkaters();
+    drawCityKids();
     drawCitySitters();
     drawCityDoorOverlay();
     drawCitySattler();
@@ -20162,7 +20336,8 @@
             bell: bellPlays,
             clock: cityClockInfo(),
             cityTime: +cityTime.toFixed(2),
-            skaters: CITY_SKATERS.map((s) => { const pos = skaterPos(s); return { lane: s.lane, x: +pos.x.toFixed(1), y: +pos.y.toFixed(1) }; }),
+            skaters: [],
+            kids: cityKidsInfo(),
             people: { saddler: true, speaker: true, arena: true, shop: false, eggs: false },
             pets: Object.fromEntries(["dog", "cat", "mouse"].map((k) => {
               const p = cityPets[k];
@@ -20323,6 +20498,8 @@
         npcClose() { return closeNpcDialog(); },
         cityOutlines() { return Object.keys(cityOutlines); },
         cityHover(id) { setCityHoverBuilding(id || null); return { hover: cityHoverBuilding, door: cityHoverDoor }; },
+        kids() { return cityKidsInfo(); },
+        kidSlip(i) { return slipCityKid(Number(i)); },
         cityScene() { return JSON.parse(JSON.stringify(cityScene())); },
         goCity() {
           return startDrive("city");

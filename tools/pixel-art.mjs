@@ -2264,14 +2264,14 @@ function buildPreviewHtml() {
     <header class="hero">
       <p class="kicker">Animierte Pixel-Art Vorschau</p>
       <h1>Mooswinkel · Ranch-Hub</h1>
-      <p class="lead">Hinter dem Hof liegen Himmel und sanfte Hügel, Schnee fällt dicht. Oben links siehst du, wie viel Platz im Lager noch frei ist, und darunter die Edelsteine. Neben den Edelsteinen zeigt ein kleiner Hase nur dann, wenn die Hasen gerade nicht auf dem Feld sind – ohne Zeitangabe. Durch das Tor unten kommst du zu den Rohstoffgebieten: Steinbruch, Holzfällerlager und Erzgrube; der Weg führt oben wieder zum Hof hinaus. Die zwei kleinen Hasen kommen aus einem Loch in der Wiese: Antippen lässt einen Edelstein zur Leiste fliegen, +3 pro Hase, zusammen +6. Beim Neuladen sind sie sofort da; danach gilt ein 15-Minuten-Takt mit zwei kurzen Test-Besuchen nach je einer Minute. Auf dem Hof leben höchstens zehn Tiere; die übrigen wohnen im geschlossenen Stallgehege rechts neben dem Schuppen. Das neueste Tier ist der Tiger – ein legendäres Tier; das Wolkenkamel ist durch eine gewöhnliche Ziege ersetzt. Am Weg steht ein kleiner Briefkasten, den du anklicken und mit Fahne und Post öffnen kannst. Links im Zaun steht ein zweites Tor: Ein Klick und der rote Truck fährt mit dir in die Stadt Moosstadt – mit Rathaus, Arena, Laden, Ausstatter und Eierladen. Bezahlt wird mit Gold vom Goldkonto (Stadtbank), das nur durch Roguelite-Runs (Wildpfad) gefüllt wird. Edelsteine gibt es nur für Skins und Deko. Dazu kommen Tierladen und die Dungeon-Luke; der Tauschstand ist vorerst entfernt. Die Stadt ist neu gestaltet: Rathaus mit einer wehenden Fahne, Arena als offenes Kolosseum, Läden mit Tiefe, sichtbare Dungeon-Luke, weiße Hover-Umrandung und kurze Namen nur beim Drüberfahren, drei ansprechbare Stadtfiguren mit kleinem Dialog, ziehende Wolken und Hund, Katze und Maus mit wechselnden Streifzügen rund um den Gullydeckel. Rechts am Hof führt ein Tor auf einen Erdweg: Er bringt dich zur Brunnenwiese. Eine lange, flache Hauptstraße läuft an Bänken und Brunnen vorbei; oben rechts stürzt ein Bergbach vom Felsberg in den Brunnen, und nach einer Weile zeigen sich Fische (Angeln ist im Bau, ein Schild steht am Brunnen). Wegweiser im Skyrim-Stil nennen ihr Ziel nur beim Drüberfahren, links geht es zurück zum Hof. Frösche springen aus dem Brunnen und flüchten bei Klick zurück ins Wasser; Eichhörnchen klettern, Vögel picken, Blätter segeln vom großen Baum, Wolken ziehen. Oben und unten sind Wege noch gesperrt; rechts geht es weiter zur Wildfahrtlichtung. Dort führt ein flacher Weg von links durch die Abendlichtung: In der Mitte steht das Anschlagbrett (Klick öffnet das Menü „Tier wählen“), direkt rechts daneben das Schild „Run starten“, links am Weganfang geht es zurück zur Brunnenwiese. Die Tannen tragen Schneekappen, und am Lagerfeuer wartet genau ein Tier: dein Lieblingstier, das du im Rathaus einstellst. Alles als 2,5D-Szene wie Hof und Stadt. Der Wildpfad-Run ist jetzt endlos: Nach dem Frostriesen geht es in die nächste Runde mit stärkeren Gegnern und mehr Belohnung, jeder Boss gibt +75 s Abendglocke; in jedem der vier neu gezeichneten Gebiete findest du eigene Kristalle (Beeren-, Erz-, Moos- und Eiskristall). Die Kämpfe im Wildpfad laufen jetzt wie bei Shakes & Fidget ab: Das Tier greift vorn links an, der Gegner steht rechts, beide haben eine Lebensleiste, und jeder einzelne Schlag ist als Animation mit Schadenszahl zu sehen. Im Testzustand startest du ohne Tiere und mit 999.000 von allem. Auf dem Hof lassen sich Haus, Scheune und Gehege frei verschieben – die Wege wandern mit. Gras wächst verstreut auf der Wiese und wird von den Tieren abgefressen, der Knopf „Futter geben“ hilft nach. Im Laden gibt es Deko, die in der Geschenkkiste unten links liegt. Jedes Tier sammelt bei der Arbeit einen eigenen Rohstoff; ein paar Kisten auf dem Hof sind das Lager. Im Eierladen gibt es den Brutkasten und Seiten zum Rüberblättern. Und ab und zu ziehen Vögel über den Himmel.</p>
+      <p class="lead">Hinter dem Hof liegen Himmel und sanfte Hügel, Schnee fällt dicht. Oben links siehst du, wie viel Platz im Lager noch frei ist, und darunter die Edelsteine. Neben den Edelsteinen zeigt ein kleiner Hase nur dann, wenn die Hasen gerade nicht auf dem Feld sind – ohne Zeitangabe. Durch das Tor unten kommst du zu den Rohstoffgebieten: Steinbruch, Holzfällerlager und Erzgrube; der Weg führt oben wieder zum Hof hinaus. Die zwei kleinen Hasen kommen aus einem Loch in der Wiese: Antippen lässt einen Edelstein zur Leiste fliegen, +1 pro Hase, zusammen +2. Beim Neuladen sind sie sofort da; danach gilt ein 15-Minuten-Takt mit zwei kurzen Test-Besuchen nach je einer Minute. Auf dem Hof leben höchstens zehn Tiere; die übrigen wohnen im geschlossenen Stallgehege rechts neben dem Schuppen. Das neueste Tier ist der Tiger – ein legendäres Tier; das Wolkenkamel ist durch eine gewöhnliche Ziege ersetzt. Am Weg steht ein kleiner Briefkasten, den du anklicken und mit Fahne und Post öffnen kannst. Links im Zaun steht ein zweites Tor: Ein Klick und der rote Truck fährt mit dir in die Stadt Moosstadt – mit Rathaus, Arena, Laden, Ausstatter und Eierladen. Bezahlt wird mit Gold vom Goldkonto (Stadtbank), das nur durch Wildpfad-Runs gefüllt wird. Edelsteine sind knapp: +1 pro Hase, ein paar von Run-Bossen (mehr durch Forschung und Pfad) und mit Pfau-Spezialität; du brauchst sie für Skins, Deko und die Abkürzung der Lager-Bauzeit. Im Rathaus erforschst du Beutekunde, Münzkunde und Glücksblick; im Haus-Menü baust du das Lager in Stufen bis 10 aus. Dazu kommen Tierladen und die Dungeon-Luke; der Tauschstand ist vorerst entfernt. Die Stadt ist neu gestaltet: Rathaus mit einer wehenden Fahne, Arena als offenes Kolosseum, Läden mit Tiefe, sichtbare Dungeon-Luke, weiße Hover-Umrandung und kurze Namen nur beim Drüberfahren, drei ansprechbare Stadtfiguren mit kleinem Dialog, ziehende Wolken und Hund, Katze und Maus mit wechselnden Streifzügen rund um den Gullydeckel. Rechts am Hof führt ein Tor auf einen Erdweg: Er bringt dich zur Brunnenwiese. Eine lange, flache Hauptstraße läuft an Bänken und Brunnen vorbei; oben rechts stürzt ein Bergbach vom Felsberg in den Brunnen, und nach einer Weile zeigen sich Fische (Angeln ist im Bau, ein Schild steht am Brunnen). Wegweiser im Skyrim-Stil nennen ihr Ziel nur beim Drüberfahren, links geht es zurück zum Hof. Frösche springen aus dem Brunnen und flüchten bei Klick zurück ins Wasser; Eichhörnchen klettern, Vögel picken, Blätter segeln vom großen Baum, Wolken ziehen. Oben und unten sind Wege noch gesperrt; rechts geht es weiter zur Wildfahrtlichtung. Dort führt ein flacher Weg von links durch die Abendlichtung: In der Mitte steht das Anschlagbrett (Klick öffnet das Menü „Tier wählen“), direkt rechts daneben das Schild „Run starten“, links am Weganfang geht es zurück zur Brunnenwiese. Die Tannen tragen Schneekappen, und am Lagerfeuer wartet genau ein Tier: dein Lieblingstier, das du im Rathaus einstellst. Alles als 2,5D-Szene wie Hof und Stadt. Der Wildpfad-Run besteht aus endlosen Wellen: Jede Welle hat fünf Kämpfe und endet mit einem Boss (jeder 5. Kampf ist ein Bosskampf); nach jedem Boss steigt das Gegner-Level. Vor dem Start wählst du einen Pfad (Dämmerpfad, Reifpfad, Dämmerglut, Frostnacht), den du mit jedem Boss-Sieg freischaltest. Nicht jeder Schlag trifft: Genauigkeit und Ausweichen entscheiden, und jedes Tier hat eigene Werte und eine passive Spezialität, die ab Tier-Level 3 und 6 stärker wird. Dein Tier sammelt Tier-XP bis Level 10; Ausrüstung, Forschung und der Pfad erhöhen die knappe Beute. In jedem Gebiet findest du eigene Kristalle (Beeren-, Erz-, Moos- und Eiskristall). Die Kämpfe laufen wie bei Shakes & Fidget ab: Das Tier greift vorn links an, der Gegner steht rechts, beide haben eine Lebensleiste, und jeder einzelne Schlag ist als Animation mit Schadenszahl zu sehen. Du startest mit Katze und Huhn, 0 Gold, 0 Edelsteinen und einem kleinen Lager (40 Plätze); der Brutkasten wird im Eierladen gekauft, und ein Huhn auf dem Hof beschleunigt ihn. Auf dem Hof lassen sich Haus, Scheune und Gehege frei verschieben – die Wege wandern mit. Gras wächst verstreut auf der Wiese und wird von den Tieren abgefressen, der Knopf „Futter geben“ hilft nach. Im Laden gibt es Deko, die in der Geschenkkiste unten links liegt. Jedes Tier sammelt bei der Arbeit einen eigenen Rohstoff; ein paar Kisten auf dem Hof sind das Lager. Im Eierladen gibt es den Brutkasten und Seiten zum Rüberblättern. Und ab und zu ziehen Vögel über den Himmel.</p>
       <p class="warn">Vorschau – noch nicht im Spiel eingebaut</p>
     </header>
 
     <section class="panel" aria-labelledby="hub-title">
       <div class="panel-head">
         <h2 id="hub-title">Der Hof – animiert</h2>
-        <p>12 Tiere · höchstens 10 auf dem Hof, 2 im Stallgehege · Gebäude verschieben mit wandernden Wegen · Gras wächst &amp; wird abgefressen · Futter geben · Ausstatter mit 50 Artikeln für alle Tiere (Regenschirm, Sonnenbrille, Telefon, Rose, Umhänge, Hüte …), höchstens 4 pro Tier, frei platziert · Deko, Kiste &amp; Einlagern in der Scheune · Stadt Moosstadt mit Pflasterstraßen, Schnee-Frosting &amp; großer Skyline · Musik &amp; Atmosphäre (Marktplatz-Thema in 6 Varianten: 3 Hof, 3 Stadt, an/aus) · Wildpfad-Run (4 Gebiete, 8 Gegner + Boss, endlos in Runden, Kristalle, Beute auch bei Tod) · Vögel (auch sitzend und als V-Schwarm) · Lager mit Tier-Produkten (1 pro Minute, 1440 Plätze) · Rohstofflager für Stein, Holz &amp; Erz (bis 999.999, Vorrat 300 mit Regeneration) · Laden-Seiten &amp; Brutkasten · Deko bis an den Zaun · Layout-Werkstatt (Grafiken aufstellen, Stadt verschieben, Wege bauen, Layout speichern) · Einstellungen (Musik, Soundeffekte lauter/leiser, Hilfe &amp; Tipps zu Rohstoffgewinnung, Hof, Tieren, Stadt & Wildpfad) · scharfe Auflösung passend zum Gerät · Vollbild für 1920 × 1080</p>
+        <p>12 Tiere · höchstens 10 auf dem Hof, 2 im Stallgehege · Gebäude verschieben mit wandernden Wegen · Gras wächst &amp; wird abgefressen · Futter geben · Ausstatter mit 50 Artikeln für alle Tiere (Regenschirm, Sonnenbrille, Telefon, Rose, Umhänge, Hüte …), höchstens 4 pro Tier, frei platziert · Deko, Kiste &amp; Einlagern in der Scheune · Stadt Moosstadt mit Pflasterstraßen, Schnee-Frosting &amp; großer Skyline · Musik &amp; Atmosphäre (Marktplatz-Thema in 6 Varianten: 3 Hof, 3 Stadt, an/aus) · Wildpfad-Run (Endlos-Wellen, Boss als jeder 5. Kampf, Pfade mit Boss-Unlocks, Trefferchance, Tier-Level &amp; Spezialitäten, Kristalle, knappe Beute) · Forschung im Rathaus · Lagerstufen 1–10 im Haus-Menü · Brutkasten-Fenster mit Huhn-Bonus · Vögel (auch sitzend und als V-Schwarm) · Lager mit Tier-Produkten (1 pro Minute, 40–400 Plätze je Lagerstufe) · Rohstofflager für Stein, Holz &amp; Erz (bis 999.999, Vorrat 300 mit Regeneration) · Laden-Seiten &amp; Brutkasten · Deko bis an den Zaun · Layout-Werkstatt (Grafiken aufstellen, Stadt verschieben, Wege bauen, Layout speichern) · Einstellungen (Musik, Soundeffekte lauter/leiser, Hilfe &amp; Tipps zu Rohstoffgewinnung, Hof, Tieren, Stadt & Wildpfad) · scharfe Auflösung passend zum Gerät · Vollbild für 1920 × 1080</p>
       </div>
       <div class="stage" id="stage">
         <div class="stage__view" id="stage-view">
@@ -2349,16 +2349,15 @@ function buildPreviewHtml() {
           <div class="wild-ui" id="wild-ui" hidden>
             <div class="wild-chips" aria-label="Wildfahrtlichtung-Rekorde">
               <div class="wild-chip"><span>Ruhm</span><b id="wild-renown">0</b></div>
-              <div class="wild-chip"><span>Beste Runde</span><b id="wild-round">–</b></div>
+              <div class="wild-chip"><span>Beste Welle</span><b id="wild-round">–</b></div>
               <div class="wild-chip"><span>Bosse</span><b id="wild-wins">0</b></div>
               <div class="wild-chip"><span>Touren</span><b id="wild-tours">0</b></div>
-              <div class="wild-chip"><span>Bestzeit</span><b id="wild-best">–</b></div>
               <div class="wild-chip"><span>Kristalle</span><b id="wild-crystals">0</b></div>
             </div>
-            <button class="site wild-site" id="wild-pick" type="button" style="--x:36%;--w:21%;--y:58%;--h:28%" aria-label="Tier wählen – öffnet das Menü mit deinen Tieren">
+            <button class="site wild-site" id="wild-pick" type="button" style="--x:36%;--w:21%;--y:58%;--h:28%" aria-label="Tier wählen – öffnet die Run-Vorbereitung mit deinen Tieren">
               <span class="site__tag"><span class="site__title"><img src="assets/pixel/icon-city-tiere.png" alt="" width="20" height="20">Tier wählen</span><span class="site__sub" id="wild-pick-sub">kein Tier frei</span></span>
             </button>
-            <button class="site wild-site" id="wild-start" type="button" style="--x:58.5%;--w:15%;--y:64%;--h:25%" aria-label="Run starten – mit dem gewählten Tier in die Wildnis">
+            <button class="site wild-site" id="wild-start" type="button" style="--x:58.5%;--w:15%;--y:64%;--h:25%" aria-label="Run vorbereiten – Pfad und Tier wählen, dann in die Wildnis">
               <span class="site__tag"><span class="site__title"><img src="assets/pixel/icon-city-arena.png" alt="" width="20" height="20">Run starten</span><span class="site__sub" id="wild-start-sub">Eintritt frei</span></span>
             </button>
             <button class="site wild-site" id="wild-home" type="button" style="--x:0%;--w:17%;--y:66%;--h:29%" aria-label="Zur Brunnenwiese – zurück auf dem Weg nach links">
@@ -2366,12 +2365,27 @@ function buildPreviewHtml() {
             </button>
             <p class="wild-tip" id="wild-tip" role="status"></p>
             <div class="wild-petbar" id="wild-petbar"></div>
-            <div class="wild-picker" id="wild-picker" hidden>
+            <div class="wild-picker wild-picker--prep" id="wild-picker" hidden>
               <div class="wild-picker__head">
-                <div><b>Welches Tier geht auf den Wildpfad?</b><span id="wild-picker-note"></span></div>
-                <button type="button" class="wild-picker__close" id="wild-picker-close" aria-label="Tierauswahl schließen">×</button>
+                <div><b>Run vorbereiten</b><span id="prep-note">Wähle Pfad und Tier.</span></div>
+                <button type="button" class="wild-picker__close" id="prep-close" aria-label="Run-Vorbereitung schließen">×</button>
               </div>
-              <div class="wild-picker__grid" id="wild-picker-grid"></div>
+              <div class="prep-sec">
+                <h4 class="prep-h">1 · Pfad wählen <small>Schwierigkeitsgrad – weitere Pfade schaltest du mit Boss-Siegen frei</small></h4>
+                <div class="prep-paths" id="prep-paths"></div>
+              </div>
+              <div class="prep-sec">
+                <h4 class="prep-h">2 · Tier wählen <small>eigene Tiere, die nicht in einem Rohstoffgebiet arbeiten</small></h4>
+                <div class="prep-animals" id="prep-animals"></div>
+              </div>
+              <div class="prep-sec">
+                <h4 class="prep-h">3 · Nächster Boss</h4>
+                <div class="prep-boss" id="prep-boss"></div>
+              </div>
+              <div class="prep-foot">
+                <span class="prep-foot__hint">Jeder 5. Kampf ist ein Boss. Nach jedem Boss steigt die Gegnerstufe. Eintritt frei – das Tier bleibt unverletzt.</span>
+                <button type="button" class="run-btn run-btn--go prep-start" id="prep-start">Run starten</button>
+              </div>
             </div>
           </div>
           <div class="travel" id="travel" hidden aria-live="polite">
@@ -2381,21 +2395,23 @@ function buildPreviewHtml() {
           <div class="run-ui" id="run-ui" hidden>
             <div class="run-top">
               <div class="run-chip run-chip--time"><span>Abendglocke</span><b id="run-time">4:00</b></div>
-              <div class="run-chip run-chip--area"><span id="run-area">1 · Brombeerhain</span><b id="run-progress">1/8</b></div>
-              <div class="run-chip"><span>Beutel</span><b id="run-bag">0</b></div>
+              <div class="run-chip run-chip--area"><span id="run-area">Welle 1 · Brombeerhain</span><b id="run-progress">Kampf 1/5</b></div>
+              <div class="run-chip"><b id="run-bag">Beutel 0 · 0 Gold</b></div>
               <div class="run-chip run-chip--wish"><span>Wunsch</span><canvas id="run-wish" width="22" height="22" aria-hidden="true"></canvas></div>
               <button class="run-quit" id="run-quit" type="button" title="Run aufgeben – die Beute im Beutel wird gesichert">Aufgeben</button>
             </div>
             <div class="run-turn" id="run-turn" hidden aria-live="polite"></div>
             <div class="run-hud-left" id="run-player">
-              <div class="run-name-row"><b id="run-pet-name"></b><span id="run-pet-job"></span><span id="run-pet-rank"></span></div>
+              <div class="run-name-row"><b id="run-pet-name"></b><span id="run-pet-job"></span><span id="run-pet-level"></span></div>
+              <p class="run-hud-line" id="run-pet-aim"></p>
               <div class="run-bar run-bar--hp"><i id="run-hp-fill"></i><span id="run-hp-text"></span></div>
               <div class="run-status-row"><span>Ausdauer</span><span id="run-stamina"></span><span>Rationen</span><b id="run-rations">0</b></div>
               <div class="run-buttons"><button id="run-special" type="button">Spezial</button><button id="run-ration" type="button">Ration füttern</button></div>
             </div>
             <div class="run-hud-right" id="run-enemy" hidden>
-              <div class="run-enemy-name"><b id="run-enemy-name"></b><span id="run-enemy-tag"></span></div>
+              <div class="run-enemy-name"><b id="run-enemy-name"></b><span id="run-enemy-level"></span><span id="run-enemy-tag"></span></div>
               <div class="run-bar run-bar--enemy"><i id="run-enemy-fill"></i><span id="run-enemy-text"></span></div>
+              <p class="run-hud-line run-hud-line--enemy" id="run-enemy-aim"></p>
               <p class="run-enemy-note" id="run-enemy-note"></p>
             </div>
             <div class="run-announce" id="run-announce" hidden aria-live="polite"><b id="run-announce-title"></b><span id="run-announce-sub"></span></div>
@@ -2413,8 +2429,8 @@ function buildPreviewHtml() {
                 <div class="run-result__loot" id="run-result-loot"></div>
                 <p class="run-result__record" id="run-result-record"></p>
                 <div class="run-result__btns">
-                  <button type="button" class="run-btn run-btn--go" id="run-again">Nochmal (6 Edelsteine)</button>
-                  <button type="button" class="run-btn" id="run-leave">Zurück zur Arena</button>
+                  <button type="button" class="run-btn run-btn--go" id="run-again">Neuen Run vorbereiten</button>
+                  <button type="button" class="run-btn" id="run-leave">Zurück zum Wildpfad</button>
                 </div>
               </div>
             </div>
@@ -2510,7 +2526,7 @@ function buildPreviewHtml() {
                 <p>Durch das Tor unten auf dem Hof kommst du zu den <b>Rohstoffgebieten</b>: <b>Steinbruch</b>, <b>Holzfällerlager</b> und <b>Erzgrube</b>. An jedem Ort arbeiten höchstens <b>zwei Tiere</b>.</p>
                 <p>Ein Tier liefert 1 Rohstoff pro 20 Arbeitssekunden. Der passende Wert macht es schneller (0,6× bis 1,5×). Der Stern ★ markiert Tiere, deren bester Wert zum Ort passt. Die Ausbeute pro Minute steht bei jedem Platz im Arbeitsfenster.</p>
                 <p>Jeder Ort hat einen <b>Vorrat von 300</b>: Bei 75, 150, 225 und 300 verbrauchten Einheiten verschwinden Bäume (bleiben als Stumpf), Steine oder Erzklumpen. Danach baut sich der Vorrat in 25-%-Schritten wieder auf – ein Schritt alle 3 Stunden, 12 Stunden bis voll.</p>
-                <p>Stein, Holz und Erz liegen getrennt von den Tier-Produkten und können bis 999.999 wachsen. Du brauchst sie für Hausstufen und zum Bauen im Haus-Menü.</p>
+                <p>Stein, Holz und Erz liegen getrennt von den Tier-Produkten und können bis 999.999 wachsen. Du brauchst sie für Hausstufen, Lagerstufen und zum Bauen im Haus-Menü.</p>
                 <details class="help-sub">
                   <summary>Steinbruch</summary>
                   <div class="help-topic__body"><p>Rohstoff: <b>Stein</b>. Wichtig ist die <b>Ausdauer</b>: Je höher sie ist, desto schneller schlagen die Tiere Steine aus dem Fels. Bei jedem Treffer fliegen Brocken.</p></div>
@@ -2530,23 +2546,29 @@ function buildPreviewHtml() {
               <div class="help-topic__body">
                 <p>Haus, Scheune und Gehege lassen sich verschieben – die Wege passen sich automatisch an.</p>
                 <p>Im Haus-Menü (Klick aufs Haus) wechselst du die <b>Hausstufe</b>: schlichte Hütte, Mooswinkel-Haus oder vornehmes Landhaus (Stufe 3 mit Holz, Stein und Erz). Unter <b>Holen &amp; Bauen</b> baust du Futtertrog, Brutkasten und eine dritte Laterne. Gebautes verschwindet aus der Liste.</p>
+                <p>Dort steht auch die <b>Lagerstufe</b> (1–10): Jede Stufe bringt 40 Plätze (bis 400). Der Ausbau kostet nur Holz, Stein und Erz, läuft in Echtzeit weiter – auch bei geschlossenem Spiel – und lässt sich mit Edelsteinen abkürzen (1 ◆ je angefangene 10 Minuten).</p>
+                <p>Der <b>Brutkasten</b> hat ein eigenes Fenster: Klick auf den Kasten am Hof. Jedes geschlüpfte Ei bringt Erfahrung und eine kleine Ware (Feder, Ei oder Moos). Ein <b>Huhn auf dem Hof</b> (nicht an einer Rohstoffstation und nicht als Run-Tier unterwegs) verkürzt die Brutzeit – ab Tier-Level 3 und 6 stärker.</p>
               </div>
             </details>
             <details class="help-topic">
               <summary>Tiere &amp; Zuneigung</summary>
               <div class="help-topic__body">
                 <p>Jedes Tier hat <b>Zuneigung in 10 Stufen</b>. Sie steigt nur durch Streicheln oder Füttern am Futtertrog – einmal alle 12 Stunden gibt es +1. Mehrmals streicheln macht glücklich, bringt aber keine Punkte. Nach 28 Einheiten (2 Wochen mit 2× täglich) ist die Maximalstufe erreicht.</p>
-                <p>Im Brutkasten siehst du das brütende Ei hinter der Glaswand. Im Stallgehege wohnen höchstens zwei Tiere.</p>
+                <p>Jedes Tier sammelt im Wildpfad <b>Tier-XP</b> bis Level 10. Jede Stufe bringt bessere Werte (+Leben, Schaden, Genauigkeit, Ausweichen). Ab <b>Level 3 und 6</b> wird die passive <b>Spezialität</b> des Tieres stärker, z. B. Luchtaugen bei der Katze (präzise), Bruthenne beim Huhn (schnellerer Brutkasten), Mooshemd beim Moosrind (harte Treffer) oder Rüstungsbruch bei der Ziege. Im Tier-Fenster siehst du Level, XP-Balken und Spezialität.</p>
+                <p>Im Brutkasten siehst du das brütende Ei hinter der Glaswand und im eigenen Brutkasten-Fenster. Im Stallgehege wohnen höchstens zwei Tiere.</p>
               </div>
             </details>
             <details class="help-topic">
               <summary>Stadt &amp; Wildpfad</summary>
               <div class="help-topic__body">
-                <p>Gold für die Stadt gibt es nur in den Wildpfad-Runs. Edelsteine für Skins und Deko findet man bei den Hasen.</p>
+                <p>Gold für die Stadt gibt es nur in den Wildpfad-Runs. Edelsteine sind knapp: +1 pro Hase, ein paar von Run-Bossen (mehr durch Forschung und den Pfad) und mit Pfau-Spezialität. Du brauchst sie für Skins, Deko und die Abkürzung der Lager-Bauzeit.</p>
+                <p>Im <b>Rathaus</b> (Fortschritt) erforschst du drei Linien: Beutekunde (+Chance auf +1 Beutestück), Münzkunde (+Gold aus Runs) und Glücksblick (+Boss-Edelsteine). Bezahlt wird mit Gold und Waren aus dem Lager.</p>
                 <p>Links im Zaun fährt der Truck nach Moosstadt. Rechts führt der Weg zur Brunnenwiese und weiter zur Wildfahrtlichtung, wo du Tiere wählst und Runs startest.</p>
                 <p>Auf der <b>Brunnenwiese</b> führt die lange Hauptstraße links zurück zum Hof und rechts zur Wildfahrtlichtung. Der Text der Wegweiser erscheint nur beim Drüberfahren oder Antippen. Am Brunnen hängt ein Schild: <b>Angeln ist im Bau</b>. Ein Klick auf einen Frosch erschreckt ihn – dann springt er zurück ins Wasser. Die Wege nach oben und unten sind noch gesperrt.</p>
                 <p>Auf der <b>Wildfahrtlichtung</b> kommst du auf dem Weg von links an; der linke Pfosten führt zurück zur Brunnenwiese. In der Mitte steht das Anschlagbrett: Ein Klick öffnet das Menü <b>Tier wählen</b>. Direkt rechts daneben steht das Schild <b>Run starten</b>. Am Lagerfeuer wartet genau ein Tier – dein <b>Lieblingstier</b>, das du im Rathaus im Abschnitt „Lieblingstier“ einstellst. Ohne Auswahl kommt das Tier mit, das für den Run gewählt ist.</p>
-                <p>Der <b>Wildpfad-Run</b> ist endlos: Eine Runde besteht aus 4 Gebieten mit 8 Kämpfen und 4 Ereignissen. Nach dem Frostriesen beginnt die nächste Runde (<i>Reifpfad</i>, <i>Dämmerglut</i>, <i>Frostnacht</i>, danach <i>Tiefe n</i>) – die Gegner werden stärker, die Belohnungen steigen, und jeder Boss gibt +75 s Abendglocke (höchstens 4:00). In jedem Gebiet findest du eigene <b>Kristalle</b> (Beeren-, Erz-, Moos- und Eiskristall): Der erste Sieg im Gebiet bringt welche, weitere Kämpfe, Eliten und Bosse oft auch. Kristalle und die beste Runde stehen im Rathaus und an der Wildfahrtlichtung.</p>
+                <p>Der <b>Wildpfad-Run</b> ist endlos: Eine Welle besteht aus 5 Kämpfen und endet mit einem <b>Boss</b> (jeder 5. Kampf ist ein Bosskampf). Nach jedem Boss steigt das Gegner-Level, und die nächste Welle beginnt in einem anderen Gebiet (Brombeerhain, Steinbruch-Klamm, Moosforst, Frostlichtung). Vor dem Start wählst du im Vorbereitungs-Fenster einen <b>Pfad</b>: <i>Dämmerpfad</i> (frei), <i>Reifpfad</i> (ab 1 Boss), <i>Dämmerglut</i> (ab 3 Bossen), <i>Frostnacht</i> (ab 6 Bossen) – höhere Pfade starten später im Gebiet, mit stärkeren Gegnern, mehr Gold, Beute und Edelsteinen.</p>
+                <p><b>Trefferchance:</b> Nicht jeder Schlag trifft. Genauigkeit und Ausweichen von Tier und Gegner entscheiden; das Tempo beeinflusst die Genauigkeit (die Katze trifft präzise, ein Huhn ungenauer, ein Moosrind selten, aber hart). Vor jedem Kampf siehst du Trefferchance und Ausweichen. Jedes Tier hat eine passive <b>Spezialität</b> (drei Stufen ab Tier-Level 1, 3 und 6; Tier-XP gibt es in Kämpfen, Eliten und Bossen) und wird mit Ausrüstung und Forschung stärker.</p>
+                <p><b>Beute:</b> Jedes Gebiet liefert nur seine eigenen Waren (Hain: Stock und Wolle; Klamm: Milch, Ziegenmilch, Fundstück; Forst: Feder, Moos, Feinwolle; Frost: Trüffel, Mähnenhaar, Goldhaar). Gold kommt vor allem aus Kämpfen und Bossen, Edelsteine nur von Bossen (plus Pfau-Spezialität). Was nicht ins Lager passt, verfällt. In jedem Gebiet findest du eigene <b>Kristalle</b> (Beeren-, Erz-, Moos- und Eiskristall). Kristalle, Bosse und die beste Welle stehen im Rathaus und an der Wildfahrtlichtung.</p>
               </div>
             </details>
           </div>
@@ -2591,9 +2613,10 @@ function buildPreviewHtml() {
         <li>Kollision: Haus, Scheune, Trog, Gehege &amp; Laternen blockieren dort, wo sie gerade stehen</li>
         <li>Ressourcen oben links: Stein, Holz und Erz (drüberfahren zeigt den aktuellen Ertrag pro Minute), daneben die Kiste mit den belegten Plätzen im Lager für Tier-Produkte („Lager voll“, sobald sie voll ist) und darunter die Edelsteine; das Hasensymbol daneben zeigt beim Drüberfahren, dass die Hasen gerade auf Cooldown sind</li>
         <li>Lager (Kisten auf dem Hof): anklicken zeigt die Tier-Produkte (Milch, Wolle, Fundstücke …); Stein, Holz und Erz werden in den Rohstoffgebieten separat gelagert (je bis 999.999; Vorrat 300, der sich in 25-%-Schritten alle 3 Stunden regeneriert)</li>
-        <li>Tiere sammeln beim Arbeiten ihr Produkt: Kuh Milch, Schwein Trüffel, Katze Fundstück, Hund Stock, Huhn Eier, Schaf Wolle, Alpaka Feinwolle, Pfau Feder, Pferd Mähnenhaar, Moosrind Moos, Tiger Goldhaar, Ziege Ziegenmilch – jetzt 1 pro Minute pro Tier; im Testzustand fasst das Lager 999.000 Plätze je Produkt</li>
+        <li>Tiere sammeln beim Arbeiten ihr Produkt: Kuh Milch, Schwein Trüffel, Katze Fundstück, Hund Stock, Huhn Eier, Schaf Wolle, Alpaka Feinwolle, Pfau Feder, Pferd Mähnenhaar, Moosrind Moos, Tiger Goldhaar, Ziege Ziegenmilch – jetzt 1 pro Minute pro Tier; das Lager fasst je nach Lagerstufe 40 bis 400 Plätze (Ausbau im Haus-Menü, Stufe 1–10)</li>
         <li><strong>Runde 39 – Langzeitspielwert:</strong> Spielerstufe mit XP, Arena-Kämpfe mit Freischaltung nach Stufe (nur Ruhm, kein Gold, keine Edelsteine), Ruhm-Umtausch im Rathaus, Gold am Marktstand (freier Verkauf + Kundenaufträge, Eier als Ersatzware für ein Fünftel), Tierladen mit festen Goldpreisen für alle 12 Tiere, Dungeon-Luke mit 4 Bossen und 6 starken Beute-Items, 10 besondere Items insgesamt (4 im Laden ab Stufe, 6 nur im Dungeon), 12 Skins und 6 Deko-Stücke nur für Edelsteine, Hasen lassen ab Stufe 10 Dungeonschlüssel fallen (spätestens nach 20 Edelstein-Abgaben), Wildpfad-Run für 200 Gold, Start ohne Tiere mit 999.000 von allem, Debug-Knöpfe für Stufe und Schlüssel</li>
         <li><strong>Runde 40 – Gold nur aus Runs, Tauschstand ohne Gold:</strong> Der Marktstand ist jetzt ein Tauschstand: Tier-Produkte werden nur gegen andere Waren getauscht (Kundenaufträge und feste Tauschbörse), Ersatzware gibt ein Fünftel, Gold gibt es dort nicht. Auch Ruhm-Umtausch im Rathaus und Dungeon-Wiederholungssiege geben Waren statt Gold. Goldmünzen findest du nur in den Roguelite-Runs (Kämpfe, Elite, Boss, Ereignisse); der Eintritt ist frei. Die Münzen werden am Run-Ende auf das Goldkonto (Stadtbank) eingezahlt; Kontostand, alle Einzahlungen aus Runs und die letzten Einzahlungen stehen im Rathaus.</li>
+        <li><strong>Runde 48 – Wildpfad-Run tiefgreifend umgebaut:</strong> Der Run besteht jetzt aus <b>endlosen Wellen</b>: Jede Welle hat 5 Kämpfe (Kampf, Kampf, Ereignis, Kampf, Boss) und endet mit einem <b>Boss als jedem 5. Kampf</b>. Bosse sind zäh und schwer; nach jedem Boss steigt das Gegner-Level, und die nächste Welle beginnt im nächsten Gebiet. Vor dem Start öffnet sich ein <b>Vorbereitungs-Fenster</b>: 4 Pfade mit Schwierigkeitsgrad und Boss-Unlocks (Dämmerpfad frei, Reifpfad ab 1 Boss, Dämmerglut ab 3 Bossen, Frostnacht ab 6 Bossen), Tierwahl mit Level und Spezialität sowie Boss-Vorschau mit Tipp. <b>Trefferchance:</b> Nicht jeder Schlag trifft – Genauigkeit und Ausweichen von Tier und Gegner entscheiden, das Tempo beeinflusst die Genauigkeit (Katze präzise, Huhn ungenau, Moosrind langsam aber hart). Jedes Tier sammelt persistent <b>Tier-XP</b> bis Level 10 und hat eine passive <b>Spezialität</b> in drei Stufen (ab Level 1, 3 und 6), z. B. Bruthenne (Huhn: schnellerer Brutkasten, ab Level 6 +1 Feder pro Ei). <b>Knappe Beute:</b> Jedes Gebiet liefert nur seine Waren (Hain: Stock/Wolle; Klamm: Milch/Ziegenmilch/Fundstück; Forst: Feder/Moos/Feinwolle; Frost: Trüffel/Mähnenhaar/Goldhaar), Gold nur 1–3 pro Kampf, Edelsteine nur von Bossen (erster Boss 2, mehr mit Pfad, Forschung und Pfau); Lager-Überlauf verfällt. Mehr Belohnung gibt es über <b>Forschung</b> im Rathaus (Beutekunde, Münzkunde, Glücksblick – je 3 Stufen, bezahlt mit Gold und Lagerwaren) und Ausrüstung. Im Bauernhaus gibt es die <b>Lagerstufe 1–10</b> (40–400 Plätze, Ausbau mit Holz/Stein/Erz, Bauzeit läuft offline weiter, Abkürzung mit Edelsteinen). Der <b>Brutkasten</b> öffnet per Klick ein eigenes Fenster; ein Huhn auf dem Hof beschleunigt ihn, und jedes geschlüpfte Ei bringt Erfahrung plus eine kleine Ware. Neues Spiel startet mit <b>Katze und Huhn</b>, 0 Gold, 0 Edelsteinen und kleinem Lager; Hasen-Edelsteine sind 1 wert. Testvorrat nur noch im Debug-Menü.</li>
         <li><strong>Runde 47 – Wildpfad-Run neu gestaltet &amp; endlos:</strong> Alle vier Run-Gebiete sind neu im Stil des Hofs gezeichnet: Brombeerhain als Frühwinter-Dämmerung mit echtem Brombeer-Rankbogen, vereistem Bach, Eiche mit Wurzeln und Beerenkristallen; Steinbruch-Klamm in der Blaustunde mit blockigen Felswänden, Schneekappen, Stollen, Lore mit goldenem Erz und Erzkristallen; Moosforst als Winternacht mit bereiften Riesenstämmen, Schrein, warmen Pilzen und Mooskristallen; Frostlichtung als Nachtmarkt mit weichem Polarlicht, Schneetannen mit echten Kappen, Buden, Schlitten, Schneemann, Marktbogen und Eiskristallen. Die acht Gegner sind neu gezeichnet (Kieselkrabben mit goldenen Scheren, Nebel- und Frostkrähen, Dornenwächter, Frostriese mit Laternenherz). Neu: Der Run ist endlos – nach dem Frostriesen geht es in Runde 2 (Reifpfad), 3 (Dämmerglut), 4 (Frostnacht), danach „Tiefe n“; Gegner werden pro Runde stärker (Leben, Angriff, Tempo, Rüstung), Belohnungen steigen, jeder Boss gibt +75 s Abendglocke (Deckel 4:00); Gegner erscheinen als Reif-, Dämmer- oder Nacht-Variante. In jedem Gebiet gibt es eigene Kristalle als Deko und Beute (erster Sieg garantiert, Eliten und Bosse bringen extra); sie werden gesammelt und im Ergebnis, Rathaus und an der Wildfahrtlichtung angezeigt. Rekorde: beste Runde, Bosse, Kristalle. Mechaniken wie Skills oder Kristall-Verwendung folgen später.</li>
         <li><strong>Runde 46 – Wildfahrtlichtung &amp; Lieblingstier:</strong> Die Wildfahrtlichtung ist neu aufgebaut, Himmel, Abendsonne und Perspektive bleiben. Die Tannen haben jetzt echte Schneekappen auf den Zweig-Etagen (keine weißen Streifen mehr), sichtbare Stämme mit Wurzeln und Schatten nach unten rechts. Der Weg kommt als eine flache Straße von links, führt am Lagerfeuer und an den Schildern vorbei und läuft rechts in den Wald aus; Tor und Luftwege sind weg. Links am Weganfang steht ein Rückweg-Pfosten zur Brunnenwiese. In der Mitte steht das Anschlagbrett (Tier wählen, Klick öffnet das Menü), direkt rechts daneben das Schild „Run starten“; Texte erscheinen nur beim Drüberfahren. Am Lagerfeuer wartet genau ein Tier: das Lieblingstier, das du im Rathaus einstellst (gilt auch, wenn es gerade arbeitet; ohne Auswahl das Run-Tier). Dazu mehr Details: Scheitstapel, Laterne, Felssteine, Schneebüsche, Fußspuren im Schnee.</li>
         <li><strong>Runde 45 – Steintafeln &amp; Brunnenwiese aufgefrischt:</strong> Die drei Ausgänge auf dem Hof (Stadt, Rohstoffgebiete, Wildpfad) zeigen jetzt beim Drüberfahren eine gravierte Steinplatte, die kurz aufploppt: eingemeißelte Schrift mit Lichtkante, Pfeil und kleinem Symbol, Schneehaube, Moos und Schatten. Die Brunnenwiese ist neu aufgebaut: gedeckter Winterhimmel, Wiese in Hof-Farben mit Blumen und Schneeflecken, eine lange flache Hauptstraße quer durchs Bild, ein Felsberg oben rechts als Bachquelle mit Kaskaden, Kiesbänken und Einlauf in den Brunnen. Die Bänke stehen schräg und schauen zum Brunnen. Wegweiser im Skyrim-Stil zeigen die Richtung nur beim Drüberfahren; links geht es zurück zum Hof. Am Brunnen steht ein Angel-Schild (Angeln im Bau). Drei Frösche springen öfter aus dem Brunnen, bleiben in seiner Nähe und flüchten bei Klick zurück ins Wasser. Eichhörnchen klettern auf den Bäumen, Wintervögel picken am Weg, trockene Blätter segeln vom großen Baum, Wolken ziehen über Brunnenwiese und Wildfahrtlichtung. Bäume haben Wurzeln und Schatten, die Wildfahrtlichtung ist in Hof-Farben nachgezogen.</li>
@@ -2619,13 +2642,13 @@ function buildPreviewHtml() {
         <li>Laterne anfassen und ziehen: Sie lässt sich wie ein Gebäude verschieben und leuchtet dann an der neuen Stelle; ein grüner oder roter Rahmen zeigt, ob der Platz gültig ist</li>
         <li>Wege bleiben verbunden: Hoftor → Haustür, Stichweg zur Scheune und Stadtweg am linken Tor hängen immer zusammen; steht ein Gebäude im Weg, macht der Weg einen Bogen darum</li>
         <li>Hasen kommen aus einem kleinen Loch: Es wölbt sich zufällig auf der Wiese auf (nicht auf Wegen, nicht bei Tieren oder Gras), die Hasen klettern heraus und hüpfen über die Farm; jedes Loch schließt sich sofort, sobald sein Hase herausgeklettert ist; Hasen laufen durch andere Tiere hindurch und schieben sie nicht</li>
-        <li>Hase antippen: Der Edelstein ploppt nur als Sprite auf (kein Kasten), fliegt mit Schwung zur Leiste oben links und bringt dort +3 – erst bei Ankunft wird gezählt; beide Hasen zusammen bringen +6</li>
+        <li>Hase antippen: Der Edelstein ploppt nur als Sprite auf (kein Kasten), fliegt mit Schwung zur Leiste oben links und bringt dort +1 – erst bei Ankunft wird gezählt; beide Hasen zusammen bringen +2</li>
         <li>Beide Hasen antippen: Herzen &amp; Abgang durchs Tor; sobald beide Edelsteine in der Leiste angekommen sind, beginnt der Cooldown für den nächsten Besuch (nicht erst beim Verlassen)</li>
         <li>Edelsteine oben links: eigene Zeile unter Stein, Holz und Erz – Symbol und Anzahl</li>
         <li>Rohstoffgebiete: oben links Steinbruch, in der Mitte das Holzfällerlager mit Sägewerk, oben rechts die Erzgrube; der Ausgangsweg zum Hof führt oben hinaus, unten links und rechts bleibt Platz frei</li>
         <li>Ausgänge: über den linken Ausgang fahren zeigt „Zur Stadt“, über das untere Tor „Zu den Rohstoffgebieten“ – das Schild verschwindet sofort, wenn die Maus weg ist; ein Klick führt dorthin (links Truck nach Moosstadt, unten die Rohstoffgebiete)</li>
         <li>Stadt Moosstadt: Rathaus (Fortschritt), Arena (Rangliste &amp; Wildpfad-Run), Laden (Skins &amp; Deko), Ausstatter (50 Artikel für alle Tiere), Eierladen (Eier)</li>
-        <li>Wildpfad-Run (Wildfahrtlichtung): Eintritt frei, Abendglocke 4:00, 4 Gebiete × (Kampf, Ereignis, Kampf) mit 8 Gegnern und Frostriese; endlos in Runden mit stärkeren Gegnern, mehr Belohnung und +75 s Abendglocke pro Boss; 4 Kristallsorten als Deko und Beute. Die Werte des Tieres (Angriff, Verteidigung, Leben, Geschwindigkeit, Ausdauer), Job, Ausrüstung und Spezialfähigkeit sind entscheidend. Alles, was in den Beutel kommt, wird am Ende – auch bei Tod oder Zeitablauf – ins Lager und zu den Edelsteinen gebucht; Ruhm und Rekord bleiben im Browser gespeichert.</li>
+        <li>Wildpfad-Run (Wildfahrtlichtung): Eintritt frei, Abendglocke 4:00 (Bosse bringen +Zeit); endlose Wellen aus 5 Kämpfen (Kampf, Kampf, Ereignis, Kampf, Boss) mit Boss als jedem 5. Kampf. Nach jedem Boss steigt das Gegner-Level und die nächste Welle beginnt im nächsten Gebiet. Vor dem Start wählst du einen von 4 Pfaden (Dämmerpfad, Reifpfad ab 1 Boss, Dämmerglut ab 3 Bossen, Frostnacht ab 6 Bossen). Nicht jeder Schlag trifft: Genauigkeit und Ausweichen entscheiden. Tier-XP bringt Level 1–10 und Spezialitäten in 3 Stufen (ab Level 1, 3, 6); Ausrüstung und Forschung erhöhen die knappe Beute. Jedes Gebiet liefert nur seine eigenen Waren und eigene Kristalle; Edelsteine gibt es von Bossen (und Eliten mit Pfau-Spezialität). Alles, was in den Beutel kommt, wird am Ende – auch bei Tod oder Zeitablauf – gebucht; Überlauf verfällt. Ruhm und Rekorde bleiben im Browser gespeichert.</li>
         <li>Türen in der Stadt: Mit der Maus über eine Tür fahren – sie geht auf, dahinter ist es dunkel</li>
         <li>Eierladen betreten: Es klönt wie eine Kuhglocke – zwei weiche, tiefe Schläge statt einer hohen Praxis-Klingel</li>
         <li>Eislaufbahn im Hintergrund: Familien laufen Schlittschuh, Zuschauer sitzen auf den Bänken; der See liegt weiter hinten und ist doch genauso groß</li>
@@ -2838,6 +2861,13 @@ function buildPreviewHtml() {
           <div class="pet__info">
             <p class="pet__meta"><span class="badge badge--common" id="pet-badge">Häufig</span> <span id="pet-role">Rolle</span></p>
             <p class="pet__note" id="pet-note"></p>
+            <div class="pet-level" id="pet-level">
+              <h3 class="pet__sub">Tier-Level &amp; Spezialität</h3>
+              <p class="pet-level__meta" id="pet-level-meta"></p>
+              <div class="pet-level__bar" role="progressbar" aria-label="Tier-XP"><span id="pet-level-fill"></span></div>
+              <p class="pet-level__text" id="pet-level-spec"></p>
+              <p class="pet-level__next" id="pet-level-next"></p>
+            </div>
             <div class="field">
               <label for="pet-name">Name</label>
               <input id="pet-name" type="text" maxlength="18" autocomplete="off" spellcheck="false" placeholder="Eigener Name">
@@ -2929,9 +2959,12 @@ function buildPreviewHtml() {
         <div class="house-grid">
           <section class="house-card house-card--build">
             <h3 class="house-sec">Haus &amp; Hof <span class="house-count" id="house-mats"></span></h3>
-            <h4 class="house-sub">Haus-Stufe &amp; Skin</h4>
+            <h4 class="house-sub">Hausstufe &amp; Aussehen</h4>
             <p class="house-note" id="house-level-note"></p>
             <div class="house-levels" id="house-levels"></div>
+            <h4 class="house-sub">Lagerstufe (Level 1–10)</h4>
+            <p class="house-note" id="house-storage-note"></p>
+            <div class="house-storage" id="house-storage"></div>
             <h4 class="house-sub">Holen &amp; Bauen</h4>
             <p class="house-note" id="house-build-note"></p>
             <div class="house-build" id="house-build"></div>
@@ -2988,6 +3021,24 @@ function buildPreviewHtml() {
         <p class="modal__hint" id="storage-hint"></p>
         <div class="storage-meter" id="storage-meter"></div>
         <div class="work-list" id="storage-list"></div>
+      </div>
+    </div>
+
+    <div class="modal" id="incubator-modal" hidden>
+      <div class="modal__backdrop" data-close-incubator></div>
+      <div class="modal__dialog modal__dialog--work modal__dialog--incubator" role="dialog" aria-modal="true" aria-labelledby="incubator-title">
+        <div class="modal__head">
+          <div>
+            <p class="kicker">Brutkasten</p>
+            <h2 id="incubator-title">Brutkasten</h2>
+          </div>
+          <button class="modal__close" type="button" data-close-incubator aria-label="Brutkasten schließen">×</button>
+        </div>
+        <p class="modal__hint" id="incubator-hint"></p>
+        <div class="incubator-body" id="incubator-body"></div>
+        <div class="incubator-actions">
+          <button class="house-btn" id="incubator-shop-btn" type="button">Zum Eierladen</button>
+        </div>
       </div>
     </div>
 

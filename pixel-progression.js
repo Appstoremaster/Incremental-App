@@ -400,6 +400,422 @@
     return { ok: count > 0, renownUsed: count * RENOWN_EXCHANGE.renown, goodsGain, count };
   }
 
+  // ========================================================================
+  // Runde 48: Endloser Run in Wellen, Pfade, Trefferchance, Tier-Level,
+  // knappe Ökonomie, Forschung, Lager-Upgrade, Startwerte, Brutkasten.
+  // Reine Regeln – alte R47-Exporte oben bleiben unverändert (Legacy).
+  // ========================================================================
+  function r48Round4(v) {
+    return Math.round(Number(v) * 10000) / 10000;
+  }
+
+  // ---------- Pfade (Schwierigkeitsgrade, wie alternative Wege) ----------
+  const RUN_AREA_IDS = ["hain", "klamm", "forst", "frost"];
+  const RUN_PATHS = [
+    { id: "daemmer", name: "Dämmerpfad", grade: 1, unlockBosses: 0, startLevel: 1, areaStart: 0, goldMult: 1.0, lootBonus: 0.00, gemBonus: 0, desc: "Der Einstieg: ruhige Gegner, kleine Belohnungen.", orderText: "Hain → Klamm → Forst → Frost" },
+    { id: "reif", name: "Reifpfad", grade: 2, unlockBosses: 1, startLevel: 2, areaStart: 1, goldMult: 1.3, lootBonus: 0.10, gemBonus: 0, desc: "+1 Gegnerstufe, +30 % Gold, +10 % Beutechance.", orderText: "Klamm → Forst → Frost → Hain" },
+    { id: "daemmerglut", name: "Dämmerglut", grade: 3, unlockBosses: 3, startLevel: 3, areaStart: 2, goldMult: 1.6, lootBonus: 0.20, gemBonus: 0, desc: "+2 Gegnerstufen, +60 % Gold, +20 % Beutechance.", orderText: "Forst → Frost → Hain → Klamm" },
+    { id: "nacht", name: "Frostnacht", grade: 4, unlockBosses: 6, startLevel: 4, areaStart: 3, goldMult: 2.0, lootBonus: 0.30, gemBonus: 1, desc: "+3 Gegnerstufen, doppeltes Gold, +1 Boss-Edelstein.", orderText: "Frost → Hain → Klamm → Forst" },
+  ];
+  function runPath(id) {
+    return RUN_PATHS.find((p) => p.id === id) || RUN_PATHS[0];
+  }
+  function runPathUnlocked(id, bossKills) {
+    const p = RUN_PATHS.find((x) => x.id === id);
+    if (!p) return false;
+    const kills = Math.max(0, Math.floor(Number(bossKills) || 0));
+    return kills >= p.unlockBosses;
+  }
+  function runPathsWithState(bossKills) {
+    const kills = Math.max(0, Math.floor(Number(bossKills) || 0));
+    return RUN_PATHS.map((p) => Object.assign({}, p, { unlocked: kills >= p.unlockBosses, remaining: Math.max(0, p.unlockBosses - kills) }));
+  }
+
+  // ---------- Wellen: 5 Kämpfe je Welle, der 5. ist der Boss ----------
+  const RUN_WAVE_NODES = ["fight", "fight", "event", "fight", "fight", "boss"];
+  const RUN_AREA_FOES = {
+    hain: ["bramble", "frog", "bramble", "frog"],
+    klamm: ["crab", "crab", "crabelite", "crab"],
+    forst: ["crow", "crow", "warden", "crow"],
+    frost: ["crowfrost", "crowfrost", "warden", "crowfrost"],
+  };
+  function runWaveN(wave) {
+    return Math.max(1, Math.floor(Number(wave) || 1));
+  }
+  function runWaveAreaIndex(pathId, wave) {
+    const p = runPath(pathId);
+    return (p.areaStart + runWaveN(wave) - 1) % RUN_AREA_IDS.length;
+  }
+  function runWaveFoe(pathId, wave, fightInWave) {
+    const f = Math.max(1, Math.min(5, Math.floor(Number(fightInWave) || 1)));
+    if (f === 5) return "giant";
+    const areaId = RUN_AREA_IDS[runWaveAreaIndex(pathId, wave)];
+    return RUN_AREA_FOES[areaId][f - 1];
+  }
+  function runWavePlan(pathId, wave) {
+    const p = runPath(pathId);
+    const w = runWaveN(wave);
+    const areaIndex = runWaveAreaIndex(p.id, w);
+    const areaId = RUN_AREA_IDS[areaIndex];
+    return {
+      pathId: p.id, wave: w, areaIndex, areaId,
+      foes: RUN_AREA_FOES[areaId].slice(), boss: "giant",
+      bossName: runBossName(w), variant: runRoundVariant(w),
+      enemyLevel: p.startLevel + w - 1, bossFightNo: w * 5,
+    };
+  }
+  function runFightIsBoss(fightNo) {
+    const f = Math.floor(Number(fightNo) || 0);
+    return f > 0 && f % 5 === 0;
+  }
+  function runEnemyLevel(pathId, wave) {
+    return runPath(pathId).startLevel + runWaveN(wave) - 1;
+  }
+
+  // ---------- Trefferchance, Genauigkeit, Ausweichen ----------
+  const RUN_ENEMY_COMBAT = {
+    bramble: { acc: 0.80, eva: 0.00 },
+    frog: { acc: 0.80, eva: 0.03 },
+    crab: { acc: 0.82, eva: 0.02 },
+    crabelite: { acc: 0.85, eva: 0.03 },
+    crow: { acc: 0.82, eva: 0.28 },
+    warden: { acc: 0.80, eva: 0.05 },
+    crowfrost: { acc: 0.85, eva: 0.30 },
+    giant: { acc: 0.55, eva: 0.05 },
+  };
+  function runEnemyAccuracy(combat, level) {
+    const c = combat || {};
+    const d = Math.max(0, Math.floor(Number(level) || 1) - 1);
+    return r48Round4(Math.min(0.92, (Number(c.acc) || 0) + Math.min(0.08, 0.01 * d)));
+  }
+  function runEnemyEvasion(combat, level) {
+    const c = combat || {};
+    const d = Math.max(0, Math.floor(Number(level) || 1) - 1);
+    return r48Round4(Math.min(0.45, (Number(c.eva) || 0) + Math.min(0.04, 0.005 * d)));
+  }
+  function runHitChance(acc, eva) {
+    const a = Number(acc) || 0, e = Number(eva) || 0;
+    return r48Round4(Math.max(0.35, Math.min(0.98, a - e)));
+  }
+  function runEnemyHitChance(acc, eva) {
+    const a = Number(acc) || 0, e = Number(eva) || 0;
+    return r48Round4(Math.max(0.20, Math.min(0.95, a - e)));
+  }
+  function runScaleEnemyLevel(base, level) {
+    const b = base || {};
+    const l = Math.max(1, Math.floor(Number(level) || 1));
+    const d = l - 1;
+    const o = Object.assign({}, b);
+    o.hp = Math.round((Number(b.hp) || 0) * (1 + 0.22 * d + 0.015 * d * d));
+    o.atk = Math.round((Number(b.atk) || 0) * (1 + 0.09 * d));
+    o.armor = (Number(b.armor) || 0) + Math.min(4, Math.floor(d / 2));
+    o.acc = runEnemyAccuracy({ acc: b.acc, eva: b.eva }, l);
+    o.eva = runEnemyEvasion({ acc: b.acc, eva: b.eva }, l);
+    if (b.thorns != null) o.thorns = Math.min(3, 1 + Math.floor(d / 3));
+    if (b.healOnce) o.healAmount = (Number(b.healAmount) || 6) + 2 * d;
+    o.renown = (Number(b.renown) || 0) + Math.floor(d / 2);
+    return o;
+  }
+
+  // ---------- Tiere: Basen, Level, Spezialitäten (Passives) ----------
+  const ANIMAL_IDS = ["cow", "cat", "dog", "chicken", "sheep", "pig", "alpaca", "peacock", "horse", "mosscow", "tiger", "goat"];
+  const ANIMAL_MAX_LEVEL = 10;
+  const ANIMAL_XP_LEVELS = [0, 50, 130, 260, 430, 650, 920, 1240, 1620, 2060];
+  const ANIMAL_COMBAT = {
+    cow: { aim: 0.00, eva: 0.00 },
+    cat: { aim: 0.14, eva: 0.06 },
+    dog: { aim: 0.06, eva: 0.03 },
+    chicken: { aim: -0.16, eva: 0.05 },
+    sheep: { aim: 0.00, eva: 0.00 },
+    pig: { aim: -0.04, eva: 0.00 },
+    alpaca: { aim: 0.02, eva: 0.02 },
+    peacock: { aim: -0.06, eva: 0.07 },
+    horse: { aim: -0.08, eva: 0.05 },
+    mosscow: { aim: 0.02, eva: -0.02 },
+    tiger: { aim: 0.04, eva: 0.04 },
+    goat: { aim: 0.06, eva: 0.03 },
+  };
+  function animalXpForLevel(level) {
+    const l = Math.max(1, Math.min(ANIMAL_MAX_LEVEL, Math.floor(Number(level) || 1)));
+    return ANIMAL_XP_LEVELS[l - 1];
+  }
+  function animalLevelFromXp(xp) {
+    const v = Math.max(0, Math.floor(Number(xp) || 0));
+    let l = 1;
+    while (l < ANIMAL_MAX_LEVEL && v >= ANIMAL_XP_LEVELS[l]) l++;
+    return l;
+  }
+  function animalXpInfo(xp) {
+    const v = Math.max(0, Math.floor(Number(xp) || 0));
+    const level = animalLevelFromXp(v);
+    const base = animalXpForLevel(level);
+    const isMax = level >= ANIMAL_MAX_LEVEL;
+    const next = isMax ? base : animalXpForLevel(level + 1);
+    const into = Math.max(0, v - base);
+    const need = isMax ? 0 : Math.max(1, next - base);
+    const pct = isMax ? 100 : Math.max(0, Math.min(100, Math.round((into / need) * 100)));
+    return { level, xp: v, base, next, into, need, pct, max: ANIMAL_MAX_LEVEL };
+  }
+  function addAnimalXp(xp, gain) {
+    const before = Math.max(0, Math.floor(Number(xp) || 0));
+    const after = before + Math.max(0, Math.floor(Number(gain) || 0));
+    const levelBefore = animalLevelFromXp(before);
+    const levelAfter = animalLevelFromXp(after);
+    return { xp: after, levelBefore, levelAfter, levelsGained: levelAfter - levelBefore };
+  }
+  function animalLevelBonus(level) {
+    const l = Math.max(1, Math.min(ANIMAL_MAX_LEVEL, Math.floor(Number(level) || 1)));
+    const k = l - 1;
+    return { hpMult: r48Round4(1 + 0.035 * k), dmgMult: r48Round4(1 + 0.025 * k), aim: r48Round4(0.01 * k), eva: r48Round4(0.004 * k) };
+  }
+  function runPlayerAccuracy(opts) {
+    const o = opts || {};
+    const sp = Math.max(0, Number(o.speed) || 0);
+    const cm = ANIMAL_COMBAT[o.animalId] || { aim: 0, eva: 0 };
+    const l = Math.max(1, Math.min(ANIMAL_MAX_LEVEL, Math.floor(Number(o.animalLevel) || 1)));
+    return r48Round4(0.72 + 0.025 * sp + cm.aim + 0.01 * (l - 1) + (Number(o.bonusAim) || 0));
+  }
+  function runPlayerEvasion(opts) {
+    const o = opts || {};
+    const sp = Math.max(0, Number(o.speed) || 0);
+    const cm = ANIMAL_COMBAT[o.animalId] || { aim: 0, eva: 0 };
+    const l = Math.max(1, Math.min(ANIMAL_MAX_LEVEL, Math.floor(Number(o.animalLevel) || 1)));
+    const v = 0.012 * sp + cm.eva + 0.004 * (l - 1) + (Number(o.evaFlat) || 0) + (Number(o.bonusEva) || 0);
+    return r48Round4(Math.min(0.45, Math.max(0, v)));
+  }
+  const ANIMAL_SPECIALTIES = {
+    cat: { name: "Luchtaugen", stages: [
+      { level: 1, text: "Luchtaugen: +14 % Genauigkeit – trifft präzise, obwohl sie schnell ist.", mods: {} },
+      { level: 3, text: "Krallenblick: Katzenkrallen +25 % Schaden.", mods: { specialMult: 1.25 } },
+      { level: 6, text: "Beuteinstinkt: +15 % Chance auf +1 Beutestück.", mods: { specialMult: 1.25, extraLootChance: 0.15 } },
+    ] },
+    dog: { name: "Wachsam", stages: [
+      { level: 1, text: "Wachsam: Der erste Treffer je Kampf macht 30 % weniger Schaden.", mods: { firstHitReduce: 0.30 } },
+      { level: 3, text: "Spürnase: +10 % Gold aus Kämpfen.", mods: { firstHitReduce: 0.30, goldMult: 1.10 } },
+      { level: 6, text: "Beschützer: +6 Schild zu Kampfbeginn.", mods: { firstHitReduce: 0.30, goldMult: 1.10, startShield: 6 } },
+    ] },
+    chicken: { name: "Bruthenne", stages: [
+      { level: 1, text: "Bruthenne: Brutkasten −10 % Brutzeit, solange das Huhn auf dem Hof ist.", mods: { incubatorSpeed: 0.10 } },
+      { level: 3, text: "Bruthenne: Brutkasten −25 % Brutzeit, solange das Huhn auf dem Hof ist.", mods: { incubatorSpeed: 0.25 } },
+      { level: 6, text: "Bruthenne: Brutkasten −40 % Brutzeit; jedes geschlüpfte Ei gibt +1 Feder.", mods: { incubatorSpeed: 0.40, hatchFeder: 1 } },
+    ] },
+    pig: { name: "Wühltruhe", stages: [
+      { level: 1, text: "Wühltruhe: Fundkiste und Wunsch bringen +1 Beute-Stück.", mods: { eventLootBonus: 1 } },
+      { level: 3, text: "Glücksschwein: +10 % Gold aus Kämpfen (und Fundkiste/Wunsch +1 Beute).", mods: { eventLootBonus: 1, goldMult: 1.10 } },
+      { level: 6, text: "Trüffelnase: Elite- und Boss-Beute +1 Stück.", mods: { eventLootBonus: 1, goldMult: 1.10, eliteLootBonus: 1 } },
+    ] },
+    cow: { name: "Sanftmütig", stages: [
+      { level: 1, text: "Sanftmütig: Heilt nach jedem Sieg 5 % Leben.", mods: { healOnWin: 0.05 } },
+      { level: 3, text: "Sanftmütig: Heilt nach jedem Sieg 10 % Leben.", mods: { healOnWin: 0.10 } },
+      { level: 6, text: "Standhaft: Heilt nach jedem Sieg 10 % Leben und +10 % max. Leben im Run.", mods: { healOnWin: 0.10, hpMult: 1.10 } },
+    ] },
+    sheep: { name: "Wollkleid", stages: [
+      { level: 1, text: "Wollkleid: 4 Schild zu Kampfbeginn.", mods: { startShield: 4 } },
+      { level: 3, text: "Wollkleid: 9 Schild zu Kampfbeginn.", mods: { startShield: 9 } },
+      { level: 6, text: "Wollkleid: 14 Schild zu Kampfbeginn.", mods: { startShield: 14 } },
+    ] },
+    alpaca: { name: "Weiche Wolle", stages: [
+      { level: 1, text: "Weiche Wolle: Heilung +25 %.", mods: { healMult: 1.25 } },
+      { level: 3, text: "Alpaka-Wut schwächt den Gegner 8 s.", mods: { healMult: 1.25, weakenSec: 8 } },
+      { level: 6, text: "Weiche Wolle: Ausweichen +5 % (Heilung +25 %, Alpaka-Wut 8 s).", mods: { healMult: 1.25, weakenSec: 8, evaFlat: 0.05 } },
+    ] },
+    peacock: { name: "Glanzgefieder", stages: [
+      { level: 1, text: "Glanzgefieder: Elite-Gegner lassen mit 15 % Chance 1 Edelstein fallen.", mods: { eliteGemChance: 0.15 } },
+      { level: 3, text: "Glanzgefieder: Elite-Gegner lassen mit 25 % Chance 1 Edelstein fallen.", mods: { eliteGemChance: 0.25 } },
+      { level: 6, text: "Glanzgefieder: Elite 25 % Edelstein-Chance und Bosse geben +1 Edelstein.", mods: { eliteGemChance: 0.25, bossGemBonus: 1 } },
+    ] },
+    horse: { name: "Sturmgalopp", stages: [
+      { level: 1, text: "Sturmgalopp: Reisezeit −20 %, Ausweichen +3 %.", mods: { travelMult: 0.8, evaFlat: 0.03 } },
+      { level: 3, text: "Sturmgalopp: Reisezeit −40 %, Ausweichen +6 %.", mods: { travelMult: 0.6, evaFlat: 0.06 } },
+      { level: 6, text: "Sturmgalopp: Reisezeit −40 %, Ausweichen +6 %, der Spezialangriff trifft immer.", mods: { travelMult: 0.6, evaFlat: 0.06, specialAlwaysHit: true } },
+    ] },
+    mosscow: { name: "Mooshemd", stages: [
+      { level: 1, text: "Mooshemd: Jeder Treffer richtet 1 Schaden weniger an; wuchtig: +15 % Schaden.", mods: { flatReduce: 1, dmgMult: 1.15 } },
+      { level: 3, text: "Mooshemd: −2 Schaden je Treffer; wuchtig: +25 % Schaden.", mods: { flatReduce: 2, dmgMult: 1.25 } },
+      { level: 6, text: "Mooshemd: −3 Schaden je Treffer; wuchtig: +35 % Schaden.", mods: { flatReduce: 3, dmgMult: 1.35 } },
+    ] },
+    tiger: { name: "Raubtier", stages: [
+      { level: 1, text: "Raubtier: +20 % Schaden gegen Gegner unter 35 % Leben.", mods: { executeBonus: 0.20, executeBelow: 0.35 } },
+      { level: 3, text: "Raubtier: +30 % Schaden gegen Gegner unter 50 % Leben.", mods: { executeBonus: 0.30, executeBelow: 0.50 } },
+      { level: 6, text: "Raubtier: +30 % Schaden unter 50 % Leben und Ausweichen +5 %.", mods: { executeBonus: 0.30, executeBelow: 0.50, evaFlat: 0.05 } },
+    ] },
+    goat: { name: "Kletterkünstler", stages: [
+      { level: 1, text: "Kletterkünstler: Ignoriert 1 Rüstung des Gegners.", mods: { armorPierce: 1 } },
+      { level: 3, text: "Kletterkünstler: Ignoriert 2 Rüstung des Gegners.", mods: { armorPierce: 2 } },
+      { level: 6, text: "Kopfstoß durchbricht die Rüstung ganz und macht +15 % Schaden gegen Bosse.", mods: { armorPierce: 99, bossMult: 1.15 } },
+    ] },
+  };
+  function animalSpecialty(id, level) {
+    const def = ANIMAL_SPECIALTIES[id];
+    const l = Math.max(1, Math.min(ANIMAL_MAX_LEVEL, Math.floor(Number(level) || 1)));
+    const stage = l >= 6 ? 3 : l >= 3 ? 2 : 1;
+    if (!def) return { id, name: "", stage, stageLevel: 1, text: "", mods: {}, next: null, stages: [] };
+    const cur = def.stages[stage - 1];
+    const nx = stage < 3 ? def.stages[stage] : null;
+    return {
+      id, name: def.name, stage, stageLevel: cur.level, text: cur.text, mods: Object.assign({}, cur.mods),
+      next: nx ? { level: nx.level, text: nx.text } : null, stages: def.stages,
+    };
+  }
+
+  // ---------- Beute, Gold, Edelsteine, XP (knapp) ----------
+  const RUN_AREA_LOOT = {
+    hain: ["stock", "wolle"],
+    klamm: ["milch", "ziegenmilch", "fundstueck"],
+    forst: ["feder", "moos", "feinwolle"],
+    frost: ["trueffel", "maehne", "goldhaar"],
+  };
+  function runAreaLoot(areaId) {
+    return (RUN_AREA_LOOT[areaId] || RUN_AREA_LOOT.hain).slice();
+  }
+  const RUN_GOLD_RANGES = { normal: [1, 3], elite: [3, 6], boss: [12, 18], event: [0, 2] };
+  function runLootAmount(opts) {
+    const o = opts || {};
+    const kind = o.kind === "elite" || o.kind === "boss" ? o.kind : "normal";
+    const level = Math.max(1, Math.floor(Number(o.level) || 1));
+    const d = level - 1;
+    let n = kind === "boss" ? 3 : kind === "elite" ? 2 : 1;
+    const b = Math.max(0, Number(o.lootBonus) || 0) + (kind === "elite" ? 0.20 : 0) + Math.min(0.30, 0.05 * Math.floor(d / 2));
+    const r = Math.max(0, Math.min(0.9999, Number.isFinite(o.roll) ? o.roll : Math.random()));
+    if (r < Math.min(0.9, b)) n += 1;
+    if (kind === "boss") n += Math.floor(d / 3);
+    if ((kind === "elite" || kind === "boss") && Number(o.eliteLootBonus) > 0) n += Math.floor(Number(o.eliteLootBonus));
+    return n;
+  }
+  function runGoldMult(opts) {
+    const o = opts || {};
+    const p = runPath(o.pathId);
+    const res = Math.max(0, Math.min(RESEARCH_MAX, Math.floor(Number(o.researchGold) || 0)));
+    const am = Number(o.animalGoldMult) > 0 ? Number(o.animalGoldMult) : 1;
+    const gm = Number(o.gearGoldMult) > 0 ? Number(o.gearGoldMult) : 1;
+    return r48Round4(p.goldMult * (1 + 0.15 * res) * am * gm);
+  }
+  function runGoldAmount(opts) {
+    const o = opts || {};
+    const kind = RUN_GOLD_RANGES[o.kind] ? o.kind : "normal";
+    const range = RUN_GOLD_RANGES[kind];
+    const level = Math.max(1, Math.floor(Number(o.level) || 1));
+    const mult = Number.isFinite(Number(o.goldMult)) && Number(o.goldMult) > 0 ? Number(o.goldMult) : 1;
+    const r = Math.max(0, Math.min(0.9999, Number.isFinite(o.roll) ? o.roll : Math.random()));
+    const span = range[1] - range[0] + 1;
+    const base = range[0] + Math.min(span - 1, Math.floor(r * span));
+    const v = Math.round(base * (1 + 0.20 * (level - 1)) * mult);
+    return kind === "event" ? Math.max(0, v) : Math.max(1, v);
+  }
+  function runBossGems(opts) {
+    const o = opts || {};
+    const level = Math.max(1, Math.floor(Number(o.level) || 1));
+    const p = runPath(o.pathId);
+    const res = Math.max(0, Math.min(RESEARCH_MAX, Math.floor(Number(o.researchGems) || 0)));
+    const extra = Math.max(0, Math.floor(Number(o.extra) || 0));
+    return 2 + Math.floor((level - 1) / 2) + (p.gemBonus || 0) + res + extra;
+  }
+  function runPlayerXp(opts) {
+    const o = opts || {};
+    const level = Math.max(1, Math.floor(Number(o.level) || 1));
+    const renown = Math.max(0, Number(o.renown) || 0);
+    const defeated = Math.max(0, Number(o.defeated) || 0);
+    const bosses = Math.max(0, Number(o.bosses) || 0);
+    return Math.max(8, Math.round(renown * 6 + defeated * 10 + bosses * 30 + 15 * (level - 1)));
+  }
+  function runAnimalXpGain(kind, level) {
+    const l = Math.max(1, Math.floor(Number(level) || 1));
+    if (kind === "boss") return 25 + 6 * l;
+    if (kind === "elite") return 10 + 3 * l;
+    return 6 + 2 * l;
+  }
+  const GEAR_RUN_BONUS = {
+    handtasche: { lootChance: 0.10, text: "Sammlertasche: +10 % Chance auf +1 Beutestück." },
+    buch: { goldMult: 1.10, text: "Wälzer: +10 % Gold aus Kämpfen." },
+  };
+
+  // ---------- Forschung (Rathaus): 3 Linien, je max. 3 Stufen ----------
+  const RESEARCH_MAX = 3;
+  const RESEARCH_LINES = [
+    { id: "loot", name: "Beutekunde", max: 3,
+      effectText(level) { return "+" + (8 * (Number(level) || 0)) + " Prozentpunkte Chance auf +1 Beutestück"; },
+      costs: [
+        { gold: 30, goods: { stock: 2, wolle: 1 } },
+        { gold: 90, goods: { wolle: 4, moos: 2 } },
+        { gold: 200, goods: { moos: 4, feinwolle: 2 } },
+      ] },
+    { id: "gold", name: "Münzkunde", max: 3,
+      effectText(level) { return "+" + (15 * (Number(level) || 0)) + " % Gold aus Runs"; },
+      costs: [
+        { gold: 40, goods: { stock: 3 } },
+        { gold: 120, goods: { milch: 3, ziegenmilch: 2 } },
+        { gold: 260, goods: { feinwolle: 3, trueffel: 2 } },
+      ] },
+    { id: "gems", name: "Glücksblick", max: 3,
+      effectText(level) { const n = Number(level) || 0; return "+" + n + " Boss-Edelstein" + (n === 1 ? "" : "e") + " pro Boss"; },
+      costs: [
+        { gold: 60, goods: { wolle: 2, feder: 1 } },
+        { gold: 150, goods: { moos: 2, feder: 2, goldhaar: 1 } },
+        { gold: 350, goods: { goldhaar: 2, maehne: 2, trueffel: 2 } },
+      ] },
+  ];
+  function emptyResearch() {
+    return { loot: 0, gold: 0, gems: 0 };
+  }
+  function researchCost(lineId, currentLevel) {
+    const line = RESEARCH_LINES.find((l) => l.id === lineId);
+    if (!line) return null;
+    const lvl = Math.max(0, Math.floor(Number(currentLevel) || 0));
+    if (lvl >= RESEARCH_MAX) return null;
+    const c = line.costs[lvl];
+    return { gold: c.gold, goods: Object.assign({}, c.goods) };
+  }
+  function researchBonus(research) {
+    const r = research || {};
+    const loot = Math.max(0, Math.min(RESEARCH_MAX, Math.floor(Number(r.loot) || 0)));
+    const gold = Math.max(0, Math.min(RESEARCH_MAX, Math.floor(Number(r.gold) || 0)));
+    const gems = Math.max(0, Math.min(RESEARCH_MAX, Math.floor(Number(r.gems) || 0)));
+    return { lootChance: r48Round4(0.08 * loot), goldMult: r48Round4(1 + 0.15 * gold), bossGemBonus: gems };
+  }
+
+  // ---------- Lagerstufe (Haus): 10 Stufen, Bauzeit, Edelstein-Abkürzung ----------
+  const STORAGE_LEVELS = 10;
+  const STORAGE_BUILD_MINUTES = [2, 5, 10, 20, 40, 60, 120, 180, 240];
+  function storageCapacityFor(level) {
+    const l = Math.max(1, Math.min(STORAGE_LEVELS, Math.floor(Number(level) || 1)));
+    return 40 * l;
+  }
+  function storageUpgradeCost(level) {
+    const l = Math.floor(Number(level) || 0);
+    if (l < 1 || l >= STORAGE_LEVELS) return null;
+    return { holz: 30 * l, stein: 25 * l, erz: 10 * l };
+  }
+  function storageUpgradeMinutes(level) {
+    const l = Math.floor(Number(level) || 0);
+    if (l < 1 || l >= STORAGE_LEVELS) return 0;
+    return STORAGE_BUILD_MINUTES[l - 1];
+  }
+  function storageSkipGems(remainingMs) {
+    const ms = Number(remainingMs);
+    if (!Number.isFinite(ms) || ms <= 0) return 0;
+    return Math.max(1, Math.ceil(ms / 600000));
+  }
+
+  // ---------- Startwerte & Brutkasten ----------
+  const START_DEFAULTS = {
+    gold: 0, gems: 0, xp: 0, animals: ["cat", "chicken"], favorite: null, storageLevel: 1,
+    research: { loot: 0, gold: 0, gems: 0 },
+  };
+  const EGG_HATCH_REWARDS = {
+    winter: { name: "Winterei", xp: 20, goods: { feder: 1 } },
+    glueck: { name: "Glücksei", xp: 20, goods: { ei: 1 } },
+    wunder: { name: "Wunderei", xp: 20, goods: { moos: 1 } },
+  };
+  function eggHatchReward(eggId) {
+    const r = EGG_HATCH_REWARDS[eggId];
+    return r ? { name: r.name, xp: r.xp, goods: Object.assign({}, r.goods) } : { name: String(eggId || ""), xp: 20, goods: {} };
+  }
+  function incubatorHatchSeconds(baseSec, bonus) {
+    const base = Math.max(1, Number(baseSec) || 25);
+    const b = Math.max(0, Math.min(0.9, Number(bonus) || 0));
+    return Math.max(1, Math.round(base * (1 - b)));
+  }
+
   function fmt(n) {
     const v = Math.round(Number(n) || 0);
     try {
@@ -425,6 +841,18 @@
     RUN_CRYSTALS, runCrystalName,
     SPECIAL_SHOP, DUNGEON_ONLY_GEAR, specialShopItems,
     RENOWN_EXCHANGE, exchangeRenown,
+    // Runde 48
+    RUN_AREA_IDS, RUN_PATHS, runPath, runPathUnlocked, runPathsWithState,
+    RUN_WAVE_NODES, RUN_AREA_FOES, runWaveAreaIndex, runWaveFoe, runWavePlan, runFightIsBoss, runEnemyLevel,
+    RUN_ENEMY_COMBAT, runScaleEnemyLevel, runHitChance, runEnemyHitChance, runEnemyAccuracy, runEnemyEvasion,
+    runPlayerAccuracy, runPlayerEvasion,
+    RUN_AREA_LOOT, runAreaLoot, RUN_GOLD_RANGES, runLootAmount, runGoldMult, runGoldAmount, runBossGems,
+    runPlayerXp, runAnimalXpGain, GEAR_RUN_BONUS,
+    RESEARCH_LINES, RESEARCH_MAX, researchCost, researchBonus, emptyResearch,
+    ANIMAL_IDS, ANIMAL_MAX_LEVEL, ANIMAL_XP_LEVELS, animalXpForLevel, animalLevelFromXp, animalXpInfo, addAnimalXp,
+    ANIMAL_COMBAT, ANIMAL_SPECIALTIES, animalSpecialty, animalLevelBonus,
+    START_DEFAULTS, STORAGE_LEVELS, STORAGE_BUILD_MINUTES, storageCapacityFor, storageUpgradeCost, storageUpgradeMinutes, storageSkipGems,
+    EGG_HATCH_REWARDS, eggHatchReward, incubatorHatchSeconds,
     fmt,
   };
 })(typeof globalThis !== "undefined" ? globalThis : window);

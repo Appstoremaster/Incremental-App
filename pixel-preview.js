@@ -75,6 +75,18 @@
   const houseLevelsEl = document.getElementById("house-levels");
   const houseBuildNoteEl = document.getElementById("house-build-note");
   const houseBuildEl = document.getElementById("house-build");
+  // Runde 48: Lagerstufe im Haus-Menü, Tier-Level im Tier-Fenster, Brutkasten-Fenster
+  const houseStorageNoteEl = document.getElementById("house-storage-note");
+  const houseStorageEl = document.getElementById("house-storage");
+  const incubatorModal = document.getElementById("incubator-modal");
+  const incubatorHint = document.getElementById("incubator-hint");
+  const incubatorBody = document.getElementById("incubator-body");
+  const incubatorShopBtn = document.getElementById("incubator-shop-btn");
+  const incubatorCloseBtn = incubatorModal ? incubatorModal.querySelector(".modal__close") : null;
+  const petLevelMeta = document.getElementById("pet-level-meta");
+  const petLevelFill = document.getElementById("pet-level-fill");
+  const petLevelSpec = document.getElementById("pet-level-spec");
+  const petLevelNext = document.getElementById("pet-level-next");
   const petAffFill = document.getElementById("pet-affection-fill");
   const petAffMeta = document.getElementById("pet-affection-meta");
   const petAffHint = document.getElementById("pet-affection-hint");
@@ -354,8 +366,8 @@
   // Runde 32: Der Zaun steht am Bildrand, die Hasen nutzen die ganze Wiese bis an den neuen Zaun.
   const HARE_X0 = 30, HARE_X1 = 606, HARE_Y0 = 178, HARE_Y1 = 332;
   const HARE_GATE_X = 320, HARE_GATE_Y = 344;
-  // Runde 18: Jeder Hasen-Edelstein ist 3 Edelsteine wert und wird erst gutgeschrieben, wenn er in der Leiste ankommt.
-  const GEM_VALUE = 3;
+  // Runde 48: Jeder Hasen-Edelstein ist 1 Edelstein wert (Edelsteine sind knapp) und wird erst gutgeschrieben, wenn er in der Leiste ankommt.
+  const GEM_VALUE = 1;
   const GEM_POP = 0.36; // Aufploppen über dem Hasen
   const GEM_FLY = 0.72; // Flug zur Leiste oben links
   let hares = [];
@@ -370,14 +382,15 @@
   let hareInfo = null;
   let gemsCollected = 0;
   // Runde 11: Stadt Moosstadt, Truck-Fahrt, Beutel & Vögel
-  const GEMS_START = 999000; // Runde 39: Testzustand – 999.000 von allem, Edelsteine nur für Skins und Deko
-  let gemsWallet = GEMS_START; // ausgebare Edelsteine: jeder gefundene Hasen-Edelstein bringt +3
+  // Runde 48: Echter Start statt Teststand – 0 Edelsteine, 0 Gold; Testvorrat nur noch per Debug-Hook fillTestGoods().
+  let gemsWallet = 0; // ausgebare Edelsteine: Hasen (+1), Bosse im Run, Pfau; Senken: Skins, Deko, Lager-Abkürzung
+  let gemsSpent = 0; // Runde 48: ausgegebene Edelsteine (Rathaus-Fakt)
   let gemFlies = []; // Runde 18: Edelsteine, die gerade aufploppen oder zur Leiste fliegen
   let hareDelivered = 0; // wie viele Hasen-Edelsteine im aktuellen Besuch schon angekommen sind
   const owned = { skins: [], gear: [], decos: [], eggs: [] };
   // Runde 39: Fortschritt (gespeichert unter PROGRESS_STORE_KEY)
   const PROGRESS_STORE_KEY = "mooswinkel-preview-progress-v1";
-  let gold = P.DEFAULT_GOLD;
+  let gold = 0; // Runde 48: Gold kommt nur aus Runs (Goldkonto)
   // Runde 40: Gold kommt nur aus Roguelite-Runs und liegt auf dem Goldkonto (Stadtbank).
   let goldFromRuns = 0; // Goldmünzen, die insgesamt aus Runs eingezahlt wurden
   let bankLog = []; // letzte Einzahlungen: { amount, balance, at }
@@ -438,13 +451,25 @@
   const mailRead = new Set();
   let storageDef = null; // { src, w, h, baseY, capacity, rate, x, y }
   let storageHover = false;
+  // Runde 48: Lagerstufe 1..10 (Kapazität 40×Stufe) mit zeitbasiertem Ausbau und Edelstein-Abkürzung
+  const storageState = { level: 1, upgradeTo: 0, endsAt: 0 };
+  let storageMsg = ""; // kurze Rückmeldung im Haus-Menü (Erfolg/Fehler)
+  let storageMsgShort = false;
+  let storageLiveT = 0;
   let prodDefs = []; // Produkte aus dem Manifest
   let prodByAnimal = {}; // Tier-ID -> Produkt
   const prodAcc = {}; // Tier-ID -> gesammelte Sekunden
   let fullWarnT = 0;
   const incubator = { owned: false, price: 2, hatchSec: 25, def: null, progress: {}, hatched: [], flare: 0 };
+  let incubatorProgressSec = 0; // Runde 48: laufender Fortschritt am nächsten Ei (Sekunden, wird gespeichert)
+  let incubatorSaveT = 0;
   let incubatorHover = false;
+  let incubatorModalOpen = false;
+  let incubatorModalT = 0;
+  let incModalSig = "";
   let breederLiveT = 0;
+  // Runde 48: Forschungsstand (Rathaus): Beutekunde, Münzkunde, Glücksblick – je 0..3
+  let researchState = P.emptyResearch();
   // Runde 43: Hausstufen, Bau-Katalog, Zuneigung und Futtertrog
   const HOUSE_COST = { 1: null, 2: null, 3: { holz: 260, stein: 200, erz: 90 } };
   const HOUSE_DESC = { 1: "Klein und abgewohnt", 2: "Gemütlich – unser Zuhause", 3: "Groß und vornehm" };
@@ -454,6 +479,7 @@
   let troughHover = false;
   const pendingLanternPos = {};
   const AFFECTION_STEPS = [3, 6, 8, 11, 14, 17, 20, 22, 25, 28];
+  // Runde 48: Tier-Level bleibt persistent in animalXpState (siehe Run-Abschnitt).
   const AFFECTION_MAX = 28;
   const AFFECTION_COOLDOWN_MS = 12 * 60 * 60 * 1000;
   const affection = { points: {}, lastGain: {} };
@@ -1312,7 +1338,22 @@
     updateWork(dt);
     updateFauna(dt);
     updateProduction(dt);
+    // Runde 48: Lager-Ausbau (Zeitstempel) und Brutkasten-Fenster live aktualisieren
+    storageLiveT -= dt;
+    if (storageLiveT <= 0) {
+      storageLiveT = 0.25;
+      syncStorageUpgrade();
+      if (houseOpen) updateHouseStorageLive();
+    }
     updateIncubator(dt);
+    if (incubator.owned) {
+      incubatorSaveT -= dt;
+      if (incubatorSaveT <= 0) {
+        incubatorSaveT = 2;
+        if (incubatingEgg() || incubatorProgressSec > 0) saveProgress();
+      }
+    }
+    updateIncubatorModalLive(dt);
     updateBreederLive(dt);
     updateHareHoles(dt);
     updateHares(dt);
@@ -2453,9 +2494,100 @@
     for (const key of Object.keys(rawYield)) rawYield[key] = 0;
   }
   function storageCapacity() {
-    // Runde 39: Testzustand lagert 999.000 Stück von jedem der 12 Produkte.
-    const base = (storageDef && storageDef.capacity) || 1440;
-    return Math.max(base, P.TEST_STOCK * Math.max(1, prodDefs.length) + base);
+    // Runde 48: Lagerstufe 1..10 – anfangs wenig Platz (40), Ausbau im Haus-Menü bis 400.
+    return P.storageCapacityFor(storageState.level);
+  }
+  // Runde 48: Lager-Upgrade – Kosten nur aus Rohstoffen (Holz/Stein/Erz), Bauzeit per Zeitstempel, Abkürzung mit Edelsteinen
+  function storageUpgradeActive() {
+    return storageState.endsAt > 0 && storageState.upgradeTo > storageState.level;
+  }
+  function storageRemainingMs() {
+    return storageUpgradeActive() ? Math.max(0, storageState.endsAt - Date.now()) : 0;
+  }
+  function fmtStorageTime(ms) {
+    const total = Math.max(0, Math.ceil(ms / 1000));
+    const h = Math.floor(total / 3600), m = Math.floor((total % 3600) / 60), s = total % 60;
+    if (h > 0) return h + ":" + String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0");
+    return m + ":" + String(s).padStart(2, "0");
+  }
+  function finishStorageUpgrade(silent) {
+    if (!storageUpgradeActive()) return false;
+    const to = Math.min(P.STORAGE_LEVELS, Math.max(storageState.level + 1, storageState.upgradeTo || storageState.level + 1));
+    storageState.level = to;
+    storageState.upgradeTo = 0;
+    storageState.endsAt = 0;
+    updateHud();
+    saveProgress();
+    if (storageOpen) renderStorageModal();
+    if (houseOpen) renderHouseMenu();
+    if (!silent) hatchToastNow("Lagerstufe " + to + " erreicht: " + storageCapacity() + " Plätze!");
+    return true;
+  }
+  function syncStorageUpgrade() {
+    if (!storageUpgradeActive()) return false;
+    if (Date.now() < storageState.endsAt) return false;
+    finishStorageUpgrade(false);
+    storageMsg = "Lagerstufe " + storageState.level + " erreicht: " + storageCapacity() + " Plätze.";
+    storageMsgShort = false;
+    if (houseOpen) renderHouseMenu();
+    return true;
+  }
+  function buyStorageUpgrade() {
+    const lvl = storageState.level;
+    if (lvl >= P.STORAGE_LEVELS) {
+      storageMsg = "Maximalstufe erreicht – das Lager ist voll ausgebaut (" + storageCapacity() + " Plätze).";
+      storageMsgShort = true;
+      if (houseOpen) renderHouseMenu();
+      return { ok: false, reason: "max" };
+    }
+    if (storageUpgradeActive()) {
+      storageMsg = "Der Ausbau läuft schon – du kannst ihn mit Edelsteinen abkürzen.";
+      storageMsgShort = true;
+      if (houseOpen) renderHouseMenu();
+      return { ok: false, reason: "busy" };
+    }
+    const cost = P.storageUpgradeCost(lvl);
+    if (!cost || !canAffordCost(cost)) {
+      storageMsg = "Nicht genug Material – es fehlt: " + rawCostMissing(cost) + ". Die Rohstoffe kommen aus Steinbruch, Holzfällerlager und Erzgrube.";
+      storageMsgShort = true;
+      if (houseOpen) renderHouseMenu();
+      return { ok: false, reason: "material" };
+    }
+    payCost(cost);
+    const mins = P.storageUpgradeMinutes(lvl);
+    storageState.upgradeTo = lvl + 1;
+    storageState.endsAt = Date.now() + Math.max(0, mins) * 60000;
+    storageMsg = "Ausbau auf Lagerstufe " + (lvl + 1) + " läuft (" + mins + " Min.). Mit Edelsteinen lässt er sich abkürzen.";
+    storageMsgShort = false;
+    saveProgress();
+    updateHud();
+    if (houseOpen) renderHouseMenu();
+    return { ok: true, level: lvl + 1, minutes: mins };
+  }
+  function skipStorageUpgrade() {
+    if (!storageUpgradeActive()) return { ok: false, reason: "idle" };
+    const gems = P.storageSkipGems(Math.max(1, storageState.endsAt - Date.now()));
+    if (gemsWallet < gems) {
+      storageMsg = "Nicht genug Edelsteine – es fehlen " + (gems - gemsWallet) + " ◆.";
+      storageMsgShort = true;
+      if (houseOpen) renderHouseMenu();
+      return { ok: false, reason: "gems", gems };
+    }
+    gemsWallet -= gems;
+    gemsSpent += gems;
+    const to = Math.min(P.STORAGE_LEVELS, storageState.upgradeTo || storageState.level + 1);
+    storageState.level = to;
+    storageState.upgradeTo = 0;
+    storageState.endsAt = 0;
+    storageMsg = "Ausbau mit " + gems + " ◆ abgekürzt: Lagerstufe " + to + " erreicht (" + storageCapacity() + " Plätze).";
+    storageMsgShort = false;
+    saveProgress();
+    updateHud();
+    updatePurse(true);
+    hatchToastNow("Lagerstufe " + to + " erreicht: " + storageCapacity() + " Plätze!");
+    if (storageOpen) renderStorageModal();
+    if (houseOpen) renderHouseMenu();
+    return { ok: true, gems, level: to };
   }
   // Runde 31: Ins Lager zählen nur Tier-Produkte; Stein, Holz und Erz liegen separat.
   function storageTotal() {
@@ -2621,6 +2753,7 @@
     updateHud();
     floaters.push({ text: RES_FLOAT[key] || "+1", x, y, t: 0, life: 1.2 });
     if (storageOpen) renderStorageModal();
+    saveProgress(); // Runde 48: Tier-Produkte werden jetzt wirklich gespeichert
     return true;
   }
 
@@ -2642,6 +2775,7 @@
     updateSiteTags(); // Runde 33: aktualisiert auch die HUD-Tooltips
     floaters.push({ text: RES_FLOAT[key] || "+1", x, y, t: 0, life: 1.2 });
     if (storageOpen) renderStorageModal();
+    saveProgress(); // Runde 48: Rohstoffe werden jetzt wirklich gespeichert
     return true;
   }
 
@@ -2982,12 +3116,20 @@
       const c = syncWorkCycle(id, now);
       cycleSnap[id] = { used: c.used, regenAt: c.regenAt };
     }
+    const resSnap = {};
+    for (const k of RAW_KEYS) resSnap[k] = resources[k] || 0;
+    for (const pr of prodDefs) resSnap[pr.id] = resources[pr.id] || 0;
     return {
-      v: 2, gold, goldFromRuns, bankLog: bankLog.map((e) => Object.assign({}, e)), gems: gemsWallet, xp, keys: dungeonKeys, keyPity, hareKeysFound,
+      v: 3, gold, goldFromRuns, bankLog: bankLog.map((e) => Object.assign({}, e)), gems: gemsWallet, gemsSpent, xp, keys: dungeonKeys, keyPity, hareKeysFound,
       arenaWins: Object.assign({}, arenaWins), dungeonWins: Object.assign({}, dungeonWins),
       orders: orders.slice(), orderNext, ordersDone, ownedAnimals: [...ownedAnimals], penIds: penIds.slice(),
       owned: { skins: owned.skins.slice(), gear: owned.gear.slice(), decos: owned.decos.slice(), eggs: owned.eggs.slice() },
       incubatorOwned: !!incubator.owned,
+      incubatorHatched: incubator.hatched.slice(),
+      incubatorProgressSec: Math.max(0, Number(incubatorProgressSec) || 0),
+      resources: resSnap,
+      research: { loot: researchState.loot || 0, gold: researchState.gold || 0, gems: researchState.gems || 0 },
+      storage: { level: storageState.level, upgradeTo: storageState.upgradeTo, endsAt: storageState.endsAt },
       // Runde 43: Hausstufe, Bauzustand und Zuneigung mitspeichern
       house: { skin: houseState.skin, unlocked: [1, 2, 3].filter((id) => houseState.unlocked[id]) },
       built: { trog: !!buildState.trog, laterne: !!buildState.laterne },
@@ -2996,16 +3138,33 @@
       workCycles: cycleSnap,
       // Runde 46: Lieblingstier (Haupttier), das an der Wildfahrtlichtung am Feuer wartet
       favorite: favoriteAnimal || null,
+      // Runde 48: Tier-XP (Level 1..10 je Tier); der Hof-Umbau ergänzt hier Forschung, Lager und Brutkasten.
+      animalXp: Object.assign({}, animalXpState),
     };
   }
   function saveProgress() {
     if (!progressLoaded) return;
     try { localStorage.setItem(PROGRESS_STORE_KEY, JSON.stringify(progressSnapshot())); } catch (err) { /* Speichern ist optional */ }
   }
+  // Runde 48: Nur noch Debug-Hook (fillTestGoods) – beim Laden wird nichts mehr aufgefüllt.
   function applyTestGoods() {
     for (const k of RAW_KEYS) resources[k] = P.TEST_STOCK;
     for (const pr of prodDefs) resources[pr.id] = P.TEST_STOCK;
     rawDaily.stein = 0; rawDaily.holz = 0; rawDaily.erz = 0;
+  }
+  // Runde 48: Wirtschaft auf Startwerte zurücksetzen (für neues Spiel und alte Teststand-Spielstände)
+  function resetRound48Economy() {
+    for (const k of RAW_KEYS) resources[k] = 0;
+    for (const pr of prodDefs) resources[pr.id] = 0;
+    storageState.level = P.START_DEFAULTS.storageLevel || 1;
+    storageState.upgradeTo = 0;
+    storageState.endsAt = 0;
+    researchState = P.emptyResearch();
+    animalXpState = {};
+    incubator.hatched = [];
+    incubatorProgressSec = 0;
+    storageMsg = "";
+    storageMsgShort = false;
   }
   function loadProgress() {
     let data = null;
@@ -3016,15 +3175,20 @@
     const num = (v, d) => (Number.isFinite(Number(v)) ? Math.max(0, Math.floor(Number(v))) : d);
     const ids = new Set(manifest.animals.map((m) => m.id));
     const strList = (a) => (Array.isArray(a) ? a.filter((x) => typeof x === "string") : []);
+    // Runde 48: Ressourcen immer sauber starten; alter Teststand (Gold und Edelsteine je 999.000) wird erkannt.
+    for (const k of RAW_KEYS) resources[k] = 0;
+    for (const pr of prodDefs) resources[pr.id] = 0;
+    const isLegacyTest = !!(data && typeof data === "object" && Number(data.gold) >= 999000 && Number(data.gems) >= 999000);
     if (data && typeof data === "object") {
-      gold = num(data.gold, P.DEFAULT_GOLD);
+      gold = num(data.gold, 0);
       goldFromRuns = num(data.goldFromRuns, 0);
       bankLog = Array.isArray(data.bankLog)
         ? data.bankLog.filter((e) => e && typeof e === "object").slice(0, 5).map((e) => ({
           amount: num(e.amount, 0), balance: num(e.balance, 0), at: Math.max(0, Number(e.at) || 0),
         }))
         : [];
-      gemsWallet = num(data.gems, P.DEFAULT_GEMS);
+      gemsWallet = num(data.gems, 0);
+      gemsSpent = num(data.gemsSpent, 0);
       xp = num(data.xp, 0);
       dungeonKeys = num(data.keys, 0);
       keyPity = Math.min(P.HARE_KEY_PITY - 1, num(data.keyPity, 0));
@@ -3081,23 +3245,66 @@
       }
       if (Array.isArray(data.penIds)) penIds = data.penIds.filter((id) => ownedAnimals.has(id) && ids.has(id));
       favoriteAnimal = typeof data.favorite === "string" && ids.has(data.favorite) && ownedAnimals.has(data.favorite) ? data.favorite : null;
+      // Runde 48: Tier-XP laden (alte Spielstände: Level 1)
+      animalXpState = {};
+      if (data.animalXp && typeof data.animalXp === "object") {
+        for (const id of Object.keys(data.animalXp)) {
+          if (!ids.has(id)) continue;
+          animalXpState[id] = Math.max(0, Math.floor(Number(data.animalXp[id]) || 0));
+        }
+      }
+      // Runde 48: Forschung, Lagerstufe, Brutkasten-Fortschritt und Ressourcen laden
+      researchState = P.emptyResearch();
+      if (data.research && typeof data.research === "object") {
+        for (const line of P.RESEARCH_LINES) researchState[line.id] = Math.min(P.RESEARCH_MAX, Math.max(0, Math.floor(Number(data.research[line.id]) || 0)));
+      }
+      storageState.level = 1; storageState.upgradeTo = 0; storageState.endsAt = 0;
+      if (data.storage && typeof data.storage === "object") {
+        const lv = Math.floor(Number(data.storage.level) || 1);
+        storageState.level = Math.min(P.STORAGE_LEVELS, Math.max(1, lv));
+        const to = Math.floor(Number(data.storage.upgradeTo) || 0);
+        const ends = Number(data.storage.endsAt) || 0;
+        if (to === storageState.level + 1 && to <= P.STORAGE_LEVELS && Number.isFinite(ends) && ends > 0) {
+          storageState.upgradeTo = to;
+          storageState.endsAt = ends;
+        }
+      }
+      incubator.hatched = [];
+      if (Array.isArray(data.incubatorHatched)) {
+        for (const id of data.incubatorHatched) if (eggIds.has(id)) incubator.hatched.push(id);
+      }
+      incubatorProgressSec = Math.max(0, Number(data.incubatorProgressSec) || 0);
+      if (data.resources && typeof data.resources === "object") {
+        for (const k of RAW_KEYS) resources[k] = Math.min(RAW_MAX, Math.max(0, Math.floor(Number(data.resources[k]) || 0)));
+        for (const pr of prodDefs) resources[pr.id] = Math.min(RAW_MAX, Math.max(0, Math.floor(Number(data.resources[pr.id]) || 0)));
+      }
+      if (isLegacyTest) {
+        // Alter Teststand: Wirtschaft auf Start zurücksetzen; Tiere, Lieblingstier, Brutkasten-Besitz, Haus, XP und Rekorde bleiben.
+        gold = 0; goldFromRuns = 0; bankLog = [];
+        gemsWallet = 0; gemsSpent = 0;
+        owned.eggs.length = 0;
+        resetRound48Economy();
+      }
     } else {
-      // Testzustand: keine Starttiere, 999.000 von allem, alle Preise werden bezahlt.
-      gold = P.DEFAULT_GOLD;
-      goldFromRuns = 0; bankLog = [];
-      gemsWallet = P.DEFAULT_GEMS;
+      // Runde 48: Echter Start – Katze und Huhn, 0 Gold/Edelsteine, leeres Lager, Lagerstufe 1 (40 Plätze).
+      gold = 0; goldFromRuns = 0; bankLog = [];
+      gemsWallet = 0; gemsSpent = 0;
       xp = 0; dungeonKeys = 0; keyPity = 0; hareKeysFound = 0;
       arenaWins = {}; dungeonWins = {}; orders = [0, 1, 2]; orderNext = 3; ordersDone = 0;
-      ownedAnimals.clear(); owned.skins.length = 0; owned.gear.length = 0; owned.decos.length = 0; owned.eggs.length = 0;
+      ownedAnimals.clear();
+      for (const id of P.START_DEFAULTS.animals) if (ids.has(id)) ownedAnimals.add(id);
+      owned.skins.length = 0; owned.gear.length = 0; owned.decos.length = 0; owned.eggs.length = 0;
       favoriteAnimal = null;
       penIds = [];
+      incubator.owned = false;
       houseState.skin = 2; houseState.unlocked = { 1: true, 2: true, 3: false };
       buildState.trog = false; buildState.laterne = false;
       affection.points = {}; affection.lastGain = {};
       for (const id of Object.keys(workCycles)) { workCycles[id].used = 0; workCycles[id].regenAt = 0; }
+      resetRound48Economy();
     }
-    applyTestGoods();
     progressLoaded = true;
+    syncStorageUpgrade();
   }
   function spawnOwnedAnimals() {
     for (const m of manifest.animals) {
@@ -3527,7 +3734,7 @@
     ]);
     cityFacts(cityBody, "Spielerfortschritt", [
       ["Stufe", pr.level + " · " + pr.into + "/" + pr.need + " XP bis Stufe " + (pr.level + 1)],
-      ["Edelsteine (nur für Skins & Deko)", P.fmt(gemsWallet)],
+      ["Edelsteine (Konto)", P.fmt(gemsWallet)],
       ["Dungeonschlüssel", dungeonKeys + (pr.level < P.HARE_KEY_LEVEL ? " · Hasen-Schlüssel ab Stufe " + P.HARE_KEY_LEVEL : " · nächster Schlüssel spätestens nach " + (P.HARE_KEY_PITY - keyPity) + " Edelstein-Abgaben")],
       ["Arena-Erstsiege", Object.keys(arenaWins).filter((k) => arenaWins[k] > 0).length + " von " + P.ARENA_TIERS.length],
       ["Dungeon-Bosse besiegt", Object.keys(dungeonWins).filter((k) => dungeonWins[k] > 0).length + " von " + P.DUNGEON_BOSSES.length + " (" + dungeonKeys + " Schlüssel übrig)"],
@@ -3558,15 +3765,17 @@
     const favName = favId ? nameOf(favId) : null;
     cityFacts(cityBody, "Wildpfad-Run (endlos)", [
       ["Ruhm", runRecord.renown],
-      ["Beste Runde", runRecord.bestRound > 0 ? runRecord.bestRound + " · " + P.runRoundName(runRecord.bestRound) : "–"],
-      ["Bosse besiegt", runRecord.victories],
+      ["Beste Welle", runRecord.bestWave > 0 ? String(runRecord.bestWave) : "–"],
+      ["Bosse gesamt", runRecord.bossKills || 0],
       ["Touren", runRecord.runs],
-      ["Bestzeit (Runde 1)", runRecord.bestTime > 0 ? runFormatDur(runRecord.bestTime) : "–"],
+      ["Freigeschaltete Pfade", P.runPathsWithState(runRecord.bossKills || 0).filter((p) => p.unlocked).length + " von " + P.RUN_PATHS.length],
       ["Kristalle", runCrystalRecordText()],
       ["Lieblingstier", favName || "–"],
     ]);
     renderFavoritePicker(favId);
+    renderResearchSection();
     cityFacts(cityBody, "Lager (Tier-Produkte)", [
+      ["Lagerstufe", storageState.level + " von " + P.STORAGE_LEVELS + (storageUpgradeActive() ? " · Ausbau auf Stufe " + storageState.upgradeTo + " läuft" : "")],
       ["Tier-Produkte", prodDefs.reduce((n, pr) => n + (resources[pr.id] || 0), 0)],
       ["Lager belegt", storageTotal() + " von " + storageCapacity() + " (" + storageFree() + " frei)"],
     ]);
@@ -3578,9 +3787,8 @@
       })
       : [["Stein", P.fmt(resources.stein || 0)], ["Holz", P.fmt(resources.holz || 0)], ["Erz", P.fmt(resources.erz || 0)]]);
     cityFacts(cityBody, "Edelsteine", [
-      ["Gefunden", gemsCollected],
-      ["Edelsteine", gemsWallet],
-      ["Ausgegeben", Math.max(0, GEMS_START + gemsCollected * GEM_VALUE - gemsWallet)],
+      ["Edelsteine (Konto)", P.fmt(gemsWallet)],
+      ["Edelsteine ausgegeben", P.fmt(gemsSpent)],
       ["Sorten in der Sammlung", Math.min(gemsCollected, gemDefs().length) + " von " + gemDefs().length],
     ]);
     cityFacts(cityBody, "Ausstattung aus der Stadt", [
@@ -3614,6 +3822,91 @@
     }
   }
 
+  /* ---------- Runde 48: Forschung im Rathaus – Beutekunde, Münzkunde, Glücksblick ---------- */
+  function researchGoodsText(goods) {
+    const parts = [];
+    for (const k of Object.keys(goods || {})) {
+      const n = Math.max(0, Math.floor(Number(goods[k]) || 0));
+      if (n > 0) parts.push(n + " " + P.productName(k));
+    }
+    return parts.join(" + ");
+  }
+  function researchCostText(cost) {
+    return P.fmt(cost.gold) + " Gold · " + researchGoodsText(cost.goods);
+  }
+  function researchMissing(cost) {
+    const parts = [];
+    if (gold < cost.gold) parts.push((cost.gold - gold) + " Gold");
+    for (const k of Object.keys(cost.goods || {})) {
+      const need = Math.max(0, Math.floor(Number(cost.goods[k]) || 0));
+      const have = resources[k] || 0;
+      if (have < need) parts.push((need - have) + " " + P.productName(k));
+    }
+    return parts;
+  }
+  function buyResearch(lineId) {
+    const line = P.RESEARCH_LINES.find((l) => l.id === lineId);
+    if (!line) return { ok: false, reason: "unknown" };
+    const lvl = Math.round(Number(researchState[lineId]) || 0);
+    const cost = P.researchCost(lineId, lvl);
+    if (!cost) {
+      setCityNote(line.name + " ist bereits vollständig erforscht.");
+      renderCityPlace();
+      return { ok: false, reason: "max" };
+    }
+    const missing = researchMissing(cost);
+    if (missing.length) {
+      setCityNote("Für " + line.name + " fehlt: " + missing.join(", ") + ".");
+      renderCityPlace();
+      return { ok: false, reason: "poor" };
+    }
+    gold -= cost.gold;
+    for (const k of Object.keys(cost.goods || {})) {
+      const n = Math.max(0, Math.floor(Number(cost.goods[k]) || 0));
+      if (n > 0) resources[k] = Math.max(0, (resources[k] || 0) - n);
+    }
+    researchState[lineId] = Math.min(P.RESEARCH_MAX, lvl + 1);
+    saveProgress();
+    updateHud();
+    renderCityPlace();
+    setCityNote("Forschung " + line.name + " Stufe " + researchState[lineId] + " erforscht: " + line.effectText(researchState[lineId]) + ".");
+    updatePurse();
+    redrawNow();
+    return { ok: true, level: researchState[lineId] };
+  }
+  function renderResearchSection() {
+    if (!cityBody) return;
+    const wrap = el("div", "lt-exchange research");
+    wrap.append(el("h3", "city-sec", "Forschung"));
+    wrap.append(el("p", "lt-desc", "Forschung verbessert deine Belohnungen aus Wildpfad-Runs. Bezahlt wird mit Gold vom Goldkonto und Waren aus dem Lager – sofort, ohne Wartezeit. Jede Linie hat drei Stufen."));
+    const bonus = P.researchBonus(researchState);
+    wrap.append(el("p", "lt-desc", "Aktuell: +" + Math.round(bonus.lootChance * 100) + " Prozentpunkte Chance auf +1 Beutestück · Gold ×" + bonus.goldMult.toFixed(2).replace(".", ",") + " · +" + bonus.bossGemBonus + " Boss-Edelsteine."));
+    for (const line of P.RESEARCH_LINES) {
+      const lvl = Math.round(Number(researchState[line.id]) || 0);
+      const cost = P.researchCost(line.id, lvl);
+      const row = el("div", "research-row");
+      row.dataset.research = line.id;
+      const head = el("div", "research-row__head");
+      head.append(el("b", "research-row__name", line.name), el("span", "research-row__lvl", "Stufe " + lvl + "/" + P.RESEARCH_MAX));
+      row.append(head);
+      row.append(el("p", "research-row__eff", "Jetzt: " + line.effectText(lvl) + (cost ? " · Nächste Stufe: " + line.effectText(lvl + 1) : " · Maximalstufe erreicht.")));
+      if (cost) {
+        const missing = researchMissing(cost);
+        row.append(el("p", "research-row__cost" + (missing.length ? " is-short" : ""), "Kosten: " + researchCostText(cost) + (missing.length ? " · Es fehlt: " + missing.join(", ") : "")));
+        const btn = el("button", "city-buy research-row__btn", "Erforschen");
+        btn.type = "button";
+        btn.dataset.researchBuy = line.id;
+        btn.disabled = missing.length > 0;
+        btn.addEventListener("click", () => buyResearch(line.id));
+        row.append(btn);
+      } else {
+        row.append(el("p", "research-row__cost is-max", "Maximalstufe erreicht."));
+      }
+      wrap.append(row);
+    }
+    cityBody.append(wrap);
+  }
+
   // Runde 46: Auswahl des Lieblingstiers im Rathaus
   function renderFavoritePicker(favId) {
     if (!cityBody || !manifest) return;
@@ -3629,7 +3922,7 @@
         btn.type = "button";
         btn.dataset.animal = id;
         btn.setAttribute("aria-pressed", on ? "true" : "false");
-        btn.append(el("b", null, nameOf(id)), el("small", null, b ? "Rang " + b.level : ""));
+        btn.append(el("b", null, nameOf(id)), el("small", null, b ? "Level " + b.animalLevel : ""));
         btn.addEventListener("click", () => { setFavoriteAnimal(id); });
         grid.append(btn);
       }
@@ -3684,7 +3977,7 @@
   }
 
   const CITY_SHOP_TEXT = {
-    shop: "Skins für deine Tiere und Deko für den Hof – bezahlt wird mit Edelsteinen. Edelsteine gibt es nur bei den Hasen.",
+    shop: "Skins für deine Tiere und Deko für den Hof – bezahlt wird mit Edelsteinen. Edelsteine gibt es bei den Hasen und von Bossen im Wildpfad-Run.",
     saddler: "Ausrüstung für alle Tiere – bezahlt wird mit Gold vom Goldkonto (nur aus Runs). Sechs der stärksten Artikel gibt es nur im Dungeon; vier weitere besondere Items findest du im Laden unter „Besondere“.",
     eggs: "Eier für deinen Korb und den Brutkasten – bezahlt wird mit Gold vom Goldkonto (nur aus Runs).",
   };
@@ -3949,7 +4242,7 @@
       im.height = 68;
       art.append(im);
       const text = el("div", "breeder-intro__text");
-      text.append(el("b", "breeder-intro__name", "Brutkasten"), el("span", "city-item__desc", "Ein Holzkasten mit Glasfenster und warmem Lämpchen. Einmal gekauft, steht er auf dem Hof und brütet gekaufte Eier nacheinander aus. Du siehst direkt am Kasten, welches Ei gerade dran ist."));
+      text.append(el("b", "breeder-intro__name", "Brutkasten"), el("span", "city-item__desc", "Ein Holzkasten mit Glasfenster und warmem Lämpchen. Einmal gekauft, steht er auf dem Hof und brütet gekaufte Eier nacheinander aus. Jedes geschlüpfte Ei bringt Erfahrung und eine kleine Belohnung; ein Huhn auf dem Hof verkürzt die Brutzeit. Klick auf den Brutkasten am Hof öffnet sein Fenster."));
       const buy = el("button", "city-buy breeder-buy");
       buy.type = "button";
       if (gold < price) { buy.textContent = "Zu wenig Gold"; buy.disabled = true; }
@@ -3960,6 +4253,11 @@
       return;
     }
     const order = currentEggOrder();
+    const effSec = incubatorEffectiveSec();
+    const bonus = chickenHatchBonus();
+    cityBody.append(el("p", "breeder-chicken" + (bonus > 0 ? " is-on" : ""), bonus > 0
+      ? "Huhn hilft: −" + Math.round(bonus * 100) + " % Brutzeit (Brutzeit " + effSec + " s statt " + (incubator.hatchSec || 25) + " s). Klick auf den Brutkasten am Hof öffnet das Brutkasten-Fenster."
+      : "Tipp: Ein Huhn auf dem Hof beschleunigt den Brutkasten. Klick auf den Brutkasten am Hof öffnet das Brutkasten-Fenster."));
     cityBody.append(el("h3", "city-sec", "Eier im Brutkasten (" + order.length + ")"));
     if (!order.length) {
       cityBody.append(el("p", "breeder-empty", "Gerade brütet kein Ei. Kaufe auf der Seite „Eier kaufen“ ein Ei – es wandert dann hierher."));
@@ -3977,8 +4275,8 @@
         im.height = 40;
         const info = el("div", "breeder-row__info");
         info.append(el("span", "breeder-row__name", it.name));
-        const pr = Math.min(1, idx === 0 ? (incubator.progress[eggId] || 0) / incubator.hatchSec : 0);
-        const status = el("span", "breeder-row__status", idx === 0 ? "Brütet · noch " + Math.max(0, Math.ceil(incubator.hatchSec - (incubator.progress[eggId] || 0))) + " s" : "Wartet in der Reihe");
+        const pr = Math.min(1, idx === 0 ? (incubatorProgressSec || 0) / effSec : 0);
+        const status = el("span", "breeder-row__status", idx === 0 ? "Brütet · noch " + Math.max(0, Math.ceil(effSec - (incubatorProgressSec || 0))) + " s" : "Wartet in der Reihe");
         if (idx === 0) status.dataset.eggStatus = "1";
         info.append(status);
         if (idx === 0) {
@@ -4022,11 +4320,12 @@
     if (!row) return;
     const id = row.getAttribute("data-egg-row");
     if (currentEggOrder()[0] !== id) return;
-    const pr = Math.min(1, (incubator.progress[id] || 0) / incubator.hatchSec);
+    const effSec = incubatorEffectiveSec();
+    const pr = Math.min(1, (incubatorProgressSec || 0) / Math.max(1, effSec));
     const fill = row.querySelector("[data-egg-fill]");
     if (fill) fill.style.width = Math.round(pr * 100) + "%";
     const st = row.querySelector("[data-egg-status]");
-    if (st) st.textContent = "Brütet · noch " + Math.max(0, Math.ceil(incubator.hatchSec - (incubator.progress[id] || 0))) + " s";
+    if (st) st.textContent = "Brütet · noch " + Math.max(0, Math.ceil(effSec - (incubatorProgressSec || 0))) + " s";
   }
 
   /* ---------- Runde 39: Langzeitspielwert – Arena, Dungeon, Markt, Tierladen, besondere Items ---------- */
@@ -4518,6 +4817,7 @@
     if (!ready || sceneMode !== "city" || !cityModal) return false;
     if (id === "markt") return false; // Runde 42: Tauschstand ist raus
     if (houseOpen) closeHouseMenu(true);
+    if (incubatorModalOpen) closeIncubator(true);
     const spot = cityHotspot(id);
     if (!spot) return false;
     if (npcDialog) closeNpcDialog();
@@ -4580,10 +4880,10 @@
     const cost = kind === "gear" ? P.gearGoldPrice(item) : kind === "eggs" ? P.eggGoldPrice(item) : item.price;
     const purse = useGold ? gold : gemsWallet;
     if (purse < cost) {
-      setCityNote(useGold ? "Zu wenig Gold auf dem Goldkonto – Goldmünzen gibt es nur in den Roguelite-Runs." : "Zu wenig Edelsteine – sammle erst mehr bei den Hasen.");
+      setCityNote(useGold ? "Zu wenig Gold auf dem Goldkonto – Goldmünzen gibt es nur in den Roguelite-Runs." : "Zu wenig Edelsteine – sammle erst mehr bei den Hasen oder besieg Bosse im Wildpfad-Run.");
       return { ok: false, reason: "poor" };
     }
-    if (useGold) gold -= cost; else gemsWallet -= cost;
+    if (useGold) gold -= cost; else { gemsWallet -= cost; gemsSpent += cost; }
     owned[kind].push(id);
     saveProgress();
     updateHud();
@@ -9990,6 +10290,7 @@
   }
   function openStorage() {
     if (!ready || !storageModal) return false;
+    if (incubatorModalOpen) closeIncubator(true);
     if (feedOpen) closeFeed(true);
     if (mailOpen) closeMail(true);
     if (modalOpen) closeBookSilent();
@@ -10073,7 +10374,7 @@
       body: [
         "Titelthema: Der Winter auf dem Hof. Schnee liegt auf den Dächern, die Wege führen in weiten Bögen am Haus vorbei, und die Pfützen halten auf der Wiese mal hier, mal dort ein Nickerchen.",
         "Im Heft: ein Rundgang durch Moosstadt mit Rathaus, Arena, Laden, Ausstatter und Eierladen. Dazu eine Doppelseite über die zwölf Hoftiere – von der Kuh bis zum Tiger und der neuen Ziege mit dem roten Halsband.",
-        "Zum Schluss ein kleines Rätsel: Drei Hasen, ein Herz und eine Sanduhr warten auf der Wiese. Wer zuerst zweimal antippt, bekommt sechs Edelsteine und darf sich über den nächsten Besuch freuen.",
+        "Zum Schluss ein kleines Rätsel: Drei Hasen, ein Herz und eine Sanduhr warten auf der Wiese. Wer zuerst zweimal antippt, bekommt zwei Edelsteine und darf sich über den nächsten Besuch freuen.",
       ],
     },
     {
@@ -10090,7 +10391,7 @@
       title: "Brief von nebenan", sub: "Vom Nachbarhof", sign: "Deine Nachbarin",
       body: [
         "Hallo! Die Ziege von drüben hat schon wieder unser Gartentor geprüft – und für gut befunden. Sie klettert auf jeden Stein und klingelt dabei mit ihrem Glöckchen, dass man sie gar nicht überhören kann.",
-        "Die kleinen Hasen waren auch da. Sie kommen jetzt nach dem Neuladen sofort, und wenn man beide antippt, bringt jeder drei Edelsteine. Danach lassen sie sich ruhig eine Weile nicht blicken – das Hasensymbol neben den Edelsteinen verrät, wann sie wiederkommen.",
+        "Die kleinen Hasen waren auch da. Sie kommen jetzt nach dem Neuladen sofort, und wenn man beide antippt, bringt jeder einen Edelstein. Danach lassen sie sich ruhig eine Weile nicht blicken – das Hasensymbol neben den Edelsteinen verrät, wann sie wiederkommen.",
         "Besuch uns bald mal wieder. Der Schnee liegt hoch, aber der Tee ist heiß.",
       ],
     },
@@ -10305,10 +10606,18 @@
     ctx.drawImage(mailboxImg, Math.round(m.x * SCALE), Math.round(m.y * SCALE), m.w * SCALE, m.h * SCALE);
   }
 
-  /* ---------- Runde 21: Brutkasten auf dem Hof ---------- */
+  /* ---------- Runde 21: Brutkasten auf dem Hof (Runde 48: Huhn-Bonus, Schlupf-Belohnungen, eigenes Fenster) ---------- */
   function currentEggOrder() {
     if (!incubator.owned) return [];
-    return owned.eggs.filter((id) => incubator.hatched.indexOf(id) < 0);
+    // Multiset: von jeder Ei-Sorte gelten so viele Vorkommen als geschlüpft, wie in incubator.hatched stehen.
+    const done = {};
+    for (const id of incubator.hatched) done[id] = (done[id] || 0) + 1;
+    const out = [];
+    for (const id of owned.eggs) {
+      if (done[id] > 0) done[id] -= 1;
+      else out.push(id);
+    }
+    return out;
   }
   function incubatingEgg() {
     const q = currentEggOrder();
@@ -10319,20 +10628,234 @@
     const I = layout.incubator;
     return pt.x >= I.x - I.w / 2 - 2 && pt.x <= I.x + I.w / 2 + 2 && pt.y >= I.y - I.baseY && pt.y <= I.y + 4;
   }
+  // Runde 48: Huhn auf dem Hof? (besessen, nicht an einer Rohstoffstation, nicht als Run-Tier unterwegs; Job „work“ zählt als Hof)
+  function chickenOnFarm() {
+    if (!ownedAnimals.has("chicken") || !metaOf("chicken")) return false;
+    if (workStations.some((st) => (assignments[st.id] || []).indexOf("chicken") >= 0)) return false;
+    try {
+      if (run && run.active && run.animalId === "chicken") return false;
+    } catch (err) { /* Run-Zustand noch nicht bereit */ }
+    return true;
+  }
+  function chickenHatchBonus() {
+    if (!chickenOnFarm()) return 0;
+    const mods = P.animalSpecialty("chicken", animalLevelOf("chicken")).mods || {};
+    return Math.max(0, Math.min(0.9, Number(mods.incubatorSpeed) || 0));
+  }
+  function incubatorEffectiveSec() {
+    return P.incubatorHatchSeconds(incubator.hatchSec || 25, chickenHatchBonus());
+  }
+  function hatchEgg(eggId) {
+    incubator.hatched.push(eggId);
+    incubator.flare = 1.6;
+    const it = eggDefById(eggId);
+    const reward = P.eggHatchReward(eggId);
+    const xpRes = grantXp(reward.xp);
+    if (ownedAnimals.has("chicken") && metaOf("chicken")) grantAnimalXp("chicken", 10);
+    const mods = P.animalSpecialty("chicken", animalLevelOf("chicken")).mods || {};
+    const goods = Object.assign({}, reward.goods || {});
+    if (ownedAnimals.has("chicken") && mods.hatchFeder) goods.feder = (goods.feder || 0) + Math.max(0, Math.floor(Number(mods.hatchFeder) || 0));
+    const added = [], lost = [];
+    for (const k of Object.keys(goods)) {
+      const n = Math.max(0, Math.floor(Number(goods[k]) || 0));
+      if (n <= 0) continue;
+      const put = Math.min(n, storageFree());
+      if (put > 0) {
+        resources[k] = (resources[k] || 0) + put;
+        added.push(put + " " + P.productName(k));
+      }
+      if (put < n) lost.push((n - put) + " " + P.productName(k));
+    }
+    updateHud();
+    saveProgress();
+    const name = reward.name || (it ? it.name : "Ei");
+    let msg = "Ei geschlüpft: " + name + "! +" + reward.xp + " XP";
+    if (added.length) msg += " · +" + added.join(" · +");
+    if (lost.length) msg += " · Lager voll (" + lost.join(", ") + " passt nicht)";
+    if (xpRes.levelsGained > 0) msg += " · Spielerstufe " + xpRes.levelAfter + "!";
+    hatchToastNow(msg);
+    if (cityOpen) renderCityPlace();
+    if (incubatorModalOpen) renderIncubatorModal();
+  }
   function updateIncubator(dt) {
     incubator.flare = Math.max(0, incubator.flare - dt);
     hatchToastT = Math.max(0, hatchToastT - dt);
     if (!incubator.owned) return;
-    const eggId = incubatingEgg();
-    if (!eggId) return;
-    incubator.progress[eggId] = Math.min(incubator.hatchSec, (incubator.progress[eggId] || 0) + dt);
-    if (incubator.progress[eggId] >= incubator.hatchSec) {
-      incubator.hatched.push(eggId);
-      incubator.flare = 1.6;
-      const it = eggDefById(eggId);
-      hatchToastNow(it ? it.name + " ist geschlüpft!" : "Ein Ei ist geschlüpft!");
-      if (cityOpen) renderCityPlace();
+    if (!incubatingEgg()) { incubatorProgressSec = 0; return; }
+    incubatorProgressSec = Math.max(0, Number(incubatorProgressSec) || 0) + dt;
+    let guard = 0;
+    while (incubatingEgg() && guard++ < 50) {
+      const eff = incubatorEffectiveSec();
+      if (incubatorProgressSec < eff) break;
+      const eggId = incubatingEgg();
+      incubatorProgressSec -= eff;
+      hatchEgg(eggId);
     }
+    if (!incubatingEgg()) incubatorProgressSec = 0;
+  }
+  /* ---------- Runde 48: Brutkasten-Fenster ---------- */
+  function openIncubator() {
+    if (!ready || !incubatorModal) return false;
+    if (houseOpen) closeHouseMenu(true);
+    if (feedOpen) closeFeed(true);
+    if (mailOpen) closeMail(true);
+    if (storageOpen) closeStorage(true);
+    if (modalOpen) closeBookSilent();
+    if (petOpen) { petOpen = false; petModal.hidden = true; currentPetId = null; }
+    if (debugOpen) { debugOpen = false; debugModal.hidden = true; }
+    if (workOpen) closeWorkSilent();
+    if (cityOpen) closeCityPlace(true);
+    if (penOpen) closePenSilent();
+    if (decoOpen) { decoOpen = false; if (decoModal) decoModal.hidden = true; }
+    if (settingsOpen) closeSettings(false);
+    hoveredId = null; hoveredHare = null; crateHovered = false; decoHover = null; shedHovered = false; houseHovered = false; penHovered = false; gateHovered = false; cityGateHovered = false; wildGateHovered = false; lampHover = null; hoverStorage = false; incubatorHover = false; mailboxHovered = false; troughHover = false;
+    canvas.style.cursor = "default";
+    incubatorModalOpen = true;
+    incubatorModal.hidden = false;
+    syncBodyLock();
+    incModalSig = "";
+    renderIncubatorModal();
+    if (incubatorCloseBtn) incubatorCloseBtn.focus({ preventScroll: true });
+    return true;
+  }
+  function closeIncubator(silent) {
+    if (!incubatorModalOpen) return;
+    incubatorModalOpen = false;
+    if (incubatorModal) incubatorModal.hidden = true;
+    if (!silent) {
+      syncBodyLock();
+      redrawNow();
+    }
+  }
+  function incubatorShopClick() {
+    closeIncubator(true);
+    if (sceneMode === "city") {
+      cityPage = 1;
+      openCityPlace("eggs");
+    } else if (sceneMode === "farm") {
+      hatchToastNow("Der Truck fährt nach Moosstadt – im Eierladen kaufst du Eier.");
+      startDrive("city");
+    }
+  }
+  function renderIncubatorModal() {
+    if (!incubatorModal || !incubatorBody) return;
+    const order = currentEggOrder();
+    const eff = incubatorEffectiveSec();
+    const base = incubator.hatchSec || 25;
+    const bonus = chickenHatchBonus();
+    const onFarm = chickenOnFarm();
+    const lvl = animalLevelOf("chicken");
+    const spec = P.animalSpecialty("chicken", lvl);
+    incModalSig = (incubator.owned ? "1" : "0") + "|" + order.join(",") + "|" + incubator.hatched.length + "|" + bonus.toFixed(2) + "|" + (onFarm ? "1" : "0");
+    if (incubatorHint) incubatorHint.textContent = incubator.owned
+      ? "Der Brutkasten auf dem Hof brütet deine Eier nacheinander aus. Ist ein Ei fertig, gibt es eine Belohnung."
+      : "Der Brutkasten ist noch nicht gebaut. Baue ihn im Haus-Menü oder kaufe ihn im Eierladen.";
+    if (incubatorShopBtn) incubatorShopBtn.hidden = sceneMode === "city" && !cityOpen ? false : false;
+    incubatorBody.textContent = "";
+    if (!incubator.owned) {
+      const card = el("div", "incubator-empty");
+      const im = document.createElement("img");
+      im.src = BASE + "incubator.png";
+      im.alt = "";
+      im.width = 76;
+      im.height = 68;
+      const txt = el("div", "incubator-empty__text");
+      txt.append(el("b", null, "Brutkasten bauen oder kaufen"), el("span", null, "Im Haus-Menü unter „Holen & Bauen“ (60 Holz, 30 Stein, 12 Erz; Hausstufe 2) oder im Eierladen für " + P.fmt(incubator.price) + " Gold."));
+      card.append(im, txt);
+      incubatorBody.append(card);
+      return;
+    }
+    const chickLine = el("p", "incubator-chicken" + (bonus > 0 ? " is-on" : ""));
+    if (bonus > 0) chickLine.textContent = "Huhn hilft: −" + Math.round(bonus * 100) + " % Brutzeit (Huhn Level " + lvl + " · " + spec.name + " Stufe " + spec.stage + "/3). Brutzeit: " + eff + " s statt " + base + " s.";
+    else if (ownedAnimals.has("chicken") && !onFarm) chickLine.textContent = "Dein Huhn ist gerade unterwegs (Rohstoffgebiet oder Run). Auf dem Hof beschleunigt es den Brutkasten.";
+    else if (!ownedAnimals.has("chicken")) chickLine.textContent = "Kein Huhn auf dem Hof – ein Huhn beschleunigt den Brutkasten (Level 1: −10 %, Level 3: −25 %, Level 6: −40 %).";
+    else chickLine.textContent = "Kein Huhn auf dem Hof.";
+    incubatorBody.append(chickLine);
+    if (order.length) {
+      const it = eggDefById(order[0]);
+      const pr = Math.max(0, Math.min(1, (incubatorProgressSec || 0) / Math.max(1, eff)));
+      const rem = Math.max(0, Math.ceil(eff - (incubatorProgressSec || 0)));
+      const card = el("div", "incubator-active");
+      if (it) {
+        const im = document.createElement("img");
+        im.src = BASE + it.icon;
+        im.alt = "";
+        im.width = 40;
+        im.height = 40;
+        im.className = "incubator-active__icon";
+        card.append(im);
+      }
+      const info = el("div", "incubator-active__info");
+      info.append(el("span", "incubator-active__name", (it ? it.name : "Ei") + " · brütet"));
+      const status = el("span", "incubator-active__status", "Noch " + rem + " s (Brutzeit " + eff + " s)");
+      status.dataset.incRemaining = "1";
+      const bar = el("div", "breeder-row__bar incubator-active__bar");
+      const fill = el("span", "breeder-row__fill");
+      fill.dataset.incProgressFill = "1";
+      fill.style.width = Math.round(pr * 100) + "%";
+      bar.append(fill);
+      info.append(status, bar);
+      card.append(info);
+      incubatorBody.append(card);
+      if (order.length > 1) {
+        incubatorBody.append(el("h3", "city-sec", "Warteschlange (" + (order.length - 1) + ")"));
+        const q = el("div", "incubator-queue");
+        for (const id of order.slice(1)) {
+          const e = eggDefById(id);
+          if (!e) continue;
+          const tag = el("span", "incubator-queue__egg");
+          const im = document.createElement("img");
+          im.src = BASE + e.icon;
+          im.alt = "";
+          im.width = 24;
+          im.height = 24;
+          tag.append(im, el("span", null, e.name));
+          q.append(tag);
+        }
+        incubatorBody.append(q);
+      }
+    } else {
+      incubatorBody.append(el("p", "breeder-empty", "Gerade brütet kein Ei. Kaufe im Eierladen ein Ei – es wandert automatisch in den Brutkasten."));
+    }
+    if (incubator.hatched.length) {
+      incubatorBody.append(el("h3", "city-sec", "Geschlüpft (" + incubator.hatched.length + ")"));
+      const done = el("p", "breeder-done");
+      for (const eggId of incubator.hatched) {
+        const e = eggDefById(eggId);
+        if (!e) continue;
+        const tag = el("span", "breeder-done__egg");
+        const im = document.createElement("img");
+        im.src = BASE + e.icon;
+        im.alt = "";
+        im.width = 24;
+        im.height = 24;
+        tag.append(im, el("span", null, e.name));
+        done.append(tag);
+      }
+      incubatorBody.append(done);
+    }
+  }
+  function hookIncubatorUi() {
+    if (!incubatorModal) return;
+    incubatorModal.querySelectorAll("[data-close-incubator]").forEach((n) => n.addEventListener("click", () => closeIncubator(false)));
+    if (incubatorShopBtn) incubatorShopBtn.addEventListener("click", incubatorShopClick);
+  }
+  hookIncubatorUi();
+  function updateIncubatorModalLive(dt) {
+    if (!incubatorModalOpen) return;
+    incubatorModalT -= dt;
+    if (incubatorModalT > 0) return;
+    incubatorModalT = 0.12;
+    const order = currentEggOrder();
+    const sig = (incubator.owned ? "1" : "0") + "|" + order.join(",") + "|" + incubator.hatched.length + "|" + chickenHatchBonus().toFixed(2) + "|" + (chickenOnFarm() ? "1" : "0");
+    if (sig !== incModalSig) { renderIncubatorModal(); return; }
+    if (!order.length || !incubatorBody) return;
+    const eff = incubatorEffectiveSec();
+    const pr = Math.max(0, Math.min(1, (incubatorProgressSec || 0) / Math.max(1, eff)));
+    const fill = incubatorBody.querySelector("[data-inc-progress-fill]");
+    if (fill) fill.style.width = Math.round(pr * 100) + "%";
+    const rem = incubatorBody.querySelector("[data-inc-remaining]");
+    if (rem) rem.textContent = "Noch " + Math.max(0, Math.ceil(eff - (incubatorProgressSec || 0))) + " s (Brutzeit " + eff + " s)";
   }
   function eggDefById(id) {
     return cityCatalogue().eggs.find((e) => e.id === id) || null;
@@ -10397,7 +10920,7 @@
     ctx.fill();
     ctx.globalAlpha = 1;
     if (eimg) {
-      const pr = Math.min(1, (incubator.progress[eggId] || 0) / Math.max(1, incubator.hatchSec));
+      const pr = Math.min(1, (incubatorProgressSec || 0) / Math.max(1, incubatorEffectiveSec()));
       const wob = pr > 0.5 ? Math.sin(elapsed * 4.2) * 1.0 * k : 0;
       const ew = Math.min(ww * 0.5, 9.5 * k), eh = Math.min(wh * 0.9, 11.5 * k);
       const ex = wx + (ww - ew) / 2 + wob, ey = wy + wh - eh - 0.5 * k - Math.abs(wob) * 0.25;
@@ -13096,6 +13619,24 @@
     petJobHint.textContent = "Aktuell: " + jd.label + " – " + jd.hint;
     renderPetGear();
     renderPetAffection();
+    renderPetLevel();
+  }
+
+  // Runde 48: Tier-Level, Tier-XP und Spezialität im Tier-Fenster
+  function renderPetLevel() {
+    if (!currentPetId || !petLevelMeta) return;
+    const xp = animalXpOf(currentPetId);
+    const info = P.animalXpInfo(xp);
+    const spec = P.animalSpecialty(currentPetId, info.level);
+    const isMax = info.level >= P.ANIMAL_MAX_LEVEL; // info.max ist die Höchststufe (10), nicht „erreicht“
+    petLevelMeta.textContent = isMax
+      ? "Level " + info.level + " von " + P.ANIMAL_MAX_LEVEL + " · Maximalstufe erreicht (" + P.fmt(info.xp) + " Tier-XP)"
+      : "Level " + info.level + " von " + P.ANIMAL_MAX_LEVEL + " · " + P.fmt(info.into) + "/" + P.fmt(info.need) + " Tier-XP bis Level " + (info.level + 1);
+    if (petLevelFill) petLevelFill.style.width = Math.max(0, Math.min(100, isMax ? 100 : info.pct)) + "%";
+    if (petLevelSpec) petLevelSpec.textContent = "Spezialität „" + spec.name + "“ (Stufe " + spec.stage + "/3): " + spec.text;
+    if (petLevelNext) petLevelNext.textContent = spec.next
+      ? "Nächste Stufe ab Level " + spec.next.level + ": " + spec.next.text
+      : "Alle drei Stufen sind freigeschaltet. Tier-XP sammelst du in Kämpfen auf dem Wildpfad.";
   }
 
   function petAnimal() {
@@ -13185,6 +13726,7 @@
     if (modalOpen) closeBookSilent();
     if (petOpen) { petOpen = false; petModal.hidden = true; currentPetId = null; }
     if (debugOpen) { debugOpen = false; debugModal.hidden = true; }
+    if (incubatorModalOpen) closeIncubator(true);
     if (workOpen) closeWorkSilent();
     if (mailOpen) closeMail(true);
     if (feedOpen) closeFeed(true);
@@ -13193,6 +13735,9 @@
     if (penOpen) closePenSilent();
     if (cityOpen) closeCityPlace(true);
     if (settingsOpen) closeSettings(false);
+    syncStorageUpgrade();
+    storageMsg = "";
+    storageMsgShort = false;
     hoveredId = null;
     hoveredHare = null;
     shedHovered = false; houseHovered = false;
@@ -13264,6 +13809,15 @@
   }
   function payCost(cost) {
     for (const k of ["holz", "stein", "erz"]) { const n = (cost && cost[k]) || 0; if (n > 0) resources[k] = Math.max(0, (resources[k] || 0) - n); }
+  }
+  function rawCostMissing(cost) {
+    const parts = [];
+    for (const k of ["holz", "stein", "erz"]) {
+      const need = (cost && cost[k]) || 0;
+      const have = resources[k] || 0;
+      if (have < need) parts.push((need - have) + " " + rawNameShort(k));
+    }
+    return parts.join(" · ") || "nichts";
   }
 
   function houseLevelDefs() {
@@ -13576,12 +14130,88 @@
       houseBuildEl.append(row);
     }
   }
+  // Runde 48: Lagerstufe im Haus-Menü (Ausbau mit Holz/Stein/Erz, Bauzeit, Edelstein-Abkürzung)
+  function renderHouseStorage() {
+    const lvl = storageState.level;
+    const cap = storageCapacity();
+    const used = storageTotal();
+    const free = Math.max(0, cap - used);
+    const active = storageUpgradeActive();
+    const max = lvl >= P.STORAGE_LEVELS;
+    const nextCost = max ? null : P.storageUpgradeCost(lvl);
+    const nextMin = max ? 0 : P.storageUpgradeMinutes(lvl);
+    if (houseStorageNoteEl) {
+      houseStorageNoteEl.textContent = "Lagerstufe " + lvl + " von " + P.STORAGE_LEVELS + " · " + P.fmt(cap) + " Plätze für Tier-Produkte (" + P.fmt(used) + " belegt, " + P.fmt(free) + " frei). Der Ausbau kostet nur Holz, Stein und Erz aus den Rohstoffgebieten. Die Bauzeit läuft auch weiter, wenn das Spiel geschlossen ist – mit Edelsteinen (1 ◆ je angefangene 10 Minuten) kürzt du sie ab.";
+    }
+    if (!houseStorageEl) return;
+    houseStorageEl.textContent = "";
+    if (storageMsg) houseStorageEl.append(el("p", "house-storage__msg" + (storageMsgShort ? " is-short" : ""), storageMsg));
+    const row = el("div", "house-storage__row");
+    const txt = el("div", "house-storage__text");
+    txt.append(el("strong", "house-storage__name", "Lagerstufe " + lvl + " / " + P.STORAGE_LEVELS), el("span", "house-storage__cap", P.fmt(cap) + " Plätze · " + P.fmt(used) + " belegt · " + P.fmt(free) + " frei"));
+    row.append(txt);
+    if (max) {
+      row.append(el("span", "house-storage__max", "Maximalstufe erreicht"));
+      houseStorageEl.append(row);
+      return;
+    }
+    if (active) {
+      const rem = storageRemainingMs();
+      const gems = P.storageSkipGems(Math.max(1, rem));
+      row.append(el("span", "house-storage__cost", "Ziel: Stufe " + storageState.upgradeTo + " · " + P.storageCapacityFor(storageState.upgradeTo) + " Plätze"));
+      houseStorageEl.append(row);
+      const runRow = el("div", "house-storage__run");
+      const bar = el("div", "house-storage__bar");
+      const fill = el("span", "house-storage__fill");
+      const totalMs = Math.max(1, P.storageUpgradeMinutes(lvl) * 60000);
+      fill.style.width = Math.max(0, Math.min(100, Math.round((1 - rem / totalMs) * 100))) + "%";
+      fill.dataset.storageFill = "1";
+      bar.append(fill);
+      const timer = el("span", "house-storage__timer", "Ausbau auf Stufe " + storageState.upgradeTo + " läuft · noch " + fmtStorageTime(rem) + " · Abkürzung: " + gems + " ◆");
+      timer.dataset.storageTimer = "1";
+      const skip = el("button", "house-build__btn house-storage__btn", "Mit " + gems + " ◆ überspringen");
+      skip.type = "button";
+      skip.id = "storage-skip-btn";
+      skip.dataset.storageSkip = "1";
+      skip.disabled = gemsWallet < gems;
+      skip.addEventListener("click", () => skipStorageUpgrade());
+      runRow.append(bar, timer, skip);
+      houseStorageEl.append(runRow);
+      return;
+    }
+    const afford = canAffordCost(nextCost);
+    row.append(el("span", "house-storage__cost" + (afford ? "" : " is-short"), "Nächste Stufe: " + rawCostText(nextCost) + " · " + nextMin + " Min." + (afford ? "" : " · es fehlt: " + rawCostMissing(nextCost))));
+    const up = el("button", "house-build__btn house-storage__btn", "Lager ausbauen");
+    up.type = "button";
+    up.id = "storage-upgrade-btn";
+    up.title = afford ? "Kosten zahlen und Ausbau starten" : "Nicht genug Material";
+    up.addEventListener("click", () => buyStorageUpgrade());
+    row.append(up);
+    houseStorageEl.append(row);
+  }
+  function updateHouseStorageLive() {
+    if (!houseOpen || !houseStorageEl || !storageUpgradeActive()) return;
+    const fill = houseStorageEl.querySelector("[data-storage-fill]");
+    const timer = houseStorageEl.querySelector("[data-storage-timer]");
+    const skip = houseStorageEl.querySelector("[data-storage-skip]");
+    const lvl = storageState.level;
+    const totalMs = Math.max(1, P.storageUpgradeMinutes(lvl) * 60000);
+    const rem = storageRemainingMs();
+    const gems = P.storageSkipGems(Math.max(1, rem));
+    if (fill) fill.style.width = Math.max(0, Math.min(100, Math.round((1 - rem / totalMs) * 100))) + "%";
+    if (timer) timer.textContent = "Ausbau auf Stufe " + storageState.upgradeTo + " läuft · noch " + fmtStorageTime(rem) + " · Abkürzung: " + gems + " ◆";
+    if (skip) {
+      skip.textContent = "Mit " + gems + " ◆ überspringen";
+      skip.disabled = gemsWallet < gems;
+    }
+  }
   function renderHouseMenu() {
     if (housePlayerInput && document.activeElement !== housePlayerInput) housePlayerInput.value = playerName;
     if (houseNameNote && !houseNameNote.dataset.keep) houseNameNote.textContent = playerName ? "Dein Name: " + playerName : "Noch kein Name gespeichert.";
     renderHouseInventory();
     renderHouseMats();
     renderHouseLevels();
+    renderHouseStorage();
     renderHouseBuild();
   }
 
@@ -13636,6 +14266,7 @@
   function openFeed() {
     if (!ready || !feedModal || !troughBuilt()) return false;
     if (houseOpen) closeHouseMenu(true);
+    if (incubatorModalOpen) closeIncubator(true);
     if (modalOpen) closeBookSilent();
     if (petOpen) { petOpen = false; petModal.hidden = true; currentPetId = null; }
     if (debugOpen) { debugOpen = false; debugModal.hidden = true; }
@@ -13737,7 +14368,7 @@
   }
 
   function syncBodyLock() {
-    document.body.classList.toggle("modal-open", modalOpen || petOpen || houseOpen || debugOpen || workOpen || cityOpen || penOpen || decoOpen || storageOpen || mailOpen || feedOpen || run.active);
+    document.body.classList.toggle("modal-open", modalOpen || petOpen || houseOpen || debugOpen || workOpen || cityOpen || penOpen || decoOpen || storageOpen || mailOpen || feedOpen || incubatorModalOpen || run.active);
   }
 
   /* ============================================================
@@ -14589,6 +15220,7 @@
   function openPet(id) {
     if (!ready || !TENTATIVE.pet || !metaOf(id)) return;
     if (houseOpen) closeHouseMenu(true);
+    if (incubatorModalOpen) closeIncubator(true);
     if (workOpen) closeWorkSilent();
     if (penOpen) closePenSilent();
     if (mailOpen) closeMail(true);
@@ -14640,6 +15272,7 @@
   function openModal(startPage) {
     if (!ready) return;
     if (houseOpen) closeHouseMenu(true);
+    if (incubatorModalOpen) closeIncubator(true);
     if (workOpen) closeWorkSilent();
     if (penOpen) closePenSilent();
     if (mailOpen) closeMail(true);
@@ -15083,19 +15716,9 @@
       ev.preventDefault();
       canvas.style.cursor = "grab";
     } else if (incubatorHitTest(pt)) {
-      // Runde 21: Klick auf den Brutkasten sagt, welches Ei gerade dran ist
-      const eggId = incubatingEgg();
-      if (eggId) {
-        const it = eggDefById(eggId);
-        const left = Math.max(0, Math.ceil(incubator.hatchSec - (incubator.progress[eggId] || 0)));
-        hatchToastNow((it ? it.name : "Ei") + " brütet noch " + left + " s");
-      } else if (owned.eggs.length && currentEggOrder().length === 0) {
-        hatchToastNow("Alle Eier sind geschlüpft!");
-      } else {
-        hatchToastNow("Der Brutkasten ist leer – Eier gibt es im Eierladen");
-      }
+      // Runde 48: Klick auf den Brutkasten öffnet das Brutkasten-Fenster
       ev.preventDefault();
-      redrawNow();
+      openIncubator();
     } else if (troughHitTest(pt)) {
       // Runde 43: Klick auf den Futtertrog öffnet das Fütter-Fenster
       ev.preventDefault();
@@ -15850,6 +16473,7 @@
     if (ev.key === "Escape") {
       if (npcDialog) closeNpcDialog();
       else if (houseOpen) closeHouseMenu(false);
+      else if (incubatorModalOpen) closeIncubator(false);
       else if (feedOpen) closeFeed(false);
       else if (mailOpen) closeMail(false);
       else if (storageOpen) closeStorage(false);
@@ -15895,90 +16519,68 @@
     { id: "frost", name: "Frostlichtung", sub: "Nachtmarkt", bg: "run-frost.png", ambient: "snow" },
   ];
 
-  const RUN_NODES = [
-    { area: 0, kind: "fight", enemy: "bramble" },
-    { area: 0, kind: "event" },
-    { area: 0, kind: "fight", enemy: "frog" },
-    { area: 1, kind: "fight", enemy: "crab" },
-    { area: 1, kind: "event" },
-    { area: 1, kind: "fight", enemy: "crabelite" },
-    { area: 2, kind: "fight", enemy: "crow" },
-    { area: 2, kind: "event" },
-    { area: 2, kind: "fight", enemy: "warden" },
-    { area: 3, kind: "fight", enemy: "crowfrost" },
-    { area: 3, kind: "event" },
-    { area: 3, kind: "fight", enemy: "giant" },
-  ];
-  const RUN_FIGHT_TOTAL = RUN_NODES.filter((n) => n.kind === "fight").length; // 8
+  // Runde 48: Ein endloser Run in Wellen – jede Welle hat 6 Knoten (Kampf, Kampf, Ereignis, Kampf, Kampf, Boss).
+  // Also ist jeder 5. Kampf ein Bosskampf; Plan/Gegner/Gebiete kommen aus pixel-progression.js (P.runWavePlan).
+  const RUN_WAVE_NODES = P.RUN_WAVE_NODES;
+  const RUN_WAVE_FIGHTS = 5;
+  const RUN_WAVE_NODE_COUNT = RUN_WAVE_NODES.length; // 6
+  function runWaveFightNumber(nodeIndex) {
+    // Knoten 0→Kampf 1, 1→Kampf 2, 2→Ereignis (0), 3→Kampf 3, 4→Kampf 4, 5→Boss (Kampf 5)
+    if (nodeIndex <= 1) return nodeIndex + 1;
+    if (nodeIndex === 2) return 0;
+    return Math.min(RUN_WAVE_FIGHTS, Math.max(0, nodeIndex | 0));
+  }
+  function runNodeKind(nodeIndex) {
+    return RUN_WAVE_NODES[nodeIndex] || "fight";
+  }
+  // Nächster/aktueller Knoten bzw. Kampfnummer (1..5) innerhalb der Welle – für HUD und Hooks.
+  function runUpcomingNodeIndex() {
+    if (!run.active) return 0;
+    if (run.phase === "reward") return run.pendingNext >= RUN_WAVE_NODE_COUNT ? 5 : run.pendingNext;
+    return run.node || 0;
+  }
+  function runUpcomingFightNumber() {
+    if (!run.active) return 1;
+    if (run.phase === "event") return 3;
+    const n = runUpcomingNodeIndex();
+    if (n <= 1) return n + 1;
+    if (n === 2) return 3;
+    return Math.min(RUN_WAVE_FIGHTS, Math.max(3, n));
+  }
 
   const RUN_ENEMIES = {
     bramble: { name: "Brombeerwicht", hp: 42, atk: 5, every: 2.0, armor: 0, renown: 1, tier: 0, note: "Knorriger Wächter der Brombeerhecke." },
-    frog: { name: "Moosfrosch", hp: 52, atk: 5, every: 2.1, armor: 0, renown: 1, tier: 0, healOnce: true, note: "Labt sich einmal unter 50 % Leben mit Moos (+6)." },
-    crab: { name: "Kieselkrabbe", hp: 56, atk: 7, every: 2.2, armor: 2, renown: 1, tier: 1, note: "Rüstung 2: jeder Treffer zieht 2 Schaden ab." },
-    crabelite: { name: "Große Kieselkrabbe", hp: 72, atk: 8, every: 2.3, armor: 2, renown: 2, tier: 1, elite: true, scale: 1.16, note: "Elite · Rüstung 2 · doppelte Beute." },
-    crow: { name: "Nebelkrähe", hp: 58, atk: 8, every: 1.7, armor: 0, renown: 1, tier: 2, dodgeEvery: 5, note: "Weicht jedem 5. normalen Angriff aus." },
-    crowfrost: { name: "Frostkrähe", hp: 66, atk: 9, every: 1.6, armor: 0, renown: 1, tier: 3, dodgeEvery: 5, note: "Schnell · weicht jedem 5. normalen Angriff aus." },
-    warden: { name: "Dornenwächter", hp: 96, atk: 9, every: 2.1, armor: 1, renown: 2, tier: 2, elite: true, thorns: 1, enrageAt: 0.4, enrageEvery: 1.75, scale: 1.08, note: "Elite · Dornen 1 · Raserei unter 40 % Leben." },
-    giant: { name: "Frostriese", hp: 152, atk: 11, every: 2.4, armor: 0, renown: 3, tier: 3, boss: true, phaseAt: 0.5, phaseEvery: 1.85, stormEvery: 3, scale: 1.12, note: "Boss · unter 50 % Leben: Phase 2 mit Eissturm." },
+    frog: { name: "Moosfrosch", hp: 52, atk: 5, every: 2.1, armor: 0, renown: 1, tier: 0, healOnce: true, note: "Heilt sich einmal, wenn es unter 50 % Leben fällt." },
+    crab: { name: "Kieselkrabbe", hp: 56, atk: 7, every: 2.2, armor: 2, renown: 1, tier: 1, note: "Gepanzerte Schale: Jeder Treffer zieht Rüstung ab." },
+    crabelite: { name: "Große Kieselkrabbe", hp: 72, atk: 8, every: 2.3, armor: 2, renown: 2, tier: 1, elite: true, scale: 1.16, note: "Elite: Dicke Schale und kräftige Scheren." },
+    crow: { name: "Nebelkrähe", hp: 58, atk: 8, every: 1.7, armor: 0, renown: 1, tier: 2, note: "Flink: weicht oft aus. Präzise Tiere treffen sie zuverlässig." },
+    crowfrost: { name: "Frostkrähe", hp: 66, atk: 9, every: 1.6, armor: 0, renown: 1, tier: 3, note: "Flink und kältefest: weicht oft aus." },
+    warden: { name: "Dornenwächter", hp: 96, atk: 9, every: 2.1, armor: 1, renown: 2, tier: 2, elite: true, thorns: 1, enrageAt: 0.4, enrageEvery: 1.75, scale: 1.08, note: "Elite: Dornen strafen jeden Treffer; unter 40 % Leben Raserei." },
+    giant: { name: "Frostriese", hp: 152, atk: 11, every: 2.4, armor: 0, renown: 3, tier: 3, boss: true, phaseAt: 0.5, phaseEvery: 1.85, stormEvery: 3, scale: 1.12, note: "Boss: Schlägt sehr hart, trifft aber selten. Ausweichen hilft! Unter 50 % Leben: Eissturm." },
   };
 
+  // Runde 48: Boss-Empfehlungen für die Run-Vorbereitung
+  const RUN_BOSS_TIPS = {
+    giant: "Gut geeignet: Katze (präzise), Hund (Schild), Schaf (Schild) – Ausweichen senkt seine wenigen Treffer.",
+    default: "Gut geeignet: ein Tier, das zuverlässig trifft oder viel aushält.",
+  };
+
+  // Runde 48: Nur noch der aktive Spezialangriff steht hier; die Passiv-Spezialität kommt aus P.animalSpecialty(id, level).
   const RUN_SPECIES = {
-    cow: {
-      special: "Sanfter Stampfer", specialDesc: "1,5× Schaden und heilt 10 % deines Lebens.",
-      passive: "Nach jedem Sieg 5 % Leben zurück.",
-    },
-    cat: {
-      special: "Katzenkrallen", specialDesc: "3 schnelle Kratzer zu je 45 % Schaden.",
-      passive: "25 % Chance auf ein zusätzliches Beute-Stück nach jedem Sieg.",
-    },
-    dog: {
-      special: "Wachbiss", specialDesc: "1,3× Schaden; der Gegner setzt seinen nächsten Angriff aus.",
-      passive: "Der erste Gegnertreffer je Kampf macht 30 % weniger Schaden.",
-    },
-    chicken: {
-      special: "Schnabelhagel", specialDesc: "3 Pickser zu je 40 % Schaden.",
-      passive: "+1 Ei nach jedem Sieg.",
-    },
-    sheep: {
-      special: "Wollschild", specialDesc: "Kein Schaden, aber +10 Schild für diesen Kampf.",
-      passive: "Startet jeden Kampf mit 4 Schild.",
-    },
-    pig: {
-      special: "Wühltruhe", specialDesc: "1,2× Schaden und wühlt 1 Ration oder 2 Rohstoffe aus.",
-      passive: "+1 Extra-Rohstoff bei Arbeits- und Geschenk-Ereignissen.",
-    },
-    alpaca: {
-      special: "Alpaka-Wut", specialDesc: "1,2× Schaden; der Gegner greift 6 s lang 25 % schwächer an.",
-      passive: "Alle Heilungen wirken 25 % stärker.",
-    },
-    peacock: {
-      special: "Federsturm", specialDesc: "0,8× Schaden; der Gegner setzt seinen nächsten Angriff aus.",
-      passive: "Jeder Sieg bringt +1 zusätzlichen Edelstein.",
-    },
-    horse: {
-      special: "Sturmgalopp", specialDesc: "2 Hufschläge zu je 75 % Schaden.",
-      passive: "Reisen dauern 20 % kürzer.",
-    },
-    mosscow: {
-      special: "Moosramme", specialDesc: "1,4× Schaden und +8 Schild für diesen Kampf.",
-      passive: "Nimmt pro Treffer 1 Schaden weniger (mindestens 1).",
-    },
-    tiger: {
-      special: "Tigerpranke", specialDesc: "2× Schaden in einem Prankenhieb.",
-      passive: "+20 % Schaden gegen Gegner unter 35 % Leben.",
-    },
-    goat: {
-      special: "Kopfstoß", specialDesc: "1,6× Schaden und ignoriert alle Rüstung.",
-      passive: "Ignoriert 1 Punkt gegnerische Rüstung.",
-    },
+    cow: { special: "Sanfter Stampfer", specialDesc: "1,5× Schaden und heilt 10 % deines Lebens." },
+    cat: { special: "Katzenkrallen", specialDesc: "3 schnelle Kratzer zu je 45 % Schaden." },
+    dog: { special: "Wachbiss", specialDesc: "1,3× Schaden; der Gegner setzt seinen nächsten Angriff aus." },
+    chicken: { special: "Schnabelhagel", specialDesc: "3 Pickser zu je 40 % Schaden." },
+    sheep: { special: "Wollschild", specialDesc: "Kein Schaden, aber +10 Schild für diesen Kampf." },
+    pig: { special: "Wühltruhe", specialDesc: "1,2× Schaden; 50 % Chance auf +1 Ration." },
+    alpaca: { special: "Alpaka-Wut", specialDesc: "1,2× Schaden; ab Spezialität Stufe 2 schwächt die Wut den Gegner 8 s." },
+    peacock: { special: "Federsturm", specialDesc: "0,8× Schaden; der Gegner setzt seinen nächsten Angriff aus." },
+    horse: { special: "Sturmgalopp", specialDesc: "2 Hufschläge zu je 75 % Schaden." },
+    mosscow: { special: "Moosramme", specialDesc: "1,4× Schaden und +8 Schild für diesen Kampf." },
+    tiger: { special: "Tigerpranke", specialDesc: "2× Schaden in einem Prankenhieb." },
+    goat: { special: "Kopfstoß", specialDesc: "1,6× Schaden und ignoriert alle Rüstung." },
   };
-
-  const RUN_LOOT_TABLES = [
-    ["holz", "ei", "wolle", "fundstueck", "stock"],
-    ["stein", "erz", "milch", "ziegenmilch", "stock"],
-    ["holz", "moos", "trueffel", "feder", "feinwolle", "maehne"],
-    ["erz", "stein", "goldhaar", "wolle", "feinwolle", "maehne", "ziegenmilch"],
-  ];
+  // Nur noch für Altbeutel-Kompatibilität beim Banken (Rohstoffe kommen im Runde-48-Run nicht mehr vor).
   const RUN_RAW_KEYS = ["stein", "holz", "erz"];
 
   let runInfo = null;
@@ -16020,8 +16622,27 @@
     return total + (kinds ? " (" + kinds + ")" : "");
   }
 
+  // Runde 48: Tier-XP (persistent pro Tier, Level 1..10) – Speicherung in progressSnapshot/loadProgress.
+  let animalXpState = {};
+  function animalXpOf(id) {
+    return Math.max(0, Math.floor(Number(animalXpState[id]) || 0));
+  }
+  function animalLevelOf(id) {
+    return P.animalLevelFromXp(animalXpOf(id));
+  }
+  function grantAnimalXp(id, amount) {
+    if (!id) return { xp: 0, gain: 0, levelBefore: 1, levelAfter: 1, levelsGained: 0 };
+    const before = animalXpOf(id);
+    const gain = Math.max(0, Math.floor(Number(amount) || 0));
+    const res = P.addAnimalXp(before, gain);
+    animalXpState[id] = res.xp;
+    if (gain > 0 && typeof saveProgress === "function") saveProgress();
+    return { xp: res.xp, gain, levelBefore: res.levelBefore, levelAfter: res.levelAfter, levelsGained: res.levelsGained };
+  }
+
+  // Runde 48: Rekorde – bossKills (alle je besiegten Bosse, schaltet Pfade frei) und bestWave.
   function defaultRunRecord() {
-    return { renown: 0, runs: 0, victories: 0, bestTime: 0, bestRound: 0, crystals: 0, crystalKinds: emptyRunCrystals() };
+    return { renown: 0, runs: 0, victories: 0, bossKills: 0, bestTime: 0, bestRound: 0, bestWave: 0, crystals: 0, crystalKinds: emptyRunCrystals() };
   }
 
   function loadRunRecord() {
@@ -16032,10 +16653,16 @@
       const rec = defaultRunRecord();
       rec.renown = Math.max(0, Math.floor(Number(o.renown) || 0));
       rec.runs = Math.max(0, Math.floor(Number(o.runs) || 0));
-      rec.victories = Math.max(0, Math.floor(Number(o.victories) || 0));
       rec.bestTime = Math.max(0, Number(o.bestTime) || 0);
-      // Runde 47: Endlos-Rekorde und Kristalle (alte Spielstände: Defaults 0)
-      rec.bestRound = Math.max(0, Math.floor(Number(o.bestRound) || 0));
+      // Runde 48: bossKills/bestWave aus alten Feldern victories/bestRound übernehmen
+      const vic = Math.max(0, Math.floor(Number(o.victories) || 0));
+      const bk = Math.max(0, Math.floor(Number(o.bossKills) || 0));
+      rec.bossKills = Math.max(vic, bk);
+      rec.victories = rec.bossKills;
+      const br = Math.max(0, Math.floor(Number(o.bestRound) || 0));
+      const bw = Math.max(0, Math.floor(Number(o.bestWave) || 0));
+      rec.bestWave = Math.max(br, bw);
+      rec.bestRound = rec.bestWave;
       rec.crystals = Math.max(0, Math.floor(Number(o.crystals) || 0));
       const ck = o.crystalKinds && typeof o.crystalKinds === "object" ? o.crystalKinds : {};
       for (const c of P.RUN_CRYSTALS) rec.crystalKinds[c.id] = Math.max(0, Math.floor(Number(ck[c.id]) || 0));
@@ -16047,6 +16674,10 @@
 
   function saveRunRecord() {
     try {
+      runRecord.bossKills = Math.max(0, Math.floor(Number(runRecord.bossKills) || 0));
+      runRecord.victories = runRecord.bossKills;
+      runRecord.bestWave = Math.max(0, Math.floor(Number(runRecord.bestWave) || 0));
+      runRecord.bestRound = runRecord.bestWave;
       localStorage.setItem(RUN_STORE_KEY, JSON.stringify(runRecord));
     } catch (e) { /* Speichern ist optional */ }
   }
@@ -16083,14 +16714,28 @@
     pendingNext: 0,
     nextNode: 0,
     travelDur: 1.5,
-    // Runde 47: Endlos-Runden (jede Runde stärker, mehr Beute, +75 s Abendglocke)
-    round: 1,
-    roundName: P.runRoundName(1),
+    // Runde 48: endloser Run in Wellen; Pfad = Schwierigkeitsgrad, Gegnerstufe steigt nach jedem Boss
+    pathId: "daemmer",
+    path: P.runPath("daemmer"),
+    wave: 1,
+    round: 1, // Alias für wave
+    enemyLevel: 1,
     variant: P.runRoundVariant(1),
     bossesDefeated: 0,
     firstAreaWon: {},
     crystalDrops: { beeren: 0, erz: 0, moos: 0, eis: 0 },
     bossBonusGems: 0,
+    bossGemGain: 0,
+    animalXp: 0,
+    animalXpResult: null,
+    mods: {},
+    specialty: null,
+    lvlBonus: null,
+    dmgMult: 1,
+    gearBonus: { lootChance: 0, goldMult: 1, texts: [] },
+    acc: 0,
+    eva: 0,
+    fightInWave: 0,
     playerX: RUN_PLAYER_X,
     wishSym: 0,
     choices: [],
@@ -16130,6 +16775,8 @@
   const runPetNameEl = document.getElementById("run-pet-name");
   const runPetJobEl = document.getElementById("run-pet-job");
   const runPetRankEl = document.getElementById("run-pet-rank");
+  const runPetLevelEl = document.getElementById("run-pet-level");
+  const runPetAimEl = document.getElementById("run-pet-aim");
   const runHpFillEl = document.getElementById("run-hp-fill");
   const runHpTextEl = document.getElementById("run-hp-text");
   const runStaminaEl = document.getElementById("run-stamina");
@@ -16139,6 +16786,8 @@
   const runEnemyEl = document.getElementById("run-enemy");
   const runEnemyNameEl = document.getElementById("run-enemy-name");
   const runEnemyTagEl = document.getElementById("run-enemy-tag");
+  const runEnemyLevelEl = document.getElementById("run-enemy-level");
+  const runEnemyAimEl = document.getElementById("run-enemy-aim");
   const runEnemyFillEl = document.getElementById("run-enemy-fill");
   const runEnemyTextEl = document.getElementById("run-enemy-text");
   const runEnemyNoteEl = document.getElementById("run-enemy-note");
@@ -16218,29 +16867,87 @@
     return j ? j.label : job;
   }
 
-  // Alle Werte des Tieres werden hier abgeleitet: Attribute, Job, Gear, Level.
+  // Runde 48: Bonus aus angelegter Ausrüstung des Run-Tiers (P.GEAR_RUN_BONUS)
+  function runGearBonus(id) {
+    const out = { lootChance: 0, goldMult: 1, texts: [] };
+    if (!id || typeof equippedGear !== "function") return out;
+    const seen = {};
+    for (const g of equippedGear(id)) {
+      const def = P.GEAR_RUN_BONUS[g.id];
+      if (!def || seen[g.id]) continue;
+      seen[g.id] = true;
+      if (def.lootChance) out.lootChance += def.lootChance;
+      if (def.goldMult) out.goldMult *= def.goldMult;
+      if (def.text) out.texts.push(def.text);
+    }
+    out.lootChance = Math.round(out.lootChance * 10000) / 10000;
+    out.goldMult = Math.round(out.goldMult * 10000) / 10000;
+    return out;
+  }
+  // Runde 48: Forschungsstand (wird vom Hof-Umbau befüllt; bis dahin neutrale Werte)
+  function runResearchState() {
+    try {
+      if (typeof researchState !== "undefined" && researchState && typeof researchState === "object") return researchState;
+    } catch (err) { /* noch nicht angelegt */ }
+    return P.emptyResearch();
+  }
+  function runRewardCtx() {
+    const path = P.runPath(run.pathId);
+    const rs = runResearchState();
+    const rb = P.researchBonus(rs);
+    const mods = (run.build && run.build.mods) || run.mods || {};
+    const gear = (run.build && run.build.gearBonus) || run.gearBonus || { lootChance: 0, goldMult: 1 };
+    const goldMult = P.runGoldMult({
+      pathId: run.pathId,
+      researchGold: Math.max(0, Math.floor(Number(rs.gold) || 0)),
+      animalGoldMult: mods.goldMult || 1,
+      gearGoldMult: gear.goldMult || 1,
+    });
+    return {
+      lootBonus: (path.lootBonus || 0) + (rb.lootChance || 0) + (mods.extraLootChance || 0) + (gear.lootChance || 0),
+      goldMult,
+      eliteLootBonus: mods.eliteLootBonus || 0,
+      researchGems: Math.max(0, Math.floor(Number(rs.gems) || 0)),
+      path,
+    };
+  }
+
+  // Alle Werte des Tieres werden hier abgeleitet: Attribute, Job, Gear, Tier-Level & Spezialität.
   function runBuild(id) {
     const meta = metaOf(id);
     if (!meta) return null;
     const st = statsOf(id);
     const job = jobOf(id);
     const jobLabel = runJobLabel(job);
-    const level = levelOf(id);
-    const maxHp = Math.round((20 + st.health) * (job === "rest" ? 1.15 : 1));
+    const rank = levelOf(id);
+    const xp = animalXpOf(id);
+    const xpInfo = P.animalXpInfo(xp);
+    const animalLevel = xpInfo.level;
+    const specialty = P.animalSpecialty(id, animalLevel);
+    const mods = specialty.mods || {};
+    const lvlBonus = P.animalLevelBonus(animalLevel);
+    const gearBonus = runGearBonus(id);
+    const maxHp = Math.round((20 + st.health) * (job === "rest" ? 1.15 : 1) * (mods.hpMult || 1) * lvlBonus.hpMult);
     let maxStamina = 2 + Math.ceil(st.stamina / 2);
     if (job === "run") maxStamina += 1;
     const rations = 1 + (job === "work" ? 1 : 0);
     const dmg = 4 + st.attack;
     const interval = Math.max(0.85, 1.7 - 0.07 * st.speed);
+    const acc = P.runPlayerAccuracy({ speed: st.speed, animalId: id, animalLevel, bonusAim: 0 });
+    const eva = P.runPlayerEvasion({ speed: st.speed, animalId: id, animalLevel, evaFlat: mods.evaFlat || 0, bonusEva: 0 });
+    const species = RUN_SPECIES[id] || { special: "Spezialangriff", specialDesc: "1,5× Schaden." };
     return {
-      id, name: nameOf(id), meta, st, job, jobLabel, level, maxHp, maxStamina, rations, dmg, interval,
-      special: RUN_SPECIES[id] || { special: "Spezialangriff", specialDesc: "1,5× Schaden.", passive: "Erfahrene Wildpfad-Kundschafter." },
+      id, name: nameOf(id), meta, st, job, jobLabel, rank, xp, xpInfo, animalLevel, level: animalLevel,
+      specialty, mods, lvlBonus, gearBonus,
+      maxHp, maxStamina, rations, dmg, interval, acc, eva,
+      special: Object.assign({}, species, { passive: specialty.text }),
     };
   }
   function runTravelDuration() {
     let d = Math.max(1.2, 2.6 - 0.12 * (run.st ? run.st.speed : 5));
     if (run.job === "run") d *= 0.85;
-    if (run.animalId === "horse") d *= 0.8;
+    const mods = (run.build && run.build.mods) || run.mods || {};
+    if (mods.travelMult) d *= mods.travelMult;
     return d;
   }
 
@@ -16252,7 +16959,7 @@
     return pr ? pr.name : key;
   }
   function runBagCount() {
-    let n = (run.bag.gems || 0) + (run.bag.gold || 0) + runCrystalSum(run.bag.crystals);
+    let n = 0;
     for (const k of Object.keys(run.bag.res)) n += run.bag.res[k] || 0;
     return n;
   }
@@ -16274,8 +16981,10 @@
   function runRawName(key) {
     return runResName(key);
   }
-  function pickRunLootKey(tierIdx) {
-    const table = RUN_LOOT_TABLES[Math.max(0, Math.min(RUN_LOOT_TABLES.length - 1, tierIdx | 0))] || RUN_LOOT_TABLES[0];
+  // Runde 48: Beute kommt nur noch aus dem Gebiets-Pool (Tier-Produkte, keine Rohstoffe, keine Eier)
+  function pickRunLootKey(areaId) {
+    const list = P.runAreaLoot(areaId || runArea(run.areaIndex).id);
+    const table = list.length ? list : ["stock", "wolle"];
     return table[Math.floor(Math.random() * table.length) % table.length];
   }
 
@@ -16456,54 +17165,133 @@
   const wildRenownEl = document.getElementById("wild-renown");
   const wildToursEl = document.getElementById("wild-tours");
   const wildWinsEl = document.getElementById("wild-wins");
-  const wildBestEl = document.getElementById("wild-best");
-  // Runde 47: Endlos-Chips (Template wird vom Lead ergänzt; Zugriffe null-sicher)
+  const wildBestEl = document.getElementById("wild-best"); // Runde 48: Bestzeit-Chip entfällt – Zugriff bleibt null-sicher
+  // Runde 47/48: Rekord-Chips (Template wird vom Lead ergänzt; Zugriffe null-sicher)
   const wildRoundEl = document.getElementById("wild-round");
   const wildCrystalsEl = document.getElementById("wild-crystals");
   const wildTipEl = document.getElementById("wild-tip");
   const wildPetbar = document.getElementById("wild-petbar");
   const wildPickerEl = document.getElementById("wild-picker");
-  const wildPickerGrid = document.getElementById("wild-picker-grid");
-  const wildPickerClose = document.getElementById("wild-picker-close");
-  const wildPickerNote = document.getElementById("wild-picker-note");
+  // Runde 48: Run-Vorbereitung (Pfad + Tier + Boss-Vorschau) statt Sofortstart
+  const prepPathsEl = document.getElementById("prep-paths");
+  const prepAnimalsEl = document.getElementById("prep-animals");
+  const prepBossEl = document.getElementById("prep-boss");
+  const prepNoteEl = document.getElementById("prep-note");
+  const prepStartBtn = document.getElementById("prep-start");
+  const prepCloseBtn = document.getElementById("prep-close");
   let wildPickerOpen = false;
+  let runPathPick = "daemmer";
 
-  function renderWildPicker() {
-    if (!wildPickerGrid || !manifest) return;
+  function runPathPickSafe() {
+    const kills = runRecord.bossKills || 0;
+    if (!P.runPathUnlocked(runPathPick, kills)) runPathPick = "daemmer";
+    return runPathPick;
+  }
+  function runPctText(v, cap) {
+    const m = Math.max(0, Number(v) || 0);
+    const c = cap == null ? 1 : cap;
+    return Math.round(Math.min(m, c) * 100) + " %";
+  }
+
+  function renderRunPrep() {
+    if (!manifest) return;
+    runPathPickSafe();
+    const keepScroll = wildPickerEl ? wildPickerEl.scrollTop : 0;
+    const kills = runRecord.bossKills || 0;
     const pick = runEnsurePick();
-    wildPickerGrid.textContent = "";
-    for (const m of manifest.animals) {
-      const state = runPickState(m.id);
-      const b = runBuild(m.id);
-      const btn = el("button", "run-pick" + (m.id === pick ? " is-on" : ""));
-      btn.type = "button";
-      btn.dataset.animal = m.id;
-      btn.disabled = !state.ok;
-      btn.setAttribute("aria-pressed", m.id === pick ? "true" : "false");
-      const nameRow = el("b");
-      nameRow.append(document.createTextNode(nameOf(m.id)));
-      nameRow.append(el("small", null, "Rang " + (b ? b.level : 1)));
-      btn.append(nameRow);
-      if (b) {
-        btn.append(el("span", null, "ANG " + b.st.attack + " · VER " + b.st.defense + " · LEB " + b.st.health + " · TEM " + b.st.speed + " · AUS " + b.st.stamina));
-        btn.append(el("span", null, b.jobLabel + " · " + b.special.special));
+    const b = pick ? runBuild(pick) : null;
+    if (prepPathsEl) {
+      prepPathsEl.textContent = "";
+      for (const p of P.runPathsWithState(kills)) {
+        const btn = el("button", "prep-path" + (p.id === runPathPick ? " is-selected" : "") + (p.unlocked ? "" : " is-locked"));
+        btn.type = "button";
+        btn.dataset.path = p.id;
+        btn.disabled = !p.unlocked;
+        btn.setAttribute("aria-pressed", p.id === runPathPick ? "true" : "false");
+        const title = el("b");
+        title.append(document.createTextNode(p.name + " "));
+        title.append(el("small", null, "Grad " + p.grade));
+        btn.append(title);
+        btn.append(el("span", "prep-path__meta", "Start: Gegnerstufe " + p.startLevel + " · Gold ×" + String(p.goldMult).replace(".", ",") + (p.lootBonus > 0 ? " · Beute +" + Math.round(p.lootBonus * 100) + " %" : "") + (p.gemBonus > 0 ? " · Boss +" + p.gemBonus + " ◆" : "")));
+        btn.append(el("span", "prep-path__order", p.orderText));
+        btn.append(el("span", "prep-path__desc", p.desc));
+        if (!p.unlocked) btn.append(el("em", null, "Gesperrt – besiege " + p.unlockBosses + " Boss" + (p.unlockBosses === 1 ? "" : "e") + " (" + Math.min(kills, p.unlockBosses) + "/" + p.unlockBosses + ")"));
+        else if (p.id === runPathPick) btn.append(el("em", "prep-path__on", "Gewählt"));
+        btn.addEventListener("click", () => {
+          if (!p.unlocked) return;
+          runPathPick = p.id;
+          renderRunPrep();
+          updateWildUi();
+        });
+        prepPathsEl.append(btn);
       }
-      if (!state.ok) btn.append(el("em", null, state.reason));
-      btn.addEventListener("click", () => {
-        if (!state.ok) return;
-        runPick = m.id;
-        closeWildPicker();
-        updateWildUi();
-        redrawNow();
-      });
-      wildPickerGrid.append(btn);
     }
+    if (prepAnimalsEl) {
+      prepAnimalsEl.textContent = "";
+      for (const m of manifest.animals) {
+        const state = runPickState(m.id);
+        const card = runBuild(m.id);
+        const btn = el("button", "run-pick prep-animal" + (m.id === pick ? " is-selected is-on" : ""));
+        btn.type = "button";
+        btn.dataset.animal = m.id;
+        btn.disabled = !state.ok;
+        btn.setAttribute("aria-pressed", m.id === pick ? "true" : "false");
+        const nameRow = el("b");
+        nameRow.append(document.createTextNode(nameOf(m.id)));
+        nameRow.append(el("small", null, "Level " + (card ? card.animalLevel : 1) + " · Rang " + (card ? card.rank : 1)));
+        btn.append(nameRow);
+        if (card) {
+          btn.append(el("span", null, "ANG " + card.st.attack + " · VER " + card.st.defense + " · LEB " + card.st.health + " · TEM " + card.st.speed + " · AUS " + card.st.stamina));
+          btn.append(el("span", null, "Genauigkeit " + runPctText(card.acc, 0.98) + " · Ausweichen " + runPctText(card.eva) + (card.mods.startShield ? " · " + card.mods.startShield + " Schild" : "")));
+          btn.append(el("span", "prep-animal__spec", "Spezial: " + card.special.special + " – " + card.special.specialDesc));
+          btn.append(el("span", "prep-animal__spec", "Spezialität " + card.specialty.name + " (Stufe " + card.specialty.stage + "/3): " + card.specialty.text));
+          if (card.specialty.next) btn.append(el("span", "prep-animal__next", "Nächste Stufe ab Level " + card.specialty.next.level + ": " + card.specialty.next.text));
+          for (const t of card.gearBonus.texts) btn.append(el("span", "prep-animal__gear", "Ausrüstung: " + t));
+        }
+        if (!state.ok) btn.append(el("em", null, state.reason));
+        btn.addEventListener("click", () => {
+          if (!state.ok) return;
+          runPick = m.id;
+          updateWildUi();
+          redrawNow();
+        });
+        prepAnimalsEl.append(btn);
+      }
+    }
+    if (prepBossEl) {
+      prepBossEl.textContent = "";
+      const plan = P.runWavePlan(runPathPick, 1);
+      const area = runArea(plan.areaIndex);
+      const bossBase = RUN_ENEMIES.giant;
+      prepBossEl.append(el("b", null, "Welle 1 · " + area.name + " · Gegnerstufe " + plan.enemyLevel));
+      prepBossEl.append(el("span", null, "Boss: " + plan.bossName + " – " + (bossBase ? bossBase.note : "")));
+      prepBossEl.append(el("span", null, "Tipp: " + (RUN_BOSS_TIPS.giant || RUN_BOSS_TIPS.default)));
+      const pool = P.runAreaLoot(area.id).map((k) => runResName(k)).join(", ");
+      prepBossEl.append(el("span", "prep-boss__pool", "Beute in diesem Gebiet: " + pool + " · dazu Gold, Ruhm und Kristalle."));
+    }
+    const path = P.runPath(runPathPick);
+    if (prepNoteEl) {
+      if (!b) prepNoteEl.textContent = "Kein Tier frei – kaufe ein Tier im Tierladen in Moosstadt oder hole es aus einem Rohstoffgebiet zurück.";
+      else {
+        let note = runPathPick === "daemmer" ? "Wähle Pfad und Tier, dann starte den Run. Eintritt frei, das Tier bleibt unverletzt." : "Gewählt: " + path.name + " (Grad " + path.grade + "). Eintritt frei, das Tier bleibt unverletzt.";
+        if (b.gearBonus.texts.length) note += " Bonus: " + b.gearBonus.texts.join(" ");
+        prepNoteEl.textContent = note;
+      }
+    }
+    if (prepStartBtn) {
+      prepStartBtn.disabled = !b;
+      prepStartBtn.textContent = b ? "Run starten · " + path.name : "Run starten";
+      prepStartBtn.title = b ? "Mit " + b.name + " auf dem " + path.name + " starten" : "Kein Tier frei";
+    }
+    if (wildPickerEl) wildPickerEl.scrollTop = keepScroll;
   }
 
   function openWildPicker() {
+    runPathPickSafe();
     wildPickerOpen = true;
     if (wildPickerEl) wildPickerEl.hidden = false;
-    renderWildPicker();
+    renderRunPrep();
+    if (wildPickerEl) wildPickerEl.scrollTop = 0;
   }
 
   function closeWildPicker() {
@@ -16521,30 +17309,29 @@
     const compIsFav = !!compId && compId === favoriteAnimal && favoriteValidId(compId);
     if (wildRenownEl) wildRenownEl.textContent = String(runRecord.renown);
     if (wildToursEl) wildToursEl.textContent = String(runRecord.runs);
-    if (wildWinsEl) wildWinsEl.textContent = String(runRecord.victories);
+    if (wildWinsEl) wildWinsEl.textContent = String(runRecord.bossKills || 0);
     if (wildBestEl) wildBestEl.textContent = runRecord.bestTime > 0 ? runFormatDur(runRecord.bestTime) : "–";
-    if (wildRoundEl) wildRoundEl.textContent = runRecord.bestRound > 0 ? String(runRecord.bestRound) : "–";
+    if (wildRoundEl) wildRoundEl.textContent = runRecord.bestWave > 0 ? String(runRecord.bestWave) : "–";
     if (wildCrystalsEl) wildCrystalsEl.textContent = String(runRecord.crystals || 0);
-    if (wildPickSub) wildPickSub.textContent = b ? b.name + " · Rang " + b.level : "kein Tier frei";
+    if (wildPickSub) wildPickSub.textContent = b ? b.name + " · Level " + b.animalLevel : "kein Tier frei";
     if (wildStartSub) wildStartSub.textContent = b ? "Eintritt frei · " + b.special.special : "kein Tier frei";
     if (wildPickBtn) wildPickBtn.classList.toggle("is-locked", !b);
     if (wildStartBtn) wildStartBtn.classList.toggle("is-locked", !b);
     if (wildTipEl) wildTipEl.textContent = b
-      ? "Abendglocke 4:00 · jeder Boss gibt +75 s · endlos: Runde für Runde stärker · Kristalle sammeln." + (compIsFav ? " Dein Lieblingstier (" + nameOf(compId) + ") wartet am Feuer." : " Tipp: Im Rathaus kannst du dein Lieblingstier wählen – es wartet dann am Feuer.")
+      ? "Abendglocke 4:00 · jeder 5. Kampf ist ein Boss · +75 s pro Boss · Gegnerstufe steigt · Pfade durch Bosse freischalten · Kristalle sammeln." + (compIsFav ? " Dein Lieblingstier (" + nameOf(compId) + ") wartet am Feuer." : " Tipp: Im Rathaus kannst du dein Lieblingstier wählen – es wartet dann am Feuer.")
       : "Kein Tier frei – kaufe ein Tier im Tierladen in Moosstadt oder hole es aus einem Rohstoffgebiet zurück.";
     if (wildPetbar) {
       wildPetbar.textContent = "";
       if (comp) {
-        wildPetbar.append(el("b", null, (compIsFav ? "Lieblingstier am Feuer: " : "Am Feuer: ") + comp.name), el("span", null, "Rang " + comp.level + " · " + comp.jobLabel));
-        wildPetbar.append(el("span", null, "Leben " + comp.maxHp + " · Schaden " + comp.dmg + " · Ausdauer " + comp.maxStamina + " · Rationen " + comp.rations));
-        wildPetbar.append(el("span", "wild-petbar__special", "Spezial: " + comp.special.special + " – " + comp.special.specialDesc + " · Passiv: " + comp.special.passive));
-        if (b && comp.id !== b.id) wildPetbar.append(el("span", null, "Startet in den Run: " + b.name));
+        wildPetbar.append(el("b", null, (compIsFav ? "Lieblingstier am Feuer: " : "Am Feuer: ") + comp.name), el("span", null, "Level " + comp.animalLevel + " · " + comp.jobLabel));
+        wildPetbar.append(el("span", null, "Leben " + comp.maxHp + " · Schaden " + comp.dmg + " · Ausdauer " + comp.maxStamina + " · Rationen " + comp.rations + " · Genauigkeit " + runPctText(comp.acc, 0.98) + " · Ausweichen " + runPctText(comp.eva)));
+        wildPetbar.append(el("span", "wild-petbar__special", "Spezial: " + comp.special.special + " – " + comp.special.specialDesc + " · Spezialität " + comp.specialty.name + " (Stufe " + comp.specialty.stage + "/3): " + comp.specialty.text + (comp.specialty.next ? " · Nächstes ab Level " + comp.specialty.next.level + ": " + comp.specialty.next.text : "")));
+        if (b && comp.id !== b.id) wildPetbar.append(el("span", null, "Startet in den Run: " + b.name + " (Level " + b.animalLevel + ")"));
       } else {
         wildPetbar.append(el("b", null, "Wildfahrtlichtung"), el("span", null, "Hier wählst du dein Tier und startest den Run in die Wildnis."));
       }
     }
-    if (wildPickerNote) wildPickerNote.textContent = "Alle eigenen Tiere, die nicht gerade in einem Rohstoffgebiet arbeiten. Der Eintritt ist frei; das Tier bleibt unverletzt. Am Feuer wartet immer dein Lieblingstier (im Rathaus einstellbar).";
-    if (wildPickerOpen) renderWildPicker();
+    if (wildPickerOpen) renderRunPrep();
   }
 
   function enterWild() {
@@ -16580,12 +17367,19 @@
   if (wildPickBtn) wildPickBtn.addEventListener("click", () => {
     if (wildPickerOpen) closeWildPicker(); else openWildPicker();
   });
+  // Runde 48: „Run starten“ öffnet die Run-Vorbereitung (Pfad, Tier, Boss-Tipp) statt sofort zu starten.
   if (wildStartBtn) wildStartBtn.addEventListener("click", () => {
     const pick = runEnsurePick();
     if (!pick) { updateWildUi(); return; }
-    startRun(pick);
+    openWildPicker();
   });
-  if (wildPickerClose) wildPickerClose.addEventListener("click", closeWildPicker);
+  if (prepCloseBtn) prepCloseBtn.addEventListener("click", closeWildPicker);
+  if (prepStartBtn) prepStartBtn.addEventListener("click", () => {
+    if (prepStartBtn.disabled) return;
+    const pick = runEnsurePick();
+    if (!pick) return;
+    startRun(pick, runPathPickSafe());
+  });
 
   function wildSnapshot() {
     return {
@@ -16595,8 +17389,14 @@
       renown: wildRenownEl ? wildRenownEl.textContent : "", tours: wildToursEl ? wildToursEl.textContent : "",
       wins: wildWinsEl ? wildWinsEl.textContent : "", best: wildBestEl ? wildBestEl.textContent : "",
       round: wildRoundEl ? wildRoundEl.textContent : "", crystals: wildCrystalsEl ? wildCrystalsEl.textContent : "",
+      bossKills: runRecord.bossKills || 0,
+      paths: P.runPathsWithState(runRecord.bossKills || 0).map((p) => ({ id: p.id, name: p.name, unlocked: p.unlocked, remaining: p.remaining })),
+      pathPick: runPathPick,
       tip: wildTipEl ? wildTipEl.textContent : "", petbar: wildPetbar ? wildPetbar.textContent : "",
-      cards: wildPickerGrid ? wildPickerGrid.children.length : 0,
+      cards: prepAnimalsEl ? prepAnimalsEl.children.length : 0,
+      pathCards: prepPathsEl ? prepPathsEl.children.length : 0,
+      bossPreview: prepBossEl ? prepBossEl.textContent : "",
+      startDisabled: !!(prepStartBtn && prepStartBtn.disabled),
       hoverGate: wildGateHovered,
       favorite: favoriteValidId(favoriteAnimal) ? favoriteAnimal : null,
       petName: favoriteCompanion(),
@@ -16618,7 +17418,7 @@
     if (decoOpen) { decoOpen = false; if (decoModal) decoModal.hidden = true; }
   }
 
-  function startRun(id) {
+  function startRun(id, pathId) {
     if (!ready || !manifest) return { ok: false, reason: "not-ready" };
     if (run.active && run.phase !== "result") return { ok: false, reason: "running" };
     const pick = id || runPick;
@@ -16627,6 +17427,12 @@
     if (gold < RUN_ENTRY_COST) return { ok: false, reason: "poor" };
     const b = runBuild(pick);
     if (!b) return { ok: false, reason: "unknown" };
+    // Runde 48: Pfad = Schwierigkeitsgrad. Ohne Angabe Dämmerpfad; gesperrt/unbekannt → Dämmerpfad.
+    let path = P.runPath("daemmer");
+    if (pathId) {
+      const wanted = P.runPath(pathId);
+      if (wanted.id === pathId && P.runPathUnlocked(wanted.id, runRecord.bossKills || 0)) path = wanted;
+    }
     // Rückkehrziel nur beim ersten Start merken; „Nochmal“ bleibt im Run.
     if (sceneMode !== "run") {
       runReturn = {
@@ -16648,7 +17454,7 @@
     if (settingsPanel) { settingsPanel.hidden = true; if (settingsOpenBtn) settingsOpenBtn.setAttribute("aria-expanded", "false"); }
     if (RUN_ENTRY_COST > 0) { gold -= RUN_ENTRY_COST; updatePurse(true); saveProgress(); }
     runRecord.runs += 1;
-    if (runRecord.bestRound < 1) runRecord.bestRound = 1;
+    if ((runRecord.bestWave || 0) < 1) runRecord.bestWave = 1;
     saveRunRecord();
     // Zustand zurücksetzen
     run.active = true;
@@ -16660,8 +17466,16 @@
     run.st = b.st;
     run.job = b.job;
     run.jobLabel = b.jobLabel;
-    run.level = b.level;
+    run.level = b.animalLevel;
+    run.rank = b.rank;
     run.build = b;
+    run.mods = b.mods || {};
+    run.specialty = b.specialty;
+    run.lvlBonus = b.lvlBonus;
+    run.dmgMult = (b.lvlBonus.dmgMult || 1) * (b.mods.dmgMult || 1);
+    run.gearBonus = b.gearBonus;
+    run.acc = b.acc;
+    run.eva = b.eva;
     run.maxHp = b.maxHp;
     run.hp = b.maxHp;
     run.maxStamina = b.maxStamina;
@@ -16679,13 +17493,20 @@
     run.areaIndex = 0;
     run.pendingNext = 0;
     run.nextNode = 0;
+    run.pathId = path.id;
+    run.path = path;
+    run.wave = 1;
     run.round = 1;
-    run.roundName = P.runRoundName(1);
+    run.enemyLevel = P.runEnemyLevel(path.id, 1);
     run.variant = P.runRoundVariant(1);
     run.bossesDefeated = 0;
     run.firstAreaWon = {};
     run.crystalDrops = emptyRunCrystals();
     run.bossBonusGems = 0;
+    run.bossGemGain = 0;
+    run.animalXp = 0;
+    run.animalXpResult = null;
+    run.fightInWave = 1;
     run.playerX = RUN_PLAYER_X;
     run.wishSym = Math.floor(Math.random() * RUN_SYMBOLS.length) % RUN_SYMBOLS.length;
     run.choices = [];
@@ -16726,65 +17547,64 @@
     return { ok: true };
   }
 
+  // Runde 48: Knoten einer Welle: 0 Kampf 1, 1 Kampf 2, 2 Ereignis, 3 Kampf 3, 4 Kampf 4, 5 Boss.
   function goToRunNode(nodeIndex) {
     if (!run.active) return;
-    if (nodeIndex >= RUN_NODES.length) { beginNextRound(); return; }
+    if (nodeIndex >= RUN_WAVE_NODE_COUNT) { beginNextWave(); return; }
     run.node = nodeIndex;
-    const node = RUN_NODES[nodeIndex];
-    const firstOfArea = nodeIndex % 3 === 0;
-    run.areaIndex = node.area;
-    if (node.kind === "fight" && firstOfArea) {
-      // Neues Gebiet: kurze Reise, dann erster Kampf
+    const plan = P.runWavePlan(run.pathId, run.wave);
+    run.areaIndex = plan.areaIndex;
+    run.variant = plan.variant;
+    run.enemyLevel = plan.enemyLevel;
+    run.fightInWave = runWaveFightNumber(nodeIndex);
+    const kind = runNodeKind(nodeIndex);
+    if (kind === "fight" && nodeIndex === 0) {
+      // Neues Gebiet/neue Welle: kurze Reise, dann erster Kampf
       run.phase = "travel";
       run.phaseT = 0;
-      run.nextNode = nodeIndex;
+      run.nextNode = 0;
       run.travelDur = runTravelDuration();
       run.playerX = 32;
       run.enemy = null;
       run.bt = null;
       if (runCardsEl) runCardsEl.hidden = true;
       if (runEnemyEl) runEnemyEl.hidden = true;
-      initRunParticles(node.area);
-      const area = runArea(node.area);
-      // Runde ≥ 2: Gebietsansage nimmt die Runde mit ins Unterfutter, damit klar bleibt, wo man ist.
-      const areaSub = area.sub + (run.round > 1 ? " · Runde " + run.round : "") + " · " + (nodeIndex / 3 + 1) + ". Gebiet";
-      showRunAnnounce(area.name, areaSub);
+      initRunParticles(run.areaIndex);
+      const area = runArea(run.areaIndex);
+      showRunAnnounce("Welle " + run.wave + " · " + area.name, area.sub + " · Gegnerstufe " + run.enemyLevel + " · " + run.path.name);
       return;
     }
-    if (node.kind === "fight") { beginRunBattle(node); return; }
-    beginRunEvent(node);
+    if (kind === "fight" || kind === "boss") { beginRunBattleAt(nodeIndex); return; }
+    beginRunEvent({ kind: "event" });
   }
 
-  // Runde 47: Endlos – nach dem Boss beginnt die nächste, stärkere Runde.
-  function beginNextRound() {
+  // Runde 48: Nach dem Boss (Kampf 5) steigt die Gegnerstufe und die nächste Welle beginnt.
+  function beginNextWave() {
     if (!run.active || run.phase === "result") return;
-    run.round = Math.min(999, (run.round || 1) + 1);
-    run.roundName = P.runRoundName(run.round);
-    run.variant = P.runRoundVariant(run.round);
+    run.wave = Math.min(999, (run.wave || 1) + 1);
+    run.round = run.wave;
+    const plan = P.runWavePlan(run.pathId, run.wave);
+    run.enemyLevel = plan.enemyLevel;
+    run.variant = plan.variant;
+    run.areaIndex = plan.areaIndex;
     run.firstAreaWon = {};
+    run.crystalDrops = emptyRunCrystals();
     run.node = 0;
-    run.areaIndex = 0;
     run.pendingNext = 0;
     run.nextNode = 0;
     run.enemy = null;
     run.bt = null;
     run.choices = [];
     run.eventT = 0;
-    run.bossesDefeated = Math.max(run.bossesDefeated || 0, run.round - 1);
-    if (runEnemyEl) runEnemyEl.hidden = true;
-    if (runCardsEl) runCardsEl.hidden = true;
-    if (runRecord.bestRound < run.round) { runRecord.bestRound = run.round; }
+    if ((runRecord.bestWave || 0) < run.wave) runRecord.bestWave = run.wave;
     saveRunRecord();
-    // Reise in das erste Gebiet der neuen Runde; die Rundenansage bleibt währenddessen stehen.
     run.phase = "travel";
     run.phaseT = 0;
-    run.node = 0;
-    run.areaIndex = RUN_NODES[0].area;
-    run.nextNode = 0;
     run.travelDur = runTravelDuration();
     run.playerX = 32;
     initRunParticles(run.areaIndex);
-    showRunAnnounce("Runde " + run.round + " · " + run.roundName, "Gegner werden stärker · Belohnungen steigen · +75 s Abendglocke");
+    const area = runArea(run.areaIndex);
+    showRunAnnounce("Welle " + run.wave + " · " + area.name, "Gegnerstufe " + run.enemyLevel + " · +75 s Abendglocke");
     updateRunHud(true);
   }
 
@@ -16900,13 +17720,14 @@
   }
 
   function runBaseDamage() {
-    return 4 + run.st.attack + run.attackBonus;
+    return (4 + run.st.attack + run.attackBonus) * (run.dmgMult || 1);
   }
-  function runAtkInterval() {
-    let iv = run.build ? run.build.interval : 1.4;
-    if (run.haste) iv *= 0.75;
-    if (run.stamina <= 0) iv *= 1.2;
-    return iv;
+  function runCurrentAcc(bonusAim) {
+    return P.runPlayerAccuracy({ speed: run.st ? run.st.speed : 5, animalId: run.animalId, animalLevel: run.level || 1, bonusAim: bonusAim || 0 });
+  }
+  function runCurrentEva(bonusEva) {
+    const mods = run.mods || {};
+    return P.runPlayerEvasion({ speed: run.st ? run.st.speed : 5, animalId: run.animalId, animalLevel: run.level || 1, evaFlat: mods.evaFlat || 0, bonusEva: bonusEva || 0 });
   }
   function runCanSpecial() {
     return run.active && run.phase === "battle" && run.enemy && run.enemy.hp > 0 && run.specialCd <= 0 && run.stamina >= 2;
@@ -16920,9 +17741,11 @@
       maxHp: def.hp,
       atk: def.atk,
       armor: def.armor || 0,
+      acc: def.acc != null ? def.acc : 0.8,
+      eva: def.eva != null ? def.eva : 0,
+      level: run.enemyLevel || 1,
       pAtk: 0.45,
       eAtk: 1.25,
-      hitsSeen: 0,
       healUsed: false,
       enraged: false,
       phase2: false,
@@ -16937,6 +17760,9 @@
     run.phaseT = 0;
     run.haste = !!run.hasteNext;
     run.hasteNext = false;
+    // Runde 48: Genauigkeit/Ausweichen für diesen Kampf (Haste aus der Spielwiese wirkt einmalig)
+    run.acc = runCurrentAcc(run.haste ? 0.15 : 0);
+    run.eva = runCurrentEva(run.haste ? 0.05 : 0);
     run.playerX = RUN_PLAYER_X;
     run.attackAnim = 0;
     run.specialAnim = 0;
@@ -16947,28 +17773,30 @@
     run.bt = { stage: "intro", t: 0, dur: RUN_BT.intro, hitDone: false, killed: false, special: false, hitAt: RUN_BT.pHit, shake: 0, round: 0 };
     if (runCardsEl) runCardsEl.hidden = true;
     if (runEnemyEl) runEnemyEl.hidden = false;
-    if (run.animalId === "sheep") run.shield = Math.max(run.shield || 0, 4);
+    // Runde 48: Schild zu Kampfbeginn aus der Spezialität (Schaf 4/9/14, Hund Stufe 3 +6)
+    const startShield = (run.mods && run.mods.startShield) || 0;
+    if (startShield > 0) run.shield = (run.shield || 0) + startShield;
     const tag = def.boss ? "Boss" : def.elite ? "Elite" : "Gegner";
-    showRunAnnounce(def.name, tag + " · " + (def.note || "Stelle dich dem Kampf!"));
+    showRunAnnounce(def.name, tag + " · Stufe " + (run.enemyLevel || 1) + " · " + (def.note || "Stelle dich dem Kampf!"));
   }
-  // Runde 47: Gegnerwerte der aktuellen Runde (Skalierung, Bossname, dynamische Notiz)
+  // Runde 48: Gegnerwerte der aktuellen Gegnerstufe (acc/eva aus P.RUN_ENEMY_COMBAT, Skalierung P.runScaleEnemyLevel)
   function runScaledDef(key) {
-    const base = RUN_ENEMIES[key];
-    if (!base) return null;
-    const def = P.runScaleEnemy(base, run.round);
-    if (def.boss) def.name = P.runBossName(run.round);
-    if (typeof def.note === "string") {
-      if (def.armor > 0) def.note = def.note.replace(/Rüstung \d+/, "Rüstung " + def.armor);
-      if (def.thorns > 0) def.note = def.note.replace(/Dornen \d+/, "Dornen " + def.thorns);
-      if (def.healOnce) def.note = def.note.replace(/\(\+\d+\)/, "(+" + def.healAmount + ")");
-    }
+    const baseRaw = RUN_ENEMIES[key];
+    if (!baseRaw) return null;
+    const combat = P.RUN_ENEMY_COMBAT[key] || { acc: 0.8, eva: 0 };
+    const base = Object.assign({}, baseRaw, { acc: combat.acc, eva: combat.eva });
+    const def = P.runScaleEnemyLevel(base, run.enemyLevel || 1);
+    if (def.boss) def.name = P.runBossName(run.wave || 1);
     return def;
   }
-  function beginRunBattle(node) {
+  function beginRunBattleAt(nodeIndex) {
     if (!run.active) return;
-    const key = node.enemy;
+    const f = runWaveFightNumber(nodeIndex);
+    const key = P.runWaveFoe(run.pathId, run.wave, f);
     const def = runScaledDef(key);
     if (!def) return;
+    run.node = nodeIndex;
+    run.fightInWave = f;
     run.enemy = null;
     startRunBattleCommon(def, key);
     updateRunHud(true);
@@ -16988,16 +17816,11 @@
       spawnRunFx(RUN_ENEMY_X, RUN_STAND_Y - 58, "#bfe8ff", 12, { speed: 75 });
     }
   }
-  function runEnemyEvery(e) {
-    const d = e.def;
-    if (d.enrageAt && e.enraged) return d.enrageEvery;
-    if (d.phaseAt && e.phase2) return d.phaseEvery;
-    return d.every;
-  }
   function runDamagePlayer(raw, opts) {
     opts = opts || {};
     if (!run.active || run.phase !== "battle") return 0;
     const e = run.enemy;
+    const mods = run.mods || {};
     let dmg = raw;
     if (opts.enemyAttack && e) {
       if (e.weakenT > 0) dmg *= 0.75;
@@ -17006,9 +17829,14 @@
         runToast("Eissturm! " + e.name + " trifft härter.");
         spawnRunFx(RUN_PLAYER_X, RUN_STAND_Y - 34, "#bfe8ff", 9, { speed: 60 });
       }
-      if (run.animalId === "dog" && e.firstHit) { dmg *= 0.7; e.firstHit = false; }
+      // Runde 48: Hund-Spezialität – erster Treffer je Kampf macht 30 % weniger Schaden
+      if (e.firstHit) {
+        if (mods.firstHitReduce) dmg *= 1 - mods.firstHitReduce;
+        e.firstHit = false;
+      }
       dmg = Math.max(1, Math.round(dmg * 12 / (12 + run.st.defense)));
-      if (run.animalId === "mosscow") dmg = Math.max(1, dmg - 1);
+      // Runde 48: Moosrind-Spezialität – je Treffer 1/2/3 Schaden weniger
+      if (mods.flatReduce) dmg = Math.max(1, dmg - mods.flatReduce);
     } else if (opts.ignoreDefense) {
       dmg = Math.max(1, Math.round(raw));
     } else {
@@ -17038,18 +17866,12 @@
     opts = opts || {};
     const e = run.enemy;
     if (!e || e.hp <= 0) return 0;
+    const mods = run.mods || {};
     let dmg = raw;
-    if (run.animalId === "tiger" && e.hp < e.maxHp * 0.35) dmg *= 1.2;
-    if (e.def.dodgeEvery && !opts.noDodge) {
-      e.hitsSeen += 1;
-      if (e.hitsSeen % e.def.dodgeEvery === 0) {
-        runToast(e.name + " weicht aus!");
-        spawnRunFx(RUN_ENEMY_X - 10, RUN_STAND_Y - 42, "#d7e2f2", 4, { speed: 35 });
-        pushRunPopup("ausgewichen", RUN_ENEMY_X, RUN_STAND_Y - 62, "#d7e2f2");
-        return -1;
-      }
-    }
-    let armor = Math.max(0, (e.armor || 0) - (run.animalId === "goat" ? 1 : 0));
+    // Runde 48: Tiger-Spezialität (Ausführung), Ziege (Boss-Schaden), Rüstungsdurchdringung – kein Trefferwurf hier!
+    if (mods.executeBonus && mods.executeBelow && e.hp < e.maxHp * mods.executeBelow) dmg *= 1 + mods.executeBonus;
+    if (e.def.boss && mods.bossMult) dmg *= mods.bossMult;
+    let armor = Math.max(0, (e.armor || 0) - (mods.armorPierce || 0));
     if (opts.ignoreArmor) armor = 0;
     dmg = Math.max(1, Math.round(dmg - armor));
     e.hp = Math.max(0, e.hp - dmg);
@@ -17084,7 +17906,9 @@
     if (!runCanSpecial()) return false;
     const e = run.enemy;
     const id = run.animalId;
+    const mods = run.mods || {};
     const base = runBaseDamage();
+    const spName = run.build && run.build.special ? run.build.special.special : "Spezial";
     run.stamina -= 2;
     run.specialCd = 5;
     run.specialAnim = 0.55;
@@ -17094,30 +17918,47 @@
       alpaca: "#f2d5a0", peacock: "#7fd6e8", horse: "#d9b48a", mosscow: "#a8e08a", tiger: "#ffb347", goat: "#e8d8b0",
     };
     const col = colBySpecies[id] || "#ffe07a";
-    const hit = (mult, extra) => runDamageEnemy(base * mult, Object.assign({ noDodge: true, col }, extra || {}));
+    // Runde 48: Genauigkeit – GENAU EIN Wurf pro Spezialangriff.
+    // Fehlschlag: Ausdauer + Kühlzeit sind weg, kein Schaden und keine Nebenwirkung.
+    // Schaf (Wollschild) ist kein Angriff; Pferd Stufe 3 (specialAlwaysHit) umgeht den Wurf.
+    const isBuff = id === "sheep";
+    const alwaysHit = isBuff || !!mods.specialAlwaysHit;
+    if (!alwaysHit) {
+      const chance = P.runHitChance((run.acc || 0) + 0.15, e.eva || 0);
+      if (Math.random() >= chance) {
+        spawnRunFx(RUN_ENEMY_X - 10, RUN_STAND_Y - 42, "#d7e2f2", 4, { speed: 35 });
+        pushRunPopup("verfehlt", RUN_ENEMY_X, RUN_STAND_Y - 62, "#d7e2f2");
+        runToast(spName + " verfehlt " + e.name + "!");
+        if (run.active && run.phase === "battle") updateRunHud(true);
+        return true;
+      }
+    }
+    const sm = mods.specialMult || 1; // Katze Stufe 2: Katzenkrallen +25 %
+    const hit = (mult, extra) => runDamageEnemy(base * mult * sm, Object.assign({ col }, extra || {}));
+    const alive = () => run.active && run.phase === "battle" && run.enemy && run.enemy.hp > 0;
     switch (id) {
       case "tiger":
         hit(2.0);
         break;
       case "horse":
         hit(0.75);
-        if (run.enemy && run.phase === "battle") hit(0.75, { noThorns: true });
+        if (alive()) hit(0.75, { noThorns: true });
         break;
       case "cat":
         for (let i = 0; i < 3; i++) {
-          if (!run.enemy || run.phase !== "battle") break;
+          if (!alive()) break;
           hit(0.45, { noThorns: i > 0, hits: 4 });
         }
         break;
       case "chicken":
         for (let i = 0; i < 3; i++) {
-          if (!run.enemy || run.phase !== "battle") break;
+          if (!alive()) break;
           hit(0.4, { noThorns: i > 0, hits: 4 });
         }
         break;
       case "dog":
         hit(1.3);
-        if (run.enemy && run.phase === "battle") { run.enemy.stun = true; runToast(e.name + " ist eingeschüchtert und setzt einmal aus!"); }
+        if (alive()) { run.enemy.stun = true; runToast(e.name + " ist eingeschüchtert und setzt einmal aus!"); }
         break;
       case "cow": {
         hit(1.5);
@@ -17138,18 +17979,18 @@
         break;
       case "pig":
         hit(1.2);
-        if (run.phase === "battle") {
-          if (run.rations <= 0) { run.rations += 1; runToast("Wühltruhe – 1 Ration gefunden!"); }
-          else { const k1 = RUN_RAW_KEYS[Math.floor(Math.random() * 3) % 3]; const k2 = RUN_RAW_KEYS[Math.floor(Math.random() * 3) % 3]; addRunLoot(k1, 1); addRunLoot(k2, 1); runToast("Wühltruhe – " + runResName(k1) + " +1, " + runResName(k2) + " +1"); }
+        if (alive()) {
+          if (Math.random() < 0.5) { run.rations += 1; runToast("Wühltruhe – +1 Ration gefunden!"); }
+          else runToast("Wühltruhe – diesmal nichts gefunden.");
         }
         break;
       case "alpaca":
         hit(1.2);
-        if (e && run.enemy) { e.weakenT = 6; runToast("Alpaka-Wut – der Gegner greift 6 s schwächer an!"); }
+        if (alive() && mods.weakenSec) { run.enemy.weakenT = mods.weakenSec; runToast("Alpaka-Wut – der Gegner greift " + mods.weakenSec + " s schwächer an!"); }
         break;
       case "peacock":
         hit(0.8);
-        if (run.enemy && run.phase === "battle") { run.enemy.stun = true; runToast("Federsturm – der Gegner ist geblendet und setzt einmal aus!"); }
+        if (alive()) { run.enemy.stun = true; runToast("Federsturm – der Gegner ist geblendet und setzt einmal aus!"); }
         break;
       case "goat":
         hit(1.6, { ignoreArmor: true });
@@ -17176,7 +18017,8 @@
   }
   function runHealFrac(frac) {
     if (!run.active) return 0;
-    let amount = Math.round(run.maxHp * frac * (run.animalId === "alpaca" ? 1.25 : 1));
+    const healMult = (run.mods && run.mods.healMult) || 1;
+    let amount = Math.round(run.maxHp * frac * healMult);
     if (amount <= 0) return 0;
     const before = run.hp;
     run.hp = Math.min(run.maxHp, run.hp + amount);
@@ -17189,11 +18031,20 @@
   const RUN_EVENT_DEFS = [
     { sym: 0, name: "Futterstelle", desc: "+25 % Leben, +2 Ausdauer, +1 Ration" },
     { sym: 1, name: "Lagerfeuer", desc: "+35 % Leben, Ausdauer ganz voll" },
-    { sym: 2, name: "Arbeitsstelle", desc: "+2 Rohstoffe (Stein, Holz oder Erz); mit Job Arbeiten +1" },
+    { sym: 2, name: "Kräuterplatz", desc: "+15 % Leben, +1 Ausdauer, +1 Ration" },
     { sym: 4, name: "Streichelstein", desc: "+20 % Leben, +1 Ausdauer, +1 Angriff für diesen Run" },
-    { sym: 3, name: "Fundkiste", desc: "+2 Beute-Stücke, 1–2 Edelsteine, 30 % +1 Ration" },
-    { sym: 5, name: "Spielwiese", desc: "+1 Ausdauer, nächster Kampf 25 % schneller" },
+    { sym: 3, name: "Fundkiste", desc: "+2 Beute-Stücke, etwas Gold, 30 % +1 Ration" },
+    { sym: 5, name: "Spielwiese", desc: "+1 Ausdauer, nächster Kampf +15 % Genauigkeit und +5 % Ausweichen" },
   ];
+  function runEventLoot(areaId, count) {
+    const got = {};
+    for (let i = 0; i < count; i++) {
+      const k = pickRunLootKey(areaId);
+      addRunLoot(k, 1);
+      got[k] = (got[k] || 0) + 1;
+    }
+    return got;
+  }
   function runEventDef(sym) {
     return RUN_EVENT_DEFS.find((d) => d.sym === sym) || RUN_EVENT_DEFS[0];
   }
@@ -17237,17 +18088,19 @@
       ic.append(cv);
       const tx = el("span", "run-card__text");
       tx.append(el("b", null, def.name), el("span", null, def.desc));
-      if (sym === run.wishSym) tx.append(el("em", null, "★ Dein Wunsch: +2 Edelsteine, +1 Ration"));
+      if (sym === run.wishSym) tx.append(el("em", null, "★ Dein Wunsch: +1 Ration, +1 Beute, +10 % Leben"));
       b.append(ic, tx);
       b.addEventListener("click", () => chooseRunEvent(i, false));
       runCardsRowEl.append(b);
     });
     runCardsEl.hidden = false;
   }
+  // Runde 48: Ereignisse ohne Rohstoffe und ohne Edelsteine; Wunsch = +1 Ration, +1 Beute, +10 % Leben.
   function applyRunEvent(sym) {
     const def = runEventDef(sym);
-    const id = run.animalId;
+    const mods = run.mods || {};
     const parts = [];
+    const areaId = runArea(run.areaIndex).id;
     if (sym === 0) {
       const healed = runHealFrac(0.25);
       parts.push("+" + healed + " Leben");
@@ -17261,10 +18114,11 @@
       run.stamina = run.maxStamina;
       parts.push("Ausdauer voll");
     } else if (sym === 2) {
-      let n = 2 + (run.job === "work" ? 1 : 0) + (id === "pig" ? 1 : 0);
-      const got = {};
-      for (let i = 0; i < n; i++) { const k = RUN_RAW_KEYS[Math.floor(Math.random() * 3) % 3]; addRunLoot(k, 1); got[k] = (got[k] || 0) + 1; }
-      for (const k of Object.keys(got)) parts.push(runResName(k) + " +" + got[k]);
+      const healed = runHealFrac(0.15);
+      parts.push("+" + healed + " Leben");
+      run.stamina = Math.min(run.maxStamina, run.stamina + 1);
+      run.rations += 1;
+      parts.push("+1 Ausdauer", "+1 Ration");
     } else if (sym === 4) {
       const healed = runHealFrac(0.20);
       parts.push("+" + healed + " Leben");
@@ -17274,24 +18128,22 @@
     } else if (sym === 5) {
       run.stamina = Math.min(run.maxStamina, run.stamina + 1);
       run.hasteNext = true;
-      parts.push("+1 Ausdauer", "nächster Kampf +25 % Tempo");
+      parts.push("+1 Ausdauer", "nächster Kampf +15 % Genauigkeit, +5 % Ausweichen");
     } else if (sym === 3) {
-      let n = 2 + (id === "pig" ? 1 : 0);
-      const got = {};
-      for (let i = 0; i < n; i++) { const k = pickRunLootKey(run.areaIndex); addRunLoot(k, 1); got[k] = (got[k] || 0) + 1; }
-      for (const k of Object.keys(got)) parts.push(runResName(k) + " +" + got[k]);
-      const coins = P.runCoinDropScaled("event", Math.random(), run.round);
+      const n = 2 + (mods.eventLootBonus || 0);
+      runEventLoot(areaId, n);
+      const ctx = runRewardCtx();
+      const coins = P.runGoldAmount({ kind: "event", level: run.enemyLevel || 1, goldMult: ctx.goldMult, roll: Math.random() });
       run.bag.gold = (run.bag.gold || 0) + coins;
-      parts.push("+" + coins + " Goldmünzen");
-      const gems = 1 + (Math.random() < 0.5 ? 1 : 0);
-      run.bag.gems += gems;
-      parts.push("+" + gems + " Edelstein" + (gems === 1 ? "" : "e"));
+      parts.push(n + " Beute", coins + " Gold");
       if (Math.random() < 0.3) { run.rations += 1; parts.push("+1 Ration"); }
     }
     if (sym === run.wishSym) {
-      run.bag.gems += 2;
       run.rations += 1;
-      parts.push("Wunsch erfüllt: +2 Edelsteine, +1 Ration");
+      const healed = runHealFrac(0.10);
+      const n = 1 + (mods.eventLootBonus || 0);
+      runEventLoot(areaId, n);
+      parts.push("Wunsch erfüllt: +1 Ration, " + n + " Beute, " + (healed > 0 ? "+" + healed + " Leben" : "+10 % Leben"));
       rollRunWish();
     }
     return { def, text: parts.join(", ") };
@@ -17306,10 +18158,10 @@
     run.eventT = 0;
     const res = applyRunEvent(sym);
     if (auto) runToast("Zeit um – " + res.def.name + ": " + res.text);
-    else runToast("Ereignis " + res.def.name + ": " + res.text);
+    else runToast(res.def.name + ": " + res.text);
     if (!run.active) return true;
-    if (run.node + 1 < RUN_NODES.length) goToRunNode(run.node + 1);
-    else beginNextRound();
+    if (run.node + 1 < RUN_WAVE_NODE_COUNT) goToRunNode(run.node + 1);
+    else beginNextWave();
     updateRunHud(true);
     return true;
   }
@@ -17344,6 +18196,13 @@
     const e = run.enemy;
     if (!e || run.phase !== "battle") return;
     run.attackAnim = 0.26;
+    // Runde 48: Trefferchance – nicht jeder Angriff trifft.
+    const chance = P.runHitChance(run.acc || 0, e.eva || 0);
+    if (Math.random() >= chance) {
+      spawnRunFx(RUN_ENEMY_X - 10, RUN_STAND_Y - 42, "#d7e2f2", 4, { speed: 35 });
+      pushRunPopup("verfehlt", RUN_ENEMY_X, RUN_STAND_Y - 62, "#d7e2f2");
+      return;
+    }
     const base = runBaseDamage() * (run.stamina <= 0 ? 0.75 : 1);
     runDamageEnemy(base, { col: "#ffe07a" });
   }
@@ -17414,9 +18273,16 @@
           bt.hitDone = true;
           e.attacks += 1;
           e.attackAnim = 0.35;
-          runDamagePlayer(e.atk, { enemyAttack: true });
-          if (run.phase !== "battle") return;
-          bt.shake = 0.18;
+          // Runde 48: Auch der Gegner muss treffen – der Boss schlägt hart, trifft aber selten.
+          const eChance = P.runEnemyHitChance(e.acc != null ? e.acc : 0.8, run.eva || 0);
+          if (Math.random() >= eChance) {
+            spawnRunFx(RUN_PLAYER_X - 8, RUN_STAND_Y - 40, "#d7e2f2", 4, { speed: 35 });
+            pushRunPopup("ausgewichen", RUN_PLAYER_X, RUN_STAND_Y - 62, "#d7e2f2");
+          } else {
+            runDamagePlayer(e.atk, { enemyAttack: true });
+            if (run.phase !== "battle") return;
+            bt.shake = 0.18;
+          }
         }
         if (bt.t >= bt.dur) runBtSet("e_recover", RUN_BT.eRecover);
         break;
@@ -17450,6 +18316,7 @@
     if (bt.stage === "win") return { text: "Sieg!", enemy: false };
     return null;
   }
+  // Runde 48: Boss-Ei nur beim allerersten Boss-Sieg der Karriere (wenn ein Ei fehlt); kein Edelstein-Fallback.
   function runGrantBossEgg() {
     if (run.eggReward) return;
     const eggs = cityCatalogue().eggs || [];
@@ -17457,79 +18324,65 @@
     if (missing) {
       owned.eggs.push(missing.id);
       run.eggReward = missing.name;
-    } else {
-      run.bag.gems += 2;
-      run.eggReward = "+2 Edelsteine (alle Eier schon im Korb)";
     }
   }
+  // Runde 48: Belohnungen knapp – Beute nur aus dem Gebiets-Pool, Gold skaliert mit Stufe/Pfad,
+  // Edelsteine nur von Bossen (und Eliten mit Pfau-Spezialität), Tier-XP für das Run-Tier.
   function runEnemyDefeated() {
     if (!run.active || run.phase !== "battle") return;
     const e = run.enemy;
     if (!e || e.hp > 0) return;
-    const id = run.animalId;
     const def = e.def;
-    const round = run.round || 1;
+    const wave = run.wave || 1;
+    const level = run.enemyLevel || 1;
+    const mods = run.mods || {};
+    const kind = def.boss ? "boss" : def.elite ? "elite" : "normal";
     run.defeated += 1;
-    run.renownEarned += def.renown || 1;
-    const lootKind = def.boss ? "boss" : def.elite ? "elite" : "normal";
-    const got = {};
-    let gemGain = 0;
-    let bonusGain = 0;
-    // Runde 47: Beute-Menge wächst mit der Runde
-    let n = P.runLootCount(lootKind, round, Math.random());
-    if (id === "cat" && Math.random() < 0.25) n += 1;
-    for (let i = 0; i < n; i++) { const k = pickRunLootKey(def.tier || 0); addRunLoot(k, 1); got[k] = (got[k] || 0) + 1; }
-    // Runde 47: Kristalle des Gebiets (Erstfund garantiert, danach Chance, Elite sicher, Boss extra)
+    run.renownEarned += (def.renown || 1) + (def.boss ? 2 : 0);
     const areaId = runArea(run.areaIndex).id;
+    const ctx = runRewardCtx();
+    const lootN = P.runLootAmount({ kind, level, lootBonus: ctx.lootBonus, eliteLootBonus: ctx.eliteLootBonus, roll: Math.random() });
+    runEventLoot(areaId, lootN);
+    // Kristalle des Gebiets (Erstfund je Welle garantiert, danach Chance, Elite +1, Boss extra)
     const cKind = runCrystalKindForArea(areaId);
     const cFirst = !(run.firstAreaWon && run.firstAreaWon[areaId]);
-    const cCount = P.runCrystalDrop({ firstInArea: cFirst, elite: !!def.elite, boss: !!def.boss }, round, Math.random());
+    const cCount = P.runCrystalDrop({ firstInArea: cFirst, elite: !!def.elite, boss: !!def.boss }, wave, Math.random());
     if (!run.firstAreaWon) run.firstAreaWon = {};
     run.firstAreaWon[areaId] = true;
     if (cCount > 0) addRunCrystal(cKind, cCount);
+    let gemGain = 0;
+    if (def.elite && mods.eliteGemChance && Math.random() < mods.eliteGemChance) gemGain += 1;
     if (def.boss) {
-      gemGain += P.runGemGain("bossBase", round);
-      bonusGain += P.runGemGain("bossBonus", round);
-      addRunLoot("goldhaar", 1); got.goldhaar = (got.goldhaar || 0) + 1;
-      addRunLoot("moos", 1); got.moos = (got.moos || 0) + 1;
-    } else if (def.elite) gemGain += P.runGemGain("elite", round);
-    else gemGain += P.runGemGain({ kind: "normal", roll: Math.random() }, round);
-    if (id === "peacock") gemGain += 1;
-    if (id === "chicken") { addRunLoot("ei", 1); got.ei = (got.ei || 0) + 1; }
-    if (gemGain + bonusGain > 0) run.bag.gems += gemGain + bonusGain;
-    if (id === "cow") runHealFrac(0.05);
-    // Runde 40/47: Goldmünzen gibt es nur im Run – skaliert mit der Runde.
-    const coins = P.runCoinDropScaled(lootKind, Math.random(), round);
+      const bossGems = P.runBossGems({ level, pathId: run.pathId, researchGems: ctx.researchGems, extra: mods.bossGemBonus || 0 });
+      gemGain += bossGems;
+      run.bossGemGain = (run.bossGemGain || 0) + bossGems;
+    }
+    if (gemGain > 0) run.bag.gems = (run.bag.gems || 0) + gemGain;
+    if (mods.healOnWin) runHealFrac(mods.healOnWin);
+    const axp = P.runAnimalXpGain(kind, level);
+    run.animalXp = (run.animalXp || 0) + axp;
+    const coins = P.runGoldAmount({ kind, level, goldMult: ctx.goldMult, roll: Math.random() });
     run.bag.gold = (run.bag.gold || 0) + coins;
-    const parts = [];
-    for (const k of Object.keys(got)) parts.push(runResName(k) + " +" + got[k]);
-    if (cCount > 0) parts.push(runCrystalName(cKind) + " +" + cCount);
-    parts.push("+" + coins + " Goldmünzen");
-    if (gemGain > 0) parts.push("+" + gemGain + " Edelstein" + (gemGain === 1 ? "" : "e"));
+    // Kompakter Toast ohne Einzelwaren
+    const parts = ["+" + coins + " Gold", lootN + " Beute"];
+    if (gemGain > 0) parts.push("+" + gemGain + " ◆");
+    if (cCount > 0) parts.push("+" + cCount + " " + runCrystalName(cKind));
     if (def.boss) {
-      run.renownEarned += 2; // Siegbonus Ruhm
-      parts.push("Siegbonus: +" + bonusGain + " Edelsteine, Ruhm +2");
-      // Runde 47: Boss-Sieg gibt sofort +75 s Abendglocke (Deckel 240 s) und zählt als besiegter Boss.
       const beforeBonus = run.timeLeft;
       run.timeLeft = P.runBossTimeBonus(run.timeLeft);
-      parts.push("+" + Math.round(run.timeLeft - beforeBonus) + " s Abendglocke");
+      const gained = Math.round(run.timeLeft - beforeBonus);
+      if (gained > 0) parts.push("+" + gained + " s");
+      const wasFirstBoss = (runRecord.bossKills || 0) === 0;
       run.bossesDefeated = (run.bossesDefeated || 0) + 1;
-      runRecord.victories += 1;
-      if (round === 1) {
-        const t = Math.round(Math.max(0, RUN_TIME_LIMIT - beforeBonus) * 10) / 10;
-        if (!runRecord.bestTime || t < runRecord.bestTime) runRecord.bestTime = t;
+      runRecord.bossKills = (runRecord.bossKills || 0) + 1;
+      if (wasFirstBoss) {
         runGrantBossEgg();
         if (run.eggReward) parts.push("Ei: " + run.eggReward);
-      } else {
-        // Ab Runde 2: statt Ei +2 Edelsteine Rundenbonus
-        run.bag.gems += 2;
-        run.bossBonusGems = (run.bossBonusGems || 0) + 2;
-        parts.push("Rundenbonus: +2 Edelsteine");
       }
-      if ((runRecord.bestRound || 0) < round) runRecord.bestRound = round;
       saveRunRecord();
+      parts.push("Gegnerstufe " + (level + 1));
     }
-    runToast("Sieg über " + e.name + "! " + parts.join(" · "));
+    runToast((def.boss ? "Boss besiegt! " : "Sieg! ") + parts.join(" · "));
     spawnRunFx(RUN_ENEMY_X, RUN_STAND_Y - 44, "#ffe07a", 14, { speed: 85 });
     pushRunPopup("Sieg!", RUN_PLAYER_X + 12, RUN_STAND_Y - 68, "#ffe08a", true);
     run.bt = null;
@@ -17542,10 +18395,11 @@
   }
 
   /* ---------- Ende, Banking, Ergebnis ---------- */
+  // Runde 48: Gold → Goldkonto; Waren → Lager bis es voll ist; Überlauf VERFÄLLT (keine Edelsteine mehr);
+  // übrige Rationen bringen keine Edelsteine; Edelsteine kommen nur aus dem Beutel (Bosse/Pfau).
   function bankRunLoot() {
     const bag = run.bag || { res: {}, gems: 0, gold: 0, crystals: emptyRunCrystals() };
     const gemsFromBag = bag.gems || 0;
-    // Runde 40: Goldmünzen aus dem Beutel gehen auf das Goldkonto (Stadtbank).
     const goldCoins = Math.max(0, Math.floor(Number(bag.gold) || 0));
     bag.gold = 0;
     if (goldCoins > 0) {
@@ -17555,7 +18409,7 @@
       if (bankLog.length > 5) bankLog.length = 5;
     }
     let gems = gemsFromBag;
-    let overflow = 0;
+    let lostGoods = 0;
     const stored = {};
     const storedRaw = {};
     let storedTotal = 0;
@@ -17564,7 +18418,7 @@
       let n = bag.res[key] || 0;
       if (n <= 0) continue;
       if (RAW_KEYS.includes(key)) {
-        // Runde 31: Stein, Holz und Erz wandern ins separate Außenlager (bis 999.999)
+        // Altbeutel-Kompatibilität: Rohstoffe wandern ins Außenlager; Überlauf verfällt.
         const room = Math.max(0, RAW_MAX - (resources[key] || 0));
         const take = Math.min(room, n);
         if (take > 0) {
@@ -17572,30 +18426,21 @@
           storedRaw[key] = take;
           storedTotal += take;
         }
-        const over = n - take;
-        if (over > 0) {
-          overflow += over;
-          gems += over;
-        }
+        if (n - take > 0) lostGoods += n - take;
       } else {
-        // Tier-Produkte landen im Lager; Überlauf wird zu Edelsteinen
+        // Tier-Produkte landen im Lager; ist es voll, verfällt der Rest.
         stored[key] = 0;
-        while (n > 0) {
-          if (storageFree() > 0) {
-            resources[key] = (resources[key] || 0) + 1;
-            stored[key] += 1;
-            storedTotal += 1;
-            n -= 1;
-          } else {
-            overflow += n;
-            gems += n;
-            n = 0;
-          }
+        while (n > 0 && storageFree() > 0) {
+          resources[key] = (resources[key] || 0) + 1;
+          stored[key] += 1;
+          storedTotal += 1;
+          n -= 1;
         }
+        if (n > 0) lostGoods += n;
       }
       bag.res[key] = 0;
     }
-    // Runde 47: Kristalle wandern in den Run-Rekord (Gesamt + je Sorte); Verwendung folgt später.
+    // Kristalle wandern in den Run-Rekord (Gesamt + je Sorte).
     const bagCrystals = bag.crystals && typeof bag.crystals === "object" ? bag.crystals : {};
     const crystals = emptyRunCrystals();
     let crystalTotal = 0;
@@ -17612,15 +18457,13 @@
       saveRunRecord();
     }
     const rationsAtEnd = run.rations || 0;
-    const fromRations = rationsAtEnd;
-    gems += fromRations;
     run.rations = 0;
     bag.gems = 0;
     gemsWallet += gems;
     updatePurse(gems > 0);
     updateHud();
     updateSiteTags();
-    return { gems, gemsFromBag, fromRations, overflow, stored, storedRaw, storedTotal, rationsAtEnd, eggReward: run.eggReward || null, goldCoins, crystals, crystalTotal, bossBonusGems: run.bossBonusGems || 0 };
+    return { gems, gemsFromBag, fromRations: 0, overflow: lostGoods, lostGoods, stored, storedRaw, storedTotal, rationsAtEnd, eggReward: run.eggReward || null, goldCoins, crystals, crystalTotal, bossBonusGems: 0, bossGemGain: run.bossGemGain || 0 };
   }
   function finishRun(outcome) {
     if (!run.active || run.phase === "result") return false;
@@ -17633,19 +18476,19 @@
     if (runEnemyEl) runEnemyEl.hidden = true;
     hideRunAnnounce();
     runRecord.renown += run.renownEarned;
-    // Runde 47: Endlos – der Run endet nur durch Tod, Zeit oder Aufgeben.
-    // Besiegte Bosse (victories), Bestzeit (Runde 1) und beste Runde werden direkt beim Sieg gepflegt.
-    if ((runRecord.bestRound || 0) < (run.round || 1)) runRecord.bestRound = run.round || 1;
+    if ((runRecord.bestWave || 0) < (run.wave || 1)) runRecord.bestWave = run.wave || 1;
     saveRunRecord();
     run.banked = bankRunLoot();
-    // Runde 40: Das Gold kommt nur aus den im Run gefundenen Münzen (oben eingezahlt).
-    // Erfahrung und Ruhm kommen wie bisher dazu; der Eintritt ist frei.
-    const runXp = P.runXpGain({ renownEarned: run.renownEarned || 0, defeated: run.defeated || 0, bossesDefeated: run.bossesDefeated || 0, round: run.round || 1 });
+    // Runde 48: Spieler-XP nach Wellen-/Stufenformel; Eintritt bleibt frei.
+    const runXp = P.runPlayerXp({ renown: run.renownEarned || 0, defeated: run.defeated || 0, bosses: run.bossesDefeated || 0, level: run.enemyLevel || 1 });
     run.goldEarned = run.banked ? (run.banked.goldCoins || 0) : 0;
     run.xpEarned = runXp;
     run.levelUpAfterRun = false;
     const runXpRes = grantXp(runXp);
     run.levelUpAfterRun = runXpRes.levelsGained > 0;
+    // Runde 48: Tier-XP dem Run-Tier gutschreiben (auch bei Tod, Zeitablauf oder Aufgeben)
+    const axpRes = grantAnimalXp(run.animalId, run.animalXp || 0);
+    run.animalXpResult = Object.assign({ id: run.animalId, name: run.name }, axpRes, P.animalXpInfo(axpRes.xp));
     saveProgress();
     updateRunHud(true);
     renderRunResult();
@@ -17653,33 +18496,36 @@
     redrawNow();
     return true;
   }
+  // Runde 48: Ergebnis kompakt – Grid, zusammengefasste Beute-Zeile (keine Einzel-Chips), Tier-XP, Rekorde.
   function renderRunResult() {
     if (!runResultEl) return;
-    const banked = run.banked || { gems: 0, storedTotal: 0, stored: {}, gemsFromBag: 0, fromRations: 0, overflow: 0, goldCoins: 0, crystals: emptyRunCrystals(), crystalTotal: 0 };
-    const round = run.round || 1;
-    const roundName = run.roundName || P.runRoundName(round);
+    const banked = run.banked || { gems: 0, storedTotal: 0, stored: {}, gemsFromBag: 0, fromRations: 0, overflow: 0, lostGoods: 0, goldCoins: 0, crystals: emptyRunCrystals(), crystalTotal: 0, rationsAtEnd: 0 };
+    const wave = run.wave || 1;
+    const path = run.path || P.runPath(run.pathId);
     const crystals = banked.crystals || emptyRunCrystals();
     const crystalTotal = banked.crystalTotal || runCrystalSum(crystals);
     const infos = {
-      dead: { title: "Besiegt in Runde " + round + " – Beute gesichert!", sub: "Dein Tier ruht sich aus. Runde " + round + " (" + roundName + ") erreicht. Alles aus dem Beutel ist trotzdem im Lager bzw. Außenlager, auf dem Goldkonto und in deinen Edelsteinen gelandet." },
-      time: { title: "Die Abendglocke läutet – Runde " + round + " erreicht", sub: "Die Zeit ist um. Du kehrst mit dem zurück, was du in " + run.defeated + " Kämpfen (Runde " + round + " · " + roundName + ") eingesammelt hast." },
-      quit: { title: "Run aufgegeben – Beute gesichert!", sub: "Du hast in Runde " + round + " (" + roundName + ") umgedreht. Der Beutel wird trotzdem komplett ausgezahlt – Goldmünzen auf das Goldkonto." },
+      dead: { title: "Besiegt in Welle " + wave + " – Beute gesichert!", sub: "Dein Tier ruht sich aus. Welle " + wave + " im " + path.name + " erreicht (Gegnerstufe " + (run.enemyLevel || 1) + "). Alles aus dem Beutel ist im Lager, auf dem Goldkonto und in deinen Edelsteinen gelandet." },
+      time: { title: "Die Abendglocke läutet – Welle " + wave + " erreicht", sub: "Die Zeit ist um. Du kehrst mit dem zurück, was du in " + run.defeated + " Kämpfen (Welle " + wave + " · " + path.name + ") eingesammelt hast." },
+      quit: { title: "Run aufgegeben – Beute gesichert!", sub: "Du hast in Welle " + wave + " (" + path.name + ") umgedreht. Der Beutel wird trotzdem komplett ausgezahlt – Goldmünzen auf das Goldkonto." },
     };
     const info = infos[run.outcome] || infos.time;
     if (runResultTitleEl) runResultTitleEl.textContent = info.title;
     if (runResultSubEl) runResultSubEl.textContent = info.sub;
+    const totalLoot = (banked.storedTotal || 0) + (banked.lostGoods || 0);
     if (runResultGridEl) {
       runResultGridEl.textContent = "";
       const cells = [
-        ["Ruhm", "+" + run.renownEarned],
-        ["Goldmünzen (Goldkonto)", "+" + P.fmt(run.goldEarned || 0)],
-        ["Erfahrung", "+" + (run.xpEarned || 0) + " XP" + (run.levelUpAfterRun ? " · Stufenaufstieg!" : "")],
-        ["Beute gesamt", banked.storedTotal + " Teile"],
-        ["Edelsteine", "+" + banked.gems],
-        ["Kristalle", "+" + crystalTotal],
-        ["Runde erreicht", round + " · " + roundName],
+        ["Welle erreicht", wave + " · " + path.name],
+        ["Gegnerstufe", String(run.enemyLevel || 1)],
         ["Bosse besiegt", String(run.bossesDefeated || 0)],
         ["Gegner besiegt", String(run.defeated || 0)],
+        ["Goldmünzen (Goldkonto)", "+" + P.fmt(run.goldEarned || 0)],
+        ["Edelsteine", "+" + banked.gems],
+        ["Ruhm", "+" + run.renownEarned],
+        ["Erfahrung", "+" + (run.xpEarned || 0) + " XP" + (run.levelUpAfterRun ? " · Stufenaufstieg!" : "")],
+        ["Beute", totalLoot + " Teile"],
+        ["Kristalle", "+" + crystalTotal],
         ["Dauer", runFormatDur(run.elapsed)],
       ];
       for (const [label, value] of cells) {
@@ -17690,35 +18536,36 @@
     }
     if (runResultLootEl) {
       runResultLootEl.textContent = "";
-      const storedKeys = Object.keys(banked.stored).filter((k) => banked.stored[k] > 0);
-      for (const k of storedKeys) {
-        const s = el("span", null, runResName(k) + " +" + banked.stored[k] + " (Lager)");
-        runResultLootEl.append(s);
-      }
+      const storedKeys = Object.keys(banked.stored || {}).filter((k) => banked.stored[k] > 0);
+      const storedText = storedKeys.map((k) => banked.stored[k] + "× " + runResName(k)).join(", ");
+      if (storedText) runResultLootEl.append(el("span", null, "Beute: " + storedText + " → eingelagert (Lager " + storageTotal() + "/" + storageCapacity() + ")"));
+      else if (totalLoot > 0) runResultLootEl.append(el("span", null, "Beute: 0 Teile eingelagert (Lager voll)"));
+      else runResultLootEl.append(el("span", null, "Beute: –"));
+      if ((banked.lostGoods || 0) > 0) runResultLootEl.append(el("span", null, "Lager voll: " + banked.lostGoods + " Teile verfallen – bau das Lager im Haus aus."));
       const rawKeys = Object.keys(banked.storedRaw || {}).filter((k) => banked.storedRaw[k] > 0);
-      for (const k of rawKeys) {
-        const s = el("span", null, runResName(k) + " +" + banked.storedRaw[k] + " (Außenlager)");
-        runResultLootEl.append(s);
-      }
-      if (banked.overflow > 0) runResultLootEl.append(el("span", null, "Überlauf (Lager voll oder Außenlager am Maximum): " + banked.overflow + " Teile → +" + banked.overflow + " Edelsteine"));
-      if (banked.gemsFromBag > 0) runResultLootEl.append(el("span", null, "Beutel-Edelsteine +" + banked.gemsFromBag));
+      if (rawKeys.length) runResultLootEl.append(el("span", null, "Außenlager: " + rawKeys.map((k) => banked.storedRaw[k] + "× " + runResName(k)).join(", ")));
       if (banked.goldCoins > 0) runResultLootEl.append(el("span", null, "Goldmünzen +" + P.fmt(banked.goldCoins) + " → Goldkonto (Stadtbank): " + P.fmt(gold)));
-      if (banked.fromRations > 0) runResultLootEl.append(el("span", null, "Übrige Rationen: " + banked.fromRations + " → +" + banked.fromRations + " Edelsteine"));
+      if (banked.gemsFromBag > 0) runResultLootEl.append(el("span", "is-gem", "Edelsteine +" + banked.gemsFromBag + " (Bosse)"));
       const cText = runCrystalKindsText(crystals);
-      runResultLootEl.append(el("span", null, "Kristalle: " + (cText || "–") + " → Kristalle gesamt: " + (runRecord.crystals || 0)));
-      if (run.eggReward) runResultLootEl.append(el("span", null, "Boss-Bonus: " + run.eggReward));
-      if (banked.bossBonusGems > 0) runResultLootEl.append(el("span", null, "Runden-Bossbonus: +" + banked.bossBonusGems + " Edelsteine"));
-      if (!storedKeys.length && !banked.gems && !(banked.goldCoins > 0) && !crystalTotal) runResultLootEl.append(el("span", null, "Der Beutel war leer – beim nächsten Mal klappt es besser."));
-      runResultLootEl.append(el("span", "is-gem", "Zusammen +" + banked.gems + " Edelsteine"));
+      if (crystalTotal > 0) runResultLootEl.append(el("span", null, "Kristalle: " + cText + " → gesamt: " + (runRecord.crystals || 0)));
+      if (run.eggReward) runResultLootEl.append(el("span", null, "Erster Boss-Sieg: Ei " + run.eggReward + " für den Eierkorb"));
+      if ((banked.rationsAtEnd || 0) > 0) runResultLootEl.append(el("span", null, "Rationen übrig: " + banked.rationsAtEnd));
+      const ax = run.animalXpResult;
+      if (ax) {
+        let txt = ax.name + ": +" + ax.gain + " Tier-XP" + (ax.levelAfter > ax.levelBefore ? " → Level " + ax.levelAfter + "!" : "");
+        txt += ax.level >= ax.max ? " (Maximalstufe erreicht)" : " (" + ax.into + "/" + ax.need + " bis Level " + (ax.level + 1) + ")";
+        runResultLootEl.append(el("span", "is-gem", txt));
+      }
+      if (!storedKeys.length && !banked.gems && !(banked.goldCoins > 0) && !crystalTotal && totalLoot === 0) runResultLootEl.append(el("span", null, "Der Beutel war leer – beim nächsten Mal klappt es besser."));
     }
     if (runResultRecordEl) {
-      runResultRecordEl.textContent = "Beste Runde: " + (runRecord.bestRound > 0 ? runRecord.bestRound + " · " + P.runRoundName(runRecord.bestRound) : "–") + " · Ruhm: " + runRecord.renown + " · Touren: " + runRecord.runs + " · Bosse besiegt: " + runRecord.victories + " · Bestzeit (Runde 1): " + (runRecord.bestTime > 0 ? runFormatDur(runRecord.bestTime) : "–") + " · Kristalle gesamt: " + (runRecord.crystals || 0) + ". Das Tier bleibt unverletzt, Ausrüstung und Skins bleiben erhalten.";
+      runResultRecordEl.textContent = "Beste Welle: " + (runRecord.bestWave > 0 ? runRecord.bestWave : "–") + " · Ruhm: " + runRecord.renown + " · Touren: " + runRecord.runs + " · Bosse gesamt: " + (runRecord.bossKills || 0) + " · Kristalle gesamt: " + (runRecord.crystals || 0) + ". Das Tier bleibt unverletzt, Ausrüstung und Skins bleiben erhalten.";
     }
     if (runAgainBtn) {
-      runAgainBtn.disabled = gold < RUN_ENTRY_COST;
-      runAgainBtn.textContent = RUN_ENTRY_COST > 0 ? "Nochmal (" + RUN_ENTRY_COST + " Gold)" : "Nochmal starten (Eintritt frei)";
+      runAgainBtn.disabled = false;
+      runAgainBtn.textContent = "Neuen Run vorbereiten";
     }
-    if (runLeaveBtn) runLeaveBtn.textContent = run.returnScene === "wild" ? "Zurück zum Wildpfad" : run.returnScene === "city" ? "Zurück zur Arena" : run.returnScene === "outside" ? "Zurück zu den Rohstoffgebieten" : "Zurück zum Hof";
+    if (runLeaveBtn) runLeaveBtn.textContent = "Zurück zum Wildpfad";
     runResultEl.hidden = false;
   }
   function leaveRun() {
@@ -17855,8 +18702,7 @@
       run.playerX = 32 + (RUN_PLAYER_X - 32) * p;
       if (run.phaseT >= run.travelDur) {
         const n = run.nextNode;
-        const node = RUN_NODES[n];
-        if (node && node.kind === "fight") beginRunBattle(node);
+        if (runNodeKind(n) === "fight") beginRunBattleAt(n);
         else goToRunNode(n);
       }
     } else if (run.phase === "battle") {
@@ -17869,7 +18715,7 @@
       run.phaseT += dt;
       if (run.phaseT >= 0.95) {
         const nxt = run.pendingNext;
-        if (nxt >= RUN_NODES.length) beginNextRound();
+        if (nxt >= RUN_WAVE_NODE_COUNT) beginNextWave();
         else goToRunNode(nxt);
       }
     }
@@ -17887,17 +18733,19 @@
       runTimeEl.textContent = runFormatClock(run.timeLeft);
       if (runTimeEl.parentElement) runTimeEl.parentElement.classList.toggle("is-low", run.timeLeft <= 30);
     }
-    const round = run.round || 1;
-    if (runAreaEl) runAreaEl.textContent = "R" + round + " · " + (run.areaIndex + 1) + " · " + area.name;
-    // Runde 47: Fortschritt zählt die Kämpfe der aktuellen Runde (1/8 … 8/8), im Ereignis „Ereignis“.
-    const fightNo = Math.max(0, Math.min(RUN_FIGHT_TOTAL, (run.defeated || 0) - (round - 1) * RUN_FIGHT_TOTAL));
-    if (runProgressEl) runProgressEl.textContent = run.phase === "event" ? "Ereignis" : fightNo + "/" + RUN_FIGHT_TOTAL;
+    const wave = run.wave || 1;
+    if (runAreaEl) runAreaEl.textContent = "Welle " + wave + " · " + area.name;
+    // Runde 48: Fortschritt je Welle – „Kampf x/5“, beim Boss „Boss“, im Ereignis „Ereignis“.
+    const upcomingFight = runUpcomingFightNumber();
+    if (runProgressEl) runProgressEl.textContent = run.phase === "event" ? "Ereignis" : upcomingFight >= RUN_WAVE_FIGHTS ? "Boss" : "Kampf " + upcomingFight + "/" + RUN_WAVE_FIGHTS;
     const crystalBag = runCrystalSum(run.bag.crystals);
-    if (runBagEl) runBagEl.textContent = runBagCount() + (run.bag.gems ? " (" + run.bag.gems + "◆)" : "") + (run.bag.gold ? " (" + run.bag.gold + " Goldmünzen)" : "") + (crystalBag ? " (" + crystalBag + " Kristalle)" : "");
+    if (runBagEl) runBagEl.textContent = "Beutel " + runBagCount() + " · " + (run.bag.gold || 0) + " Gold" + (run.bag.gems ? " · " + run.bag.gems + " ◆" : "") + (crystalBag ? " · " + crystalBag + " Kristall" + (crystalBag === 1 ? "" : "e") : "");
     drawRunSymbol(runWishEl, run.wishSym);
     if (runPetNameEl) runPetNameEl.textContent = run.name || "";
     if (runPetJobEl) runPetJobEl.textContent = run.jobLabel || "";
-    if (runPetRankEl) runPetRankEl.textContent = "Rang " + (run.level || 1);
+    if (runPetRankEl) runPetRankEl.textContent = "Rang " + (run.rank || 1);
+    if (runPetLevelEl) runPetLevelEl.textContent = "Level " + (run.level || 1) + (run.specialty ? " · " + run.specialty.name + " Stufe " + run.specialty.stage + "/3" : "");
+    if (runPetAimEl) runPetAimEl.textContent = "Genauigkeit " + runPctText(run.acc, 0.98) + " · Ausweichen " + runPctText(run.eva);
     const hpPct = run.maxHp > 0 ? Math.max(0, Math.min(1, run.hp / run.maxHp)) : 0;
     if (runHpFillEl) {
       runHpFillEl.style.width = (hpPct * 100).toFixed(1) + "%";
@@ -17935,10 +18783,18 @@
       runEnemyEl.hidden = !e;
       if (e) {
         if (runEnemyNameEl) runEnemyNameEl.textContent = e.name;
+        if (runEnemyLevelEl) runEnemyLevelEl.textContent = "Gegnerstufe " + (e.level || run.enemyLevel || 1);
         if (runEnemyTagEl) runEnemyTagEl.textContent = e.def.boss ? "Boss" : e.def.elite ? "Elite" : "Gegner";
         const pct = e.maxHp > 0 ? Math.max(0, Math.min(1, e.hp / e.maxHp)) : 0;
         if (runEnemyFillEl) runEnemyFillEl.style.width = (pct * 100).toFixed(1) + "%";
         if (runEnemyTextEl) runEnemyTextEl.textContent = Math.max(0, Math.round(e.hp)) + " / " + e.maxHp;
+        if (runEnemyAimEl) {
+          const eHit = P.runEnemyHitChance(e.acc != null ? e.acc : 0.8, run.eva || 0);
+          let aim = "Trifft " + runPctText(eHit) + " · weicht " + runPctText(e.eva) + " aus";
+          if (e.armor > 0) aim += " · Rüstung " + e.armor;
+          if (e.def.thorns > 0) aim += " · Dornen " + e.def.thorns;
+          runEnemyAimEl.textContent = aim;
+        }
         if (runEnemyNoteEl) {
           let note = e.def.note || "";
           const suffix = [];
@@ -17964,7 +18820,7 @@
     if (runEnemyEl) runEnemyEl.classList.toggle("is-turn", !!turn && !!turn.enemy && run.phase === "battle");
     if (runCardsEl && run.phase === "event" && runEventHintEl) {
       const left = Math.max(0, Math.ceil(RUN_EVENT_TIME - run.eventT));
-      runEventHintEl.textContent = "Wähle eine Karte – noch " + left + " s. Die Wunschkarte bringt +2 Edelsteine und +1 Ration.";
+      runEventHintEl.textContent = "Wähle eine Karte – noch " + left + " s. Die Wunschkarte bringt +1 Ration, +1 Beute und +10 % Leben.";
     }
   }
 
@@ -18228,34 +19084,59 @@
   }
 
   /* ---------- Test-Hooks & Eingabe ---------- */
+  // Runde 48: Snapshot mit Pfad, Welle, Gegnerstufe, Trefferchancen und Tier-Level (round = Welle als Alias).
   function runSnapshot() {
     const list = runAreas();
+    const wave = run.wave || 1;
+    const pathDef = run.path || P.runPath(run.pathId);
+    const fUp = runUpcomingFightNumber();
+    const enemy = run.enemy;
+    const accNow = run.active ? (run.phase === "battle" ? run.acc : runCurrentAcc(0)) : 0;
+    const evaNow = run.active ? (run.phase === "battle" ? run.eva : runCurrentEva(0)) : 0;
+    const unlockedPaths = P.runPathsWithState(runRecord.bossKills || 0).filter((p) => p.unlocked).map((p) => p.id);
     return {
       active: run.active,
       phase: run.phase,
       outcome: run.outcome,
-      // Runde 47: Endlos-Runden & Kristalle
-      round: run.round || 1,
-      roundName: run.roundName || P.runRoundName(run.round || 1),
-      variant: run.variant || P.runRoundVariant(run.round || 1),
+      path: run.pathId,
+      pathName: pathDef.name,
+      round: wave,
+      wave,
+      roundName: pathDef.name,
+      variant: run.variant || P.runRoundVariant(wave),
+      enemyLevel: run.enemyLevel || 1,
       bossesDefeated: run.bossesDefeated || 0,
-      fightNo: Math.max(0, Math.min(RUN_FIGHT_TOTAL, (run.defeated || 0) - ((run.round || 1) - 1) * RUN_FIGHT_TOTAL)),
+      fightNo: (wave - 1) * RUN_WAVE_FIGHTS + fUp,
+      fightInWave: fUp,
+      bossIn: fUp >= RUN_WAVE_FIGHTS ? 0 : RUN_WAVE_FIGHTS - fUp,
+      unlockedPaths,
       crystals: Object.assign({}, run.bag.crystals || {}),
       crystalDrops: Object.assign({}, run.crystalDrops || {}),
       firstAreaWon: Object.assign({}, run.firstAreaWon || {}),
-      bossBonusGems: run.bossBonusGems || 0,
+      bossBonusGems: 0,
+      bossGemGain: run.bossGemGain || 0,
       areaIndex: run.areaIndex,
       area: runArea(run.areaIndex).name,
       areaId: runArea(run.areaIndex).id,
       areasTotal: list.length,
       node: run.node,
-      nodesTotal: RUN_NODES.length,
-      fightsTotal: RUN_FIGHT_TOTAL,
+      nodesTotal: RUN_WAVE_NODE_COUNT,
+      fightsTotal: RUN_WAVE_FIGHTS,
       defeated: run.defeated,
       animal: run.animalId,
       name: run.name,
       job: run.job,
       stats: run.st ? { attack: run.st.attack, defense: run.st.defense, health: run.st.health, speed: run.st.speed, stamina: run.st.stamina } : null,
+      animalLevel: run.level || 1,
+      animalXp: run.animalXp || 0,
+      animalXpResult: run.animalXpResult ? Object.assign({}, run.animalXpResult) : null,
+      specialty: run.specialty ? { name: run.specialty.name, stage: run.specialty.stage, stageLevel: run.specialty.stageLevel, text: run.specialty.text } : null,
+      acc: Math.round(accNow * 10000) / 10000,
+      eva: Math.round(evaNow * 10000) / 10000,
+      enemyAcc: enemy ? enemy.acc : null,
+      enemyEva: enemy ? enemy.eva : null,
+      hitChance: enemy && run.active ? P.runHitChance(accNow, enemy.eva || 0) : null,
+      enemyHitChance: enemy && run.active ? P.runEnemyHitChance(enemy.acc != null ? enemy.acc : 0.8, evaNow) : null,
       hp: Math.round(run.hp * 10) / 10,
       maxHp: run.maxHp,
       stamina: run.stamina,
@@ -18279,7 +19160,8 @@
       canSpecial: runCanSpecial(),
       enemy: run.enemy ? {
         key: run.enemy.key, name: run.enemy.name, hp: Math.round(run.enemy.hp * 10) / 10, maxHp: run.enemy.maxHp, atk: run.enemy.atk,
-        armor: run.enemy.armor, stun: run.enemy.stun, enraged: run.enemy.enraged, phase2: run.enemy.phase2,
+        armor: run.enemy.armor, acc: run.enemy.acc, eva: run.enemy.eva, level: run.enemy.level,
+        stun: run.enemy.stun, enraged: run.enemy.enraged, phase2: run.enemy.phase2,
         weakenT: Math.round(run.enemy.weakenT * 10) / 10, healUsed: run.enemy.healUsed,
       } : null,
       banked: run.banked ? JSON.parse(JSON.stringify(run.banked)) : null,
@@ -18318,7 +19200,13 @@
     if (runSpecialBtn) runSpecialBtn.addEventListener("click", () => useRunSpecial());
     if (runRationBtn) runRationBtn.addEventListener("click", () => useRunRation(false));
     if (runQuitBtn) runQuitBtn.addEventListener("click", () => { if (run.active && run.phase !== "result") finishRun("quit"); });
-    if (runAgainBtn) runAgainBtn.addEventListener("click", () => { if (run.active && run.phase === "result") startRun(run.animalId); });
+    // Runde 48: Kein Sofort-Neustart mehr – zurück zur Wildfahrtlichtung und Vorbereitung öffnen.
+    if (runAgainBtn) runAgainBtn.addEventListener("click", () => {
+      if (!(run.active && run.phase === "result")) return;
+      leaveRun();
+      if (sceneMode === "wild") openWildPicker();
+      updateWildUi();
+    });
     if (runLeaveBtn) runLeaveBtn.addEventListener("click", () => leaveRun());
     document.addEventListener("keydown", (ev) => {
       if (!run.active || run.phase === "result") return;
@@ -18578,35 +19466,51 @@
         },
         run: runSnapshot,
         runPick(id) { if (runPickState(id).ok) { runPick = id; return true; } return false; },
-        runStart(id) { return startRun(id); },
+        runStart(id, pathId) { return startRun(id, pathId); },
+        // Runde 48: Run-Vorbereitung öffnen/schließen (Pfad, Tier, Boss-Tipp) und Pfadliste
+        runPrepare(open) {
+          const want = open === undefined ? true : !!open;
+          if (want) {
+            if (run.active && run.phase === "result") leaveRun();
+            if (sceneMode !== "wild") enterWild();
+            openWildPicker();
+          } else {
+            closeWildPicker();
+          }
+          return wildSnapshot();
+        },
+        runPaths() { return P.runPathsWithState(runRecord.bossKills || 0); },
         runSpecial() { return useRunSpecial(); },
         runRation() { return useRunRation(false); },
         runChoose(i) { return chooseRunEvent(i, false); },
         runFast(sec) { return runFast(sec); },
         runLeave() { return leaveRun(); },
         runRecord() { return JSON.parse(JSON.stringify(runRecord)); },
-        // Runde 47: Nur für Tests – springt im laufenden Run in Runde n (1..50) und startet die Reise neu.
+        // Runde 48: Nur für Tests – springt im laufenden Run auf Welle n (1..50) und startet die Reise neu.
         runSetRound(n) {
           if (!run.active || run.phase === "result") return false;
           const nn = Math.max(1, Math.min(50, Math.floor(Number(n) || 1)));
+          const plan = P.runWavePlan(run.pathId, nn);
+          run.wave = nn;
           run.round = nn;
-          run.roundName = P.runRoundName(nn);
-          run.variant = P.runRoundVariant(nn);
+          run.enemyLevel = plan.enemyLevel;
+          run.variant = plan.variant;
           run.bossesDefeated = Math.max(run.bossesDefeated || 0, nn - 1);
           run.firstAreaWon = {};
           run.crystalDrops = emptyRunCrystals();
           run.bossBonusGems = 0;
           run.node = 0;
-          run.areaIndex = RUN_NODES[0].area;
+          run.areaIndex = plan.areaIndex;
           run.pendingNext = 0;
           run.nextNode = 0;
           run.enemy = null;
           run.bt = null;
           run.choices = [];
           run.eventT = 0;
+          run.fightInWave = 1;
           if (runEnemyEl) runEnemyEl.hidden = true;
           if (runCardsEl) runCardsEl.hidden = true;
-          if (runRecord.bestRound < nn) runRecord.bestRound = nn;
+          if ((runRecord.bestWave || 0) < nn) runRecord.bestWave = nn;
           saveRunRecord();
           run.timeLeft = Math.max(run.timeLeft, 120);
           run.phase = "travel";
@@ -18614,7 +19518,7 @@
           run.travelDur = runTravelDuration();
           run.playerX = 32;
           initRunParticles(run.areaIndex);
-          showRunAnnounce("Runde " + nn + " · " + run.roundName, "Gegner werden stärker · Belohnungen steigen · +75 s Abendglocke");
+          showRunAnnounce("Welle " + nn + " · " + runArea(run.areaIndex).name, "Gegnerstufe " + run.enemyLevel + " · +75 s Abendglocke");
           updateRunHud(true);
           return true;
         },
@@ -18628,6 +19532,7 @@
             orders: orders.slice(), ordersDone, ownedAnimals: [...ownedAnimals], penIds: penIds.slice(),
             owned: { skins: owned.skins.slice(), gear: owned.gear.slice(), decos: owned.decos.slice(), eggs: owned.eggs.slice() },
             animals: animals.map((a) => a.id), products: Object.fromEntries(prodDefs.map((pr) => [pr.id, resources[pr.id] || 0])),
+            animalXp: Object.assign({}, animalXpState),
             raw: { stein: resources.stein || 0, holz: resources.holz || 0, erz: resources.erz || 0 },
             tickets: { arena: arenaReport ? Object.assign({}, arenaReport) : null, dungeon: dungeonReport ? Object.assign({}, dungeonReport) : null },
             house: { skin: houseState.skin, unlocked: [1, 2, 3].filter((id) => houseState.unlocked[id]) },
@@ -18976,17 +19881,25 @@
         },
         incubatorInfo() {
           const p = props.find((q) => q.id === "incubator");
+          const acting = incubatingEgg();
+          const progress = {};
+          if (acting) progress[acting] = Math.round((incubatorProgressSec || 0) * 1000) / 1000;
           return {
             owned: incubator.owned,
             glass: !!incubatorGlassImg,
             window: incubator.def && incubator.def.window ? Object.assign({}, incubator.def.window) : null,
             price: incubator.price,
             hatchSec: incubator.hatchSec,
+            effectiveSec: incubatorEffectiveSec(),
+            chickenBonus: chickenHatchBonus(),
+            chickenOnFarm: chickenOnFarm(),
+            progressSec: Math.round((incubatorProgressSec || 0) * 1000) / 1000,
             queue: currentEggOrder().slice(),
-            acting: incubatingEgg(),
-            progress: { ...incubator.progress },
+            acting,
+            progress,
             hatched: incubator.hatched.slice(),
             eggs: owned.eggs.slice(),
+            modalOpen: incubatorModalOpen,
             prop: p ? { x: p.x, y: p.y, baseY: p.baseY, w: p.w, h: p.h, hidden: !!p.hidden } : null,
             def: layout.incubator ? { ...layout.incubator } : null,
             hover: incubatorHover,
@@ -18999,6 +19912,62 @@
         },
         hitIncubator(x, y) {
           return incubatorHitTest({ x, y });
+        },
+        // Runde 48: Hooks für Brutkasten-Fenster, Lager-Upgrade, Forschung, Tier-Level und Testvorrat
+        openIncubator() {
+          return openIncubator();
+        },
+        closeIncubator() {
+          closeIncubator(false);
+          return true;
+        },
+        storageInfo() {
+          syncStorageUpgrade();
+          const lvl = storageState.level;
+          const active = storageUpgradeActive();
+          const rem = storageRemainingMs();
+          return {
+            level: lvl, max: P.STORAGE_LEVELS, capacity: storageCapacity(), used: storageTotal(), free: storageFree(),
+            upgradeTo: storageState.upgradeTo, endsAt: storageState.endsAt, active, remainingMs: rem,
+            nextCost: lvl >= P.STORAGE_LEVELS ? null : P.storageUpgradeCost(lvl),
+            nextMinutes: lvl >= P.STORAGE_LEVELS ? 0 : P.storageUpgradeMinutes(lvl),
+            skipGems: active ? P.storageSkipGems(Math.max(1, rem)) : 0,
+            msg: storageMsg,
+          };
+        },
+        buyStorageUpgrade() {
+          return buyStorageUpgrade();
+        },
+        skipStorageUpgrade() {
+          return skipStorageUpgrade();
+        },
+        researchInfo() {
+          return {
+            state: { loot: researchState.loot || 0, gold: researchState.gold || 0, gems: researchState.gems || 0 },
+            bonus: P.researchBonus(researchState),
+            lines: P.RESEARCH_LINES.map((line) => {
+              const level = Math.round(Number(researchState[line.id]) || 0);
+              const cost = P.researchCost(line.id, level);
+              return { id: line.id, name: line.name, level, max: P.RESEARCH_MAX, effect: line.effectText(level), cost, missing: cost ? researchMissing(cost) : [], affordable: !!cost && researchMissing(cost).length === 0 };
+            }),
+            gemsSpent,
+          };
+        },
+        animalLevels() {
+          const out = {};
+          for (const id of P.ANIMAL_IDS) {
+            const xp = animalXpOf(id);
+            const info = P.animalXpInfo(xp);
+            const spec = P.animalSpecialty(id, info.level);
+            out[id] = { xp, level: info.level, next: info.next, into: info.into, need: info.need, spec: spec.name, stage: spec.stage, text: spec.text };
+          }
+          return out;
+        },
+        fillTestGoods() {
+          applyTestGoods();
+          updateHud();
+          saveProgress();
+          return { stein: resources.stein, holz: resources.holz, erz: resources.erz };
         },
         shopInfo() {
           return {

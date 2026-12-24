@@ -1,5 +1,10 @@
 import { Px, C, mulberry32 } from "./pixel-lib.mjs";
 import { grassBlades, flower } from "./scene-kit.mjs";
+import { drawQuarryGround, drawQuarryScene, drawLumberGround, drawLumberScene, makeOverhaulTreeSprite, makeOverhaulStoneSprite } from "./pixel-outside-overhaul.mjs";
+
+// Runde 51: 2,5D-Overhaul für Steinbruch und Holzfällerlager.
+// Auf false setzen (oder buildOutsideBackground({ overhaul: false })), dann gilt wieder das alte Bild.
+const OVERHAUL_ART = { ground: true, quarry: true, camp: true, sprites: true };
 
 /* ============================================================
    Runde 37: Außenstellen – Steinbruch, Holzfällerlager, Erzsteinbruch
@@ -906,6 +911,7 @@ const STONE_W = 36, STONE_H = 26, STONE_BOT = 24;
 const ORE_W = 34, ORE_H = 28, ORE_BOT = 26;
 
 function makeTreeSprite(spec, depleted) {
+  if (OVERHAUL_ART.sprites) return makeOverhaulTreeSprite(spec, depleted);
   const p = new Px(TREE_W, TREE_H);
   const cx = TREE_W / 2;
   if (!depleted) {
@@ -946,6 +952,7 @@ function makeTreeSprite(spec, depleted) {
 }
 
 function makeStoneSprite(spec, depleted) {
+  if (OVERHAUL_ART.sprites) return makeOverhaulStoneSprite(spec, depleted);
   const p = new Px(STONE_W, STONE_H);
   const cx = STONE_W / 2, gy = STONE_BOT;
   const rockA = { base: "#8d9aa4", light: "#b2bfc8", hi: "#d8e3e9", mid: "#76848f", dark: "#5d6b77", deep: "#3c4953" };
@@ -1413,9 +1420,12 @@ function drawSlantedCliff(p, A, B, N, pal, pal2, seed, opt = {}) {
   }
 }
 
-export function buildOutsideBackground() {
+export function buildOutsideBackground(opts = {}) {
+  const overhaul = opts.overhaul !== false;
   const rng = mulberry32(20261224);
   const p = new Px(W, H);
+  // helpers handed to the overhaul module so both art paths share the same building blocks
+  const kit = { snowDrift, rotBoulder, groundPatch, snowTreeCluster, pineCluster, makeSnowTree, makePineSnow, signPost, lanternPost, drawBoulder, drawSlantedCliff, pileLog, makeStump, drawSawmill, oreChunk, angularNugget };
 
   /* 1. winter sky (same palette as the farm) */
   const skyStops = [
@@ -1517,11 +1527,16 @@ export function buildOutsideBackground() {
   drawClimbTree(p, 430, 174, 102, 37);
 
   /* 7. forecourts & clearing ground (before the paths so trails stay visible) */
-  // quarry (cool grey gravel)
-  groundPatch(p, 102, 230, 66, 26, [[1.0, ["#6e7c87", 128]], [0.94, "#8b99a3"], [0.87, "#a4b0b9"], [0.72, "#bcc7cd"]], 11);
-  groundPatch(p, 150, 200, 46, 22, [[0.96, ["#7c8a94", 112]], [0.86, "#9aa7b0"], [0.7, "#b4bfc6"]], 13);
-  // logging camp clearing (warm dirt)
-  groundPatch(p, 322, 216, 88, 26, [[1.0, ["#6c5840", 132]], [0.94, "#8a7050"], [0.86, "#a08660"], [0.72, "#b79d73"]], 23);
+  if (!(overhaul && OVERHAUL_ART.ground)) {
+    // quarry (cool grey gravel)
+    groundPatch(p, 102, 230, 66, 26, [[1.0, ["#6e7c87", 128]], [0.94, "#8b99a3"], [0.87, "#a4b0b9"], [0.72, "#bcc7cd"]], 11);
+    groundPatch(p, 150, 200, 46, 22, [[0.96, ["#7c8a94", 112]], [0.86, "#9aa7b0"], [0.7, "#b4bfc6"]], 13);
+    // logging camp clearing (warm dirt)
+    groundPatch(p, 322, 216, 88, 26, [[1.0, ["#6c5840", 132]], [0.94, "#8a7050"], [0.86, "#a08660"], [0.72, "#b79d73"]], 23);
+  } else {
+    drawQuarryGround(p, kit);
+    drawLumberGround(p, kit);
+  }
   // ore site (dark slate gravel)
   groundPatch(p, 550, 226, 64, 25, [[1.0, ["#4c4759", 132]], [0.93, "#696375"], [0.85, "#837c8d"], [0.72, "#9c95a3"]], 37);
   groundPatch(p, 512, 198, 44, 21, [[0.96, ["#575066", 120]], [0.86, "#736d7e"], [0.7, "#8f8898"]], 39);
@@ -1570,7 +1585,12 @@ export function buildOutsideBackground() {
   p.set(366, 42, C("#5a4630")); p.set(367, 41, C("#5a4630")); p.set(369, 41, C("#5a4630")); p.set(370, 42, C("#5a4630"));
   p.rect(360, 36, 9, 1, C("#ffffff")); p.set(371, 37, C("#e9f3f9"));
 
+  // Runde 51: Felsfarben auf Funktionsebene, damit Abschnitt 12 (untere Ecken) sie auch im Overhaul-Modus findet
+  const rockA = { base: "#8d9aa4", light: "#b2bfc8", hi: "#d8e3e9", mid: "#76848f", dark: "#5d6b77", deep: "#3c4953" };
+  const rockA2 = { base: "#98a5ae", light: "#bcc8d0", hi: "#e2ebef", mid: "#7f8d98", dark: "#65737f", deep: "#44515c" };
+
   /* 9. STEINBRUCH upper-left, tilted ~45° counter-clockwise, facing the camp */
+  if (!(overhaul && OVERHAUL_ART.quarry)) {
   const rockA = { base: "#8d9aa4", light: "#b2bfc8", hi: "#d8e3e9", mid: "#76848f", dark: "#5d6b77", deep: "#3c4953" };
   const rockA2 = { base: "#98a5ae", light: "#bcc8d0", hi: "#e2ebef", mid: "#7f8d98", dark: "#65737f", deep: "#44515c" };
   const rockW = { base: "#8794a0", light: "#a6b3bd", hi: "#c4d0d8", mid: "#73818d", dark: "#5a6874", deep: "#3a4752" };
@@ -1614,8 +1634,12 @@ export function buildOutsideBackground() {
   }
   signPost(p, 28, 264, "stein", 24);
   snowDrift(p, 172, 144, 16, 5);
+  } else {
+    drawQuarryScene(p, kit);
+  }
 
   /* 10. HOLZFÄLLERLAGER (center) – sawmill, logs, chopping block place */
+  if (!(overhaul && OVERHAUL_ART.camp)) {
   p.ellipse(322, 222, 40, 6, C("#c2a87e", 140));
   p.ellipse(322, 236, 28, 4.6, C("#2c281c", 74));
   for (let i = 0; i < 130; i++) {
@@ -1648,6 +1672,9 @@ export function buildOutsideBackground() {
   signPost(p, 286, 188, "holz", 24);
   snowDrift(p, 232, 222, 14, 4);
   snowDrift(p, 430, 212, 14, 4);
+  } else {
+    drawLumberScene(p, kit);
+  }
 
   /* 11. ERZGRUBE upper-right, tilted ~45° clockwise, mirrored toward the camp */
   const rockB = { base: "#6b6576", light: "#908a9b", hi: "#bcb6c7", mid: "#575066", dark: "#433d50", deep: "#2b2637" };

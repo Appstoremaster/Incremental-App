@@ -493,74 +493,268 @@ export function makeLagerIcon() {
   return p;
 }
 
+// Runde 43: Lager aufgewertet – Fass mit Dauben und Eisenreifen, genagelte Kisten mit Eckklötzen, Jutesack
+// nach Echtwelt-Vorbild. Schatten kommt vom Boden (Runtime), nicht eingebacken.
 export function makeStorageSprite() {
-  // kleines Lager: ein paar Kisten mit Schnee, Sack und Fass
   const p = new Px(54, 42);
-  const wood = "#8a5f3c", hi = "#b08356", lo = "#5c3c26", deep = "#43312a";
-  const crate = (x, y, w, h, light) => {
-    p.rect(x, y, w, h, C(wood));
-    p.rect(x, y, w, 2, C(hi));
-    p.rect(x, y + h - 2, w, 2, C(deep));
-    p.rect(x, y, 2, h, C(light ? "#9a6f48" : lo));
-    p.rect(x + w - 2, y, 2, h, C(lo));
-    p.rect(x, y + Math.round(h / 2) - 1, w, 2, C(lo));
-    for (let i = x + 4; i < x + w - 3; i += 5) { p.rect(i, y + 3, 1, Math.round(h / 2) - 5, C(hi)); p.rect(i + 1, y + Math.round(h / 2) + 2, 1, Math.round(h / 2) - 5, C(deep)); }
+  const r = (x, y, w, h, hex, a = 255) => p.rect(x, y, w, h, C(hex, a));
+  const s = (x, y, hex, a = 255) => p.set(x, y, C(hex, a));
+  const wood = "#8a5f3c", hi = "#b08356", hi2 = "#c09060", lo = "#6a4630", deep = "#43312a";
+  const SNOW = "#f4f9fc", SNOW_HI = "#ffffff", SNOW_SH = "#d5e5f0";
+
+  // --- großes Fass hinten rechts (Bauch 15 px, Kopf 12 px, 4 Eisenreifen) ---
+  const bx = 43;
+  const halfAt = (y) => (y < 13 ? 6.2 : y < 24 ? 6.2 + ((y - 13) / 11) * 1.5 : 7.7 - ((y - 24) / 14) * 1.3);
+  for (let y = 11; y <= 38; y++) {
+    const hw = halfAt(y);
+    for (let x = Math.round(bx - hw); x <= Math.round(bx + hw); x++) {
+      const t = (x - (bx - hw)) / (hw * 2);
+      let col = wood;
+      if (t < 0.16) col = "#b08356"; else if (t < 0.3) col = "#a07750"; else if (t < 0.52) col = "#8f6440";
+      else if (t < 0.7) col = wood; else if (t < 0.86) col = lo; else col = "#573d2a";
+      s(x, y, col);
+    }
+  }
+  // Daubenfugen (leicht gebogen)
+  for (const sx of [38, 41, 45, 48]) {
+    for (let y = 14; y <= 37; y++) {
+      const hw = halfAt(y);
+      if (sx < bx - hw + 1 || sx > bx + hw - 1) continue;
+      s(sx, y, y % 5 === 0 ? "#a07750" : "#5c3c26");
+    }
+  }
+  // vier Eisenreifen mit Glanzkante
+  for (const ry of [15, 21, 27, 32]) {
+    const hw = halfAt(ry + 1) + 0.6;
+    for (let x = Math.round(bx - hw); x <= Math.round(bx + hw); x++) {
+      s(x, ry, "#7b6650"); s(x, ry + 1, "#4c3a2c"); s(x, ry + 2, "#33261d");
+      if (x === Math.round(bx - hw) + 2 || x === Math.round(bx - hw) + 3) s(x, ry, "#a08a70");
+    }
+  }
+  // Fasskopf (vertieft) mit Spund und Schneehaube
+  p.ellipse(bx, 11.4, 6.9, 2.7, C("#b08356"));
+  p.ellipse(bx, 11.7, 5.6, 1.9, C("#5a402e"));
+  s(bx - 2, 11, "#6a4a34"); s(bx + 2, 11, "#6a4a34");
+  p.ellipse(bx + 1.5, 11.7, 1.3, 0.8, C("#3a2a20"));
+  p.ellipse(bx - 0.6, 10.2, 5.9, 1.9, C(SNOW_SH));
+  p.ellipse(bx - 1.0, 9.6, 4.9, 1.4, C(SNOW));
+  p.ellipse(bx - 2.4, 9.2, 2.3, 0.7, C(SNOW_HI));
+  s(bx + 4, 9, SNOW_HI);
+  r(36, 12, 14, 1, "#2c1f17", 70);
+
+  // --- große Kiste links (Rahmen, Eckklötze, 4 Latten mit Fugen, Kopfband, Nägel) ---
+  const crate = (x, y, w, h, tone) => {
+    const base = tone ? "#946843" : wood, hl = tone ? "#b98c60" : hi;
+    r(x, y, w, h, base);
+    // Eckklötze
+    r(x, y, 3, h, tone ? "#a2764e" : "#966a45"); s(x, y, hl); r(x + 2, y, 1, h, lo);
+    r(x + w - 3, y, 3, h, lo); s(x + w - 3, y, base); r(x + w - 1, y, 1, h, deep);
+    // obere und untere Leiste
+    r(x, y, w, 3, tone ? "#a2764e" : "#966a45"); r(x, y, w, 1, hl); r(x, y + 2, w, 1, lo);
+    r(x, y + h - 2, w, 2, lo); r(x, y + h - 1, w, 1, deep);
+    // Fülllatten mit dunklen Fugen und Maserung
+    const innerX = x + 3, innerW = w - 6;
+    const rows0 = y + 3, rowsH = h - 5;
+    const slat = 4;
+    for (let yy = rows0; yy < rows0 + rowsH; yy++) {
+      const k = Math.floor((yy - rows0) / slat);
+      const inGap = (yy - rows0) % slat === slat - 1;
+      for (let xx = innerX; xx < innerX + innerW; xx++) {
+        if (inGap) { s(xx, yy, k % 2 ? deep : "#5c3c26"); continue; }
+        let col = k % 2 ? base : tone ? "#9a6e47" : "#906542";
+        if ((yy - rows0) % slat === 0) col = hl;
+        s(xx, yy, col);
+      }
+    }
+    // Kopfband (Diagonale) mit Schattenseite
+    for (let k = 0; k < innerW - 2; k++) {
+      const xx = innerX + 1 + k, yy = Math.round(rows0 + rowsH - 3 - k * ((rowsH - 6) / (innerW - 3)));
+      s(xx, yy, hl); s(xx, yy + 1, tone ? "#8a613f" : "#7c5638");
+    }
+    // Nägel
+    for (const [nx, ny] of [[x + 1, y + 1], [x + w - 2, y + 1], [x + 1, y + h - 2], [x + w - 2, y + h - 2]]) { s(nx, ny, "#2b1d15"); }
   };
-  // großes Fass hinten rechts
-  p.ellipse(43, 22, 7.5, 10.5, C("#7a5a40"));
-  p.ellipse(42, 22, 5.6, 9.4, C("#96714f"));
-  p.rect(36, 15, 14, 2, C("#4c3a2c")); p.rect(36, 26, 14, 2, C("#4c3a2c"));
-  p.ellipse(41, 13, 5.6, 1.8, C(SNOW));
-  // Kiste links unten
-  crate(5, 18, 24, 20, false);
-  // Kiste rechts unten
-  crate(25, 23, 19, 15, false);
-  // kleine Kiste oben auf der linken Kiste
-  crate(10, 5, 16, 14, true);
-  // Schnee auf den Deckeln
-  p.rect(11, 4, 14, 2, C(SNOW)); p.rect(13, 3, 8, 1, C(SNOW_HI));
-  p.rect(6, 17, 22, 2, C(SNOW)); p.rect(8, 16, 10, 1, C(SNOW_HI)); p.set(24, 17, C(SNOW_SH));
-  p.rect(26, 22, 17, 2, C(SNOW));
-  p.ellipse(40, 39, 8, 1.4, C("#cddfe9"));
-  // Sack an der Kiste
-  p.ellipse(22, 33, 5, 4.6, C("#d9c39a"));
-  p.rect(20, 27, 4, 3, C("#c4ab80")); p.set(20, 28, C("#8a7150")); p.set(23, 28, C("#8a7150"));
+  crate(4, 17, 26, 22, false);
+  // Schnee auf der großen Kiste
+  for (let x = 5; x <= 28; x++) {
+    const wv = Math.sin(x * 0.55) + Math.sin(x * 0.21 + 0.7);
+    if (wv > -0.35) s(x, 16, SNOW);
+    if (wv > 0.05) s(x, 15, x % 6 === 2 ? SNOW_HI : SNOW);
+    if (wv > 0.95) s(x, 14, SNOW_HI);
+    s(x, 17, SNOW_SH);
+  }
+  s(7, 14, SNOW_HI); s(13, 13, SNOW); s(14, 13, SNOW); s(15, 13, SNOW_HI);
+
+  // --- kleine Kiste rechts unten (davor) ---
+  crate(26, 26, 21, 15, true);
+  for (let x = 27; x <= 45; x++) {
+    const wv = Math.sin(x * 0.61 + 1.2) + Math.sin(x * 0.3);
+    if (wv > -0.3) s(x, 25, SNOW);
+    if (wv > 0.35) s(x, 24, x % 5 === 1 ? SNOW_HI : SNOW);
+    s(x, 26, SNOW_SH);
+  }
+  s(33, 23, SNOW_HI); s(34, 23, SNOW_HI); s(40, 23, SNOW);
+
+  // --- Kiste oben auf der großen Kiste ---
+  crate(9, 4, 18, 13, true);
+  for (let x = 10; x <= 25; x++) {
+    const wv = Math.sin(x * 0.66 + 0.2) + Math.sin(x * 0.28 + 1.5);
+    if (wv > -0.45) s(x, 3, SNOW);
+    if (wv > 0.2) s(x, 2, x % 5 === 3 ? SNOW_HI : SNOW);
+    if (wv > 1.0) s(x, 1, SNOW_HI);
+    s(x, 4, SNOW_SH);
+  }
+  s(14, 1, SNOW); s(15, 1, SNOW_HI);
+
+  // --- Jutesack, an die Kiste gelehnt (Webmuster, Naht, Hals, Schnee auf der Schulter) ---
+  p.ellipse(19.4, 33.6, 5.7, 5.5, C("#b69b6e"));
+  p.ellipse(18.8, 33.0, 4.9, 4.7, C("#c2a77a"));
+  // Webmuster (feine Punkte) + Lichtkante links
+  for (let y = 29; y <= 38; y++) for (let x = 15; x <= 24; x++) {
+    if (!p.opaque(x, y)) continue;
+    if ((x + y) % 3 === 0) s(x, y, "#a68b5f");
+    else if ((x - y) % 4 === 0) s(x, y, "#cbb287");
+  }
+  for (let y = 30; y <= 34; y++) s(15, y, "#d9c39a");
+  // Schattenseite rechts/unten
+  for (let y = 34; y <= 38; y++) for (let x = 21; x <= 24; x++) if (p.opaque(x, y) && (x + y) > 56) s(x, y, "#8e744f");
+  s(22, 37, "#7c6444"); s(23, 36, "#7c6444"); s(21, 38, "#7c6444");
+  // Naht
+  for (let y = 31; y <= 37; y++) s(19 + (y > 34 ? 1 : 0), y, "#8e744f");
+  // Hals (zusammengeschnürt) + Schleife
+  r(21, 27, 3, 4, "#a68b5f"); s(21, 27, "#c2a77a"); r(20, 28, 5, 1, "#6c5638"); s(21, 26, "#8e744f"); s(23, 26, "#8e744f"); s(24, 27, "#8e744f");
+  // Schnee auf der Schulter
+  p.ellipse(17.8, 28.4, 3.4, 1.3, C(SNOW)); s(16, 28, SNOW_HI); s(19, 27, SNOW_HI);
+
+  // --- Schneewehe und verschüttetes Korn am Fuß ---
+  p.ellipse(39, 39.8, 9.5, 1.9, C(SNOW_SH));
+  p.ellipse(38, 39.3, 7.6, 1.3, C(SNOW));
+  s(33, 38, SNOW_HI); s(41, 38, SNOW_HI);
+  for (const [gx, gy] of [[24, 39], [25, 40], [27, 39], [23, 40], [29, 38], [31, 39]]) s(gx, gy, (gx + gy) % 2 ? "#d8b463" : "#b98f3a");
+
   p.outline(C(RIM));
   return p;
 }
 
+// Runde 43: Brutkasten – Holzkasten mit großer Glasfront, Lüftungsschlitzen, Thermometer und Wärmelampe.
+// Das Fenster bleibt im Basissprite als dunkler, warm beleuchteter Innenraum; das Ei zeichnet die Runtime
+// hinein, danach kommt incubator-glass.png (Glanzstreifen + Falz) darüber.
+export const INCUBATOR_META = { w: 44, h: 40, baseY: 37, window: { x: 9, y: 16, w: 26, h: 16 } };
+
 export function makeIncubatorSprite() {
-  // Brutkasten: Holzkasten mit Glasfenster und warmem Laempchen
-  const p = new Px(38, 34);
-  const wood = "#8a5f3c", hi = "#b08356", lo = "#5c3c26", deep = "#43312a";
-  // Fuesse
-  p.rect(6, 29, 4, 4, C(deep)); p.rect(28, 29, 4, 4, C(deep));
+  const p = new Px(INCUBATOR_META.w, INCUBATOR_META.h);
+  const r = (x, y, w, h, hex, a = 255) => p.rect(x, y, w, h, C(hex, a));
+  const s = (x, y, hex, a = 255) => p.set(x, y, C(hex, a));
+  const wood = "#8a5f3c", hi = "#b08356", hi2 = "#c09060", lo = "#6a4630", deep = "#43312a";
+  const SNOW = "#f4f9fc", SNOW_HI = "#ffffff", SNOW_SH = "#d5e5f0";
+  const win = INCUBATOR_META.window;
+
+  // Füße / Kufen
+  r(7, 35, 5, 4, deep); r(7, 35, 2, 4, lo);
+  r(32, 35, 5, 4, deep); r(32, 35, 2, 4, lo);
+  r(6, 38, 34, 1, "#33261e");
+
   // Korpus
-  p.rect(4, 10, 30, 20, C(wood));
-  p.rect(4, 10, 30, 3, C(hi));
-  p.rect(4, 27, 30, 3, C(deep));
-  p.rect(4, 10, 3, 20, C(lo)); p.rect(31, 10, 3, 20, C(lo));
-  // Dach mit Schnee
-  p.rect(2, 7, 34, 4, C("#9a6f48"));
-  p.rect(2, 7, 34, 1, C(hi));
-  p.ellipse(12, 6, 8, 2, C(SNOW)); p.ellipse(26, 6, 7, 2, C(SNOW));
-  p.rect(8, 5, 8, 1, C(SNOW_HI));
-  // Glasfenster
-  p.rect(9, 14, 20, 11, C("#3d5a66"));
-  p.rect(9, 14, 20, 1, C("#7fa8b4"));
-  p.rect(9, 14, 1, 11, C("#7fa8b4"));
-  p.rect(27, 15, 2, 10, C("#2c444e"));
-  p.rect(9, 24, 20, 1, C("#263c44"));
-  // Gluehbirne oben im Fenster
-  p.rect(17, 15, 4, 2, C("#ffe38a")); p.set(18, 15, C("#fff7cc")); p.set(19, 15, C("#fff7cc"));
-  p.set(18, 16, C("#ffd05a")); p.set(19, 16, C("#ffd05a"));
-  // Kurbel rechts
-  p.rect(34, 17, 3, 2, C("#c9a25a")); p.rect(36, 15, 2, 6, C("#c9a25a"));
-  // kleine Lampe oben links
-  p.rect(5, 4, 2, 3, C("#ffe38a")); p.set(5, 4, C("#fff7cc"));
+  r(4, 12, 36, 26, wood);
+  r(4, 12, 36, 2, hi); r(4, 12, 36, 1, hi2);
+  r(4, 35, 36, 3, lo); r(4, 37, 36, 1, deep);
+  // linke und rechte Säule mit Lichtkante
+  r(4, 15, 5, 20, hi); r(4, 15, 1, 20, "#d0a374"); r(7, 15, 2, 20, lo);
+  r(35, 15, 5, 20, lo); r(35, 15, 1, 20, wood); r(38, 17, 1, 18, deep);
+  // Maserung auf den Säulen
+  s(5, 19, "#9a7050"); s(5, 27, "#9a7050"); s(36, 22, "#4f3727"); s(36, 30, "#4f3727");
+
+  // Fensteröffnung: dunkler, warm beleuchteter Innenraum
+  r(win.x, win.y, win.w, win.h, "#2f221c");
+  for (let y = win.y + 1; y < win.y + win.h; y++) {
+    for (let x = win.x + 1; x < win.x + win.w - 1; x++) {
+      const t = (y - win.y) / win.h;
+      s(x, y, t < 0.35 ? "#3b2b23" : t < 0.7 ? "#453128" : "#4e382b");
+    }
+  }
+  // Wärmelampe oben mittig: schmaler Balken mit weichem Schein (2 px Orange, kleiner Glow)
+  p.ellipse(22, 19.0, 8.4, 3.4, C("#5c3420", 150));
+  p.ellipse(22, 18.6, 5.4, 2.2, C("#8f4f28", 170));
+  r(19, 16, 6, 1, deep); s(18, 16, lo); s(25, 16, lo); s(20, 15, "#3a2a22"); s(24, 15, "#3a2a22");
+  r(20, 17, 5, 2, "#e08c3c"); r(20, 17, 5, 1, "#f0a24a"); r(21, 17, 3, 1, "#ffd88a"); s(22, 18, "#c9782f");
+  // Innenboden mit warmem Schimmer
+  r(win.x + 1, win.y + win.h - 2, win.w - 2, 1, "#664631");
+  r(win.x + 1, win.y + win.h - 1, win.w - 2, 1, "#3a2a20");
+  for (let x = win.x + 5; x < win.x + win.w - 5; x += 3) s(x, win.y + win.h - 2, "#8a5c3a");
+  // innerer Rahmenfalz (dunkle Kante oben und links)
+  r(win.x, win.y, win.w, 1, "#211712"); r(win.x, win.y, 1, win.h, "#261a15"); r(win.x + win.w - 1, win.y, 1, win.h, "#241914");
+
+  // Thermometer an der rechten Säule (1×9 weiß, roter Strich + Knopf)
+  r(36, 17, 2, 10, "#efe7d4"); s(37, 17, "#b9b0a0");
+  r(36, 21, 1, 6, "#c9483d"); r(36, 18, 1, 2, "#8fa4ad");
+  r(36, 27, 2, 2, "#d9584a"); s(37, 28, "#8a2c24");
+  for (const ty of [19, 22, 25]) s(38, ty, deep);
+
+  // Lüftungsschlitze in der unteren Leiste (5 dunkle Schlitze mit heller Lippe)
+  for (const vx of [10, 16, 22, 28, 33]) {
+    r(vx, 33, 4, 2, "#241914"); r(vx, 33, 4, 1, "#211610"); s(vx, 35, hi2); s(vx + 1, 35, hi); s(vx + 2, 35, hi); s(vx + 3, 35, "#a9784e");
+    s(vx + 1, 34, "#4a3325");
+  }
+  // kleiner Schließhaken links
+  r(5, 23, 3, 2, "#4f5860"); s(5, 23, "#8a949c"); s(7, 24, "#2f353a");
+
+  // Deckel mit Überstand, Lichtkante und Schneehaube
+  for (let y = 6; y <= 12; y++) {
+    const hw = y <= 6 ? 10 : y <= 7 ? 13 : y <= 8 ? 15 : 17;
+    for (let x = 22 - hw; x <= 22 + hw; x++) {
+      let col = y <= 8 ? hi : wood;
+      if (y === 9) col = hi2; if (y === 10) col = hi; if (y === 11) col = lo; if (y === 12) col = deep;
+      if (Math.abs(x - 22) === hw) col = y <= 9 ? "#d0a374" : lo;
+      s(x, y, col);
+    }
+  }
+  r(6, 13, 32, 1, "#2c1f17", 90);
+  // Schnee auf dem Deckel
+  p.ellipse(13.5, 6.2, 6.2, 1.9, C(SNOW));
+  p.ellipse(27.5, 5.9, 7.2, 2.1, C(SNOW));
+  p.ellipse(21, 5.2, 6.0, 1.6, C(SNOW_HI));
+  p.ellipse(13.0, 7.4, 6.4, 1.3, C(SNOW_SH));
+  p.ellipse(27.5, 7.2, 7.6, 1.4, C(SNOW_SH));
+  s(10, 5, SNOW_HI); s(17, 4, SNOW_HI); s(29, 4, SNOW_HI); s(24, 4, SNOW);
+  // warmer Lichtschein, der unten aus dem Fenster auf die Leiste fällt
+  for (let x = win.x + 2; x < win.x + win.w - 2; x += 2) s(x, 36, "#d9a55a", 150);
+
   p.outline(C(RIM));
   return p;
 }
+
+// Runde 43: Glasebene für den Brutkasten (über dem Ei): leichte Tönung, Falz, Glanzstreifen nur an der Ecke.
+export function makeIncubatorGlass() {
+  const p = new Px(INCUBATOR_META.w, INCUBATOR_META.h);
+  const w = INCUBATOR_META.window;
+  for (let y = w.y; y < w.y + w.h; y++) {
+    for (let x = w.x; x < w.x + w.w; x++) {
+      const edge = Math.min(x - w.x, w.x + w.w - 1 - x, y - w.y, w.y + w.h - 1 - y);
+      if (edge === 0) p.set(x, y, C("#1d3038", 88));
+      else p.set(x, y, C("#cfe9f4", 20));
+    }
+  }
+  // Glasschatten innen oben/links (Falz)
+  for (let x = w.x + 1; x < w.x + w.w - 1; x++) p.set(x, w.y + 1, C("#16262d", 72));
+  for (let y = w.y + 1; y < w.y + w.h - 1; y++) p.set(w.x + 1, y, C("#16262d", 58));
+  // 1-px helle Kante innen (Glasstärke)
+  for (let x = w.x + 2; x < w.x + w.w - 2; x++) p.set(x, w.y + 2, C("#eaf7fc", 40));
+  // zwei diagonale Glanzstreifen nur an der oberen linken Ecke (deckt das Ei nicht ab)
+  for (let k = 0; k < 8; k++) {
+    const x = w.x + 2 + k, y = w.y + 7 - k;
+    p.set(x, y, C("#eaf7fc", 150));
+    p.set(x + 1, y, C("#d7eef8", 80));
+  }
+  for (let k = 0; k < 5; k++) {
+    const x = w.x + 5 + k, y = w.y + 9 - k;
+    p.set(x, y, C("#d7eef8", 95));
+  }
+  // kleiner Glanzpunkt oben rechts + schwacher Lichtspiegel am unteren Rand
+  p.set(w.x + w.w - 4, w.y + 2, C("#eaf7fc", 135)); p.set(w.x + w.w - 5, w.y + 3, C("#d7eef8", 100));
+  for (let x = w.x + 4; x < w.x + w.w - 4; x++) if ((x + w.y) % 2 === 0) p.set(x, w.y + w.h - 3, C("#bfe0ec", 40));
+  return p;
+}
+
 
 // Runde 22: Schneefleck zum Aufstellen in der Layout-Werkstatt
 export function makeSnowPatch() {
@@ -577,73 +771,80 @@ export function makeSnowPatch() {
   return p;
 }
 
-// Runde 24: alter Briefkasten auf einem Holzpfosten mit hochgeklapptem rotem Fähnchen
+// Runde 43: schlanker ländlicher Briefkasten – Pfosten 5 px, Kastenfront ~18×12, dünne Fahne, Namensschild.
 export function makeMailbox() {
-  const p = new Px(36, 42);
+  const p = new Px(30, 42);
   const wood = "#8a5f3c", woodHi = "#b08356", woodLo = "#5c3c26", woodDeep = "#43312a";
   const teal = "#4f7a8a", tealHi = "#6f9eb0", tealLight = "#7faec0", tealLo = "#355664", tealDeep = "#2c4552", rim = "#22313a";
+  const SNOW = "#f4f9fc", SNOW_HI = "#ffffff", SNOW_SH = "#d5e5f0";
 
-  // wooden post (behind the box)
-  p.rect(13, 24, 8, 16, C(woodDeep));
-  p.rect(14, 25, 6, 15, C(wood));
-  p.rect(14, 25, 2, 15, C(woodHi));
-  p.rect(18, 25, 2, 15, C(woodLo));
-  p.set(16, 31, C(woodDeep)); p.set(17, 33, C(woodDeep)); p.set(15, 37, C(woodLo));
-  p.rect(12, 23, 10, 2, C(rim));
-  // snow mound at the foot of the post
-  p.ellipse(17, 40, 10.5, 2.4, C(SNOW_SH));
-  p.ellipse(16, 39.4, 8.6, 1.8, C(SNOW));
-  p.set(12, 38, C(SNOW_HI)); p.set(21, 39, C(SNOW_HI));
+  // schlanker Holzpfosten (5 px) mit dunklem, feuchtem Fuß
+  p.rect(12, 24, 5, 14, C(wood));
+  p.rect(12, 24, 2, 14, C(woodHi));
+  p.rect(15, 24, 1, 14, C(woodLo));
+  p.rect(16, 24, 1, 14, C(woodDeep));
+  p.rect(13, 35, 3, 3, C(woodDeep));
+  p.set(14, 30, C(woodDeep)); p.set(15, 32, C(woodDeep)); p.set(13, 34, C(woodLo)); p.set(14, 27, C(woodLo));
+  p.rect(11, 24, 8, 1, C(rim));
+  // Schneehügel am Fuß
+  p.ellipse(14.5, 40.0, 8.8, 2.1, C(SNOW_SH));
+  p.ellipse(14, 39.5, 7.2, 1.6, C(SNOW));
+  p.set(10, 38, C(SNOW_HI)); p.set(18, 39, C(SNOW_HI)); p.set(15, 37, C(SNOW_HI));
 
-  // rounded old-school mailbox body
+  // schlanker, oben gerundeter Kasten
   const body = p.unionMask([
-    [17, 15.0, 12.0, 8.8],
-    [17, 20.5, 12.4, 8.0],
-    [17, 25.0, 11.2, 3.8],
+    [14.5, 15.4, 8.8, 6.8],
+    [14.5, 20.0, 9.1, 6.2],
+    [14.5, 23.8, 8.1, 2.9],
   ]);
   p.paintMask(body, (x, y) => {
     if (y < 9.4) return C(tealHi);
-    if (x < 7.2) return C(tealLight);
-    if (x > 27.4) return C(tealLo);
-    if (y > 25.4) return C(tealDeep);
+    if (x < 6.6) return C(tealLight);
+    if (x > 22.4) return C(tealLo);
+    if (y > 25.2) return C(tealDeep);
     return C(teal);
   });
-  // inset front door, a little lighter with dark edges
+  // eingetiefte Frontklappe mit Rahmen
   const door = p.unionMask([
-    [17, 16.6, 8.8, 7.2],
-    [17, 21.8, 8.6, 4.6],
+    [14.5, 16.7, 6.4, 5.4],
+    [14.5, 21.2, 6.3, 3.6],
   ]);
   p.paintMask(door, (x, y) => {
-    if (x <= 9 || x >= 25 || y >= 25) return C(tealLo);
+    if (x <= 7 || x >= 22 || y >= 24) return C(tealLo);
     if (y <= 11) return C(tealHi);
-    if (x <= 11) return C(tealHi);
+    if (x <= 9) return C(tealHi);
     return C("#5a8798");
   });
-  // big letter slot (dark opening) with a bright lip
-  p.rect(11, 14, 12, 3, C("#1f2e36"));
-  p.rect(12, 13, 10, 1, C("#162229"));
-  p.rect(12, 17, 10, 1, C("#7fa8b8"));
-  p.set(22, 15, C("#8a949c"));
-  // rivets and handle
-  for (const [rx, ry] of [[6.5, 13], [27.5, 13], [7.5, 24], [26.5, 24]]) p.set(Math.round(rx), Math.round(ry), C("#d9c08a"));
-  p.rect(16, 21, 3, 2, C("#c9a25a")); p.set(16, 21, C("#f0d58a")); p.set(18, 22, C("#8a6a2c"));
+  // Scharnier links
+  p.rect(8, 12, 1, 3, C("#8a949c")); p.set(8, 13, C("#d3dde2"));
+  // schmaler Einwurfschlitz mit dunkler Öffnung und heller Lippe
+  p.rect(10, 13, 9, 2, C("#1f2e36"));
+  p.rect(10, 12, 8, 1, C("#162229"));
+  p.rect(10, 15, 9, 1, C("#7fa8b8"));
+  p.set(18, 13, C("#8a949c"));
+  // Namensschild (4×2) mit dunkler Schriftzeile + Nieten
+  p.rect(13, 18, 5, 3, C("#efe3c4")); p.rect(13, 18, 5, 1, C("#fff6dc")); p.rect(13, 20, 5, 1, C("#c9b590"));
+  p.rect(14, 19, 3, 1, C("#7a6a50"));
+  for (const [rx, ry] of [[6.5, 12], [22.5, 12], [7.5, 23], [21.5, 23]]) p.set(Math.round(rx), Math.round(ry), C("#d9c08a"));
+  // kleiner Messingriegel
+  p.rect(13, 22, 3, 2, C("#c9a25a")); p.set(13, 22, C("#f0d58a")); p.set(15, 23, C("#8a6a2c"));
 
-  // snow cap resting on the arched roof
-  p.ellipse(17, 7.2, 9.6, 2.3, C(SNOW_SH));
-  p.ellipse(17, 6.5, 8.4, 1.8, C(SNOW));
-  p.ellipse(14.0, 6.0, 4.2, 1.1, C(SNOW_HI));
-  p.set(23, 6, C(SNOW_HI));
+  // Schneehaube auf dem Runddach (etwas breiter als der Kasten)
+  p.ellipse(14.5, 7.6, 8.6, 2.1, C(SNOW_SH));
+  p.ellipse(14.5, 7.0, 7.4, 1.6, C(SNOW));
+  p.ellipse(12.0, 6.4, 3.6, 1.0, C(SNOW_HI));
+  p.set(19, 6, C(SNOW_HI)); p.set(14, 5, C(SNOW_HI));
 
-  // red flag, raised, on an iron pole at the right side
-  p.rect(29, 8, 2, 19, C("#2e3338"));
-  p.rect(29, 9, 1, 17, C("#7f8a94"));
-  p.rect(28, 26, 4, 2, C("#2e3338"));
-  p.set(29, 26, C("#8a949c"));
-  p.rect(30, 6, 5, 7, C("#7a2c24"));
-  p.rect(31, 7, 3, 5, C("#c9483d"));
-  p.rect(31, 7, 2, 1, C("#e8695c"));
-  p.set(33, 9, C("#a83a30"));
-  p.set(33, 11, C("#a83a30"));
+  // rote Fahne rechts: 1-px Eisenstange, 4×6 Tuch
+  p.rect(25, 7, 1, 19, C("#2e3338"));
+  for (const yy of [9, 13, 17, 21]) p.set(25, yy, C("#8a949c"));
+  p.rect(24, 25, 3, 2, C("#2e3338")); p.set(24, 25, C("#8a949c"));
+  p.rect(26, 5, 4, 6, C("#8a2c24"));
+  p.rect(26, 5, 3, 5, C("#b23a2e"));
+  p.rect(26, 5, 2, 1, C("#d9584a"));
+  p.set(28, 8, C("#9a3128")); p.set(28, 9, C("#9a3128")); p.set(29, 7, C("#7a2620"));
+
   p.outline(C(rim));
   return p;
 }
+

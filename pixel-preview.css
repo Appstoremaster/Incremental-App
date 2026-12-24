@@ -6461,9 +6461,134 @@ body.game-mode .stage__settings-btn { right: calc(6px + env(safe-area-inset-righ
 }
 .house-inv__state.is-on { color: #4f7a42; }
 
+/* Runde 43: Hausstufen, Bau-Katalog, Zuneigung, Futtertrog */
+.house-card--build { grid-column: 1 / -1; }
+.house-sub {
+  margin: 6px 0 0;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: #5a4630;
+}
+.house-levels {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.house-level {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  padding: 10px 8px;
+  border: 1px solid #ddd0b6;
+  border-radius: 12px;
+  background: #fffaf0;
+  text-align: center;
+}
+.house-level.is-active {
+  border-color: #86a273;
+  background: #e8f0dc;
+  box-shadow: inset 0 0 0 1px #86a273;
+}
+.house-level.is-locked { opacity: 0.82; }
+.house-level__img {
+  width: 100%;
+  max-width: 132px;
+  height: 86px;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+.house-level__name { font-size: 0.76rem; color: #4a3622; }
+.house-level__desc { font-size: 0.64rem; line-height: 1.3; color: #6b5a44; }
+.house-level__cost { font-size: 0.64rem; line-height: 1.3; color: #7a5a34; }
+.house-level__cost.is-short, .house-build__cost.is-short { color: #b2452e; font-weight: 700; }
+.house-level__state.is-active {
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: #d6e6c4;
+  font-size: 0.66rem;
+  font-weight: 700;
+  color: #3f6a35;
+}
+.house-level__btn, .house-build__btn, .feed-row__btn {
+  flex: none;
+  padding: 6px 11px;
+  border: 2px solid #5c4a32;
+  border-radius: 9px;
+  background: linear-gradient(180deg, #f6e6bf, #e4cb96);
+  box-shadow: 0 2px 0 #5c4a32;
+  font: inherit;
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: #3a2a1c;
+  cursor: pointer;
+}
+.house-level__btn:hover:not(:disabled), .house-build__btn:hover:not(:disabled), .feed-row__btn:hover:not(:disabled) { transform: translateY(-1px); }
+.house-level__btn:active:not(:disabled), .house-build__btn:active:not(:disabled), .feed-row__btn:active:not(:disabled) { transform: translateY(1px); box-shadow: 0 1px 0 #5c4a32; }
+.house-level__btn:disabled, .house-build__btn:disabled, .feed-row__btn:disabled { opacity: 0.55; cursor: not-allowed; }
+.house-build {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.house-build__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border: 1px solid #ddd0b6;
+  border-radius: 10px;
+  background: #fffaf0;
+}
+.house-build__row.is-locked { opacity: 0.78; }
+.house-build__icon { width: 30px; height: 30px; object-fit: contain; image-rendering: pixelated; flex: none; }
+.house-build__text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.house-build__name { font-size: 0.74rem; color: #4a3622; }
+.house-build__desc { font-size: 0.62rem; line-height: 1.25; color: #6b5a44; }
+.house-build__cost { flex: none; font-size: 0.62rem; line-height: 1.25; color: #6b5a44; text-align: right; }
+.house-build__need { flex: none; font-size: 0.6rem; font-weight: 700; color: #8a5a2c; }
+.pet-affection { display: flex; flex-direction: column; gap: 4px; }
+.pet-affection__bar {
+  height: 10px;
+  border: 2px solid #b9a98e;
+  border-radius: 999px;
+  background: #fff8ea;
+  overflow: hidden;
+}
+.pet-affection__bar span {
+  display: block;
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #f29aa8, #e0697d);
+  transition: width 0.25s ease;
+}
+.pet-affection__meta { margin: 0; font-size: 0.76rem; font-weight: 700; color: #4a3622; }
+.pet-affection__hint { margin: 0; font-size: 0.68rem; line-height: 1.3; color: #6b5a44; }
+#feed-list { display: flex; flex-direction: column; gap: 6px; }
+.feed-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 9px;
+  border: 1px solid #ddd0b6;
+  border-radius: 10px;
+  background: #fffaf0;
+}
+.feed-row.is-ready { border-color: #86a273; background: #eef4e4; }
+.feed-row.is-max { border-color: #e0c98e; background: #fbf3dc; }
+.feed-row__who { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.feed-row__name { font-size: 0.78rem; color: #4a3622; }
+.feed-row__meta { font-size: 0.64rem; color: #6b5a44; }
+.feed-row__status { flex: none; font-size: 0.64rem; color: #7a6a52; text-align: right; }
+.feed-row__status.is-ready { color: #3f7a45; font-weight: 700; }
+.feed-row.is-ready .feed-row__btn, .feed-row__btn { border-color: #6f5a3c; }
+
 @media (max-width: 760px) {
   .pet__left { max-width: none; }
   .house-grid { grid-template-columns: 1fr; }
+  .house-levels { grid-template-columns: 1fr; }
+  .house-build__row, .feed-row { flex-wrap: wrap; }
 }
 @media (max-height: 540px) {
   .pet__gear { gap: 4px; padding: 6px; }

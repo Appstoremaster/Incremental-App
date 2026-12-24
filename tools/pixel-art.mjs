@@ -1,11 +1,11 @@
 import { writeFileSync, mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { Px, C, mulberry32 } from "./pixel-lib.mjs";
-import { makeHouse, grassBlades, flower, flowerPatch, cloverPatch, butterfly } from "./scene-kit.mjs";
+import { makeHouse, HOUSE_LEVELS, grassBlades, flower, flowerPatch, cloverPatch, butterfly } from "./scene-kit.mjs";
 import { ANIMALS, CLIP_INFO, CLIP_LAYOUT, buildAnimations } from "./pixel-animals.mjs";
 import { makeCityBackground, makeTruck, makeCityIcons, makeFoeIcons, buildBirdSheet, TRUCK_EXHAUST, CITY_SCENE, CITY_OUTLINES } from "./pixel-city.mjs";
 import { PEN, makePenBack, makePenFront } from "./pixel-barn.mjs";
-import { GRASS, makeGrassSheet, DECOS, makeDeco, makeDecoCrate, PRODUCTS, makeProductIcon, makeStorageSprite, makeIncubatorSprite, makeLagerIcon, makeSnowPatch, makeMailbox } from "./pixel-deco.mjs";
+import { GRASS, makeGrassSheet, DECOS, makeDeco, makeDecoCrate, PRODUCTS, makeProductIcon, makeStorageSprite, makeIncubatorSprite, makeIncubatorGlass, INCUBATOR_META, makeLagerIcon, makeSnowPatch, makeMailbox } from "./pixel-deco.mjs";
 import { buildRunArt } from "./pixel-run.mjs";
 import { buildOutsideBackground } from "./pixel-outside.mjs";
 import { EQUIPMENT_ITEMS, buildEquipmentSprites, makePlusSlotIcon } from "./pixel-equipment.mjs";
@@ -560,34 +560,75 @@ function makeShed() {
   return p;
 }
 
+// Runde 43: klassischer Holztrog (42×20) nach Echtwelt-Vorbild – Trapezquerschnitt, Kufen, Fugen, Nägel,
+// Heu mit 1-px-Halmen, Körner, Schnee auf dem Rand. Kontaktschatten kommt vom Boden (Runtime).
 function makeTrough() {
-  const p = new Px(36, 20);
-  const r = (x, y, w, h, hex) => p.rect(x, y, w, h, C(hex));
-  const s = (x, y, hex) => p.set(x, y, C(hex));
-  const e = (cx, cy, rx, ry, hex) => p.ellipse(cx, cy, rx, ry, C(hex));
+  const p = new Px(42, 20);
+  const r = (x, y, w, h, hex, a = 255) => p.rect(x, y, w, h, C(hex, a));
+  const s = (x, y, hex, a = 255) => p.set(x, y, C(hex, a));
+  const e = (cx, cy, rx, ry, hex, a = 255) => p.ellipse(cx, cy, rx, ry, C(hex, a));
+  const WOOD = "#9a6b43", HI = "#cfa073", HI2 = "#e2b688", LO = "#6b4a2c", DEEP = "#43301f";
+  const SNOW = "#f4f9fc", SNOW_HI = "#ffffff", SNOW_SH = "#d5e5f0";
 
-  // legs
-  r(7, 14, 3, 5, "#6b4a2c");
-  r(26, 14, 3, 5, "#6b4a2c");
-  s(29, 18, "#4a3320");
-  // wooden box
-  r(2, 6, 32, 9, "#b07b4e");
-  r(2, 6, 32, 2, "#d09c6e");
-  r(2, 8, 32, 1, "#f0cfa6");
-  r(2, 11, 32, 1, "#8a5c38");
-  r(2, 14, 32, 1, "#7b5332");
-  r(2, 6, 2, 9, "#8f6239");
-  r(32, 6, 2, 9, "#7b5332");
-  s(6, 12, "#9a6b41");
-  s(12, 12, "#9a6b41");
-  s(22, 12, "#9a6b41");
-  s(28, 12, "#9a6b41");
+  // zwei Kufen (2×4) mit dunklem Schatten darunter
+  for (const kx of [4, 28]) {
+    r(kx, 15, 10, 3, LO); r(kx, 15, 10, 1, WOOD); r(kx, 15, 10, 1, "#a97b52");
+    r(kx, 17, 10, 1, "#33251b"); s(kx, 16, DEEP); s(kx + 9, 16, DEEP);
+    r(kx + 1, 18, 8, 1, "#2c1f17", 130);
+  }
 
-  // hay / feed mound
-  e(18, 6, 12.5, 3.4, "#b98a3e");
-  e(18, 5.2, 11, 2.9, "#e6c25a");
-  e(15.5, 4.6, 4.5, 1.2, "#f7df8c");
-  for (const [x, y, hex] of [[11, 5, "#b98a3e"], [14, 4, "#c99a3e"], [18, 5, "#b98a3e"], [21, 4, "#c99a3e"], [24, 5, "#b98a3e"], [16, 6, "#c99a3e"], [20, 6, "#b98a3e"], [13, 6, "#d8b14e"], [23, 6, "#d8b14e"], [8, 6, "#c99a3e"]]) s(x, y, hex);
+  // Rückwand / dunkler Innenraum
+  r(3, 5, 36, 6, "#3d2a1d");
+  r(4, 5, 34, 2, "#4f3726");
+
+  // Endbretter (Trapez: oben breiter)
+  for (const [ex, dir] of [[1, 1], [40, -1]]) {
+    for (let y = 5; y <= 14; y++) {
+      const inset = Math.max(0, y - 9);
+      const x0 = dir > 0 ? ex : ex - 5 + inset;
+      r(x0, y, 6, 1, y <= 5 ? HI2 : y <= 9 ? HI : y <= 13 ? WOOD : LO);
+      if (y >= 6 && y <= 13) {
+        s(dir > 0 ? x0 + 1 : x0 + 4, y, "#b98a5e");
+        s(dir > 0 ? x0 + 5 : x0, y, LO);
+      }
+    }
+    s(dir > 0 ? 2 : 39, 11, DEEP); s(dir > 0 ? 2 : 39, 12, DEEP);
+  }
+
+  // vorderes Längsbrett mit Fugen, Lichtkante und Nägeln
+  r(6, 10, 30, 5, WOOD);
+  r(6, 10, 30, 1, HI2); r(7, 11, 28, 1, HI);
+  r(6, 14, 30, 1, LO); r(7, 15, 28, 1, DEEP);
+  for (const px of [13, 21, 29]) { r(px, 11, 1, 4, LO); s(px + 1, 11, HI); }
+  for (const [nx, ny] of [[8, 11], [33, 11], [8, 13], [33, 13]]) { s(nx, ny, "#2b1d15"); s(nx + 1, ny - 1, "#e8c9a0"); }
+  // abgestoßene Ecke + Körner auf dem Rand
+  s(6, 10, LO); s(35, 10, LO);
+  for (const [gx, gy] of [[12, 10], [19, 10], [24, 10], [30, 10]]) s(gx, gy, "#d8b463");
+
+  // Heuhaufen im Trog: 1-px-Halme, die über den Rand schauen
+  e(21, 6.2, 13.8, 3.5, "#8d6a34");
+  e(21, 5.6, 12.6, 3.0, "#c9a04a");
+  e(20.6, 5.0, 11.0, 2.4, "#e6c25a");
+  e(18.6, 4.4, 5.4, 1.3, "#f7df8c");
+  for (const [hx, hy, len, dx, dy, col] of [
+    [9, 5, 4, -1, -1, "#e6c25a"], [11, 4, 4, -1, -1, "#f7df8c"], [14, 3, 3, -1, -1, "#e6c25a"],
+    [17, 3, 2, 0, -1, "#f7df8c"], [22, 3, 3, 1, -1, "#e6c25a"], [26, 4, 4, 1, -1, "#f7df8c"],
+    [30, 5, 4, 1, -1, "#e6c25a"], [33, 6, 4, 1, -1, "#c99a3e"], [19, 5, 4, 1, 0, "#b98a3e"],
+    [24, 6, 4, 1, 0, "#b98a3e"], [15, 6, 4, 1, 0, "#c99a3e"], [28, 6, 3, -1, 0, "#b98a3e"],
+  ]) {
+    for (let k = 0; k < len; k++) s(hx + dx * k, hy + dy * k, k === 0 && col === "#f7df8c" ? "#fff0b8" : col);
+  }
+  // einzelne Körner im Heu
+  for (const [gx, gy] of [[13, 4], [16, 5], [20, 4], [23, 5], [27, 5], [31, 6], [18, 6], [25, 4]]) s(gx, gy, (gx + gy) % 2 ? "#d8b463" : "#b98f3a");
+
+  // Schnee auf den Trogrändern (links/rechts und Ecken)
+  for (let x = 1; x <= 7; x++) { if ((x + 1) % 3 !== 0) s(x, 4, x < 3 ? SNOW_HI : SNOW); if (x > 2 && x < 6) s(x, 3, SNOW_SH); }
+  for (let x = 35; x <= 40; x++) { if (x % 4 !== 0) s(x, 4, x > 38 ? SNOW_HI : SNOW); if (x > 36 && x < 40) s(x, 3, SNOW); }
+  s(5, 9, SNOW); s(36, 9, SNOW); s(8, 10, SNOW_SH); s(33, 10, SNOW); s(34, 10, SNOW_HI);
+  s(10, 5, SNOW_HI); s(31, 5, SNOW_SH);
+
+  // verschüttetes Futter auf dem Boden
+  for (const [gx, gy, c] of [[9, 16, "#d8b463"], [11, 17, "#b98f3a"], [23, 17, "#d8b463"], [26, 16, "#e6c25a"], [33, 17, "#b98f3a"], [16, 16, "#d8b463"]]) s(gx, gy, c);
 
   p.outline(OUTLINE);
   return p;
@@ -824,8 +865,12 @@ function drawFenceLayer(kind) {
     r(px, py, pw, ph, post);
     r(px, py, pw, 2, postHi);
     r(px, py + ph - 2, pw, 2, postLo);
+    r(px, py + ph - 1, pw, 1, postDeep);
     r(px + pw - 2, py + 2, 2, ph - 4, postLo);
     r(px, py + 2, 1, ph - 5, postMid);
+    // Runde 43: helle Windkante oben links, feuchter Fuß
+    s(px + 1, py + 2, postHi); s(px + 1, py + 3, postHi); s(px + 2, py + 2, postHi);
+    s(px + 1, py + ph - 3, postLo); s(px + 2, py + ph - 3, postLo);
     const grains = Math.max(1, Math.round(ph / 9));
     for (let k = 0; k < grains; k++) {
       const gx = px + 2 + Math.floor(rr() * Math.max(1, pw - 4));
@@ -875,6 +920,14 @@ function drawFenceLayer(kind) {
       x += len + 12 + Math.floor(rr() * 26);
     }
   };
+  // Runde 43: Nägel an den Lattenkreuzungen (dunkler Kopf mit Lichtpunkt) und Kopfhölzer (diagonale Streben)
+  const nailAt = (nx, ny) => { s(nx, ny, "#2a1c14"); s(nx + 1, ny - 1, "#6b5542"); };
+  const brace = (x0, y0, x1, y1) => {
+    l(x0, y0, x1, y1, rail, 2);
+    l(x0, y0 - 1, x1, y1 - 1, railHi, 1);
+    l(x0, y0 + 1, x1, y1 + 1, railDeep, 1);
+    s(x0, y0 + 1, postDeep); s(x1, y1 + 1, postDeep);
+  };
 
   if (kind === "back") {
     // back rails (run into the corner posts)
@@ -895,7 +948,8 @@ function drawFenceLayer(kind) {
       if (bx > 270 && bx < 385) return;
       const py = 59 + POST_TOP_OFF[bi];
       postBlock(x - 3, py, 7, 22 - POST_TOP_OFF[bi]);
-      capSnow(x - 3, py, 7, 0.8);
+      capSnow(x - 3, py, 7, 0.9);
+      nailAt(x - 2, 67); nailAt(x + 2, 67); nailAt(x - 2, 74); nailAt(x + 2, 74);
     });
     // side posts (cover both rails of their side); the left side leaves room for the gate posts
     for (const y of [100, 130, 160, 190, 220, 250, 280, 310]) {
@@ -923,9 +977,12 @@ function drawFenceLayer(kind) {
       postBlock(x0, 55, 17, 19);
       capSnow(x0, 55, 17, 1);
     }
+    // Runde 43: Kopfhölzer an den Eckpfosten (diagonal von der Ecke zur Latte)
+    brace(16, 59, 29, 65);
+    brace(623, 59, 610, 65);
     // subtle snow on the upper back rail
-    railSnow(40, 270, 66, 0.55);
-    railSnow(386, 598, 66, 0.55);
+    railSnow(40, 270, 66, 0.62);
+    railSnow(386, 598, 66, 0.62);
   } else {
     // front rails, left and right of the gate
     for (const [xa, xb] of [[2, 264], [374, 635]]) {
@@ -937,7 +994,8 @@ function drawFenceLayer(kind) {
       if (bx > 250 && bx < 390) return;
       const off = POST_TOP_OFF[(bi + 5) % POST_TOP_OFF.length];
       postBlock(x - 4, 337 + off, 8, 20 - off);
-      capSnow(x - 4, 337 + off, 8, 0.65);
+      capSnow(x - 4, 337 + off, 8, 0.8);
+      nailAt(x - 2, 345); nailAt(x + 2, 345); nailAt(x - 2, 352); nailAt(x + 2, 352);
     });
     // front corner posts
     for (const x0 of [1, 622]) {
@@ -959,6 +1017,10 @@ function drawFenceLayer(kind) {
       s(gx + 1, 327, snow);
       s(gx, 327, snowHi);
     }
+    // Runde 43: Kopfhölzer an den Torpfosten + Nägel, leicht verstärkter Schnee
+    brace(256, 336, 243, 343);
+    brace(384, 336, 397, 343);
+    for (const gx of [262, 378]) { nailAt(gx - 4, 341); nailAt(gx + 2, 341); nailAt(gx - 4, 349); nailAt(gx + 2, 349); }
     // open gate leaves swung inward, same weathered wood
     l(269, 353, 291, 338, rail, 5);
     l(269, 351, 291, 336, railHi, 1);
@@ -975,8 +1037,8 @@ function drawFenceLayer(kind) {
     r(352, 336, 3, 5, railMid);
     s(352, 337, railHi);
     // light snow on the front top rails (broken, subtle)
-    railSnow(8, 258, 344, 0.45);
-    railSnow(380, 630, 344, 0.45);
+    railSnow(8, 258, 344, 0.56);
+    railSnow(380, 630, 344, 0.56);
   }
   lay.outline(OUTLINE);
   return lay;
@@ -1969,8 +2031,8 @@ function buildStatic(bg, front, anims, metas) {
   p.blit(bg, 0, 0);
   // Pfützen und der Briefkasten gehören ins feste Vorschaubild (Runde 24: Wanted-Schild entfernt)
   PUDDLES.forEach((pd, i) => p.blit(makePuddle(), pd.x - 19, pd.y - 7, i === 1));
-  p.blit(makeMailbox(), 364, 260);
-  const house = makeHouse(), shed = makeShed(), trough = makeTrough(), lantern = makeLantern();
+  p.blit(makeMailbox(), 367, 260);
+  const house = makeHouse(2), shed = makeShed(), trough = makeTrough(), lantern = makeLantern();
   // Runde 25: dünne, helle Schatten fürs feste Bild – passend zu den Tierschatten
   paintSilhouetteShadow(p, house, 247, 44, 9, -3, () => true, 18, "#12200d");
   paintSilhouetteShadow(p, house, 247, 44, 16, -6, () => true, 28, "#12200d");
@@ -1982,12 +2044,15 @@ function buildStatic(bg, front, anims, metas) {
   p.ellipse(448, 163, 20, 1.8, C("#12200d", 52));
   p.ellipse(438, 180, 17, 2.0, C("#12200d", 40));
   p.ellipse(438, 180, 11, 1.3, C("#12200d", 50));
+  // Runde 43: dezenter Kontaktschatten unter dem Gehege (wie Haus/Scheune)
+  p.ellipse(549, 179.5, 40, 3.2, C("#12200d", 38));
+  p.ellipse(549, 179.5, 28, 2.0, C("#12200d", 46));
   const order = Object.keys(START).filter((id) => !PEN_START.includes(id)).map((id) => ({ id, ...START[id] }));
   const items = order.map((o) => ({ y: o.y, o }));
   for (const pr of [
     { img: house, x: 247, y: 44, baseY: 166 },
     { img: shed, x: 413, y: 100, baseY: 164 },
-    { img: trough, x: 419, y: 161, baseY: 181 },
+    { img: trough, x: 416, y: 161, baseY: 181 },
     { img: makePenBack(), x: PEN.x, y: PEN.y, baseY: PEN.backY },
     { img: makePenFront(), x: PEN.x, y: PEN.y, baseY: PEN.baseY - 0.01 },
     ...LANTERNS.map((L) => ({ img: lantern, x: L.x - 11, y: L.y - 48, baseY: L.y })),
@@ -2465,6 +2530,7 @@ function buildPreviewHtml() {
         <li>Tiere sammeln beim Arbeiten ihr Produkt: Kuh Milch, Schwein Trüffel, Katze Fundstück, Hund Stock, Huhn Eier, Schaf Wolle, Alpaka Feinwolle, Pfau Feder, Pferd Mähnenhaar, Moosrind Moos, Tiger Goldhaar, Ziege Ziegenmilch – jetzt 1 pro Minute pro Tier; im Testzustand fasst das Lager 999.000 Plätze je Produkt</li>
         <li><strong>Runde 39 – Langzeitspielwert:</strong> Spielerstufe mit XP, Arena-Kämpfe mit Freischaltung nach Stufe (nur Ruhm, kein Gold, keine Edelsteine), Ruhm-Umtausch im Rathaus, Gold am Marktstand (freier Verkauf + Kundenaufträge, Eier als Ersatzware für ein Fünftel), Tierladen mit festen Goldpreisen für alle 12 Tiere, Dungeon-Luke mit 4 Bossen und 6 starken Beute-Items, 10 besondere Items insgesamt (4 im Laden ab Stufe, 6 nur im Dungeon), 12 Skins und 6 Deko-Stücke nur für Edelsteine, Hasen lassen ab Stufe 10 Dungeonschlüssel fallen (spätestens nach 20 Edelstein-Abgaben), Wildpfad-Run für 200 Gold, Start ohne Tiere mit 999.000 von allem, Debug-Knöpfe für Stufe und Schlüssel</li>
         <li><strong>Runde 40 – Gold nur aus Runs, Tauschstand ohne Gold:</strong> Der Marktstand ist jetzt ein Tauschstand: Tier-Produkte werden nur gegen andere Waren getauscht (Kundenaufträge und feste Tauschbörse), Ersatzware gibt ein Fünftel, Gold gibt es dort nicht. Auch Ruhm-Umtausch im Rathaus und Dungeon-Wiederholungssiege geben Waren statt Gold. Goldmünzen findest du nur in den Roguelite-Runs (Kämpfe, Elite, Boss, Ereignisse); der Eintritt ist frei. Die Münzen werden am Run-Ende auf das Goldkonto (Stadtbank) eingezahlt; Kontostand, alle Einzahlungen aus Runs und die letzten Einzahlungen stehen im Rathaus.</li>
+        <li><strong>Runde 43 – Farm-Überarbeitung:</strong> Die Hofwege sind jetzt ein verzweigtes Wegenetz: Ein Hauptweg führt vom Tor zur Haustür, alle anderen Wege (Stadtweg, Wildpfad, Scheune, Gehege) gabeln sich als Y-Zweige davon ab, überkreuzen sich nicht mehr und werden beim Verschieben von Gebäuden automatisch neu berechnet – auch wenn das Haus nach links wandert. Alle Hofwege sind etwas dünner. Das Haus hat drei Ausbaustufen mit eigenem Skin (schlichte Hütte, Mooswinkel-Haus, vornehmes Landhaus), ist detailreicher in 2,5D gezeichnet und lässt sich im Haus-Menü ausbauen und wechseln (Stufe 3 mit gesammelten Rohstoffen). Dort gibt es auch „Holen &amp; Bauen“: Futtertrog, Brutkasten und eine dritte Laterne werden mit Holz, Stein und Erz gebaut und verschwinden danach aus der Liste; Scheune, Gehege, Briefkasten und Lager gelten als gebaut. Der Zaun und das Gehege sind neu texturiert (Stroh, Heuraufe, Eimer, Scharniere, Schnee), das Lager aufgewertet, der Briefkasten schlanker. Der Brutkasten ist ein Holzkasten mit Glasfenster, hinter dem das brütende Ei sichtbar ist. Am Futtertrog können Tiere gefüttert werden; jedes Tier hat jetzt Zuneigung in 10 Stufen (Start 0, +1 alle 12 Stunden durch Streicheln oder Füttern, Maximalstufe nach 28 Einheiten = 2 Wochen bei 2× täglich; öfter streicheln macht glücklich, bringt aber keine Punkte). Pfützen sind stationär und dauerhaft sichtbar, lassen sich aber per Ziehen versetzen. Hasen springen etwa 25 % häufiger. Laternenlicht wird von davorstehenden Gebäuden abgefangen. Alle Hof-Objekte und Tiere sind um 12,5 % kleiner (23,4 % weniger Grundfläche), Hasen bleiben das kleinste Tier. Dazu dezente Kontaktschatten für Lager, Kiste, Gehege, Brutkasten, Briefkasten, Trog und Laternen.</li>
         <li><strong>Runde 42 – Stadt Moosstadt neu gestaltet:</strong> Das Rathaus ist neu texturiert (Sandstein, Arkaden, Schieferdach, Uhrturm mit Zifferblatt) und trägt nur noch eine Fahne, die animiert im Wind weht. Die Arena ist ein offenes Rund-Kolosseum im Corrida-Stil von Dressrosa (Creme-Stein, Terrakotta, Gold, Banner, Rundbögen); ihr Fallgitter öffnet sich nicht mehr wie eine Tür, sondern der Bogen ist beim Drüberfahren frei. Laden und Ausstatter haben mehr Tiefe und Textur, der Eierladen steht unverändert in der rechten Ecke, und der Tierladen ist jetzt ein sichtbares Haus. Der Tauschstand ist entfernt; die Dungeon-Luke ist als eiserne Falltür auf dem Pflaster zu sehen. Statt Plaketten und gestrichelter Kästen gibt es eine weiße, pulsierende Umrandung um das ganze Gebäude und kurze Namen (Rathaus, Arena, Laden …) nur beim Hover. Türen öffnen mit demselben Blatt, das nach innen klappt; der Eierladen hat keinen rosa Rahmen mehr. Der rote Truck steht auf einer Parkbucht weiter rechts. Die Eislaufbahn ist weiter nach hinten gerückt, mit Steinweg und nur Tannen und Büschen am Ufer; links und rechts liegen Wohnviertel mit Gassen (links Birken, rechts Schneebäume), die Bäume sind größer als Menschen. Wolken ziehen über den Himmel. Die drei Hauptfiguren (Bürgermeister, Ausstatterin, Arena-Kämpfer) und das Pferd sind feiner gezeichnet, anklickbar und öffnen ein kleines Dialogfenster. Hund, Katze und Maus streifen frei umher: Die Maus kommt aus dem Gullydeckel, die Katze jagt sie bis dorthin und sucht sich danach etwas anderes. Dazu neue Kinder-, Hunde- und Katzengeräusche, leiser abgemischt.</li>
         <li><strong>Runde 41 – Brunnenwiese aufgeräumt:</strong> Die vier Wegarme der Kreuzung sind jetzt eine zusammenhängende Wegefläche statt übereinanderliegender Bänder. Bänke, Wegweiser, Bäume und Büsche stehen frei und überlappen weder Wege noch Bach oder Apfelbaum; die Beschriftungen der Ausgänge liegen neben den Wegen.</li>
         <li><strong>Runde 41 – Brunnenwiese, Wildfahrtlichtung und Schlag-für-Schlag-Kämpfe:</strong> Rechts am Hof ist der Zaun geöffnet: Ein Erdweg mit Holztor und Schild („Zum Wildpfad“) führt zur <strong>Brunnenwiese</strong>, einer großen Y-Kreuzung. In der Mitte liegt ein großer Brunnen mit Steinkreis, Bänken, Schilf und Seerosen; ein kleiner Bach fließt von rechts oben hinein. Ein Apfelbaum trägt gerade keine Früchte. Drei Frösche hüpfen umher, und nach etwa 20 Sekunden zeigen sich Fische im Brunnen (Angeln ist hier später geplant). Die Wege nach oben und unten bleiben gesperrt und offen für künftige Gebiete; der Weg nach rechts führt zur <strong>Wildfahrtlichtung</strong> als eigener 2,5D-Szene: Anschlagbrett (Tier wählen mit allen 12 Tieren), Tor in die Wildnis (Run starten), Lagerfeuer mit dem gewählten Tier (in voller Größe, mit Ausrüstung), Ruhm/Touren/Siege/Bestzeit als Anzeigen und der Weg zurück zur Brunnenwiese. Die Arena in der Stadt zeigt nur noch die Arena-Kämpfe. Die Kämpfe im Wildpfad laufen jetzt wie bei Shakes &amp; Fidget: Das Tier greift von links an, der Gegner steht rechts, beide haben eine Lebensleiste, und jeder Schlag läuft als eigene Animation mit Ausholen, Zuschlagen, Treffer, Schadenszahl und Lebensleisten-Verlust nacheinander ab. Dungeons bleiben vorerst beim alten Ablauf.</li>
@@ -2708,6 +2774,12 @@ function buildPreviewHtml() {
               <label for="pet-name">Name</label>
               <input id="pet-name" type="text" maxlength="18" autocomplete="off" spellcheck="false" placeholder="Eigener Name">
             </div>
+            <h3 class="pet__sub">Zuneigung</h3>
+            <div class="pet-affection" id="pet-affection">
+              <div class="pet-affection__bar" role="progressbar" aria-label="Zuneigung"><span id="pet-affection-fill"></span></div>
+              <p class="pet-affection__meta" id="pet-affection-meta"></p>
+              <p class="pet-affection__hint" id="pet-affection-hint"></p>
+            </div>
             <h3 class="pet__sub">Werte</h3>
             <ul class="stats" id="pet-stats" aria-label="Werte"></ul>
             <h3 class="pet__sub">Job</h3>
@@ -2787,6 +2859,15 @@ function buildPreviewHtml() {
           <button class="modal__close" type="button" data-close-house aria-label="Haus-Menü schließen">×</button>
         </div>
         <div class="house-grid">
+          <section class="house-card house-card--build">
+            <h3 class="house-sec">Haus &amp; Hof <span class="house-count" id="house-mats"></span></h3>
+            <h4 class="house-sub">Haus-Stufe &amp; Skin</h4>
+            <p class="house-note" id="house-level-note"></p>
+            <div class="house-levels" id="house-levels"></div>
+            <h4 class="house-sub">Holen &amp; Bauen</h4>
+            <p class="house-note" id="house-build-note"></p>
+            <div class="house-build" id="house-build"></div>
+          </section>
           <section class="house-card">
             <h3 class="house-sec">Spielername</h3>
             <div class="house-name-row">
@@ -2808,6 +2889,21 @@ function buildPreviewHtml() {
             <div class="house-inv" id="house-inventory" aria-label="Inventar der Tier-Ausrüstung"></div>
           </section>
         </div>
+      </div>
+    </div>
+
+    <div class="modal" id="feed-modal" hidden>
+      <div class="modal__backdrop" data-close-feed></div>
+      <div class="modal__dialog modal__dialog--work modal__dialog--feed" role="dialog" aria-modal="true" aria-labelledby="feed-title">
+        <div class="modal__head">
+          <div>
+            <p class="kicker">Futtertrog <span class="tentative">provisorisch</span></p>
+            <h2 id="feed-title">Tiere füttern</h2>
+          </div>
+          <button class="modal__close" type="button" data-close-feed aria-label="Futtertrog schließen">×</button>
+        </div>
+        <p class="modal__hint" id="feed-hint"></p>
+        <div class="work-list" id="feed-list"></div>
       </div>
     </div>
 
@@ -2990,7 +3086,9 @@ writeFileSync(resolve(root, "assets/pixel/ranch-bg.png"), bg.scaled(2).toPNG());
 writeFileSync(resolve(root, "assets/pixel/ranch-front.png"), front.scaled(2).toPNG());
 writeFileSync(resolve(root, "assets/pixel/ranch-hub.png"), staticScene.scaled(2).toPNG());
 writeFileSync(resolve(root, "assets/pixel/shadow.png"), shadow.toPNG());
-writeFileSync(resolve(root, "assets/pixel/house.png"), makeHouse().toPNG());
+writeFileSync(resolve(root, "assets/pixel/house.png"), makeHouse(2).toPNG());
+// Runde 43: drei Hausstufen als eigene Sprites (Stufe 2 = bisheriges Haus in 2,5D)
+for (const hv of HOUSE_LEVELS) writeFileSync(resolve(root, `assets/pixel/${hv.src}`), makeHouse(hv.id).toPNG());
 writeFileSync(resolve(root, "assets/pixel/shed.png"), makeShed().toPNG());
 writeFileSync(resolve(root, "assets/pixel/trough.png"), makeTrough().toPNG());
 writeFileSync(resolve(root, "assets/pixel/lantern.png"), makeLantern().toPNG());
@@ -3072,6 +3170,7 @@ for (const pr of PRODUCTS) {
 writeFileSync(resolve(root, "assets/pixel/icon-lager.png"), makeLagerIcon().toPNG());
 writeFileSync(resolve(root, "assets/pixel/storage.png"), makeStorageSprite().toPNG());
 writeFileSync(resolve(root, "assets/pixel/incubator.png"), makeIncubatorSprite().toPNG());
+writeFileSync(resolve(root, "assets/pixel/incubator-glass.png"), makeIncubatorGlass().toPNG());
 // Runde 22: einzelne Szene-Grafiken fuer die Layout-Werkstatt (Baum, Tanne, Busch, Schneefleck)
 const sceneTreePx = makeSnowTree(16, 21);
 const scenePinePx = makePineSnow(54, 9);
@@ -3122,10 +3221,10 @@ for (const g of GEMS) {
 const props = [
   { id: "house", kind: "house", src: "house.png", x: 247, y: 44, w: 150, h: 124, baseY: 166 },
   { id: "shed", kind: "shed", src: "shed.png", x: 413, y: 100, w: 74, h: 64, baseY: 164 },
-  { id: "trough", kind: "trough", src: "trough.png", x: 419, y: 161, w: 36, h: 20, baseY: 181 },
+  { id: "trough", kind: "trough", src: "trough.png", x: 416, y: 161, w: 42, h: 20, baseY: 181 },
   // Runde 21: Lager (Kisten) und Brutkasten (wird erst nach dem Kauf sichtbar)
   { id: "storage", kind: "storage", src: "storage.png", x: 73, y: 108, w: 54, h: 42, baseY: 148 },
-  { id: "incubator", kind: "incubator", src: "incubator.png", x: 193, y: 155, w: 38, h: 34, baseY: 186, hidden: true },
+  { id: "incubator", kind: "incubator", src: "incubator.png", x: 190, y: 149, w: 44, h: 40, baseY: 186, hidden: true },
   ...LANTERNS.map((L) => ({
     id: L.id,
     kind: "lantern",
@@ -3143,6 +3242,9 @@ const manifest = {
   scene: {
     w: W, h: H, bg: "ranch-bg.png", front: "ranch-front.png", static: "ranch-hub.png", shadow: "shadow.png",
     shed: { src: "shed.png", x: 413, y: 100, w: 74, h: 64 },
+    // Runde 43: drei Hausstufen (Stufe 2 = bisheriges Design in 2,5D). Maße in Sprite-Pixeln (unskaliert).
+    house: { src: "house.png", w: 150, h: 124, levels: HOUSE_LEVELS },
+    trough: { src: "trough.png", w: 42, h: 20 },
     props,
     skyMask: "sky-mask.png",
     clouds: { src: "clouds.png", frames: cloudSheet.frames },
@@ -3200,10 +3302,12 @@ const manifest = {
     // Runde 31: Tiere sammeln Tier-Produkte (1 pro Minute, Lager fasst 1440). Stein, Holz und Erz liegen separat an den Außenstellen.
     products: PRODUCTS.map((pr) => ({ ...pr, icon: `icon-prod-${pr.id}.png` })),
     storage: { src: "storage.png", w: 54, h: 42, baseY: 40, capacity: 1440, rate: 1 / 60, x: 100, y: 148 },
-    incubator: { src: "incubator.png", w: 38, h: 34, baseY: 31, x: 212, y: 186, price: 2, hatchSec: 25 },
+    // Runde 43: Brutkasten mit Glasfront – incubator.png (Kasten mit dunklem Innenraum), Ei wird in window
+    // gezeichnet, danach incubator-glass.png (Glasebene) darüber. window in Sprite-Pixeln (unskaliert).
+    incubator: { src: "incubator.png", glassSrc: "incubator-glass.png", w: INCUBATOR_META.w, h: INCUBATOR_META.h, baseY: INCUBATOR_META.baseY, window: INCUBATOR_META.window, x: 212, y: 186, price: 2, hatchSec: 25 },
     puddle: { src: "puddle.png", w: 38, h: 15 },
     // Runde 24: kleiner Briefkasten am Hof (fest, anklickbar) – ersetzt das Wanted-Schild
-    mailbox: { src: "mailbox.png", x: 364, y: 260, w: 36, h: 42, baseX: 382, baseY: 302 },
+    mailbox: { src: "mailbox.png", x: 367, y: 260, w: 30, h: 42, baseX: 382, baseY: 302 },
     // Runde 22/32: frei aufstellbare Szene-Grafiken (Layout-Werkstatt): 12 Baeume, 10 Buesche, Schneefleck
     sceneDecos: [
       { id: "tree-s", name: "Schneebaum klein", src: "scene-tree-s.png", w: sceneTreeS.w, h: sceneTreeS.h, baseY: sceneTreeS.h - 4 },
@@ -3287,6 +3391,7 @@ console.log("  assets/pixel/outside-bg.png (Außenstellen), chopping-block.png, 
 console.log("  assets/pixel/hares.png (2 Hasen à 4 Frames), icon-gem-*.png (6 Edelsteine)");
 console.log("  assets/pixel/city-bg.png (Stadt Moosstadt), city-depth.png (Tiefenkarte), city-truck.png, birds.png, icon-city-*.png, icon-egg-*.png, icon-gem-purse.png");
 console.log("  assets/pixel/pen-back.png, pen-front.png (Stallgehege), mailbox.png (Briefkasten), icon-hares-hint.png (Hasensymbol), puddle.png (Schlammpfütze)");
+console.log("  assets/pixel/house-1.png, house-2.png, house-3.png (Hausstufen), house.png (Stufe 2), incubator.png, incubator-glass.png, trough.png, storage.png, mailbox.png (Runde 43)");
 console.log("  assets/pixel/grass.png (3×4 Grasstufen), deco-crate.png (Deko-Kiste), " + DECOS.map((d) => "deco-" + d.id + ".png").join(", "));
 console.log("  assets/pixel/run-hain.png, run-klamm.png, run-forst.png, run-frost.png, meadow-bg.png (Brunnenwiese), wild-bg.png (Wildfahrtlichtung), run-enemies.png (8 Gegner × 8 Frames), run.json");
 console.log("  assets/pixel/animals.json, pixel-preview.html");

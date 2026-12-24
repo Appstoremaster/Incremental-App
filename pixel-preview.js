@@ -28,6 +28,13 @@
   const portraitMq = window.matchMedia ? window.matchMedia("(orientation: portrait) and (max-width: 600px)") : { matches: false };
   let fitTimer = 0;
 
+  // Runde 43: globale Farm-Skalierung – alles auf der Farm (Gebäude, Gegenstände, Tiere) wird ein Tucken kleiner.
+  // Hasen und Pfützen bleiben unverändert; die Hasen bleiben das kleinste Tier.
+  const FARM_SCALE = 0.875;
+  const FS = FARM_SCALE;
+  const LANTERN_W = 22 * FS, LANTERN_H = 48 * FS, LANTERN_HEAD = 37 * FS;
+  const BUILD_TOP = { house: 122 * FS, shed: 64 * FS, pen: 50 * FS };
+
   // Provisorische Funktionen – jeder Schalter lässt sich einzeln entfernen.
   const TENTATIVE = { jobs: true, markers: true, pet: true, snow: true, debug: true, layout: true };
 
@@ -62,6 +69,20 @@
   const houseOpenSettings = document.getElementById("house-open-settings");
   const houseInventoryEl = document.getElementById("house-inventory");
   const houseInvCountEl = document.getElementById("house-inv-count");
+  // Runde 43: Haus-Ausbau, Bau-Katalog, Zuneigung und Futtertrog
+  const houseMatsEl = document.getElementById("house-mats");
+  const houseLevelNoteEl = document.getElementById("house-level-note");
+  const houseLevelsEl = document.getElementById("house-levels");
+  const houseBuildNoteEl = document.getElementById("house-build-note");
+  const houseBuildEl = document.getElementById("house-build");
+  const petAffFill = document.getElementById("pet-affection-fill");
+  const petAffMeta = document.getElementById("pet-affection-meta");
+  const petAffHint = document.getElementById("pet-affection-hint");
+  const feedModal = document.getElementById("feed-modal");
+  const feedTitle = document.getElementById("feed-title");
+  const feedHint = document.getElementById("feed-hint");
+  const feedList = document.getElementById("feed-list");
+  const feedCloseBtn = feedModal ? feedModal.querySelector(".modal__close") : null;
 
   const debugModal = document.getElementById("debug-modal");
   const debugOpenBtn = document.getElementById("debug-open");
@@ -228,11 +249,14 @@
   let bg = null, front = null, shadowImg = null;
   let shedImg = null;
   let shedAlpha = null;
+  let shedAlphaW = 0, shedAlphaH = 0;
   let shedGlow = null;
   let shedHovered = false;
   let houseHovered = false; // Runde 32: Haus, Lager, Brutkasten und Briefkasten leuchten mit derselben Umrandung wie die Scheune
   // depth-sorted props (house, shed, trough, lanterns) and the live sky
   const propImgs = {};
+  const houseLevelImgs = {}; // Runde 43: Bilder der drei Hausstufen
+  let incubatorGlassImg = null; // Runde 43: Glasebene über dem Brutkasten-Fenster
   let props = [];
   let skyMaskImg = null, cloudsSheet = null, cloudShadowsSheet = null, lightPoolImg = null, lightHaloImg = null;
   let clouds = [];
@@ -389,6 +413,18 @@
   const incubator = { owned: false, price: 2, hatchSec: 25, def: null, progress: {}, hatched: [], flare: 0 };
   let incubatorHover = false;
   let breederLiveT = 0;
+  // Runde 43: Hausstufen, Bau-Katalog, Zuneigung und Futtertrog
+  const HOUSE_COST = { 1: null, 2: null, 3: { holz: 260, stein: 200, erz: 90 } };
+  const HOUSE_DESC = { 1: "Klein und abgewohnt", 2: "Gemütlich – unser Zuhause", 3: "Groß und vornehm" };
+  const houseState = { skin: 2, unlocked: { 1: true, 2: true, 3: false }, def: null };
+  const buildState = { trog: false, laterne: false };
+  let feedOpen = false;
+  let troughHover = false;
+  const pendingLanternPos = {};
+  const AFFECTION_STEPS = [3, 6, 8, 11, 14, 17, 20, 22, 25, 28];
+  const AFFECTION_MAX = 28;
+  const AFFECTION_COOLDOWN_MS = 12 * 60 * 60 * 1000;
+  const affection = { points: {}, lastGain: {} };
   // Runde 21: Vögel, die auf Dächern sitzen, und weit entfernte Schwärme in V-Form
   const perched = [];
   const farFlocks = [];
@@ -837,8 +873,8 @@
     let lo = r.xMin, hi = r.xMax - 4;
     const e = a.meta && a.meta.ext;
     if (e && r.fenceLeft != null && r.fenceRight != null) {
-      const fl = a.dir < 0 ? e.right : e.left;
-      const fr = a.dir < 0 ? e.left : e.right;
+      const fl = (a.dir < 0 ? e.right : e.left) * FS;
+      const fr = (a.dir < 0 ? e.left : e.right) * FS;
       lo = Math.max(lo, r.fenceLeft + fl + 2);
       hi = Math.min(hi, r.fenceRight - fr - 2);
       if (lo > hi) lo = hi = (r.fenceLeft + r.fenceRight) / 2;
@@ -1297,7 +1333,7 @@
   function glowSprite(a, frame, dir) {
     const key = a.id + ":" + frame + ":" + dir;
     if (glowCache.has(key)) return glowCache.get(key);
-    const m = a.meta, fw = m.frameW, fh = m.frameH, S = SCALE;
+    const m = a.meta, fw = m.frameW, fh = m.frameH, S = SCALE * FARM_SCALE;
     const sil = document.createElement("canvas");
     sil.width = fw;
     sil.height = fh;
@@ -1339,28 +1375,30 @@
   function drawGlow(a, frame) {
     const gl = glowSprite(a, frame, a.dir);
     const m = a.meta;
+    const S = SCALE * FARM_SCALE; // Runde 43: Glanz passt zur skalierten Tiergröße
     const left = a.dir < 0 ? a.x - (m.frameW - m.axisX) - GLOW_PAD : a.x - m.axisX - GLOW_PAD;
-    ctx.drawImage(gl, Math.round(left * SCALE), Math.round((a.y - m.footY - GLOW_PAD) * SCALE));
+    ctx.drawImage(gl, Math.round(left * S), Math.round((a.y - m.footY - GLOW_PAD) * S));
   }
 
   /* ---------- Scheune als Tier-Buch (Hover-Glanz + Klick) ---------- */
   function shedHitTest(pt) {
     if (!manifest || !manifest.scene.shed || !shedAlpha) return false;
     const s = mainShed();
-    const sx = Math.round(pt.x - s.x);
-    const sy = Math.round(pt.y - s.y);
-    if (sx >= -2 && sy >= -2 && sx < s.w + 2 && sy < s.h + 2) {
+    const aw = shedAlphaW || Math.round(s.w), ah = shedAlphaH || Math.round(s.h);
+    const sx = Math.round((pt.x - s.x) * (aw / s.w));
+    const sy = Math.round((pt.y - s.y) * (ah / s.h));
+    if (sx >= -2 && sy >= -2 && sx < aw + 2 && sy < ah + 2) {
       for (let dy = -2; dy <= 2; dy++) {
         for (let dx = -2; dx <= 2; dx++) {
           const px = sx + dx, py = sy + dy;
-          if (px < 0 || py < 0 || px >= s.w || py >= s.h) continue;
-          if (shedAlpha[py * s.w + px] > 40) return true;
+          if (px < 0 || py < 0 || px >= aw || py >= ah) continue;
+          if (shedAlpha[py * aw + px] > 40) return true;
         }
       }
     }
     // Futtertrog vor der Scheune zählt mit (wandert mit der Scheune)
     const tp = props.find((p) => p.id === "trough");
-    if (tp) return pt.x >= tp.x - 2 && pt.x <= tp.x + tp.w + 2 && pt.y >= tp.y - 2 && pt.y <= tp.baseY + 2;
+    if (tp && !tp.hidden) return pt.x >= tp.x - 2 && pt.x <= tp.x + tp.w + 2 && pt.y >= tp.y - 2 && pt.y <= tp.baseY + 2;
     return false;
   }
 
@@ -1443,12 +1481,13 @@
   }
   function drawOutlineHover(key, img, x, y, w, h) {
     const gl = spriteGlowFor(key, img);
-    if (gl) ctx.drawImage(gl, Math.round((x - GLOW_PAD) * SCALE), Math.round((y - GLOW_PAD) * SCALE));
+    const pad = GLOW_PAD * FARM_SCALE;
     ctx.imageSmoothingEnabled = false;
+    if (gl) ctx.drawImage(gl, Math.round((x - pad) * SCALE), Math.round((y - pad) * SCALE), Math.round((w + pad * 2) * SCALE), Math.round((h + pad * 2) * SCALE));
     ctx.drawImage(img, Math.round(x * SCALE), Math.round(y * SCALE), w * SCALE, h * SCALE);
   }
   function overlayQuiet() {
-    return modalOpen || petOpen || houseOpen || debugOpen || workOpen || penOpen || decoOpen || storageOpen || mailOpen || cityOpen;
+    return modalOpen || petOpen || houseOpen || debugOpen || workOpen || penOpen || decoOpen || storageOpen || mailOpen || feedOpen || cityOpen;
   }
 
   // Dynamische Gehege-Umrandung: Gehege-Silhouette plus nur die Pixel der sichtbaren Gehegetiere,
@@ -1480,12 +1519,13 @@
       const m = a.meta;
       const dir = a.dir < 0 ? -1 : 1;
       const frame = frameOf(a);
-      const left = pad + (dir > 0 ? a.x - m.axisX : a.x - (m.frameW - m.axisX)) - penInfo.x;
-      const top = padTop + (a.y - m.footY) - penInfo.y;
+      // Runde 43: Tiere im Gehege werden mit FARM_SCALE gezeichnet – die Maske passt dazu
+      const left = pad + (dir > 0 ? a.x - m.axisX * FS : a.x - (m.frameW - m.axisX) * FS) - penInfo.x;
+      const top = padTop + (a.y - m.footY * FS) - penInfo.y;
       dg.clearRect(0, 0, W2, H2);
       dg.save();
       dg.translate(Math.round(left), Math.round(top));
-      if (dir < 0) { dg.translate(m.frameW, 0); dg.scale(-1, 1); }
+      if (dir < 0) { dg.translate(m.frameW * FS, 0); dg.scale(-FS, FS); } else dg.scale(FS, FS);
       dg.drawImage(animalSheet(a.id), frame * m.frameW, 0, m.frameW, m.frameH, 0, 0, m.frameW, m.frameH);
       dg.restore();
       const ad = dg.getImageData(0, 0, W2, H2).data;
@@ -1619,13 +1659,23 @@
   function smokeWind() {
     return Math.sin(elapsed * 0.21) * 14 + Math.sin(elapsed * 0.09 + 1.3) * 6;
   }
-  function smokeAnchor() {
+  // Runde 43: Rauch an den Schornsteinen der aktuellen Hausstufe (Stufe 3 hat zwei)
+  function houseChimneyAnchors() {
     const hp = props.find((p) => p.id === "house");
-    return hp ? { x: hp.x + 107, y: hp.y + 6 } : null;
+    if (!hp) return [];
+    const lv = houseState.def || houseLevelDef(houseState.skin);
+    const list = lv && Array.isArray(lv.chimneys) && lv.chimneys.length ? lv.chimneys : [{ x: 108, y: 8 }];
+    const rawW = lv && lv.w ? lv.w : 150, rawH = lv && lv.h ? lv.h : 124;
+    return list.map((c) => ({ x: hp.x + (c.x / rawW) * hp.w, y: hp.y + (c.y / rawH) * hp.h }));
+  }
+  function smokeAnchor() {
+    const list = houseChimneyAnchors();
+    return list.length ? list[0] : null;
   }
   function newSmokePuff() {
-    const a = smokeAnchor();
-    if (!a) return null;
+    const list = houseChimneyAnchors();
+    if (!list.length) return null;
+    const a = list[(Math.random() * list.length) | 0];
     return {
       age: 0,
       life: 3.6 + Math.random() * 1.6,
@@ -2673,6 +2723,10 @@
       orders: orders.slice(), orderNext, ordersDone, ownedAnimals: [...ownedAnimals], penIds: penIds.slice(),
       owned: { skins: owned.skins.slice(), gear: owned.gear.slice(), decos: owned.decos.slice(), eggs: owned.eggs.slice() },
       incubatorOwned: !!incubator.owned,
+      // Runde 43: Hausstufe, Bauzustand und Zuneigung mitspeichern
+      house: { skin: houseState.skin, unlocked: [1, 2, 3].filter((id) => houseState.unlocked[id]) },
+      built: { trog: !!buildState.trog, laterne: !!buildState.laterne },
+      affection: { points: { ...affection.points }, lastGain: { ...affection.lastGain } },
     };
   }
   function saveProgress() {
@@ -2724,6 +2778,22 @@
       setOwned("decos", (id) => decoIds.has(id));
       setOwned("eggs", (id) => eggIds.has(id));
       incubator.owned = !!data.incubatorOwned;
+      // Runde 43: Hausstufe, Bauzustand und Zuneigung laden (alte Spielstände: Stufe 2, nichts gebaut)
+      const hs = data.house && typeof data.house === "object" ? data.house : null;
+      houseState.unlocked = { 1: true, 2: true, 3: false };
+      if (hs && Array.isArray(hs.unlocked)) for (const n of hs.unlocked) if (n === 1 || n === 2 || n === 3) houseState.unlocked[n] = true;
+      const skin = hs ? Math.floor(Number(hs.skin)) : 2;
+      houseState.skin = houseState.unlocked[skin] ? skin : 2;
+      const bt = data.built && typeof data.built === "object" ? data.built : {};
+      buildState.trog = !!bt.trog;
+      buildState.laterne = !!bt.laterne;
+      affection.points = {};
+      affection.lastGain = {};
+      const af = data.affection && typeof data.affection === "object" ? data.affection : null;
+      if (af) {
+        if (af.points && typeof af.points === "object") for (const id of Object.keys(af.points)) if (ids.has(id)) affection.points[id] = Math.min(AFFECTION_MAX, Math.max(0, Math.floor(Number(af.points[id]) || 0)));
+        if (af.lastGain && typeof af.lastGain === "object") for (const id of Object.keys(af.lastGain)) if (ids.has(id)) { const t = Number(af.lastGain[id]); if (Number.isFinite(t) && t > 0) affection.lastGain[id] = t; }
+      }
       if (Array.isArray(data.penIds)) penIds = data.penIds.filter((id) => ownedAnimals.has(id) && ids.has(id));
     } else {
       // Testzustand: keine Starttiere, 999.000 von allem, alle Preise werden bezahlt.
@@ -2734,6 +2804,9 @@
       arenaWins = {}; dungeonWins = {}; orders = [0, 1, 2]; orderNext = 3; ordersDone = 0;
       ownedAnimals.clear(); owned.skins.length = 0; owned.gear.length = 0; owned.decos.length = 0; owned.eggs.length = 0;
       penIds = [];
+      houseState.skin = 2; houseState.unlocked = { 1: true, 2: true, 3: false };
+      buildState.trog = false; buildState.laterne = false;
+      affection.points = {}; affection.lastGain = {};
     }
     applyTestGoods();
     progressLoaded = true;
@@ -4129,6 +4202,7 @@
     if (workOpen) closeWorkSilent();
     if (penOpen) closePenSilent();
     if (mailOpen) closeMail(true);
+    if (feedOpen) closeFeed(true);
     if (storageOpen) closeStorage(true);
     cityPlace = id;
     cityOpen = true;
@@ -4243,6 +4317,7 @@
     }
     if (workOpen) closeWorkSilent();
     if (mailOpen) closeMail(true);
+    if (feedOpen) closeFeed(true);
     if (storageOpen) closeStorage(true);
     // Runde 21: Voegel, die gerade fliegen oder sitzen, bleiben beim Fahrtwechsel zurueck
     birds.length = 0;
@@ -5156,7 +5231,7 @@
     return { x: pt.x - cityShiftX, y: pt.y };
   }
   function onCityPointerMove(ev) {
-    if (sceneMode !== "city" || cityOpen || drive.active || npcDialog || modalOpen || petOpen || workOpen || penOpen || debugOpen || houseOpen || mailOpen || storageOpen || decoOpen) { clearCityHover(); return; }
+    if (sceneMode !== "city" || cityOpen || drive.active || npcDialog || modalOpen || petOpen || workOpen || penOpen || debugOpen || houseOpen || mailOpen || storageOpen || feedOpen || decoOpen) { clearCityHover(); return; }
     const sp = cityPointerScene(ev);
     if (!sp) { clearCityHover(); return; }
     const npc = npcAt(sp.x, sp.y);
@@ -6746,7 +6821,8 @@
       h.y = hp.ty;
       h.hop = null;
       h.air = 0;
-      h.waitT = 0.5 + Math.random() * 0.9;
+      // Runde 43: 25 % kürzere Pausen → die Hasen springen etwas öfter
+      h.waitT = (0.5 + Math.random() * 0.9) * 0.8;
     }
   }
 
@@ -6941,7 +7017,7 @@
           // Runde 25: Das Loch schließt sich sofort, sobald der Hase herausgeklettert ist
           if (!hl.closing) { hl.closing = true; hl.closeT = 0; }
           h.hole = -1;
-          h.waitT = 0.2 + Math.random() * 0.45;
+          h.waitT = (0.2 + Math.random() * 0.45) * 0.8;
         }
         continue;
       }
@@ -7372,6 +7448,7 @@
     if (!ready || sceneMode === "outside") return;
     if (modalOpen) closeBookSilent();
     if (mailOpen) closeMail(true);
+    if (feedOpen) closeFeed(true);
     if (storageOpen) closeStorage(true);
     if (petOpen) {
       petOpen = false;
@@ -7509,9 +7586,12 @@
     ctx.globalAlpha = 1;
   }
 
-  function drawLanternLights() {
+  // Runde 43: Laternenlicht wird geteilt – der Bodenlicht-Pool liegt auf der Erde (wird von
+  // allem, was davor steht, verdeckt), der Halo um die Lampe wird tiefensortiert gezeichnet.
+  function drawLanternPools() {
     if (!lightPoolImg || !props.length) return;
     ctx.save();
+    ctx.imageSmoothingEnabled = false;
     ctx.globalCompositeOperation = "screen";
     for (const p of props) {
       if (!p.light) continue;
@@ -7522,136 +7602,145 @@
       ctx.drawImage(
         lightPoolImg,
         Math.round((L.x - L.r) * SCALE),
-        Math.round((p.baseY - 2 - (ph * k) / 2) * SCALE),
+        Math.round((p.baseY - 2 * FS - (ph * k) / 2) * SCALE),
         Math.round(pw * k * SCALE),
         Math.round(ph * k * SCALE)
       );
-      // soft halo around the lamp head
-      if (lightHaloImg) {
-        const hw = lightHaloImg.width, hh = lightHaloImg.height;
-        ctx.drawImage(
-          lightHaloImg,
-          Math.round((L.x - hw / 2) * SCALE),
-          Math.round((L.y - hh / 2) * SCALE),
-          hw * SCALE,
-          hh * SCALE
-        );
-      }
     }
     ctx.restore();
   }
 
-  /* ---------- Runde 24: Schlammpfützen wechseln sanft den Platz (nie bewegen, immer mind. eine sichtbar) ---------- */
-  const PUDDLE_FADE_OUT = 1.5;
-  const PUDDLE_FADE_IN = 0.8;
+  function drawLampHalo(p) {
+    if (!lightHaloImg || !p || !p.light) return;
+    const L = p.light;
+    const hw = lightHaloImg.width * FS, hh = lightHaloImg.height * FS;
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.globalCompositeOperation = "screen";
+    ctx.drawImage(
+      lightHaloImg,
+      Math.round((L.x - hw / 2) * SCALE),
+      Math.round((L.y - hh / 2) * SCALE),
+      Math.round(hw * SCALE),
+      Math.round(hh * SCALE)
+    );
+    ctx.restore();
+  }
+
+  /* ---------- Runde 43: Pfützen sind stationär, bleiben immer sichtbar und lassen sich ziehen ---------- */
   function puddleList() {
     if (puddleState.list.length) return puddleState.list;
     return (manifest && manifest.puddles) || [];
   }
 
-  function initPuddles() {
-    const list = (manifest && manifest.puddles) || [];
+  function initPuddles(saved) {
+    const list = Array.isArray(saved) && saved.length ? saved : ((manifest && manifest.puddles) || []);
     puddleState.list = list.map((p) => ({
-      x: p.x, y: p.y,
-      phase: "on", // on = sichtbar, out = blendet aus, hidden = Pause, in = blendet ein
+      x: Math.max(60, Math.min(588, Number(p.x) || 0)),
+      y: Math.max(186, Math.min(330, Number(p.y) || 0)),
+      phase: "on",
       t: 0,
-      dur: 20 + Math.random() * 10, // 20–30 Sekunden sichtbar
+      dur: 1e9,
       wait: 0,
     }));
   }
 
-  function puddleSpotFree(x, y) {
-    if (x < 64 || x > 584 || y < 190 || y > 326) return false;
-    if (x > 244 && x < 400 && y < 172) return false; // house
-    if (x > 406 && x < 494 && y < 186) return false; // shed + trough
-    if (x > 498 && x < 600 && y < 186) return false; // pen
-    if (isBlocked(x, y, 18)) return false;
-    if (pointNearPaths(x, y, 16)) return false;
+  function puddleSpotFree(x, y, selfIdx) {
+    if (x < 60 || x > 588 || y < 186 || y > 330) return false;
+    if (isBlocked(x, y, 12)) return false;
     const r = { x0: x - 20, y0: y - 8, x1: x + 20, y1: y + 8 };
     for (const z of fixedZones()) if (rectsOverlap(r, z)) return false;
-    for (const L of layout.lanterns) if (Math.hypot(L.x - x, (L.y - y) * 1.3) < 26) return false;
-    for (const a of animals) {
-      if (a.id === "pig" || stationOfAnimal(a.id) || inPen(a.id)) continue;
-      if (Math.hypot(a.x - x, (a.y - y) * 1.3) < 34) return false;
+    if (rectsOverlap(r, GATE_MOUTH)) return false;
+    if (pointNearPaths(x, y, 10)) return false;
+    if (layout.mailbox && rectsOverlap(r, mailboxFoot(layout.mailbox.x, layout.mailbox.y, 3))) return false;
+    const tp = props.find((p) => p.id === "trough");
+    if (tp && !tp.hidden && rectsOverlap(r, { x0: tp.x, y0: tp.y + 6 * FS, x1: tp.x + tp.w, y1: tp.baseY + 1 })) return false;
+    for (let i = 0; i < puddleState.list.length; i++) {
+      if (i === selfIdx) continue;
+      const o = puddleState.list[i];
+      if (Math.hypot(o.x - x, (o.y - y) * 1.3) < 44) return false;
     }
-    for (const d of placedDecos) {
-      const def = decoDef(d.id);
-      if (def && Math.abs(d.x - x) < def.w / 2 + 14 && Math.abs(d.y - y) < 12) return false;
-    }
+    for (const L of layout.lanterns) if (Math.hypot(L.x - x, (L.y - y) * 1.3) < 24) return false;
     return true;
   }
 
-  function updatePuddles(dt) {
-    if (sceneMode !== "farm" || !puddleState.list.length) return;
-    const list = puddleState.list;
-    const visible = (q) => q.phase === "on" || q.phase === "in";
-    for (let i = 0; i < list.length; i++) {
-      const p = list[i];
-      if (p.phase === "on") {
-        p.t += dt;
-        if (p.t < p.dur) continue;
-        // nicht ausblenden, solange das Schwein herläuft oder darin suhlt
-        const busy = animals.some((a) => a.puddle === i && (a.goal === "wallow" || (a.mode === "act" && a.id === "pig" && a.act === "special")));
-        if (busy) { p.t = p.dur - 3; continue; }
-        const other = list[1 - i];
-        // es muss immer mindestens eine Pfütze sichtbar bleiben
-        if (other && !visible(other)) { p.t = p.dur - 3; continue; }
-        p.phase = "out";
-        p.t = 0;
-      } else if (p.phase === "out") {
-        p.t += dt;
-        if (p.t >= PUDDLE_FADE_OUT) {
-          p.phase = "hidden";
-          p.t = 0;
-          p.wait = 1.5 + Math.random() * 2; // 1,5–3,5 s Pause, dann woanders neu
-        }
-      } else if (p.phase === "hidden") {
-        p.t += dt;
-        if (p.t < p.wait) continue;
-        const other = list[1 - i] || p;
-        const pool = PUDDLE_SPOTS.filter((sp) => puddleSpotFree(sp.x, sp.y) && Math.hypot(sp.x - p.x, sp.y - p.y) > 46 && Math.hypot(sp.x - other.x, sp.y - other.y) > 54);
-        if (!pool.length) { p.t = p.wait - 1; continue; }
-        const dest = pool[(Math.random() * pool.length) | 0];
-        p.x = dest.x;
-        p.y = dest.y;
-        p.phase = "in";
-        p.t = 0;
-      } else if (p.phase === "in") {
-        p.t += dt;
-        if (p.t >= PUDDLE_FADE_IN) {
-          p.phase = "on";
-          p.t = 0;
-          p.dur = 20 + Math.random() * 10;
-        }
+  // Pfützen bleiben, wo sie sind – kein Wandern, kein Ausblenden.
+  function updatePuddles() {}
+
+  function puddleHitTest(pt) {
+    for (let i = puddleState.list.length - 1; i >= 0; i--) {
+      const p = puddleState.list[i];
+      const dx = (pt.x - p.x) / 20, dy = (pt.y - p.y) / 9.5;
+      if (dx * dx + dy * dy <= 1) return i;
+    }
+    return -1;
+  }
+
+  // Bricht das Suhlen ab, wenn die Pfütze gerade verschoben wird
+  function refreshPuddlePig(i) {
+    for (const a of animals) {
+      if (a.puddle !== i) continue;
+      if (a.id === "pig" && (a.goal === "wallow" || (a.mode === "act" && a.act === "special"))) {
+        if (a.mode === "act") { startIdle(a, true); }
+        else { a.goal = null; a.path = null; a.puddle = -1; startIdle(a); }
       }
     }
+  }
+
+  function dragPuddleTo(pt) {
+    const g = dragGesture;
+    if (!g || g.kind !== "puddle") return;
+    const p = puddleState.list[g.i];
+    if (!p) return;
+    if (!g.pigStopped) { g.pigStopped = true; refreshPuddlePig(g.i); }
+    const x = Math.round(Math.max(60, Math.min(588, pt.x + g.offX)));
+    const y = Math.round(Math.max(186, Math.min(330, pt.y + g.offY)));
+    g.cur = { x, y };
+    g.valid = puddleSpotFree(x, y, g.i);
+    // Vorschau: die Pfütze folgt dem Zeiger, auch wenn der Platz noch nicht passt
+    p.x = x; p.y = y;
+    canvas.style.cursor = g.valid ? "grabbing" : "not-allowed";
+  }
+
+  function endPuddleDrag(g, ev, allowAction) {
+    canvas.style.cursor = "default";
+    const p = puddleState.list[g.i];
+    if (!p) return;
+    if (g.moved) {
+      if (g.valid && allowAction) {
+        p.x = g.cur.x; p.y = g.cur.y;
+        markLayoutSaved();
+      } else {
+        p.x = g.ox; p.y = g.oy;
+      }
+      refreshPuddlePig(g.i);
+    }
+    if (ev && typeof ev.clientX === "number" && !modalOpen && !petOpen && !houseOpen && !debugOpen && !workOpen && !penOpen && !decoOpen && !storageOpen && !mailOpen && !feedOpen && !cityOpen && sceneMode === "farm") updateHover(scenePoint(ev));
+    redrawNow();
   }
 
   function drawPuddles() {
     if (!puddleImg) return;
     const S = SCALE;
+    const g = dragGesture && dragGesture.kind === "puddle" && dragGesture.moved ? dragGesture : null;
     for (let i = 0; i < puddleState.list.length; i++) {
       const p = puddleState.list[i];
-      if (p.phase === "hidden") continue;
-      let alpha = 1, sc = 1;
-      if (p.phase === "out") {
-        const k = Math.min(1, p.t / PUDDLE_FADE_OUT);
-        alpha = 1 - k;
-        sc = 1 - 0.16 * k;
-      } else if (p.phase === "in") {
-        const k = Math.min(1, p.t / PUDDLE_FADE_IN);
-        alpha = k;
-        sc = 0.84 + 0.16 * k;
-      }
-      if (alpha <= 0.01) continue;
       ctx.save();
       ctx.imageSmoothingEnabled = false;
-      ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
       ctx.translate(Math.round(p.x * S), Math.round(p.y * S));
       // Runde 26: die zweite Pfütze ist gespiegelt, damit sie nicht gleich aussieht
-      ctx.scale(i % 2 ? -sc : sc, sc);
+      ctx.scale(i % 2 ? -1 : 1, 1);
       ctx.drawImage(puddleImg, -19 * S, -7.5 * S, 38 * S, 15 * S);
       ctx.restore();
+      if (g && g.i === i) {
+        ctx.save();
+        ctx.imageSmoothingEnabled = false;
+        ctx.strokeStyle = g.valid ? "#9be86e" : "#f07a6a";
+        ctx.lineWidth = 2 * S;
+        ctx.setLineDash([4 * S, 3 * S]);
+        ctx.strokeRect(Math.round((p.x - 20) * S) + S, Math.round((p.y - 8.5) * S) + S, 40 * S - 2 * S, 17 * S - 2 * S);
+        ctx.restore();
+      }
     }
   }
 
@@ -7666,26 +7755,26 @@
 
   function roamBlocked() {
     const list = [];
-    if (layout.house) { const h = layout.house; list.push({ x0: h.ax - 72, y0: h.ay - 78, x1: h.ax + 72, y1: h.ay }); }
-    if (layout.shed) { const s = layout.shed; list.push({ x0: s.ax - 40, y0: s.ay - 68, x1: s.ax + 40, y1: s.ay + 18 }); }
-    if (layout.pen) { const p = layout.pen; list.push({ x0: p.ax - 47, y0: p.ay - 54, x1: p.ax + 47, y1: p.ay + 3 }); }
+    if (layout.house) { const h = layout.house; list.push({ x0: h.ax - 72 * FS, y0: h.ay - 78 * FS, x1: h.ax + 72 * FS, y1: h.ay }); }
+    if (layout.shed) { const s = layout.shed; list.push({ x0: s.ax - 40 * FS, y0: s.ay - 68 * FS, x1: s.ax + 40 * FS, y1: s.ay + 18 * FS }); }
+    if (layout.pen) { const p = layout.pen; list.push({ x0: p.ax - 47 * FS, y0: p.ay - 54 * FS, x1: p.ax + 47 * FS, y1: p.ay + 3 * FS }); }
     for (const b of staticBlocked) list.push(b);
     // Runde 20: Laternenpfosten blockieren dort, wo die Laterne gerade steht
-    for (const L of layout.lanterns) list.push({ cx: L.x, cy: L.y - 2, rx: 4, ry: 3 });
+    for (const L of layout.lanterns) list.push({ cx: L.x, cy: L.y - 2 * FS, rx: 4 * FS, ry: 3 * FS });
     // Runde 21: Lager-Kisten und der Brutkasten (sobald gekauft) blockieren ebenfalls
-    if (layout.storage) { const S = layout.storage; list.push({ x0: S.x - 24, y0: S.y - 14, x1: S.x + 24, y1: S.y + 2 }); }
-    if (layout.incubator && incubator.owned) { const I = layout.incubator; list.push({ x0: I.x - 15, y0: I.y - 14, x1: I.x + 15, y1: I.y + 2 }); }
+    if (layout.storage) { const S = layout.storage; list.push({ x0: S.x - 24 * FS, y0: S.y - 14 * FS, x1: S.x + 24 * FS, y1: S.y + 2 * FS }); }
+    if (layout.incubator && incubator.owned) { const I = layout.incubator; list.push({ x0: I.x - 15 * FS, y0: I.y - 14 * FS, x1: I.x + 15 * FS, y1: I.y + 2 * FS }); }
     // Runde 22/32: aufge-stellte Baeume und Buesche sind kleine Hindernisse (Schneeflecken nicht),
     // die Groesse des Hindernisses richtet sich nach der Baum- oder Buschgroesse.
     for (const it of sceneItems) {
       if (it.id === "snow") continue;
       const sd = sceneDecoDef(it.id);
-      const rx = sd ? clampNum(sd.w * 0.16, 5, 11) : 8;
-      const ry = sd ? clampNum(sd.h * 0.07, 3, 5) : 4;
-      list.push({ cx: it.x, cy: it.y - 2, rx, ry });
+      const rx = sd ? clampNum(sd.w * 0.16, 5 * FS, 11 * FS) : 8 * FS;
+      const ry = sd ? clampNum(sd.h * 0.07, 3 * FS, 5 * FS) : 4 * FS;
+      list.push({ cx: it.x, cy: it.y - 2 * FS, rx, ry });
     }
     // Runde 32: Der Briefkasten ist frei verschiebbar und blockiert dort, wo er gerade steht.
-    if (layout.mailbox) { const M = layout.mailbox; list.push({ cx: M.x, cy: M.y - 2, rx: 6, ry: 4 }); }
+    if (layout.mailbox) { const M = layout.mailbox; list.push({ cx: M.x, cy: M.y - 2 * FS, rx: 6 * FS, ry: 4 * FS }); }
     // Runde 27: Aufgestellte Deko blockiert Tiere, Wege und Gras. Die gerade gezogene Deko
     // erst nach dem Loslassen, damit sie beim Ziehen keine Tiere schiebt.
     for (const d of placedDecos) {
@@ -7736,16 +7825,20 @@
     for (const L of layout.lanterns) {
       const p = props.find((q) => q.id === L.id);
       if (!p) continue;
-      p.x = L.x - 11;
-      p.y = L.y - 48;
+      p.x = L.x - LANTERN_W / 2;
+      p.y = L.y - LANTERN_H;
       p.baseY = L.y;
-      if (!p.light) p.light = { x: L.x, y: L.y - 37, r: L.r || 60 };
+      p.w = LANTERN_W;
+      p.h = LANTERN_H;
+      if (!p.light) p.light = { x: L.x, y: L.y - LANTERN_HEAD, r: L.r || 60 * FS };
       p.light.x = L.x;
-      p.light.y = L.y - 37;
+      p.light.y = L.y - LANTERN_HEAD;
+      p.light.r = L.r || 60 * FS;
     }
   }
 
-  const PEN_OFF = { inner: { x0: -33, x1: 33, y0: -22, y1: -10 }, backY: -49.6 };
+  // Runde 43: Skalierung der Relativmaße des Geheges
+  const PEN_OFF = { inner: { x0: -33 * FS, x1: 33 * FS, y0: -22 * FS, y1: -10 * FS }, backY: -49.6 * FS };
 
   function syncBuildingProps() {
     const hp = props.find((p) => p.id === "house");
@@ -7753,14 +7846,78 @@
     const sp = props.find((p) => p.id === "shed");
     if (sp && layout.shed) { sp.x = layout.shed.ax - layout.shed.w / 2; sp.y = layout.shed.ay + layout.shed.yo; sp.baseY = layout.shed.ay; }
     const tp = props.find((p) => p.id === "trough");
-    if (tp && sp) { tp.x = sp.x + 6; tp.y = sp.y + 61; tp.baseY = sp.baseY + 17; }
+    if (tp && sp) { tp.x = sp.x + 6 * FS; tp.y = sp.y + 61 * FS; tp.baseY = sp.baseY + 17 * FS; }
     if (penInfo && layout.pen) {
       const p = layout.pen;
       penInfo.x = p.ax - p.w / 2; penInfo.y = p.ay + p.yo; penInfo.baseY = p.ay;
+      penInfo.w = p.w; penInfo.h = p.h;
       penInfo.backY = p.ay + PEN_OFF.backY;
       penInfo.inner = { x0: p.ax + PEN_OFF.inner.x0, x1: p.ax + PEN_OFF.inner.x1, y0: p.ay + PEN_OFF.inner.y0, y1: p.ay + PEN_OFF.inner.y1 };
     }
     if (manifest && manifest.scene.shed && sp) { manifest.scene.shed.x = sp.x; manifest.scene.shed.y = sp.y; }
+  }
+
+  /* ---------- Runde 43: globale Farm-Skalierung (Manifest-Maße einmalig verkleinern) ---------- */
+  function applyFarmScale(data) {
+    const sc = data && data.scene;
+    if (!sc) return;
+    const s = (v) => (Number.isFinite(v) ? +(v * FS).toFixed(2) : v);
+    // Haus, Scheune, Trog, Laternen: Anker (Mitte unten) bleibt, Maße schrumpfen
+    for (const p of sc.props || []) {
+      const cx = p.x + p.w / 2, top = p.baseY - p.y;
+      p.w = s(p.w); p.h = s(p.h);
+      if (p.kind === "house" || p.kind === "shed" || p.kind === "trough") {
+        p.x = +(cx - p.w / 2).toFixed(2);
+        p.y = +(p.baseY - top * FS).toFixed(2);
+      } else if (p.kind === "lantern") {
+        p.w = +LANTERN_W.toFixed(2); p.h = +LANTERN_H.toFixed(2);
+        p.x = +(cx - LANTERN_W / 2).toFixed(2);
+        p.y = +(p.baseY - LANTERN_H).toFixed(2);
+        if (p.light) {
+          p.light.x = +p.light.x.toFixed(2);
+          p.light.y = +(p.baseY - LANTERN_HEAD).toFixed(2);
+          p.light.r = s(p.light.r);
+        }
+      }
+    }
+    if (sc.pen) {
+      const pe = sc.pen, cx = pe.x + pe.w / 2;
+      pe.w = s(pe.w); pe.h = s(pe.h);
+      pe.x = +(cx - pe.w / 2).toFixed(2);
+      pe.y = +(pe.baseY - pe.h).toFixed(2);
+    }
+    if (sc.storage) { sc.storage.w = s(sc.storage.w); sc.storage.h = s(sc.storage.h); sc.storage.baseY = s(sc.storage.baseY); }
+    if (sc.incubator) { sc.incubator.w = s(sc.incubator.w); sc.incubator.h = s(sc.incubator.h); sc.incubator.baseY = s(sc.incubator.baseY); }
+    if (sc.mailbox) {
+      const mb = sc.mailbox;
+      mb.w = s(mb.w); mb.h = s(mb.h);
+      mb.x = +(mb.baseX - mb.w / 2).toFixed(2);
+      mb.y = +(mb.baseY - mb.h).toFixed(2);
+    }
+    if (sc.shed) { sc.shed.w = s(sc.shed.w); sc.shed.h = s(sc.shed.h); }
+    for (const d of sc.decos || []) { d.w = s(d.w); d.h = s(d.h); d.baseY = s(d.baseY); }
+    for (const d of sc.sceneDecos || []) { d.w = s(d.w); d.h = s(d.h); d.baseY = s(d.baseY); }
+    // Statische Sperrflächen (Haus, Scheune, Gehege in Ausgangslage) mitschrumpfen
+    if (data.roam && Array.isArray(data.roam.blocked)) {
+      for (const b of data.roam.blocked) {
+        if (b.cx != null) { b.rx = s(b.rx); b.ry = s(b.ry); continue; }
+        const cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2, w = (b.x1 - b.x0) * FS, h = (b.y1 - b.y0) * FS;
+        b.x0 = +(cx - w / 2).toFixed(2); b.x1 = +(cx + w / 2).toFixed(2);
+        b.y0 = +(cy - h / 2).toFixed(2); b.y1 = +(cy + h / 2).toFixed(2);
+      }
+    }
+  }
+
+  // Runde 43: eingesparte Grundfläche durch FARM_SCALE (Gebäude + Gegenstände, ohne Pfützen/Hasen)
+  function farmScaleReport() {
+    const parts = [["house", 150, 122], ["shed", 74, 64], ["pen", 86, 50], ["storage", 54, 42], ["incubator", 44, 40], ["trough", 42, 20], ["mailbox", 30, 42], ["lanternen", 2 * 22, 48]];
+    let oldA = 0, newA = 0;
+    const rows = parts.map(([id, w, h]) => {
+      const o = w * h, n = o * FS * FS;
+      oldA += o; newA += n;
+      return { id, old: Math.round(o), now: Math.round(n), savedPct: +(100 * (1 - FS * FS)).toFixed(1) };
+    });
+    return { scale: FARM_SCALE, oldArea: Math.round(oldA), newArea: Math.round(newA), savedArea: Math.round(oldA - newA), savedPct: +(100 * (1 - FS * FS)).toFixed(1), parts: rows };
   }
 
   function initLayout() {
@@ -7776,7 +7933,7 @@
       id: p.id,
       x: p.light ? p.light.x : p.x + p.w / 2,
       y: p.baseY,
-      r: (p.light && p.light.r) || 60,
+      r: (p.light && p.light.r) || 60 * FS,
     }));
     // Runde 21: Lager (Kisten) und Brutkasten stehen als eigene Props im Layout
     const sd = manifest.scene.storage;
@@ -7874,10 +8031,21 @@
       const o = layout[key];
       if (!o) continue;
       const s = solidRect(key, o.ax, o.ay, o.w, BUILD_TOP[key]);
-      out.push({ x0: s.x0 - 3, y0: s.y0 - 3, x1: s.x1 + 3, y1: s.y1 + 3 });
+      out.push({ x0: s.x0 - 3 * FS, y0: s.y0 - 3 * FS, x1: s.x1 + 3 * FS, y1: s.y1 + 3 * FS });
     }
     const tp = props.find((p) => p.id === "trough");
-    if (tp && !skipTrough) out.push({ x0: tp.x + 3, y0: tp.y + 10, x1: tp.x + tp.w - 3, y1: tp.baseY });
+    if (tp && !skipTrough && !tp.hidden) out.push({ x0: tp.x + 3 * FS, y0: tp.y + 10 * FS, x1: tp.x + tp.w - 3 * FS, y1: tp.baseY });
+    // Runde 43: Lager, Brutkasten und Briefkasten stehen ebenfalls im Weg
+    if (layout.storage) {
+      const S = layout.storage;
+      out.push({ x0: S.x - S.w / 2, y0: S.y - S.baseY, x1: S.x + S.w / 2, y1: S.y });
+    }
+    if (layout.incubator && incubator.owned) {
+      const I = layout.incubator;
+      out.push({ x0: I.x - I.w / 2, y0: I.y - I.baseY, x1: I.x + I.w / 2, y1: I.y });
+    }
+    const mb = mailboxDef();
+    if (mb) out.push({ x0: mb.x, y0: mb.y, x1: mb.x + mb.w, y1: mb.baseY });
     for (const z of fixedZones()) {
       if (skipZones && skipZones.indexOf(z.id) >= 0) continue;
       out.push({ x0: z.x0, y0: z.y0, x1: z.x1, y1: z.y1 });
@@ -8003,60 +8171,105 @@
     return sorted.length ? { pt: sorted[0].pt, d: sorted[0].d, curve: true } : null;
   }
 
-  // Wege hängen an den Gebäuden: Hofweg vom unteren Tor zur Haustür,
-  // Stichweg zur Scheune, Fußweg vom linken Stadttor zum Hofweg – alle fest verbunden.
+  // Runde 43: Verzweigtes Wegenetz als Baum. Der Hauptweg beginnt am unteren Tor und endet
+  // immer an der aktuellen Haustür. Jeder weitere Weg (Tore, Scheune, Gehege) zweigt vom
+  // bestehenden Netz ab – so entstehen Y-Gabeln mit gemeinsamem Stamm statt paralleler Wege
+  // oder Kreuzungen, und die Wege ordnen sich beim Verschieben von Gebäuden neu an.
+  function networkJoinPoints(net) {
+    const pts = [];
+    let last = null;
+    for (const p of net) {
+      for (let i = 1; i < p.pts.length - 1; i += 2) {
+        const q = p.pts[i];
+        // nicht direkt am unteren Hoftor anbinden (dort bleibt der Eingang frei)
+        if (q.x < 24 || q.x > 616 || q.y < 90 || q.y > 298) continue;
+        if (!last || Math.hypot(q.x - last.x, q.y - last.y) > 2.5) { pts.push(q); last = q; }
+      }
+    }
+    return pts;
+  }
+
+  function attachPathBranch(net, term, obs, halfW, opts) {
+    const o = opts || {};
+    const cands = networkJoinPoints(net);
+    if (!cands.length) return null;
+    const minD = o.minDist != null ? o.minDist : 9;
+    const margin = halfW + 1.5;
+    // 1) freie Sicht: kürzester Abstand zum bestehenden Netz
+    let best = null, bestD = Infinity;
+    for (const c of cands) {
+      const d = Math.hypot(c.x - term.x, c.y - term.y);
+      if (d >= bestD || d < minD) continue;
+      if (obs.some((r) => segHitsRect(term.x, term.y, c.x, c.y, inflateRect(r, margin)))) continue;
+      best = c; bestD = d;
+    }
+    let pts = null, join = null;
+    if (best) {
+      join = best;
+      pts = smoothRoute(term.x, term.y, join.x, join.y, obs, halfW);
+    } else {
+      const sorted = cands
+        .map((c) => ({ c, d: Math.hypot(c.x - term.x, c.y - term.y) }))
+        .filter((s) => s.d >= minD)
+        .sort((a, b) => a.d - b.d)
+        .slice(0, 28);
+      for (const s of sorted) {
+        const r = tryRoute(term.x, term.y, s.c.x, s.c.y, obs, halfW);
+        if (r) { pts = r; join = s.c; bestD = s.d; break; }
+      }
+      if (!pts && sorted.length) {
+        const s = sorted[0];
+        join = s.c; bestD = s.d;
+        pts = smoothRoute(term.x, term.y, join.x, join.y, obs, halfW);
+      }
+    }
+    if (!pts || !join || bestD < minD) return null;
+    const clean = pts.map((q) => ({ x: Math.round(q.x * 10) / 10, y: Math.round(q.y * 10) / 10 }));
+    clean[0] = { x: term.x, y: term.y };
+    clean[clean.length - 1] = { x: Math.round(join.x * 10) / 10, y: Math.round(join.y * 10) / 10 };
+    return clean;
+  }
+
   function computeGroundPaths() {
     if (!layout.house || !layout.shed) return [];
-    const h = layout.house, sh = layout.shed;
-    const D = { x: h.ax, y: h.ay - 6 };
-    const P = { x: D.x, y: D.y + 14 };
-    // 1) Hauptweg: unteres Hoftor → Haustür (Runde 32: das Tor sitzt ganz unten am Bildrand)
+    const h = layout.house, sh = layout.shed, pe = layout.pen;
+    const D = { x: h.ax, y: h.ay - 6 * FS };
+    const P = { x: D.x, y: D.y + 12 * FS };
+    // 1) Hauptweg: unteres Hoftor → aktuelle Haustür (letzte Pixel senkrecht zur Tür)
     const gatePts = [{ x: 320, y: 368 }, { x: 320, y: 350 }, { x: 318, y: 332 }, { x: 314, y: 318 }];
     const mainObs = pathObstacles(["house"], ["gate"]);
     const main = gatePts.slice();
-    const route = smoothRoute(314, 318, P.x, P.y, mainObs, 17);
+    const route = smoothRoute(314, 318, P.x, P.y, mainObs, 10);
     for (let i = 1; i < route.length; i++) main.push({ x: Math.round(route[i].x * 10) / 10, y: Math.round(route[i].y * 10) / 10 });
-    main.push({ x: D.x, y: D.y + 6 }, D);
-    // 2) Stichweg: Scheunentür → Anschlusspunkt am Hauptweg
-    const S = { x: sh.ax - 16, y: sh.ay + 16 };
-    // Trog steht direkt an der Scheunentür – er zählt für den Stichweg nicht als Hindernis
-    const shedObs = pathObstacles(["shed"], [], true);
-    const candS = [];
-    for (let i = 4; i < main.length - 6; i += 2) candS.push(main[i]);
-    let branch = [];
-    const jS = pickJoin(candS, S.x, S.y, shedObs, 9.5);
-    if (jS && jS.d > 12) {
-      branch = jS.pts ? jS.pts : smoothRoute(S.x, S.y, jS.pt.x, jS.pt.y, shedObs, 9.5);
+    main.push({ x: D.x, y: D.y + 5 * FS }, D);
+    const net = [{ pts: main, widths: [13.5, 11.2, 6.6], pebbles: 130 }];
+    const B_W = [8.2, 6.8, 4.0];
+    // 2) Stadt- und Wildpfad-Tor hängen sich ans Netz an
+    const gates = [
+      { term: { x: 18, y: 220 }, skipZones: ["town-gate"], halfW: 6.2, pebbles: 40 },
+      { term: { x: 622, y: 220 }, skipZones: ["wild-gate"], halfW: 6.2, pebbles: 40 },
+    ];
+    for (const g of gates) {
+      const pts = attachPathBranch(net, g.term, pathObstacles([], g.skipZones), g.halfW, { minDist: 16 });
+      if (pts) net.push({ pts, widths: B_W, pebbles: g.pebbles });
     }
-    // 3) Stadtweg: linkes Stadttor → Anschlusspunkt am Hauptweg (Runde 32: Tor ganz links am Rand)
-    const G = { x: 18, y: 220 };
-    const townObs = pathObstacles([], ["town-gate"]);
-    const candT = [];
-    for (let i = 4; i < main.length - 4; i += 2) candT.push(main[i]);
-    let trail = [];
-    const jT = pickJoin(candT, G.x, G.y, townObs, 9.5);
-    if (jT && jT.d > 20) {
-      trail = jT.pts ? jT.pts : smoothRoute(G.x, G.y, jT.pt.x, jT.pt.y, townObs, 9.5);
+    // 3) Scheunentür (der Trog steht direkt davor und zählt nicht als Hindernis)
+    const S = { x: sh.ax - 16 * FS, y: sh.ay + 16 * FS };
+    const shedPts = attachPathBranch(net, S, pathObstacles(["shed"], [], true), 6.2, { minDist: 8 });
+    if (shedPts) net.push({ pts: shedPts, widths: B_W, pebbles: 26 });
+    // 4) Stallgehege-Tor
+    if (pe) {
+      const PG = { x: pe.ax, y: pe.ay + 3 * FS };
+      const penPts = attachPathBranch(net, PG, pathObstacles(["pen"]), 6.2, { minDist: 12 });
+      if (penPts) net.push({ pts: penPts, widths: B_W, pebbles: 22 });
     }
-    // 3b) Runde 41: Wildpfad-Weg: rechtes Tor → Anschlusspunkt am Hauptweg
-    const WG = { x: 622, y: 220 };
-    const wildObs = pathObstacles([], ["wild-gate"]);
-    let wildTrail = [];
-    const jW = candT.length ? pickJoin(candT, WG.x, WG.y, wildObs, 9.5) : null;
-    if (jW && jW.d > 20) {
-      wildTrail = jW.pts ? jW.pts : smoothRoute(WG.x, WG.y, jW.pt.x, jW.pt.y, wildObs, 9.5);
-    }
-    const out = [{ pts: main, widths: [17, 14.5, 9], pebbles: 150 }];
-    if (branch.length > 1) out.push({ pts: branch, widths: [9.5, 7.5, 4.6], pebbles: 36 });
-    if (trail.length > 1) out.push({ pts: trail, widths: [9.5, 7.4, 4.8], pebbles: 60 });
-    if (wildTrail.length > 1) out.push({ pts: wildTrail, widths: [9.5, 7.4, 4.8], pebbles: 60 });
     // Runde 22: in der Layout-Werkstatt gebaute Wege (Punkte werden weich verbunden)
     for (const ep of layout.extraPaths || []) {
       if (!ep || !Array.isArray(ep.pts) || ep.pts.length < 2) continue;
       const cpts = catmull(ep.pts, 10);
-      out.push({ pts: cpts, widths: [9.5, 7.5, 4.6], pebbles: 28 });
+      net.push({ pts: cpts, widths: B_W, pebbles: 22 });
     }
-    return out;
+    return net;
   }
 
   // malt Wege, Hof- und Schuppenfläche, Schatten und Kontaktflächen pixelgenau in eine 640×360-Fläche
@@ -8199,19 +8412,19 @@
         } else setPx(px, py, hexRgb("#c3a476"), 1);
       }
     });
-    // 2) Hof- und Schuppenfläche (wandern mit)
-    const h = layout.house, sh = layout.shed;
-    const yc = h.ay - 32;
-    ell(h.ax, yc, 88, 26, "#8c7251");
-    ell(h.ax, yc, 85, 24, "#aa8d66");
-    ell(h.ax, yc - 1, 72, 18.5, "#b6996f");
-    ell(h.ax, yc + 13, 46, 12, "#b4a083");
-    ell(h.ax, yc + 15, 41, 9.5, "#c6b599");
+    // 2) Hof- und Schuppenfläche (wandern mit, Runde 43 mit FARM_SCALE)
+    const h = layout.house, sh = layout.shed, pe = layout.pen;
+    const yc = h.ay - 32 * FS;
+    ell(h.ax, yc, 88 * FS, 26 * FS, "#8c7251");
+    ell(h.ax, yc, 85 * FS, 24 * FS, "#aa8d66");
+    ell(h.ax, yc - 1, 72 * FS, 18.5 * FS, "#b6996f");
+    ell(h.ax, yc + 13 * FS, 46 * FS, 12 * FS, "#b4a083");
+    ell(h.ax, yc + 15 * FS, 41 * FS, 9.5 * FS, "#c6b599");
     for (let i = 0; i < 90; i++) {
       const ang = rng() * Math.PI * 2, rad = Math.sqrt(rng());
-      const x = Math.round(h.ax + Math.cos(ang) * rad * 66);
-      const y = Math.round(yc + 7 + Math.sin(ang) * rad * 12);
-      if (Math.abs(x - h.ax) < 26) continue;
+      const x = Math.round(h.ax + Math.cos(ang) * rad * 66 * FS);
+      const y = Math.round(yc + 7 * FS + Math.sin(ang) * rad * 12 * FS);
+      if (Math.abs(x - h.ax) < 24) continue;
       const col = rng() < 0.45 ? "#d8c8ac" : rng() < 0.5 ? "#a39074" : "#cbb895";
       rect(x, y, 2 + ((rng() * 3) | 0), 1 + ((rng() * 2) | 0), col, rng() < 0.7 ? 1 : 170 / 255);
       if (rng() < 0.4) setPx(x, y + 1, hexRgb("#8e7c63"), 1);
@@ -8219,19 +8432,19 @@
     for (let i = 0; i < 60; i++) {
       const ang = rng() * Math.PI * 2;
       if (Math.sin(ang) < 0.05) continue;
-      const rx = 84 + rng() * 5, ry = 23 + rng() * 3;
+      const rx = (84 + rng() * 5) * FS, ry = (23 + rng() * 3) * FS;
       const x = Math.round(h.ax + Math.cos(ang) * rx), y = Math.round(yc + Math.sin(ang) * ry);
-      if (Math.abs(x - h.ax) < 25) continue;
+      if (Math.abs(x - h.ax) < 22) continue;
       setPx(x, y, hexRgb("#86b05c"), 1); setPx(x, y - 1, hexRgb("#9dc47c"), 1); setPx(x + 1, y - 1, hexRgb("#6f9a4d"), 1);
       if (rng() < 0.5) setPx(x - 1, y, hexRgb("#5c8742"), 1);
     }
-    const sx0 = sh.ax - 2, sy0 = sh.ay - 3;
-    ell(sx0, sy0, 48, 18, "#8c7251");
-    ell(sx0, sy0 - 1, 45, 16, "#aa8d66");
-    ell(sx0, sy0 - 2, 35, 11, "#b6996f");
+    const sx0 = sh.ax - 2 * FS, sy0 = sh.ay - 3 * FS;
+    ell(sx0, sy0, 48 * FS, 18 * FS, "#8c7251");
+    ell(sx0, sy0 - 1, 45 * FS, 16 * FS, "#aa8d66");
+    ell(sx0, sy0 - 2, 35 * FS, 11 * FS, "#b6996f");
     for (let i = 0; i < 42; i++) {
       const ang = rng() * Math.PI * 2, rad = Math.sqrt(rng());
-      const x = Math.round(sx0 + Math.cos(ang) * rad * 40), y = Math.round(sy0 - 1 + Math.sin(ang) * rad * 13);
+      const x = Math.round(sx0 + Math.cos(ang) * rad * 40 * FS), y = Math.round(sy0 - 1 + Math.sin(ang) * rad * 13 * FS);
       const col = rng() < 0.45 ? "#d8c8ac" : rng() < 0.5 ? "#9c896d" : "#cbb895";
       rect(x, y, 2, 1 + ((rng() * 2) | 0), col, rng() < 0.65 ? 1 : 170 / 255);
     }
@@ -8241,22 +8454,39 @@
       const s = groundSil[id];
       if (!s) return;
       const rgb = hexRgb("#12200d");
-      for (let y = 0; y < s.h; y++) for (let x = 0; x < s.w; x++) {
-        if (s.a[y * s.w + x] > 128) setPx(bx + dx + x, by + dy + y, rgb, alpha);
+      const sw = Math.max(1, Math.round(s.w * FS)), shh = Math.max(1, Math.round(s.h * FS));
+      const ddx = Math.round(dx * FS), ddy = Math.round(dy * FS);
+      for (let y = 0; y < shh; y++) for (let x = 0; x < sw; x++) {
+        const sx = Math.min(s.w - 1, Math.floor(x / FS)), sy = Math.min(s.h - 1, Math.floor(y / FS));
+        if (s.a[sy * s.w + sx] > 128) setPx(bx + ddx + x, by + ddy + y, rgb, alpha);
       }
     };
     const hx = h.ax - h.w / 2, hy = h.ay + h.yo;
     sil("house", hx, hy, 9, -3, 18 / 255);
     sil("house", hx, hy, 16, -6, 28 / 255);
-    ell(h.ax, h.ay - 1.5, 56, 3.4, "#12200d", 40 / 255);
-    ell(h.ax, h.ay - 1.5, 36, 2.0, "#12200d", 52 / 255);
+    ell(h.ax, h.ay - 1.5 * FS, 56 * FS, 3.4 * FS, "#12200d", 40 / 255);
+    ell(h.ax, h.ay - 1.5 * FS, 36 * FS, 2.0 * FS, "#12200d", 52 / 255);
     const shx = sh.ax - sh.w / 2 + 1, shy = sh.ay + sh.yo;
     sil("shed", shx, shy, 7, -2, 18 / 255);
     sil("shed", shx, shy, 12, -4, 26 / 255);
-    ell(sh.ax - 2, sh.ay - 1, 31, 3.0, "#12200d", 40 / 255);
-    ell(sh.ax - 2, sh.ay - 1, 20, 1.8, "#12200d", 52 / 255);
-    ell(sh.ax - 12, sh.ay + 16, 17, 2.0, "#12200d", 40 / 255);
-    ell(sh.ax - 12, sh.ay + 16, 11, 1.3, "#12200d", 50 / 255);
+    ell(sh.ax - 2 * FS, sh.ay - 1, 31 * FS, 3.0 * FS, "#12200d", 40 / 255);
+    ell(sh.ax - 2 * FS, sh.ay - 1, 20 * FS, 1.8 * FS, "#12200d", 52 / 255);
+    ell(sh.ax - 12 * FS, sh.ay + 14 * FS, 17 * FS, 2.0 * FS, "#12200d", 40 / 255);
+    ell(sh.ax - 12 * FS, sh.ay + 14 * FS, 11 * FS, 1.3 * FS, "#12200d", 50 / 255);
+    // Runde 43: dezente Kontaktschatten für die übrigen Gegenstände (weiche dunkle Ellipsen wie beim Haus)
+    const contact = (cx, cy, rx, alpha) => {
+      ell(cx, cy, rx, Math.max(1.6, rx * 0.115), "#12200d", alpha);
+      ell(cx, cy, rx * 0.68, Math.max(1.0, rx * 0.062), "#12200d", alpha + 12 / 255);
+    };
+    if (pe) contact(pe.ax, pe.ay - 1, pe.w * 0.48, 34 / 255);
+    if (layout.storage) { const S = layout.storage; contact(S.x, S.y - 1, S.w * 0.46, 40 / 255); }
+    if (layout.incubator && incubator.owned) { const I = layout.incubator; contact(I.x, I.y - 1, I.w * 0.48, 44 / 255); }
+    if (layout.mailbox) { const M = layout.mailbox; contact(M.x, M.y - 1, M.w * 0.38, 42 / 255); }
+    const tprop = props.find((p) => p.id === "trough");
+    if (tprop && !tprop.hidden) contact(tprop.x + tprop.w / 2, tprop.baseY - 1, tprop.w * 0.48, 40 / 255);
+    const cr = crateRect();
+    contact(cr.x0 + (cr.x1 - cr.x0) / 2, cr.y1 - 4, 22, 38 / 255);
+    for (const L of layout.lanterns) ell(L.x, L.y - 0.5, 6.5 * FS, 2.1 * FS, "#12200d", 46 / 255);
     g.putImageData(img, 0, 0);
     groundDirty = false;
   }
@@ -8269,21 +8499,20 @@
   }
 
   /* ---------- Gebäude verschieben ---------- */
-  const BUILD_TOP = { house: 122, shed: 64, pen: 50 };
   const BUILD_NAMES = { house: "Wohnhaus", shed: "Scheune", pen: "Stallgehege" };
   function rectsOverlap(a, b) {
     return a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0;
   }
   function solidRect(id, ax, ay, w, topH) {
     const x = ax - w / 2, yTop = ay - topH;
-    if (id === "house") return { x0: x + 18, y0: yTop + 48, x1: x + w - 18, y1: ay };
-    if (id === "shed") return { x0: x + 4, y0: yTop + 8, x1: x + w - 4, y1: ay };
-    return { x0: x + 2, y0: yTop + 6, x1: x + w - 2, y1: ay };
+    if (id === "house") return { x0: x + 18 * FS, y0: yTop + 48 * FS, x1: x + w - 18 * FS, y1: ay };
+    if (id === "shed") return { x0: x + 4 * FS, y0: yTop + 8 * FS, x1: x + w - 4 * FS, y1: ay };
+    return { x0: x + 2 * FS, y0: yTop + 6 * FS, x1: x + w - 2 * FS, y1: ay };
   }
   function entranceZone(id, ax, ay) {
-    if (id === "house") return { x0: ax - 24, y0: ay - 2, x1: ax + 24, y1: ay + 30 };
-    if (id === "shed") return { x0: ax - 26, y0: ay + 2, x1: ax + 26, y1: ay + 30 };
-    return { x0: ax - 16, y0: ay + 1, x1: ax + 16, y1: ay + 26 };
+    if (id === "house") return { x0: ax - 24 * FS, y0: ay - 2 * FS, x1: ax + 24 * FS, y1: ay + 30 * FS };
+    if (id === "shed") return { x0: ax - 26 * FS, y0: ay + 2 * FS, x1: ax + 26 * FS, y1: ay + 30 * FS };
+    return { x0: ax - 16 * FS, y0: ay + 1 * FS, x1: ax + 16 * FS, y1: ay + 26 * FS };
   }
   function fixedZones() {
     return [
@@ -8416,7 +8645,7 @@
   function lampValid(id, x, y) {
     if (!layout.house || !layout.shed) return false;
     if (x < 34 || x > 606 || y < 104 || y > 338) return false;
-    if (layout.mailbox && rectsOverlap({ x0: x - 5, y0: y - 8, x1: x + 5, y1: y + 3 }, mailboxFoot(layout.mailbox.x, layout.mailbox.y))) return false;
+    if (layout.mailbox && rectsOverlap({ x0: x - 5 * FS, y0: y - 8 * FS, x1: x + 5 * FS, y1: y + 3 * FS }, mailboxFoot(layout.mailbox.x, layout.mailbox.y))) return false;
     if (pointNearPaths(x, y, 2)) return false;
     for (const z of fixedZones()) if (x > z.x0 - 6 && x < z.x1 + 6 && y > z.y0 - 6 && y < z.y1 + 6) return false;
     for (const key of ["house", "shed", "pen"]) {
@@ -8427,9 +8656,9 @@
       const ez = entranceZone(key, o.ax, o.ay);
       if (x > ez.x0 - 5 && x < ez.x1 + 5 && y > ez.y0 - 5 && y < ez.y1 + 5) return false;
     }
-    for (const L of layout.lanterns) if (L.id !== id && Math.hypot(L.x - x, L.y - y) < 28) return false;
+    for (const L of layout.lanterns) if (L.id !== id && Math.hypot(L.x - x, L.y - y) < 28 * FS) return false;
     // Runde 27: Laterne nicht auf Deko stellen
-    if (decoBlocksRect({ x0: x - 5, y0: y - 8, x1: x + 5, y1: y + 3 }, 0)) return false;
+    if (decoBlocksRect({ x0: x - 5 * FS, y0: y - 8 * FS, x1: x + 5 * FS, y1: y + 3 * FS }, 0)) return false;
     return true;
   }
   function commitLamp(id, x, y) {
@@ -8448,7 +8677,7 @@
   }
   function lampHitTest(pt) {
     for (const L of layout.lanterns) {
-      if (Math.abs(pt.x - L.x) <= 8 && pt.y >= L.y - 46 && pt.y <= L.y + 3) return L;
+      if (Math.abs(pt.x - L.x) <= 8 * FS && pt.y >= L.y - 46 * FS && pt.y <= L.y + 3) return L;
     }
     return null;
   }
@@ -8465,16 +8694,16 @@
     const g = dragGesture;
     if (!g || g.kind !== "lamp" || !g.moved) return;
     const img = propImgs[g.id];
-    const x = g.cur.x - 11, y = g.cur.y - 48;
+    const x = g.cur.x - LANTERN_W / 2, y = g.cur.y - LANTERN_H;
     ctx.save();
     ctx.imageSmoothingEnabled = false;
     ctx.globalAlpha = 0.78;
-    if (img) ctx.drawImage(img, Math.round(x * SCALE), Math.round(y * SCALE), 22 * SCALE, 48 * SCALE);
+    if (img) ctx.drawImage(img, Math.round(x * SCALE), Math.round(y * SCALE), LANTERN_W * SCALE, LANTERN_H * SCALE);
     ctx.globalAlpha = 1;
     ctx.strokeStyle = g.valid ? "#9be86e" : "#f07a6a";
     ctx.lineWidth = 2 * SCALE;
     ctx.setLineDash([4 * SCALE, 3 * SCALE]);
-    ctx.strokeRect(Math.round((g.cur.x - 11) * SCALE) + SCALE, Math.round((g.cur.y - 46) * SCALE) + SCALE, 22 * SCALE - 2 * SCALE, 46 * SCALE - 2 * SCALE);
+    ctx.strokeRect(Math.round((g.cur.x - LANTERN_W / 2) * SCALE) + SCALE, Math.round((g.cur.y - LANTERN_H) * SCALE) + SCALE, LANTERN_W * SCALE - 2 * SCALE, LANTERN_H * SCALE - 2 * SCALE);
     ctx.restore();
   }
   function endLampDrag(g) {
@@ -8682,7 +8911,7 @@
   }
   function feedAnimals() {
     if (!ready || sceneMode !== "farm" || feedCooldown > 0) return { ok: false, added: 0, called: 0 };
-    if (modalOpen || petOpen || houseOpen || workOpen || penOpen || decoOpen || storageOpen || mailOpen || cityOpen || debugOpen) return { ok: false, added: 0, called: 0 };
+    if (modalOpen || petOpen || houseOpen || workOpen || penOpen || decoOpen || storageOpen || mailOpen || feedOpen || cityOpen || debugOpen) return { ok: false, added: 0, called: 0 };
     feedCooldown = 0.8;
     feedCount++;
     let added = 0;
@@ -8716,7 +8945,7 @@
     return { x0: c.x - 2, y0: c.y - 2, x1: c.x + c.w + 2, y1: c.y + c.h + 2 };
   }
   function crateHitTest(pt) {
-    if (sceneMode !== "farm" || modalOpen || petOpen || houseOpen || debugOpen || workOpen || cityOpen || penOpen || decoOpen || storageOpen || mailOpen) return false;
+    if (sceneMode !== "farm" || modalOpen || petOpen || houseOpen || debugOpen || workOpen || cityOpen || penOpen || decoOpen || storageOpen || mailOpen || feedOpen) return false;
     const r = crateRect();
     return pt.x >= r.x0 && pt.x <= r.x1 && pt.y >= r.y0 && pt.y <= r.y1;
   }
@@ -8817,8 +9046,8 @@
     for (const it of sceneItems) {
       const sd = sceneDecoDef(it.id);
       if (!sd || sd.flat) continue;
-      const hw = clampNum(sd.w * 0.16, 5, 11);
-      if (rectsOverlap(foot, { x0: it.x - hw, y0: it.y - 7, x1: it.x + hw, y1: it.y + 3 })) return false;
+      const hw = clampNum(sd.w * 0.16, 5 * FS, 11 * FS);
+      if (rectsOverlap(foot, { x0: it.x - hw, y0: it.y - 7 * FS, x1: it.x + hw, y1: it.y + 3 * FS })) return false;
     }
     return true;
   }
@@ -8884,6 +9113,7 @@
     if (cityOpen) closeCityPlace(true);
     if (penOpen) closePenSilent();
     if (mailOpen) closeMail(true);
+    if (feedOpen) closeFeed(true);
     if (storageOpen) closeStorage(true);
     hoveredId = null; hoveredHare = null; crateHovered = false; decoHover = null; shedHovered = false; houseHovered = false; penHovered = false; gateHovered = false; cityGateHovered = false;
     canvas.style.cursor = "default";
@@ -8950,7 +9180,7 @@
     drawShadow(ctx, d.x + 1, d.y, Math.round(def.w * 0.7), SCALE);
     const x = Math.round((d.x - def.w / 2) * SCALE), y = Math.round((d.y - def.baseY) * SCALE);
     ctx.drawImage(img, x, y, def.w * SCALE, def.h * SCALE);
-    if (decoHover === d && !modalOpen && !petOpen && !workOpen && !penOpen && !decoOpen && !storageOpen && !mailOpen) {
+    if (decoHover === d && !modalOpen && !petOpen && !workOpen && !penOpen && !decoOpen && !storageOpen && !mailOpen && !feedOpen) {
       ctx.save();
       ctx.globalAlpha = 0.35 + 0.2 * Math.sin(elapsed * 6);
       ctx.strokeStyle = "#fff6d8";
@@ -9017,7 +9247,7 @@
 
   /* ---------- Runde 21: Lager (Kisten) – anklicken, verschieben, Rohstoffe ansehen ---------- */
   function storageFoot(x, y) {
-    return { x0: x - 24, y0: y - 14, x1: x + 24, y1: y + 2 };
+    return { x0: x - 24 * FS, y0: y - 14 * FS, x1: x + 24 * FS, y1: y + 2 * FS };
   }
   function storageHitTest(pt) {
     if (sceneMode !== "farm" || !layout.storage || !ready) return false;
@@ -9039,19 +9269,19 @@
       if (rectsOverlap(f, { x0: ez.x0 - 2, y0: ez.y0 - 2, x1: ez.x1 + 2, y1: ez.y1 + 2 })) return false;
     }
     const tp = props.find((q) => q.id === "trough");
-    if (tp && rectsOverlap(f, { x0: tp.x + 2, y0: tp.y + 8, x1: tp.x + tp.w - 2, y1: tp.baseY + 1 })) return false;
+    if (tp && !tp.hidden && rectsOverlap(f, { x0: tp.x + 2, y0: tp.y + 8 * FS, x1: tp.x + tp.w - 2, y1: tp.baseY + 1 })) return false;
     for (const L of layout.lanterns) {
-      if (Math.abs(x - L.x) < 29 && y > L.y - 10 && y < L.y + 3) return false;
+      if (Math.abs(x - L.x) < 29 * FS && y > L.y - 10 * FS && y < L.y + 3 * FS) return false;
     }
     for (const d of placedDecos) {
       const def = decoDef(d.id);
       if (!def) continue;
       const hw = Math.max(8, def.w * 0.35);
-      if (Math.abs(d.x - x) < hw + 25 && Math.abs(d.y - y) < 10) return false;
+      if (Math.abs(d.x - x) < hw + 25 * FS && Math.abs(d.y - y) < 10 * FS) return false;
     }
     if (layout.incubator && incubator.owned) {
       const I = layout.incubator;
-      if (Math.abs(I.x - x) < 40 && Math.abs(I.y - y) < 14) return false;
+      if (Math.abs(I.x - x) < 40 * FS && Math.abs(I.y - y) < 14 * FS) return false;
     }
     if (pointNearPaths(x, y, 16)) return false;
     return true;
@@ -9087,7 +9317,7 @@
       openStorage();
       return;
     }
-    if (ev && typeof ev.clientX === "number" && !modalOpen && !petOpen && !debugOpen && !workOpen && !penOpen && !decoOpen && !storageOpen && !mailOpen && !cityOpen && sceneMode === "farm") updateHover(scenePoint(ev));
+    if (ev && typeof ev.clientX === "number" && !modalOpen && !petOpen && !debugOpen && !workOpen && !penOpen && !decoOpen && !storageOpen && !mailOpen && !feedOpen && !cityOpen && sceneMode === "farm") updateHover(scenePoint(ev));
     redrawNow();
   }
   function drawStorageGhost() {
@@ -9109,6 +9339,7 @@
   }
   function openStorage() {
     if (!ready || !storageModal) return false;
+    if (feedOpen) closeFeed(true);
     if (mailOpen) closeMail(true);
     if (modalOpen) closeBookSilent();
     if (petOpen) { petOpen = false; petModal.hidden = true; currentPetId = null; }
@@ -9219,7 +9450,7 @@
   }
   // Runde 32: Der Briefkasten lässt sich wie das Lager frei verschieben (Hof + Layout-Werkstatt)
   function mailboxFoot(x, y, pad = 0) {
-    return { x0: x - 13 - pad, y0: y - 8 - pad, x1: x + 13 + pad, y1: y + 2 + pad };
+    return { x0: x - 13 * FS - pad, y0: y - 8 * FS - pad, x1: x + 13 * FS + pad, y1: y + 2 * FS + pad };
   }
   function mailboxValid(x, y) {
     if (!layout.house || !layout.shed) return false;
@@ -9236,14 +9467,14 @@
       if (rectsOverlap(f, { x0: ez.x0 - 2, y0: ez.y0 - 2, x1: ez.x1 + 2, y1: ez.y1 + 2 })) return false;
     }
     const tp = props.find((q) => q.id === "trough");
-    if (tp && rectsOverlap(f, { x0: tp.x + 2, y0: tp.y + 8, x1: tp.x + tp.w - 2, y1: tp.baseY + 1 })) return false;
+    if (tp && !tp.hidden && rectsOverlap(f, { x0: tp.x + 2, y0: tp.y + 8 * FS, x1: tp.x + tp.w - 2, y1: tp.baseY + 1 })) return false;
     for (const L of layout.lanterns) {
-      if (rectsOverlap(f, { x0: L.x - 6, y0: L.y - 9, x1: L.x + 6, y1: L.y + 3 })) return false;
+      if (rectsOverlap(f, { x0: L.x - 6 * FS, y0: L.y - 9 * FS, x1: L.x + 6 * FS, y1: L.y + 3 * FS })) return false;
     }
     if (layout.storage && rectsOverlap(f, storageFoot(layout.storage.x, layout.storage.y))) return false;
     if (layout.incubator && incubator.owned) {
       const I = layout.incubator;
-      if (rectsOverlap(f, { x0: I.x - 17, y0: I.y - 20, x1: I.x + 17, y1: I.y + 3 })) return false;
+      if (rectsOverlap(f, { x0: I.x - 17 * FS, y0: I.y - 20 * FS, x1: I.x + 17 * FS, y1: I.y + 3 * FS })) return false;
     }
     for (const d of placedDecos) {
       const def = decoDef(d.id);
@@ -9254,8 +9485,8 @@
     for (const it of sceneItems) {
       const sd = sceneDecoDef(it.id);
       if (!sd || sd.flat) continue;
-      const hw = clampNum(sd.w * 0.16, 5, 11);
-      if (rectsOverlap(f, { x0: it.x - hw, y0: it.y - 7, x1: it.x + hw, y1: it.y + 3 })) return false;
+      const hw = clampNum(sd.w * 0.16, 5 * FS, 11 * FS);
+      if (rectsOverlap(f, { x0: it.x - hw, y0: it.y - 7 * FS, x1: it.x + hw, y1: it.y + 3 * FS })) return false;
     }
     if (pointNearPaths(x, y, 4)) return false;
     return true;
@@ -9291,7 +9522,7 @@
       openMail();
       return;
     }
-    if (ev && typeof ev.clientX === "number" && !modalOpen && !petOpen && !houseOpen && !debugOpen && !workOpen && !penOpen && !decoOpen && !storageOpen && !mailOpen && !cityOpen && sceneMode === "farm") updateHover(scenePoint(ev));
+    if (ev && typeof ev.clientX === "number" && !modalOpen && !petOpen && !houseOpen && !debugOpen && !workOpen && !penOpen && !decoOpen && !storageOpen && !mailOpen && !feedOpen && !cityOpen && sceneMode === "farm") updateHover(scenePoint(ev));
     redrawNow();
   }
   function drawMailboxGhost() {
@@ -9372,6 +9603,7 @@
     if (cityOpen) closeCityPlace(true);
     if (penOpen) closePenSilent();
     if (mailOpen) closeMail(true);
+    if (feedOpen) closeFeed(true);
     if (storageOpen) closeStorage(true);
     if (decoOpen) { decoOpen = false; decoModal.hidden = true; }
     hoveredId = null; hoveredHare = null; crateHovered = false; decoHover = null; shedHovered = false; houseHovered = false; penHovered = false; gateHovered = false; cityGateHovered = false; lampHover = null; hoverStorage = false; incubatorHover = false; mailboxHovered = false;
@@ -9407,7 +9639,7 @@
   function drawMailbox() {
     const m = mailboxDef();
     if (!mailboxImg || !m) return;
-    const quiet = modalOpen || petOpen || houseOpen || debugOpen || workOpen || penOpen || decoOpen || storageOpen || mailOpen || cityOpen;
+    const quiet = modalOpen || petOpen || houseOpen || debugOpen || workOpen || penOpen || decoOpen || storageOpen || mailOpen || feedOpen || cityOpen;
     ctx.imageSmoothingEnabled = false;
     if (mailboxHovered && !quiet) {
       // Runde 32: dieselbe weiße Umrandung wie bei Scheune, Haus und Lager
@@ -9483,34 +9715,49 @@
     if (!incubator.owned) return;
     const I = layout.incubator;
     if (!I) return;
+    // Runde 43: Ei hinter der Glaswand – Fenster kommt aus dem Manifest (Sprite-Pixel)
+    const def = incubator.def || {};
+    const win = def.window || { x: 9, y: 16, w: 24, h: 14 };
+    const sx = p.x, sy = p.y, sw = p.w || I.w, shh = p.h || I.h;
+    const rawW = def.w ? def.w / FS : I.w / FS;
+    const k = sw / rawW; // Sprite-Pixel -> Weltmaß
+    const wx = sx + win.x * k, wy = sy + win.y * k, ww = win.w * k, wh = win.h * k;
     const eggId = incubatingEgg();
-    ctx.save();
-    ctx.imageSmoothingEnabled = false;
-    // warmes Licht im Kasten
-    const lx = (I.x + 1) * SCALE, ly = (I.y - 14) * SCALE;
-    const glow = 0.2 + 0.08 * Math.sin(elapsed * 3.2) + (incubator.flare > 0 ? 0.4 * Math.min(1, incubator.flare) : 0);
-    ctx.globalAlpha = Math.min(0.85, glow);
-    ctx.fillStyle = "#ffe39a";
-    ctx.beginPath();
-    ctx.ellipse(lx, ly, 15 * SCALE, 10 * SCALE, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.globalAlpha = 1;
     const it = eggId ? eggDefById(eggId) : null;
     const eimg = it ? eggImgFor(it.icon) : null;
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    // dunkler, warm beleuchteter Innenraum (das Fenster im Sprite ist transparent)
+    ctx.fillStyle = "#33241a";
+    ctx.fillRect(Math.round(wx * SCALE), Math.round(wy * SCALE), Math.round(ww * SCALE) + 1, Math.round(wh * SCALE) + 1);
+    ctx.fillStyle = "#4a3424";
+    ctx.fillRect(Math.round(wx * SCALE), Math.round((wy + wh - 2.4 * k) * SCALE), Math.round(ww * SCALE) + 1, Math.round(2.4 * k * SCALE) + 1);
+    // Wärmelicht (flackert leicht, beim Schlüpfen heller)
+    const flick = 0.5 + 0.5 * Math.sin(elapsed * 3.2);
+    ctx.globalAlpha = Math.min(0.85, 0.24 + 0.08 * flick + (incubator.flare > 0 ? 0.35 * Math.min(1, incubator.flare) : 0));
+    ctx.fillStyle = "#ffd98a";
+    ctx.beginPath();
+    ctx.ellipse((wx + ww * 0.5) * SCALE, (wy + wh * 0.42) * SCALE, ww * 0.42 * SCALE, wh * 0.4 * SCALE, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
     if (eimg) {
-      const wob = Math.sin(elapsed * 4.2) * 1.1;
-      const ex = I.x - 4.5 + wob, ey = I.y - 24 - Math.abs(Math.sin(elapsed * 4.2)) * 0.6;
-      ctx.drawImage(eimg, Math.round(ex * SCALE), Math.round(ey * SCALE), 10 * SCALE, 12 * SCALE);
+      const pr = Math.min(1, (incubator.progress[eggId] || 0) / Math.max(1, incubator.hatchSec));
+      const wob = pr > 0.5 ? Math.sin(elapsed * 4.2) * 1.0 * k : 0;
+      const ew = Math.min(ww * 0.5, 9.5 * k), eh = Math.min(wh * 0.9, 11.5 * k);
+      const ex = wx + (ww - ew) / 2 + wob, ey = wy + wh - eh - 0.5 * k - Math.abs(wob) * 0.25;
+      ctx.drawImage(eimg, Math.round(ex * SCALE), Math.round(ey * SCALE), Math.round(ew * SCALE), Math.round(eh * SCALE));
       // kleiner Fortschrittsbalken über dem Kasten
-      const pr = Math.min(1, (incubator.progress[eggId] || 0) / incubator.hatchSec);
-      const bx = I.x - 14, by = I.y - I.baseY - 6;
+      const bw = 28 * FS, bh = 4 * FS;
+      const bx = I.x - bw / 2, by = sy - 6 * FS;
       ctx.fillStyle = "rgba(28, 20, 14, 0.78)";
-      ctx.fillRect(Math.round(bx * SCALE) - SCALE, Math.round(by * SCALE) - SCALE, 28 * SCALE + 2 * SCALE, 4 * SCALE + 2 * SCALE);
+      ctx.fillRect(Math.round(bx * SCALE) - SCALE, Math.round(by * SCALE) - SCALE, Math.round(bw * SCALE) + 2 * SCALE, Math.round(bh * SCALE) + 2 * SCALE);
       ctx.fillStyle = "#3a2a1c";
-      ctx.fillRect(Math.round(bx * SCALE), Math.round(by * SCALE), 28 * SCALE, 4 * SCALE);
+      ctx.fillRect(Math.round(bx * SCALE), Math.round(by * SCALE), Math.round(bw * SCALE), Math.round(bh * SCALE));
       ctx.fillStyle = "#ffd05a";
-      ctx.fillRect(Math.round(bx * SCALE), Math.round(by * SCALE), Math.round(28 * SCALE * pr), 4 * SCALE);
+      ctx.fillRect(Math.round(bx * SCALE), Math.round(by * SCALE), Math.round(bw * SCALE * pr), Math.round(bh * SCALE));
     }
+    // Glaswand mit Reflexen über dem Ei
+    if (incubatorGlassImg) ctx.drawImage(incubatorGlassImg, Math.round(sx * SCALE), Math.round(sy * SCALE), Math.round(sw * SCALE), Math.round(shh * SCALE));
     ctx.restore();
   }
 
@@ -9604,7 +9851,7 @@
   function incubatorValid(x, y) {
     if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
     if (x < 40 || x > 600 || y < 100 || y > 338) return false;
-    const foot = { x0: x - 15, y0: y - 6, x1: x + 15, y1: y + 6 };
+    const foot = { x0: x - 15 * FS, y0: y - 6 * FS, x1: x + 15 * FS, y1: y + 6 * FS };
     if (layout.mailbox && rectsOverlap(foot, mailboxFoot(layout.mailbox.x, layout.mailbox.y, 2))) return false;
     if (rectsOverlap(foot, GATE_MOUTH)) return false;
     for (const key of ["house", "shed", "pen"]) {
@@ -9616,13 +9863,13 @@
       if (rectsOverlap(foot, { x0: ez.x0 - 2, y0: ez.y0 - 2, x1: ez.x1 + 2, y1: ez.y1 + 2 })) return false;
     }
     const tp = props.find((q) => q.id === "trough");
-    if (tp && rectsOverlap(foot, { x0: tp.x, y0: tp.y + 6, x1: tp.x + tp.w, y1: tp.baseY + 1 })) return false;
+    if (tp && !tp.hidden && rectsOverlap(foot, { x0: tp.x, y0: tp.y + 6 * FS, x1: tp.x + tp.w, y1: tp.baseY + 1 })) return false;
     if (layout.storage) {
       const St = layout.storage;
-      if (rectsOverlap(foot, { x0: St.x - 27, y0: St.y - 16, x1: St.x + 27, y1: St.y + 3 })) return false;
+      if (rectsOverlap(foot, { x0: St.x - 27 * FS, y0: St.y - 16 * FS, x1: St.x + 27 * FS, y1: St.y + 3 * FS })) return false;
     }
     for (const L of layout.lanterns) {
-      if (rectsOverlap(foot, { x0: L.x - 6, y0: L.y - 10, x1: L.x + 6, y1: L.y + 3 })) return false;
+      if (rectsOverlap(foot, { x0: L.x - 6 * FS, y0: L.y - 10 * FS, x1: L.x + 6 * FS, y1: L.y + 3 * FS })) return false;
     }
     // Runde 27: Brutkasten nicht auf Deko schieben
     if (decoBlocksRect(foot, 2)) return false;
@@ -9654,7 +9901,7 @@
   }
 
   function serializeLayout() {
-    const farm = { buildings: {}, lanterns: {}, storage: null, incubator: null, mailbox: null, paths: [], scene: [] };
+    const farm = { buildings: {}, lanterns: {}, storage: null, incubator: null, mailbox: null, paths: [], scene: [], puddles: [] };
     for (const key of ["house", "shed", "pen"]) {
       const b = layout[key];
       if (b) farm.buildings[key] = { ax: Math.round(b.ax), ay: Math.round(b.ay) };
@@ -9663,6 +9910,8 @@
     if (layout.storage) farm.storage = { x: Math.round(layout.storage.x), y: Math.round(layout.storage.y) };
     if (layout.incubator) farm.incubator = { x: Math.round(layout.incubator.x), y: Math.round(layout.incubator.y) };
     if (layout.mailbox) farm.mailbox = { x: Math.round(layout.mailbox.x), y: Math.round(layout.mailbox.y) };
+    // Runde 43: Pfützenpositionen mitspeichern
+    farm.puddles = puddleState.list.map((p) => ({ x: Math.round(p.x), y: Math.round(p.y) }));
     farm.paths = (layout.extraPaths || []).map((p) => p.pts.map((q) => ({ x: Math.round(q.x), y: Math.round(q.y) })));
     farm.scene = sceneItems.map((it) => ({ id: it.id, x: Math.round(it.x), y: Math.round(it.y) }));
     return { app: "mooswinkel", version: 1, farm, city: { shiftX: Math.round(cityShiftX) } };
@@ -9688,6 +9937,13 @@
     }
     if (farm.lanterns && typeof farm.lanterns === "object") {
       let any = false;
+      // Runde 43: Position einer gespeicherten Zusatz-Laterne vormerken (kommt erst mit dem Bauzustand dazu)
+      for (const id of Object.keys(farm.lanterns)) {
+        if (layout.lanterns.some((L) => L.id === id)) continue;
+        const sl = farm.lanterns[id];
+        const lx = Number(sl && sl.x), ly = Number(sl && sl.y);
+        if (Number.isFinite(lx) && Number.isFinite(ly)) pendingLanternPos[id] = { x: lx, y: ly };
+      }
       for (const L of layout.lanterns) {
         const s = farm.lanterns[L.id];
         if (!s) continue;
@@ -9725,6 +9981,19 @@
         syncIncubatorProps();
         touched = true;
       }
+    }
+    if (Array.isArray(farm.puddles) && puddleState.list.length) {
+      let any = false;
+      for (let i = 0; i < farm.puddles.length && i < puddleState.list.length; i++) {
+        const s = farm.puddles[i];
+        if (!s) continue;
+        const x = Number(s.x), y = Number(s.y);
+        if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+        puddleState.list[i].x = Math.round(clampNum(x, 60, 588));
+        puddleState.list[i].y = Math.round(clampNum(y, 186, 330));
+        any = true;
+      }
+      if (any) touched = true;
     }
     if (Array.isArray(farm.paths)) {
       layout.extraPaths = [];
@@ -10031,7 +10300,7 @@
   }
   function editorPointerDown(ev) {
     if (!layoutEdit.open || !ready) return false;
-    if (modalOpen || petOpen || houseOpen || debugOpen || workOpen || cityOpen || penOpen || decoOpen || storageOpen || mailOpen) return false;
+    if (modalOpen || petOpen || houseOpen || debugOpen || workOpen || cityOpen || penOpen || decoOpen || storageOpen || mailOpen || feedOpen) return false;
     const beginCapture = () => { try { canvas.setPointerCapture(ev.pointerId); } catch (err) { /* synthetic */ } };
     if (sceneMode === "city") {
       dragGesture = { kind: "cityShift", pointerId: ev.pointerId, startX: ev.clientX, startY: ev.clientY, originX: cityShiftX, moved: false, editor: true };
@@ -10113,7 +10382,7 @@
       ctx.globalAlpha = 0.2;
       ctx.fillStyle = "#132010";
       ctx.beginPath();
-      ctx.ellipse((it.x + 2) * SCALE, (it.y - 1) * SCALE, def.w * 0.28 * SCALE, 3.4 * SCALE, 0, 0, Math.PI * 2);
+      ctx.ellipse((it.x + 2) * SCALE, (it.y - 1) * SCALE, def.w * 0.28 * SCALE, 3.4 * FS * SCALE, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
@@ -10190,8 +10459,8 @@
         const valid = lampValid(id, px, py);
         ctx.globalAlpha = 0.78;
         const img = propImgs[id];
-        if (img) ctx.drawImage(img, Math.round((px - 11) * S), Math.round((py - 48) * S), 22 * S, 48 * S);
-        box(px - 11, py - 46, 22, 46, valid);
+        if (img) ctx.drawImage(img, Math.round((px - LANTERN_W / 2) * S), Math.round((py - LANTERN_H) * S), LANTERN_W * S, LANTERN_H * S);
+        box(px - LANTERN_W / 2, py - LANTERN_H, LANTERN_W, LANTERN_H, valid);
       }
     }
     ctx.restore();
@@ -10271,7 +10540,7 @@
   function drawProp(p) {
     const img = p.id === "shed" ? shedImg || propImgs[p.id] : propImgs[p.id];
     if (!img || (p.hidden && !(layoutEdit.open && p.id === "incubator"))) return;
-    const quiet = modalOpen || petOpen || houseOpen || debugOpen || workOpen || penOpen || decoOpen || storageOpen || mailOpen || cityOpen;
+    const quiet = modalOpen || petOpen || houseOpen || debugOpen || workOpen || penOpen || decoOpen || storageOpen || mailOpen || feedOpen || cityOpen;
     if (p.id === "shed" && shedHovered && !quiet) {
       drawShedHover();
       return;
@@ -10289,6 +10558,10 @@
     if (!quiet && p.id === "incubator" && incubatorHover) {
       drawOutlineHover("incubator", img, p.x, p.y, p.w || img.width, p.h || img.height);
       drawIncubatorEgg(p);
+      return;
+    }
+    if (!quiet && p.id === "trough" && troughHover) {
+      drawOutlineHover("trough", img, p.x, p.y, p.w || img.width, p.h || img.height);
       return;
     }
     const w = p.w || img.width, h = p.h || img.height;
@@ -10522,6 +10795,7 @@
     ctx.drawImage(bg, 0, 0, CW, CH);
     drawFarBirds(); // Runde 21: weit entfernte V-Schwärme nur als schwarze Punkte im Himmel (hinter Bäumen)
     drawGroundLayer(); // Runde 16: Wege, Hofflächen und Schatten wandern mit den Gebäuden
+    drawLanternPools(); // Runde 43: Bodenlicht liegt auf der Erde und wird von Häusern/Gegenständen verdeckt
     drawClouds();
     drawPuddles(); // Runde 15: Pfützen liegen auf der Wiese und wandern ab und zu
     for (const it of sceneItems) { const sd = sceneDecoDef(it.id); if (sd && sd.flat) drawSceneItem(it); } // Runde 22: Schneeflecken
@@ -10532,8 +10806,14 @@
     // in front of or behind houses, shed, trough and lanterns correctly
     const held = draggedAnimal();
     const items = [];
+    const AS = SCALE * FARM_SCALE; // Runde 43: Tiere auf der Farm werden mit skaliert (Hasen nicht)
     for (const a of animals) if (!stationOfAnimal(a.id) && !inPen(a.id)) items.push({ y: a.y, kind: "animal", a });
-    for (const p of props) items.push({ y: p.baseY - 0.01, kind: "prop", p });
+    for (const p of props) {
+      items.push({ y: p.baseY - 0.01, kind: "prop", p });
+      // Runde 43: Der Lampenschein wird an der Basislinie der Laterne tiefensortiert –
+      // alles, was vor der Laterne steht (größeres y), verdeckt den Halo danach wieder.
+      if (p.light && !p.hidden) items.push({ y: p.baseY - 0.005, kind: "lampHalo", p });
+    }
     if (mailboxImg && mailboxDef()) items.push({ y: mailboxDef().baseY - 0.02, kind: "mailbox" });
     for (const h of hares) items.push({ y: h.y + 0.2, kind: "hare", h });
     for (const g of grass) items.push({ y: g.y, kind: "grass", g });
@@ -10553,6 +10833,10 @@
       }
       if (it.kind === "prop") {
         drawProp(it.p);
+        continue;
+      }
+      if (it.kind === "lampHalo") {
+        drawLampHalo(it.p);
         continue;
       }
       if (it.kind === "hare") {
@@ -10583,15 +10867,15 @@
         // Runde 35: langsameres Bein-Wackeln, sanfteres Wiegen und ein erschrockenes Gesicht
         ctx.save();
         ctx.globalAlpha = 0.62;
-        drawShadow(ctx, a.x + 2, a.y, Math.round(a.meta.shadowW * 0.8), SCALE);
+        drawShadow(ctx, a.x + 2, a.y, Math.round(a.meta.shadowW * 0.8), AS);
         ctx.restore();
         const wc = a.meta.walk || a.meta.idle;
         const kick = wc.start + (Math.floor((elapsed * 1000) / HELD_FRAME_MS) % wc.count);
         const drawY = a.y - 9 + Math.round(Math.sin(elapsed * HELD_SWING_HZ) * 1.1);
-        drawFrame(ctx, animalSheet(a.id), a.meta, kick, a.x, drawY, a.dir, SCALE);
-        drawScaredFace(ctx, a, a.x, drawY, a.dir, SCALE, kick, elapsed);
+        drawFrame(ctx, animalSheet(a.id), a.meta, kick, a.x, drawY, a.dir, AS);
+        drawScaredFace(ctx, a, a.x, drawY, a.dir, AS, kick, elapsed);
         const gl = equippedGear(a.id);
-        if (gl.length) drawGearAt(ctx, a.id, gl, a.x, drawY, a.dir, SCALE);
+        if (gl.length) drawGearAt(ctx, a.id, gl, a.x, drawY, a.dir, AS);
       } else if (a.fall) {
         // Runde 36: Das Tier fällt sanft herunter, statt sofort auf dem Boden zu stehen
         const k = Math.min(1, a.fall.t / a.fall.dur);
@@ -10601,31 +10885,31 @@
           const sh = k / FALL_LAND_AT;
           ctx.save();
           ctx.globalAlpha = 0.62 + 0.38 * sh;
-          drawShadow(ctx, a.x + 2, a.y, Math.round(a.meta.shadowW * (0.8 + 0.2 * sh)), SCALE);
+          drawShadow(ctx, a.x + 2, a.y, Math.round(a.meta.shadowW * (0.8 + 0.2 * sh)), AS);
           ctx.restore();
           const wc = a.meta.walk || a.meta.idle;
           const kick = wc.start + (Math.floor((elapsed * 1000) / HELD_FRAME_MS) % wc.count);
           const drawYf = a.y - lift;
-          drawFrame(ctx, animalSheet(a.id), a.meta, kick, a.x, drawYf, a.dir, SCALE);
-          drawScaredFace(ctx, a, a.x, drawYf, a.dir, SCALE, kick, elapsed);
+          drawFrame(ctx, animalSheet(a.id), a.meta, kick, a.x, drawYf, a.dir, AS);
+          drawScaredFace(ctx, a, a.x, drawYf, a.dir, AS, kick, elapsed);
           const gl = equippedGear(a.id);
-          if (gl.length) drawGearAt(ctx, a.id, gl, a.x, drawYf, a.dir, SCALE);
+          if (gl.length) drawGearAt(ctx, a.id, gl, a.x, drawYf, a.dir, AS);
         } else {
           // gelandet: normaler Stand mit kurzem Hüpfer
-          drawShadow(ctx, a.x + 2, a.y, a.meta.shadowW, SCALE);
+          drawShadow(ctx, a.x + 2, a.y, a.meta.shadowW, AS);
           const frame = frameOf(a);
           const drawYl = a.y - lift;
-          drawFrame(ctx, animalSheet(a.id), a.meta, frame, a.x, drawYl, a.dir, SCALE);
+          drawFrame(ctx, animalSheet(a.id), a.meta, frame, a.x, drawYl, a.dir, AS);
           const gl = equippedGear(a.id);
-          if (gl.length) drawGearAt(ctx, a.id, gl, a.x, drawYl, a.dir, SCALE);
+          if (gl.length) drawGearAt(ctx, a.id, gl, a.x, drawYl, a.dir, AS);
         }
       } else {
-        drawShadow(ctx, a.x + 2, a.y, a.meta.shadowW, SCALE);
+        drawShadow(ctx, a.x + 2, a.y, a.meta.shadowW, AS);
         const frame = frameOf(a);
-        if (hoveredId === a.id && !modalOpen && !petOpen && !workOpen && !penOpen && !decoOpen && !storageOpen && !mailOpen) drawGlow(a, frame);
-        drawFrame(ctx, animalSheet(a.id), a.meta, frame, a.x, a.y, a.dir, SCALE);
+        if (hoveredId === a.id && !modalOpen && !petOpen && !workOpen && !penOpen && !decoOpen && !storageOpen && !mailOpen && !feedOpen) drawGlow(a, frame);
+        drawFrame(ctx, animalSheet(a.id), a.meta, frame, a.x, a.y, a.dir, AS);
         const gl = equippedGear(a.id);
-        if (gl.length) drawGearAt(ctx, a.id, gl, a.x, a.y, a.dir, SCALE);
+        if (gl.length) drawGearAt(ctx, a.id, gl, a.x, a.y, a.dir, AS);
       }
     }
     drawSmoke(); // Runde 32: bewegter Schornsteinrauch (vor dem Zaun, über dem Dach)
@@ -10633,7 +10917,6 @@
     drawExitSigns(); // Runde 32: „Zur Stadt“ / „Zur Mine“ nur beim Drüberfahren
     drawSplashes();
     drawCloudShadows();
-    drawLanternLights();
     if (TENTATIVE.markers) {
       const sorted = animals.filter((a) => !stationOfAnimal(a.id) && !inPen(a.id) && a.jobFlash > 0).sort((a, b) => a.y - b.y);
       sorted.forEach((a, i) => drawMarker(a, i, Math.min(1, a.jobFlash / 0.45)));
@@ -11347,6 +11630,7 @@
     const jd = JOBS.find((j) => j.id === cur);
     petJobHint.textContent = "Aktuell: " + jd.label + " – " + jd.hint;
     renderPetGear();
+    renderPetAffection();
   }
 
   function petAnimal() {
@@ -11365,7 +11649,11 @@
         big: i === 0,
       });
     }
+    // Runde 43: Streicheln gibt immer Herzen; Zuneigung steigt nur einmal alle 12 Stunden
+    gainAffection(a.id);
+    renderPetAffection();
     renderStats();
+    saveProgress();
   }
 
   /* ---------- Runde 31: Haus-Menü (Spielername, Einstellungen, Charakter-Platzhalter, Inventar) ---------- */
@@ -11434,6 +11722,7 @@
     if (debugOpen) { debugOpen = false; debugModal.hidden = true; }
     if (workOpen) closeWorkSilent();
     if (mailOpen) closeMail(true);
+    if (feedOpen) closeFeed(true);
     if (storageOpen) closeStorage(true);
     if (decoOpen) { decoOpen = false; if (decoModal) decoModal.hidden = true; }
     if (penOpen) closePenSilent();
@@ -11495,8 +11784,495 @@
   }
   hookHouseUi();
 
+  /* ============================================================
+     Runde 43: Hausstufen (3 Skins), Bau-Katalog, Zuneigung und Futtertrog
+     ============================================================ */
+  function rawNameShort(k) { return k === "holz" ? "Holz" : k === "stein" ? "Stein" : "Erz"; }
+  function rawCostText(cost) {
+    const parts = [];
+    for (const k of ["holz", "stein", "erz"]) { const n = (cost && cost[k]) || 0; if (n > 0) parts.push(n + " " + rawNameShort(k)); }
+    return parts.join(" · ") || "kostenlos";
+  }
+  function canAffordCost(cost) {
+    for (const k of ["holz", "stein", "erz"]) if ((resources[k] || 0) < ((cost && cost[k]) || 0)) return false;
+    return true;
+  }
+  function payCost(cost) {
+    for (const k of ["holz", "stein", "erz"]) { const n = (cost && cost[k]) || 0; if (n > 0) resources[k] = Math.max(0, (resources[k] || 0) - n); }
+  }
+
+  function houseLevelDefs() {
+    const sc = manifest && manifest.scene && manifest.scene.house;
+    return sc && Array.isArray(sc.levels) ? sc.levels : [];
+  }
+  function houseLevelDef(id) {
+    const list = houseLevelDefs();
+    return list.find((l) => l.id === id) || list.find((l) => l.id === 2) || list[0] || null;
+  }
+  function maxUnlockedHouseLevel() {
+    let m = 1;
+    for (const id of [1, 2, 3]) if (houseState.unlocked[id]) m = Math.max(m, id);
+    return m;
+  }
+  // Setzt die geskalierten Maße der Hausstufe in Layout, Prop und BUILD_TOP (Position bleibt).
+  function setHouseGeometry(def) {
+    if (!def || !layout.house) return;
+    const w = +(def.w * FS).toFixed(2), h = +(def.h * FS).toFixed(2), topH = +(def.topH * FS).toFixed(2);
+    layout.house.w = w; layout.house.h = h; layout.house.yo = -h;
+    BUILD_TOP.house = topH;
+    const hp = props.find((p) => p.id === "house");
+    if (hp) {
+      hp.x = +(layout.house.ax - w / 2).toFixed(2);
+      hp.y = +(layout.house.ay - h).toFixed(2);
+      hp.w = w; hp.h = h; hp.baseY = layout.house.ay;
+    }
+    houseState.def = def;
+  }
+  function findHouseSpot(def, startAx, startAy) {
+    const w = def.w * FS, topH = def.topH * FS;
+    const clampAx = (v) => Math.round(clampNum(v, 28 + w / 2, 612 - w / 2));
+    const clampAy = (v) => Math.round(clampNum(v, 40 + topH + 2, 344));
+    const offs = [{ dx: 0, dy: 0, d: -1 }];
+    for (let dy = -6; dy <= 6; dy++) for (let dx = -10; dx <= 10; dx++) if (dx || dy) offs.push({ dx, dy, d: dx * dx + dy * dy * 1.25 });
+    offs.sort((a, b) => a.d - b.d);
+    const seen = new Set();
+    for (const o of offs) {
+      const ax = clampAx(startAx + o.dx * 10), ay = clampAy(startAy + o.dy * 9);
+      const key = ax + "," + ay;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      if (placementValid("house", ax, ay)) return { ax, ay };
+    }
+    return null;
+  }
+  function applyHouseLevelFromState() {
+    const def = houseLevelDef(houseState.skin) || houseLevelDef(2);
+    if (!def) return;
+    setHouseGeometry(def);
+    if (!placementValid("house", layout.house.ax, layout.house.ay)) {
+      const spot = findHouseSpot(def, layout.house.ax, layout.house.ay);
+      if (spot) { layout.house.ax = spot.ax; layout.house.ay = spot.ay; }
+    }
+    const img = houseLevelImgs[def.id];
+    if (img) propImgs.house = img;
+    spriteGlowCache.delete("house");
+    syncBuildingProps();
+    buildSilhouettes();
+  }
+  function applyHouseSkin(id, opts) {
+    opts = opts || {};
+    if (!manifest || !layout.house) return { ok: false, reason: "notready" };
+    const def = houseLevelDef(id);
+    if (!def || def.id !== id) return { ok: false, reason: "unknown" };
+    if (!houseState.unlocked[id]) return { ok: false, reason: "locked" };
+    const prevSkin = houseState.skin, prevDef = houseState.def || houseLevelDef(prevSkin);
+    const prevAx = layout.house.ax, prevAy = layout.house.ay;
+    setHouseGeometry(def);
+    let ax = prevAx, ay = prevAy;
+    if (!placementValid("house", ax, ay)) {
+      const spot = findHouseSpot(def, ax, ay);
+      if (!spot) {
+        setHouseGeometry(prevDef || def);
+        layout.house.ax = prevAx; layout.house.ay = prevAy;
+        houseState.skin = prevSkin;
+        syncBuildingProps();
+        return { ok: false, reason: "nospace" };
+      }
+      ax = spot.ax; ay = spot.ay;
+    }
+    layout.house.ax = Math.round(ax); layout.house.ay = Math.round(ay);
+    const img = houseLevelImgs[id];
+    if (img) propImgs.house = img;
+    setHouseGeometry(def);
+    houseState.skin = id;
+    spriteGlowCache.delete("house");
+    syncBuildingProps();
+    buildSilhouettes();
+    smokePuffs.length = 0;
+    smokeSeeded = false;
+    groundDirty = true;
+    buildGround();
+    for (const a of animals) if (!stationOfAnimal(a.id) && !inPen(a.id)) clampRoam(a);
+    if (!opts.silent) {
+      saveProgress();
+      updateHud();
+      renderHouseMenu();
+      redrawNow();
+    }
+    return { ok: true, moved: layout.house.ax !== prevAx || layout.house.ay !== prevAy };
+  }
+  function unlockHouseLevel(id) {
+    if (id === 1 || id === 2) return { ok: true, already: true };
+    if (houseState.unlocked[id]) return { ok: true, already: true };
+    const def = houseLevelDef(id);
+    if (!def || def.id !== id) return { ok: false, reason: "unknown" };
+    const cost = HOUSE_COST[id];
+    if (cost && !canAffordCost(cost)) return { ok: false, reason: "poor" };
+    if (cost) payCost(cost);
+    houseState.unlocked[id] = true;
+    const res = applyHouseSkin(id, { silent: true });
+    saveProgress();
+    updateHud();
+    if (houseOpen) renderHouseMenu();
+    redrawNow();
+    return { ok: true, skin: res && res.ok ? id : houseState.skin, placed: !!(res && res.ok) };
+  }
+
+  function troughProp() { return props.find((p) => p.id === "trough") || null; }
+  function troughBuilt() { return !!buildState.trog; }
+  function troughHitTest(pt) {
+    if (sceneMode !== "farm" || !troughBuilt()) return false;
+    const tp = troughProp();
+    if (!tp || tp.hidden) return false;
+    return pt.x >= tp.x - 2 && pt.x <= tp.x + tp.w + 2 && pt.y >= tp.y - 2 && pt.y <= tp.baseY + 2;
+  }
+  function addExtraLantern(x, y) {
+    const L = { id: "lantern-extra", x: Math.round(x), y: Math.round(y), r: 60 * FS };
+    layout.lanterns.push(L);
+    if (!propImgs[L.id]) propImgs[L.id] = propImgs["lantern-junction"] || propImgs.lantern || null;
+    props.push({
+      id: L.id, kind: "lantern", src: "lantern.png",
+      x: L.x - LANTERN_W / 2, y: L.y - LANTERN_H, w: LANTERN_W, h: LANTERN_H, baseY: L.y,
+      light: { x: L.x, y: L.y - LANTERN_HEAD, r: L.r },
+    });
+    syncLanternProps();
+    for (let i = grass.length - 1; i >= 0; i--) if (Math.hypot(grass[i].x - L.x, grass[i].y - L.y) < 14) removeGrass(grass[i]);
+    return L;
+  }
+  function extraLanternSpotOk(x, y) {
+    if (!lampValid("lantern-extra", x, y)) return false;
+    const r = { x0: x - 7, y0: y - 12, x1: x + 7, y1: y + 4 };
+    if (layout.storage && rectsOverlap(r, storageFoot(layout.storage.x, layout.storage.y))) return false;
+    if (layout.incubator && incubator.owned && rectsOverlap(r, { x0: layout.incubator.x - 20 * FS, y0: layout.incubator.y - layout.incubator.baseY - 2, x1: layout.incubator.x + 20 * FS, y1: layout.incubator.y + 3 })) return false;
+    const tp = troughProp();
+    if (tp && !tp.hidden && rectsOverlap(r, { x0: tp.x, y0: tp.y, x1: tp.x + tp.w, y1: tp.baseY + 2 })) return false;
+    if (rectsOverlap(r, crateRect())) return false;
+    return true;
+  }
+  function findExtraLanternSpot() {
+    const cands = [[556, 286], [86, 268], [468, 250], [180, 274], [250, 286], [540, 238], [118, 286], [404, 300], [596, 206], [62, 210], [200, 206], [340, 196]];
+    for (const [x, y] of cands) if (extraLanternSpotOk(x, y)) return { x, y };
+    for (let y = 120; y <= 332; y += 12) for (let x = 44; x <= 596; x += 12) if (extraLanternSpotOk(x, y)) return { x, y };
+    return null;
+  }
+  function buildExtraLantern() {
+    if (buildState.laterne || lampById("lantern-extra")) return false;
+    const spot = findExtraLanternSpot();
+    if (!spot) return false;
+    addExtraLantern(spot.x, spot.y);
+    buildState.laterne = true;
+    return true;
+  }
+  function ensureExtraLantern() {
+    if (!buildState.laterne || lampById("lantern-extra")) return;
+    let pos = pendingLanternPos["lantern-extra"] || null;
+    let x = pos ? clampNum(pos.x, 34, 606) : null, y = pos ? clampNum(pos.y, 104, 338) : null;
+    if (x == null || y == null || !extraLanternSpotOk(x, y)) {
+      const s = findExtraLanternSpot();
+      if (!s) { addExtraLantern(596, 300); return; }
+      x = s.x; y = s.y;
+    }
+    addExtraLantern(x, y);
+  }
+  function buildTrog() {
+    if (buildState.trog) return false;
+    buildState.trog = true;
+    const tp = troughProp();
+    if (tp) tp.hidden = false;
+    syncBuildingProps();
+    return true;
+  }
+  function buildIncubatorFree() {
+    if (incubator.owned) return false;
+    incubator.owned = true;
+    syncIncubatorProps();
+    const I = layout.incubator;
+    if (I) for (const a of animals) if (!inPen(a.id) && !stationOfAnimal(a.id) && Math.hypot(a.x - I.x, a.y - I.y) < 30) clampRoam(a);
+    if (cityOpen) renderCityPlace();
+    return true;
+  }
+  const BUILD_ITEMS = [
+    { id: "trog", name: "Futtertrog", desc: "Trog mit Heu und Körnern. Tiere kommen zum Fressen und fassen Zutrauen.", level: 1, cost: { holz: 40, stein: 15, erz: 0 }, icon: "trough.png", built: () => !!buildState.trog, make: () => buildTrog() },
+    { id: "incubator", name: "Brutkasten", desc: "Holzkasten mit Glasfenster – hier schlüpfen Eier.", level: 2, cost: { holz: 60, stein: 30, erz: 12 }, icon: "incubator.png", built: () => !!incubator.owned, make: () => buildIncubatorFree() },
+    { id: "laterne", name: "Zusätzliche Hof-Laterne", desc: "Eine dritte Laterne für den Hof – leuchtet den Weg aus.", level: 3, cost: { holz: 25, stein: 8, erz: 18 }, icon: "lantern.png", built: () => !!buildState.laterne, make: () => buildExtraLantern() },
+    // Schon vorhandene Gebäude: generisch als „gebaut“ geführt, damit sie nicht im Menü auftauchen.
+    { id: "scheune", name: "Scheune", desc: "Mit Tier-Buch für alle Tiere.", level: 1, cost: { holz: 80, stein: 40, erz: 0 }, icon: "shed.png", built: () => true, make: () => false },
+    { id: "gehege", name: "Stallgehege", desc: "Hier wohnen die Tiere im Stall.", level: 1, cost: { holz: 70, stein: 30, erz: 0 }, icon: "pen-front.png", built: () => true, make: () => false },
+    { id: "briefkasten", name: "Briefkasten", desc: "Post aus Moosstadt.", level: 1, cost: { holz: 20, stein: 5, erz: 0 }, icon: "mailbox.png", built: () => true, make: () => false },
+    { id: "lager", name: "Lager", desc: "Kisten und Fass für Tier-Produkte.", level: 1, cost: { holz: 50, stein: 20, erz: 0 }, icon: "storage.png", built: () => true, make: () => false },
+  ];
+  function buildItem(id) {
+    const item = BUILD_ITEMS.find((it) => it.id === id);
+    if (!item) return { ok: false, reason: "unknown" };
+    if (item.built()) return { ok: false, reason: "built" };
+    if (!houseState.unlocked[item.level]) return { ok: false, reason: "level" };
+    if (!canAffordCost(item.cost)) return { ok: false, reason: "poor" };
+    const made = item.make();
+    if (made === false) return { ok: false, reason: "failed" };
+    payCost(item.cost);
+    groundDirty = true;
+    buildGround();
+    saveProgress();
+    updateHud();
+    if (houseOpen) renderHouseMenu();
+    redrawNow();
+    return { ok: true, id };
+  }
+
+  function renderHouseMats() {
+    if (!houseMatsEl) return;
+    houseMatsEl.textContent = "Material: Holz " + P.fmt(resources.holz || 0) + " · Stein " + P.fmt(resources.stein || 0) + " · Erz " + P.fmt(resources.erz || 0);
+  }
+  function renderHouseLevels() {
+    if (houseLevelNoteEl) {
+      houseLevelNoteEl.textContent = houseState.unlocked[3]
+        ? "Alle drei Stufen sind frei. Wähle eine Stufe als Skin für dein Haus – die Größe passt sich an, die Wege werden neu gelegt."
+        : "Stufe 1 ist von Anfang an wählbar, Stufe 2 ist unser Zuhause. Stufe 3 schaltest du mit gesammelten Rohstoffen frei und kannst danach zwischen allen drei Skins wechseln.";
+    }
+    if (!houseLevelsEl) return;
+    houseLevelsEl.textContent = "";
+    const list = houseLevelDefs();
+    if (!list.length) { houseLevelsEl.append(el("p", "house-empty", "Keine Hausstufen im Manifest gefunden.")); return; }
+    for (const lv of list) {
+      const id = lv.id;
+      const unlocked = !!houseState.unlocked[id];
+      const active = houseState.skin === id;
+      const card = el("div", "house-level" + (active ? " is-active" : "") + (unlocked ? "" : " is-locked"));
+      card.dataset.level = String(id);
+      const img = document.createElement("img");
+      img.className = "house-level__img";
+      img.src = BASE + lv.src;
+      img.alt = lv.name || ("Hausstufe " + id);
+      img.draggable = false;
+      card.append(img, el("strong", "house-level__name", lv.name || ("Stufe " + id)), el("span", "house-level__desc", HOUSE_DESC[id] || ""));
+      if (unlocked) {
+        if (active) {
+          card.append(el("span", "house-level__state is-active", "Aktiv"));
+        } else {
+          const btn = el("button", "house-level__btn", "Wählen");
+          btn.type = "button";
+          btn.addEventListener("click", () => {
+            const r = applyHouseSkin(id);
+            if (r && r.ok) hatchToastNow((lv.name || "Haus") + " gewählt");
+            else if (r && r.reason === "nospace") hatchToastNow("Kein Platz für diese Hausstufe – bitte erst etwas freiräumen");
+            renderHouseMenu();
+          });
+          card.append(btn);
+        }
+      } else {
+        const cost = HOUSE_COST[id];
+        const afford = !cost || canAffordCost(cost);
+        card.append(el("span", "house-level__cost" + (afford ? "" : " is-short"), rawCostText(cost)));
+        const btn = el("button", "house-level__btn", "Ausbauen");
+        btn.type = "button";
+        btn.disabled = !afford;
+        btn.addEventListener("click", () => {
+          const r = unlockHouseLevel(id);
+          if (r && r.ok) hatchToastNow((lv.name || "Haus") + " ausgebaut!");
+          renderHouseMenu();
+        });
+        card.append(btn);
+      }
+      houseLevelsEl.append(card);
+    }
+  }
+  function renderHouseBuild() {
+    const open = BUILD_ITEMS.filter((it) => !it.built());
+    if (houseBuildNoteEl) {
+      houseBuildNoteEl.textContent = open.length
+        ? "Mit gesammelten Rohstoffen (Holz, Stein, Erz) baust du neue Hof-Gebäude. Gebautes verschwindet aus dieser Liste. Voraussetzung ist die passende Hausstufe."
+        : "Alles gebaut – zurzeit ist nichts offen.";
+    }
+    if (!houseBuildEl) return;
+    houseBuildEl.textContent = "";
+    for (const it of open) {
+      const lvOk = !!houseState.unlocked[it.level];
+      const afford = canAffordCost(it.cost);
+      const row = el("div", "house-build__row" + (lvOk ? "" : " is-locked"));
+      row.dataset.item = it.id;
+      const im = document.createElement("img");
+      im.className = "house-build__icon";
+      im.src = BASE + it.icon;
+      im.alt = "";
+      im.width = 32; im.height = 32; im.draggable = false;
+      const txt = el("span", "house-build__text");
+      txt.append(el("strong", "house-build__name", it.name), el("span", "house-build__desc", it.desc));
+      row.append(im, txt, el("span", "house-build__cost" + (afford ? "" : " is-short"), rawCostText(it.cost)));
+      if (!lvOk) row.append(el("span", "house-build__need", "Braucht Hausstufe " + it.level));
+      const btn = el("button", "house-build__btn", "Bauen");
+      btn.type = "button";
+      btn.disabled = !lvOk || !afford;
+      btn.addEventListener("click", () => {
+        const r = buildItem(it.id);
+        if (r && r.ok) hatchToastNow(it.name + " gebaut!" + (it.id === "trog" ? " Klicke den Trog an, um Tiere zu füttern." : ""));
+        renderHouseMenu();
+      });
+      row.append(btn);
+      houseBuildEl.append(row);
+    }
+  }
+  function renderHouseMenu() {
+    if (housePlayerInput && document.activeElement !== housePlayerInput) housePlayerInput.value = playerName;
+    if (houseNameNote && !houseNameNote.dataset.keep) houseNameNote.textContent = playerName ? "Dein Name: " + playerName : "Noch kein Name gespeichert.";
+    renderHouseInventory();
+    renderHouseMats();
+    renderHouseLevels();
+    renderHouseBuild();
+  }
+
+  /* ---------- Runde 43: Zuneigung (10 Stufen, 12-h-Takt, max nach 28 Einheiten) ---------- */
+  function affectionPoints(id) { return Math.max(0, Math.min(AFFECTION_MAX, Math.floor(Number(affection.points[id]) || 0))); }
+  function affectionLevelOf(points) { let l = 0; for (const t of AFFECTION_STEPS) { if (points >= t) l++; else break; } return l; }
+  function affectionInfo(id, now) {
+    const t = now == null ? Date.now() : now;
+    const points = affectionPoints(id);
+    const level = affectionLevelOf(points);
+    const max = points >= AFFECTION_MAX;
+    let next = null;
+    for (const s of AFFECTION_STEPS) if (points < s) { next = s; break; }
+    const last = Number(affection.lastGain[id]) || 0;
+    const remainMs = max ? 0 : Math.max(0, AFFECTION_COOLDOWN_MS - Math.max(0, t - last));
+    return { points, level, max, next, nextIn: next == null ? 0 : next - points, remainMs, ready: !max && remainMs <= 0 };
+  }
+  function fmtAffectionWait(ms) {
+    const totalMin = Math.max(1, Math.ceil(ms / 60000));
+    const h = Math.floor(totalMin / 60), m = totalMin % 60;
+    if (h <= 0) return m + " Min.";
+    return h + " Std." + (m > 0 ? " " + m + " Min." : "");
+  }
+  function gainAffection(id, now) {
+    if (!id) return false;
+    const t = now == null ? Date.now() : now;
+    const info = affectionInfo(id, t);
+    if (info.max || !info.ready) return false;
+    const nextPoints = Math.min(AFFECTION_MAX, info.points + 1);
+    affection.points[id] = nextPoints;
+    affection.lastGain[id] = t;
+    const afterLevel = affectionLevelOf(nextPoints);
+    if (afterLevel > info.level) hatchToastNow((nameOf(id) || "Dein Tier") + " erreicht Zuneigung Stufe " + afterLevel + "!");
+    saveProgress();
+    return true;
+  }
+  function renderPetAffection() {
+    if (!currentPetId) return;
+    const info = affectionInfo(currentPetId);
+    let pct = 100;
+    if (!info.max) {
+      const prev = info.level > 0 ? AFFECTION_STEPS[info.level - 1] : 0;
+      const nextT = AFFECTION_STEPS[info.level];
+      pct = Math.round(((info.points - prev) / Math.max(1, nextT - prev)) * 100);
+    }
+    if (petAffFill) petAffFill.style.width = Math.max(0, Math.min(100, pct)) + "%";
+    if (petAffMeta) petAffMeta.textContent = info.max ? "Stufe 10 von 10 · Maximalstufe erreicht" : "Stufe " + info.level + " von 10 · " + info.points + "/" + AFFECTION_MAX + " Zuneigung";
+    if (petAffHint) petAffHint.textContent = info.max ? "Maximalstufe erreicht – dein Tier vertraut dir voll." : info.ready ? "Streicheln oder Füttern bringt jetzt +1 Zuneigung." : "Nächste Zuneigung in " + fmtAffectionWait(info.remainMs);
+  }
+
+  /* ---------- Runde 43: Futtertrog-Fenster ---------- */
+  function openFeed() {
+    if (!ready || !feedModal || !troughBuilt()) return false;
+    if (houseOpen) closeHouseMenu(true);
+    if (modalOpen) closeBookSilent();
+    if (petOpen) { petOpen = false; petModal.hidden = true; currentPetId = null; }
+    if (debugOpen) { debugOpen = false; debugModal.hidden = true; }
+    if (workOpen) closeWorkSilent();
+    if (cityOpen) closeCityPlace(true);
+    if (penOpen) closePenSilent();
+    if (decoOpen) { decoOpen = false; if (decoModal) decoModal.hidden = true; }
+    if (feedOpen) closeFeed(true);
+    if (storageOpen) closeStorage(true);
+    if (mailOpen) closeMail(true);
+    if (settingsOpen) closeSettings(false);
+    hoveredId = null; hoveredHare = null; crateHovered = false; decoHover = null; shedHovered = false; houseHovered = false; penHovered = false; gateHovered = false; cityGateHovered = false; wildGateHovered = false; lampHover = null; hoverStorage = false; incubatorHover = false; mailboxHovered = false; troughHover = false;
+    canvas.style.cursor = "default";
+    feedOpen = true;
+    feedModal.hidden = false;
+    syncBodyLock();
+    renderFeed();
+    if (feedCloseBtn) feedCloseBtn.focus({ preventScroll: true });
+    return true;
+  }
+  function closeFeed(silent) {
+    if (!feedOpen) return;
+    feedOpen = false;
+    if (feedModal) feedModal.hidden = true;
+    if (!silent) {
+      syncBodyLock();
+      redrawNow();
+    }
+  }
+  function feedAnimal(id, opts) {
+    const a = animals.find((x) => x.id === id);
+    if (!a) return { ok: false, reason: "unknown" };
+    if (!troughBuilt()) return { ok: false, reason: "notrough" };
+    const gained = gainAffection(id);
+    const foot = a.meta && a.meta.footY ? a.meta.footY : 24;
+    for (let i = 0; i < 4; i++) {
+      hearts.push({
+        x: a.x + (Math.random() - 0.5) * 18,
+        y: a.y - foot - 4 + (Math.random() - 0.5) * 8,
+        vx: (Math.random() - 0.5) * 6,
+        vy: 13 + Math.random() * 8,
+        t: -i * 0.14,
+        seed: Math.random() * 6,
+        big: i === 0,
+      });
+    }
+    saveProgress();
+    if (feedOpen) renderFeed();
+    if (petOpen && currentPetId === id) renderPetAffection();
+    if (!(opts && opts.silent)) hatchToastNow("Mampf! " + (nameOf(id) || "Dein Tier") + " frisst aus dem Trog." + (gained ? " +1 Zuneigung" : ""));
+    redrawNow();
+    return { ok: true, gained };
+  }
+  function renderFeed() {
+    if (feedTitle) feedTitle.textContent = "Tiere füttern";
+    if (feedHint) feedHint.textContent = "Futter aus dem Trog: Einmal alle 12 Stunden bringt Füttern (oder Streicheln) +1 Zuneigung. Öfter füttern macht die Tiere trotzdem glücklich.";
+    if (!feedList) return;
+    feedList.textContent = "";
+    if (!animals.length) {
+      feedList.append(el("p", "feed-empty", "Noch keine Tiere auf dem Hof. Im Tierladen in Moosstadt findest du neue Gefährten."));
+      return;
+    }
+    for (const a of animals) {
+      const meta = a.meta || metaOf(a.id) || {};
+      const info = affectionInfo(a.id);
+      const row = el("div", "feed-row" + (info.max ? " is-max" : info.ready ? " is-ready" : ""));
+      row.dataset.animal = a.id;
+      const who = el("div", "feed-row__who");
+      who.append(el("strong", "feed-row__name", nameOf(a.id)), el("span", "feed-row__meta", (meta.name || a.id) + " · Stufe " + info.level + "/10"));
+      const status = el("span", "feed-row__status" + (info.ready ? " is-ready" : ""), info.max ? "Maximalstufe erreicht" : info.ready ? "+1 Zuneigung möglich" : "Pause noch " + fmtAffectionWait(info.remainMs));
+      const btn = el("button", "feed-row__btn", "Füttern");
+      btn.type = "button";
+      btn.addEventListener("click", () => { feedAnimal(a.id); });
+      row.append(who, status, btn);
+      feedList.append(row);
+    }
+  }
+  function hookFeedUi() {
+    if (!feedModal) return;
+    feedModal.querySelectorAll("[data-close-feed]").forEach((n) => n.addEventListener("click", () => closeFeed(false)));
+  }
+
+  function syncBuildStateProps() {
+    const tp = troughProp();
+    if (tp) tp.hidden = !buildState.trog;
+    syncIncubatorProps();
+  }
+  function applyProgressToWorld() {
+    syncBuildStateProps();
+    if (layout.house && manifest && manifest.scene && manifest.scene.house) applyHouseLevelFromState();
+    if (!lampById("lantern-extra")) {
+      if (buildState.laterne) ensureExtraLantern();
+    }
+    syncLanternProps();
+    syncBuildingProps();
+    syncIncubatorProps();
+    groundDirty = true;
+    buildGround();
+  }
+
   function syncBodyLock() {
-    document.body.classList.toggle("modal-open", modalOpen || petOpen || houseOpen || debugOpen || workOpen || cityOpen || penOpen || decoOpen || storageOpen || mailOpen || run.active);
+    document.body.classList.toggle("modal-open", modalOpen || petOpen || houseOpen || debugOpen || workOpen || cityOpen || penOpen || decoOpen || storageOpen || mailOpen || feedOpen || run.active);
   }
 
   /* ============================================================
@@ -11559,8 +12335,8 @@
     const inn = penInner();
     const e = (a.meta && a.meta.ext) || { left: 14, right: 14 };
     const mid = (inn.x0 + inn.x1) / 2;
-    const lo = Math.min(inn.x0 + e.left * 0.6, mid);
-    const hi = Math.max(inn.x1 - e.right * 0.6, mid);
+    const lo = Math.min(inn.x0 + e.left * 0.6 * FS, mid);
+    const hi = Math.max(inn.x1 - e.right * 0.6 * FS, mid);
     return { lo, hi, y0: inn.y0 + 2, y1: inn.y1 };
   }
 
@@ -11750,6 +12526,7 @@
     if (workOpen) closeWorkSilent();
     if (cityOpen) closeCityPlace(true);
     if (mailOpen) closeMail(true);
+    if (feedOpen) closeFeed(true);
     if (storageOpen) closeStorage(true);
     hoveredId = null;
     hoveredHare = null;
@@ -11980,6 +12757,7 @@
     }
     if (penOpen) closePenSilent();
     if (mailOpen) closeMail(true);
+    if (feedOpen) closeFeed(true);
     if (storageOpen) closeStorage(true);
     hoveredId = null;
     hoveredHare = null;
@@ -12280,6 +13058,7 @@
     if (cityOpen) closeCityPlace(true);
     if (penOpen) closePenSilent();
     if (mailOpen) closeMail(true);
+    if (feedOpen) closeFeed(true);
     if (storageOpen) closeStorage(true);
     if (modalOpen) {
       closeBookSilent();
@@ -12329,6 +13108,7 @@
     if (workOpen) closeWorkSilent();
     if (penOpen) closePenSilent();
     if (mailOpen) closeMail(true);
+    if (feedOpen) closeFeed(true);
     if (storageOpen) closeStorage(true);
     if (modalOpen) closeBookSilent();
     if (debugOpen) {
@@ -12379,6 +13159,7 @@
     if (workOpen) closeWorkSilent();
     if (penOpen) closePenSilent();
     if (mailOpen) closeMail(true);
+    if (feedOpen) closeFeed(true);
     if (storageOpen) closeStorage(true);
     if (petOpen) {
       petOpen = false;
@@ -12430,8 +13211,8 @@
   function farmGearHit(a, pt) {
     const list = equippedGear(a.id);
     if (!list.length) return false;
-    const lx = (pt.x - a.x) * (a.dir < 0 ? -1 : 1);
-    const ly = pt.y - a.y;
+    const lx = ((pt.x - a.x) * (a.dir < 0 ? -1 : 1)) / FS;
+    const ly = (pt.y - a.y) / FS;
     for (let i = list.length - 1; i >= 0; i--) {
       const g = list[i];
       const def = g.def;
@@ -12448,8 +13229,9 @@
     for (const a of sorted) {
       if (farmGearHit(a, pt)) return a;
       const m = a.meta;
-      const sx = a.dir < 0 ? m.axisX - (pt.x - a.x) : pt.x - (a.x - m.axisX);
-      const sy = pt.y - (a.y - m.footY);
+      const lx = (pt.x - a.x) / FS, ly = (pt.y - a.y) / FS;
+      const sx = a.dir < 0 ? m.axisX - lx : lx + m.axisX;
+      const sy = ly + m.footY;
       if (sx < 0 || sy < 0 || sx >= m.frameW || sy >= m.frameH) continue;
       const frame = frameOf(a);
       const al = alphas[a.id];
@@ -12486,7 +13268,7 @@
     g.a.y = Math.min(r.yMax, Math.max(r.yMin, pt.y + g.offY));
     // Runde 26: Ziel zum Einlagern ist das Stallgehege, nicht die Scheune
     g.overPen = penHitTest(pt);
-    penHovered = !!g.overPen && !modalOpen && !petOpen && !debugOpen && !workOpen && !penOpen && !decoOpen && !storageOpen && !mailOpen;
+    penHovered = !!g.overPen && !modalOpen && !petOpen && !debugOpen && !workOpen && !penOpen && !decoOpen && !storageOpen && !mailOpen && !feedOpen;
     shedHovered = false; houseHovered = false;
   }
 
@@ -12512,9 +13294,9 @@
 
   // pointer feedback on the farm: animal glow, Deko, Kiste, Gebäude, Laternen, hare hover or the two open gates
   function updateHover(pt) {
-    const blocked = modalOpen || petOpen || houseOpen || debugOpen || workOpen || penOpen || decoOpen || storageOpen || mailOpen || cityOpen;
+    const blocked = modalOpen || petOpen || houseOpen || debugOpen || workOpen || penOpen || decoOpen || storageOpen || mailOpen || feedOpen || cityOpen || feedOpen;
     if (sceneMode !== "farm" || blocked) {
-      hoveredId = null; hoveredHare = null; shedHovered = false; houseHovered = false; gateHovered = false; cityGateHovered = false; wildGateHovered = false; penHovered = false; decoHover = null; crateHovered = false; lampHover = null; hoverStorage = false; incubatorHover = false; mailboxHovered = false;
+      hoveredId = null; hoveredHare = null; shedHovered = false; houseHovered = false; gateHovered = false; cityGateHovered = false; wildGateHovered = false; penHovered = false; decoHover = null; crateHovered = false; lampHover = null; hoverStorage = false; incubatorHover = false; mailboxHovered = false; troughHover = false;
       canvas.style.cursor = "default";
       return;
     }
@@ -12524,6 +13306,7 @@
     hoverStorage = false;
     incubatorHover = false;
     mailboxHovered = false;
+    troughHover = false;
     houseHovered = false;
     const hit = hitTest(pt);
     if (hit) {
@@ -12579,13 +13362,15 @@
     // Runde 21: Lager (Kisten), Brutkasten und Briefkasten
     hoverStorage = !mailHov && !lampHover && storageHitTest(pt);
     incubatorHover = !mailHov && !lampHover && !hoverStorage && incubatorHitTest(pt);
-    penHovered = !mailHov && !lampHover && !hoverStorage && !incubatorHover && penHitTest(pt);
-    shedHovered = !mailHov && !lampHover && !hoverStorage && !incubatorHover && !penHovered && shedHitTest(pt);
-    houseHovered = !mailHov && !lampHover && !hoverStorage && !incubatorHover && !penHovered && !shedHovered && houseHitTest(pt);
-    cityGateHovered = !mailHov && !lampHover && !hoverStorage && !incubatorHover && !penHovered && !shedHovered && !houseHovered && cityGateHitTest(pt);
-    gateHovered = !mailHov && !lampHover && !hoverStorage && !incubatorHover && !penHovered && !shedHovered && !houseHovered && !cityGateHovered && gateHitTest(pt);
-    wildGateHovered = !mailHov && !lampHover && !hoverStorage && !incubatorHover && !penHovered && !shedHovered && !houseHovered && !cityGateHovered && !gateHovered && wildGateHitTest(pt);
-    canvas.style.cursor = mailHov || penHovered || shedHovered || gateHovered || cityGateHovered || wildGateHovered || incubatorHover || houseHovered ? "pointer" : lampHover || hoverStorage ? "grab" : "default";
+    troughHover = !mailHov && !lampHover && !hoverStorage && !incubatorHover && troughHitTest(pt);
+    penHovered = !mailHov && !lampHover && !hoverStorage && !incubatorHover && !troughHover && penHitTest(pt);
+    shedHovered = !mailHov && !lampHover && !hoverStorage && !incubatorHover && !troughHover && !penHovered && shedHitTest(pt);
+    houseHovered = !mailHov && !lampHover && !hoverStorage && !incubatorHover && !troughHover && !penHovered && !shedHovered && houseHitTest(pt);
+    cityGateHovered = !mailHov && !lampHover && !hoverStorage && !incubatorHover && !troughHover && !penHovered && !shedHovered && !houseHovered && cityGateHitTest(pt);
+    gateHovered = !mailHov && !lampHover && !hoverStorage && !incubatorHover && !troughHover && !penHovered && !shedHovered && !houseHovered && !cityGateHovered && gateHitTest(pt);
+    wildGateHovered = !mailHov && !lampHover && !hoverStorage && !incubatorHover && !troughHover && !penHovered && !shedHovered && !houseHovered && !cityGateHovered && !gateHovered && wildGateHitTest(pt);
+    const puddleHover = puddleHitTest(pt) >= 0;
+    canvas.style.cursor = mailHov || penHovered || shedHovered || gateHovered || cityGateHovered || wildGateHovered || incubatorHover || troughHover || houseHovered ? "pointer" : lampHover || hoverStorage || puddleHover ? "grab" : "default";
   }
 
   // Runde 35: Nach dem sanften Ablegen schwebt eine halbe Sekunde lang ein kleines Herzchen nach oben
@@ -12644,7 +13429,7 @@
     decoHover = null;
     crateHovered = false;
     // keep hover in sync when the pointer is still over the scene (mouse)
-    if (ev && typeof ev.clientX === "number" && !modalOpen && !petOpen && !debugOpen && !workOpen && !penOpen && !decoOpen && !storageOpen && !mailOpen && sceneMode === "farm") {
+    if (ev && typeof ev.clientX === "number" && !modalOpen && !petOpen && !debugOpen && !workOpen && !penOpen && !decoOpen && !storageOpen && !mailOpen && !feedOpen && sceneMode === "farm") {
       updateHover(scenePoint(ev));
     }
     redrawNow();
@@ -12677,6 +13462,8 @@
     } else if (g.kind === "mailbox") {
       endMailboxDrag(g, ev, allowAction && !g.editor);
       if (g.editor && g.moved && g.valid) markLayoutSaved();
+    } else if (g.kind === "puddle") {
+      endPuddleDrag(g, ev, allowAction && !g.editor);
     } else if (g.kind === "deco") {
       endDecoDrag(g, ev, allowAction && !g.editor);
     } else if (g.kind === "incubator") {
@@ -12731,7 +13518,7 @@
       skipDrive();
       return;
     }
-    if (modalOpen || petOpen || houseOpen || debugOpen || workOpen || cityOpen || penOpen || decoOpen || storageOpen || mailOpen) return;
+    if (modalOpen || petOpen || houseOpen || debugOpen || workOpen || cityOpen || penOpen || decoOpen || storageOpen || mailOpen || feedOpen) return;
     if (ev.pointerType === "mouse" && ev.button !== 0) return;
     // Runde 22: In der Layout-Werkstatt gehen Klicks an den Editor (Objekte ziehen, Stadt schieben, setzen)
     if (layoutEdit.open && editorPointerDown(ev)) return;
@@ -12815,6 +13602,10 @@
       }
       ev.preventDefault();
       redrawNow();
+    } else if (troughHitTest(pt)) {
+      // Runde 43: Klick auf den Futtertrog öffnet das Fütter-Fenster
+      ev.preventDefault();
+      openFeed();
     } else if (decoHitTest(pt)) {
       const d = decoHitTest(pt);
       dragGesture = {
@@ -12871,6 +13662,27 @@
       beginCapture();
       ev.preventDefault();
       canvas.style.cursor = "grab";
+    } else if (puddleHitTest(pt) >= 0) {
+      // Runde 43: Pfützen lassen sich direkt auf der Farm ziehen (stationär, bis man sie bewegt)
+      const pdi = puddleHitTest(pt);
+      const PD = puddleState.list[pdi];
+      dragGesture = {
+        kind: "puddle",
+        i: pdi,
+        pointerId: ev.pointerId,
+        startX: ev.clientX,
+        startY: ev.clientY,
+        offX: PD.x - pt.x,
+        offY: PD.y - pt.y,
+        ox: PD.x,
+        oy: PD.y,
+        cur: { x: PD.x, y: PD.y },
+        valid: true,
+        moved: false,
+      };
+      beginCapture();
+      ev.preventDefault();
+      canvas.style.cursor = "grab";
     } else {
       dragGesture = {
         kind: "ground",
@@ -12894,6 +13706,7 @@
       else if (g.kind === "lamp") canvas.style.cursor = "grabbing";
       else if (g.kind === "storage") canvas.style.cursor = "grabbing";
       else if (g.kind === "mailbox") canvas.style.cursor = "grabbing";
+      else if (g.kind === "puddle") canvas.style.cursor = "grabbing";
       else if (g.kind === "deco") canvas.style.cursor = "grabbing";
       else if (g.kind === "incubator") canvas.style.cursor = "grabbing";
       else if (g.kind === "sceneItem") canvas.style.cursor = "grabbing";
@@ -12915,6 +13728,9 @@
       redrawNow();
     } else if (g.kind === "mailbox") {
       dragMailboxTo(pt);
+      redrawNow();
+    } else if (g.kind === "puddle") {
+      dragPuddleTo(pt);
       redrawNow();
     } else if (g.kind === "deco") {
       dragDecoTo(pt);
@@ -12957,6 +13773,9 @@
     } else if (g.kind === "deco" && g.moved) {
       g.d.x = g.ox;
       g.d.y = g.oy;
+    } else if (g.kind === "puddle" && g.moved) {
+      const pd = puddleState.list[g.i];
+      if (pd) { pd.x = g.ox; pd.y = g.oy; }
     }
     dragGesture = null;
     shedHovered = false; houseHovered = false;
@@ -12980,7 +13799,7 @@
   }
 
   canvas.addEventListener("mousemove", (ev) => {
-    if (modalOpen || petOpen || houseOpen || debugOpen || workOpen || penOpen || decoOpen || storageOpen || mailOpen || cityOpen) return;
+    if (modalOpen || petOpen || houseOpen || debugOpen || workOpen || penOpen || decoOpen || storageOpen || mailOpen || feedOpen || cityOpen) return;
     if (layoutEdit.open) {
       // Runde 22: In der Layout-Werkstatt kein Tier-Hover, sondern Editor-Zeiger
       clearHoverAll();
@@ -13183,6 +14002,8 @@
   }
   // Runde 24: Briefkasten-Fenster (Fähnchen, Tabs, Schließen)
   hookMailUi();
+  // Runde 43: Futtertrog-Fenster
+  hookFeedUi();
   if (feedBtn) {
     feedBtn.addEventListener("click", () => feedAnimals());
   }
@@ -13501,6 +14322,7 @@
     if (ev.key === "Escape") {
       if (npcDialog) closeNpcDialog();
       else if (houseOpen) closeHouseMenu(false);
+      else if (feedOpen) closeFeed(false);
       else if (mailOpen) closeMail(false);
       else if (storageOpen) closeStorage(false);
       else if (decoOpen) closeDeco();
@@ -13932,6 +14754,7 @@
     if (debugOpen) { debugOpen = false; debugModal.hidden = true; }
     if (workOpen) closeWorkSilent();
     if (mailOpen) closeMail(true);
+    if (feedOpen) closeFeed(true);
     if (storageOpen) closeStorage(true);
     if (penOpen) closePenSilent();
     if (decoOpen) { decoOpen = false; if (decoModal) decoModal.hidden = true; }
@@ -14135,6 +14958,7 @@
     if (debugOpen) closeDebug();
     if (workOpen) closeWorkSilent();
     if (mailOpen) closeMail(true);
+    if (feedOpen) closeFeed(true);
     if (storageOpen) closeStorage(true);
     if (penOpen) closePenSilent();
     if (decoOpen) { decoOpen = false; if (decoModal) decoModal.hidden = true; }
@@ -15720,6 +16544,10 @@
       // keep `manifest` unset until every image is here, so the tick loop
       // never draws with half-loaded assets
       const data = await res.json();
+      // Runde 43: Bilder der Hausstufen vorladen, damit der Skin-Wechsel sofort umschaltet
+      const houseLvList = data.scene.house && Array.isArray(data.scene.house.levels) ? data.scene.house.levels : [];
+      await Promise.all(houseLvList.map((lv) => loadImage(BASE + lv.src).then((im) => { houseLevelImgs[lv.id] = im; }).catch(() => {})));
+      applyFarmScale(data);
       const propDefs = Array.isArray(data.scene.props) ? data.scene.props : [];
       const extraProps = propDefs.filter((p) => p.id !== "shed");
       const out = data.scene.outside || {};
@@ -15758,6 +16586,8 @@
       // Runde 37: Sprite-Sheet der frei platzierbaren Ausrüstung
       const equipSheet = data.scene.equipment ? await loadImage(BASE + data.scene.equipment.sheet) : null;
       equipSheetImg = equipSheet;
+      // Runde 43: Glasebene des Brutkastens (über dem Ei)
+      incubatorGlassImg = data.scene.incubator && data.scene.incubator.glassSrc ? await loadImage(BASE + data.scene.incubator.glassSrc).catch(() => null) : null;
       bg = bgImg;
       front = frontImg;
       shadowImg = shadowSprite;
@@ -15856,10 +16686,12 @@
         const s = data.scene.shed;
         shedImg = shedSprite;
         const sc = document.createElement("canvas");
-        sc.width = s.w;
-        sc.height = s.h;
+        sc.width = Math.max(1, Math.round(s.w));
+        sc.height = Math.max(1, Math.round(s.h));
+        shedAlphaW = sc.width; shedAlphaH = sc.height;
         const sctx = sc.getContext("2d", { willReadFrequently: true });
-        sctx.drawImage(shedSprite, 0, 0, s.w, s.h);
+        sctx.imageSmoothingEnabled = false;
+        sctx.drawImage(shedSprite, 0, 0, sc.width, sc.height);
         const spx = sctx.getImageData(0, 0, sc.width, sc.height).data;
         const sarr = new Uint8Array(sc.width * sc.height);
         for (let p = 0, q = 3; p < sarr.length; p++, q += 4) sarr[p] = spx[q];
@@ -15882,7 +16714,7 @@
         // Runde 39: Testzustand ohne Starttiere – gekaufte Tiere werden unten aus dem Fortschritt geladen.
       });
       loadProgress();
-      syncIncubatorProps();
+      applyProgressToWorld();
       spawnOwnedAnimals();
       // Runde 12: Tiere, die im Gehege starten, stehen von Anfang an im geschlossenen Gehege
       // (über die Breite verteilt, damit sie sich nicht überlagern)
@@ -15938,6 +16770,9 @@
             animals: animals.map((a) => a.id), products: Object.fromEntries(prodDefs.map((pr) => [pr.id, resources[pr.id] || 0])),
             raw: { stein: resources.stein || 0, holz: resources.holz || 0, erz: resources.erz || 0 },
             tickets: { arena: arenaReport ? Object.assign({}, arenaReport) : null, dungeon: dungeonReport ? Object.assign({}, dungeonReport) : null },
+            house: { skin: houseState.skin, unlocked: [1, 2, 3].filter((id) => houseState.unlocked[id]) },
+            built: { trog: !!buildState.trog, laterne: !!buildState.laterne },
+            affection: { points: { ...affection.points }, lastGain: { ...affection.lastGain } },
           };
         },
         arena(tierId, roll) { return fightArena(tierId, roll); },
@@ -16033,6 +16868,9 @@
             names: { ...petState.names },
             jobs: { ...petState.jobs },
             pets: { ...petState.pets },
+            // Runde 43: Zuneigung im Tier-Fenster
+            affection: currentPetId ? affectionInfo(currentPetId) : null,
+            affectionDom: { fill: petAffFill ? petAffFill.style.width : null, meta: petAffMeta ? petAffMeta.textContent : null, hint: petAffHint ? petAffHint.textContent : null },
             hearts: hearts.length,
             flakes: flakes.map((f) => ({ x: +f.x.toFixed(2), y: +f.y.toFixed(2), fall: +f.fall.toFixed(1) })),
           };
@@ -16280,6 +17118,8 @@
           const p = props.find((q) => q.id === "incubator");
           return {
             owned: incubator.owned,
+            glass: !!incubatorGlassImg,
+            window: incubator.def && incubator.def.window ? Object.assign({}, incubator.def.window) : null,
             price: incubator.price,
             hatchSec: incubator.hatchSec,
             queue: currentEggOrder().slice(),
@@ -16848,10 +17688,67 @@
             storage: layout.storage ? { ...layout.storage } : null,
             mailbox: layout.mailbox ? { ...layout.mailbox } : null,
             incubator: layout.incubator ? { ...layout.incubator } : null,
-            paths: groundPaths.map((p) => ({ n: p.pts.length, start: { x: +p.pts[0].x.toFixed(1), y: +p.pts[0].y.toFixed(1) }, end: { x: +p.pts[p.pts.length - 1].x.toFixed(1), y: +p.pts[p.pts.length - 1].y.toFixed(1) } })),
+            paths: groundPaths.map((p) => ({ n: p.pts.length, widths: p.widths, start: { x: +p.pts[0].x.toFixed(1), y: +p.pts[0].y.toFixed(1) }, end: { x: +p.pts[p.pts.length - 1].x.toFixed(1), y: +p.pts[p.pts.length - 1].y.toFixed(1) } })),
+            puddles: puddleState.list.map((p) => ({ x: +p.x.toFixed(1), y: +p.y.toFixed(1), phase: p.phase })),
+            scale: FARM_SCALE,
             sil: Object.keys(groundSil),
           };
         },
+        farmScale() {
+          return farmScaleReport();
+        },
+        puddles() {
+          return puddleState.list.map((p) => ({ x: +p.x.toFixed(1), y: +p.y.toFixed(1), phase: p.phase, visible: p.phase === "on" }));
+        },
+        puddleFree(x, y) {
+          return puddleSpotFree(x, y, -1);
+        },
+        movePuddle(i, x, y) {
+          const p = puddleState.list[i];
+          if (!p) return { ok: false, reason: "unknown" };
+          if (!puddleSpotFree(x, y, i)) return { ok: false, reason: "invalid" };
+          p.x = Math.round(x); p.y = Math.round(y);
+          refreshPuddlePig(i);
+          markLayoutSaved();
+          redrawNow();
+          return { ok: true, x: p.x, y: p.y };
+        },
+        // Runde 43: Hooks für Hausstufen, Bau-Katalog, Zuneigung und Futtertrog
+        houseInfo() {
+          const levels = houseLevelDefs().map((lv) => ({ id: lv.id, name: lv.name, w: lv.w, h: lv.h, unlocked: !!houseState.unlocked[lv.id], cost: HOUSE_COST[lv.id] || null }));
+          return {
+            skin: houseState.skin, unlocked: [1, 2, 3].filter((id) => houseState.unlocked[id]), levels,
+            built: { trog: !!buildState.trog, laterne: !!buildState.laterne }, raw: { stein: resources.stein || 0, holz: resources.holz || 0, erz: resources.erz || 0 },
+            catalog: BUILD_ITEMS.map((it) => ({ id: it.id, name: it.name, level: it.level, cost: Object.assign({}, it.cost), icon: it.icon, built: !!it.built(), available: !it.built() && !!houseState.unlocked[it.level] && canAffordCost(it.cost) })),
+            geometry: layout.house ? { ax: layout.house.ax, ay: layout.house.ay, w: layout.house.w, h: layout.house.h, top: BUILD_TOP.house, img: houseState.def ? houseState.def.src : null } : null,
+            mats: houseMatsEl ? houseMatsEl.textContent : "",
+            note: houseLevelNoteEl ? houseLevelNoteEl.textContent : "",
+            buildNote: houseBuildNoteEl ? houseBuildNoteEl.textContent : "",
+            levelCards: houseLevelsEl ? [...houseLevelsEl.querySelectorAll(".house-level")].map((c) => ({ level: c.dataset.level, active: c.classList.contains("is-active"), locked: c.classList.contains("is-locked"), btn: (c.querySelector("button") || {}).textContent || "", btnDisabled: !!(c.querySelector("button") && c.querySelector("button").disabled), cost: (c.querySelector(".house-level__cost") || {}).textContent || "", img: (c.querySelector("img") || {}).getAttribute ? c.querySelector("img").getAttribute("src") : "" })) : [],
+            buildRows: houseBuildEl ? [...houseBuildEl.querySelectorAll(".house-build__row")].map((r) => ({ id: r.dataset.item, btn: (r.querySelector(".house-build__btn") || {}).textContent || "", btnDisabled: !!(r.querySelector(".house-build__btn") && r.querySelector(".house-build__btn").disabled), cost: (r.querySelector(".house-build__cost") || {}).textContent || "", need: (r.querySelector(".house-build__need") || {}).textContent || "" })) : [],
+          };
+        },
+        setHouseSkin(id) { return applyHouseSkin(Number(id)); },
+        unlockHouse(id) { return unlockHouseLevel(Number(id)); },
+        buildItem(id) { return buildItem(id); },
+        openHouse() { return openHouseMenu(); },
+        closeHouse() { closeHouseMenu(false); return true; },
+        affection(id) { return Object.assign({ id }, affectionInfo(id)); },
+        setAffection(id, points, lastAgoMs) {
+          const p = Math.max(0, Math.min(AFFECTION_MAX, Math.floor(Number(points) || 0)));
+          affection.points[id] = p;
+          if (lastAgoMs != null) affection.lastGain[id] = Date.now() - Math.max(0, Number(lastAgoMs) || 0);
+          saveProgress();
+          if (petOpen) renderPetAffection();
+          if (feedOpen) renderFeed();
+          return affectionInfo(id);
+        },
+        setLastGain(id, msAgo) { affection.lastGain[id] = Date.now() - Math.max(0, Number(msAgo) || 0); saveProgress(); if (petOpen) renderPetAffection(); if (feedOpen) renderFeed(); return affectionInfo(id); },
+        feedAnimal(id) { return feedAnimal(id, { silent: true }); },
+        openFeed() { return openFeed(); },
+        closeFeed() { closeFeed(false); return true; },
+        feedState() { return { open: feedOpen, built: troughBuilt(), hover: troughHover, rows: feedList ? [...feedList.querySelectorAll(".feed-row")].map((r) => ({ animal: r.dataset.animal, name: (r.querySelector(".feed-row__name") || {}).textContent || "", meta: (r.querySelector(".feed-row__meta") || {}).textContent || "", status: (r.querySelector(".feed-row__status") || {}).textContent || "", ready: !!r.querySelector(".feed-row__status.is-ready"), btnDisabled: !!(r.querySelector(".feed-row__btn") && r.querySelector(".feed-row__btn").disabled) })) : [], hint: feedHint ? feedHint.textContent : "", title: feedTitle ? feedTitle.textContent : "" }; },
+        petAffection() { return { fill: petAffFill ? petAffFill.style.width : null, meta: petAffMeta ? petAffMeta.textContent : null, hint: petAffHint ? petAffHint.textContent : null }; },
         buildings() {
           return ["house", "shed", "pen"].map((id) => {
             const b = layout[id];
@@ -17101,7 +17998,7 @@
             autoTop: penAutoIds(),
             info: penInfo ? { x: penInfo.x, y: penInfo.y, w: penInfo.w, h: penInfo.h, baseY: penInfo.baseY, inner: penInfo.inner } : null,
             mailbox: mailboxDef() ? { ...mailboxDef(), icon: !!mailboxImg } : null,
-            puddles: puddleState.list.map((p) => ({ x: +p.x.toFixed(1), y: +p.y.toFixed(1), phase: p.phase, t: +p.t.toFixed(2), dur: +p.dur.toFixed(1), visible: p.phase === "on" || p.phase === "in" })),
+            puddles: puddleState.list.map((p) => ({ x: +p.x.toFixed(1), y: +p.y.toFixed(1), phase: p.phase, t: +p.t.toFixed(2), dur: +p.dur.toFixed(1), visible: p.phase === "on" })),
             scaled: { back: !!penBackImg, front: !!penFrontImg, mailbox: !!mailboxImg, puddle: !!puddleImg },
             cards: penCards.length,
             hint: penHint ? penHint.textContent : "",

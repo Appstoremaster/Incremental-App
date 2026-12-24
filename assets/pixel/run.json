@@ -88,5 +88,143 @@
       "index": 7,
       "frames": 8
     }
+  },
+  "crystals": {
+    "defs": [
+      {
+        "id": "beerenkristall",
+        "name": "Beerenkristall",
+        "area": "hain",
+        "kind": "beeren",
+        "colors": {
+          "light": "#ffe1e6",
+          "hi": "#ffb3bd",
+          "mid": "#d9576a",
+          "dark": "#8f2f45",
+          "glow": "#ff8a9a"
+        }
+      },
+      {
+        "id": "erzkristall",
+        "name": "Erzkristall",
+        "area": "klamm",
+        "kind": "erz",
+        "colors": {
+          "light": "#fffbe6",
+          "hi": "#fff0b0",
+          "mid": "#e0b050",
+          "dark": "#9a6b2c",
+          "glow": "#ffd77a"
+        }
+      },
+      {
+        "id": "mooskristall",
+        "name": "Mooskristall",
+        "area": "forst",
+        "kind": "moos",
+        "colors": {
+          "light": "#eefff0",
+          "hi": "#c9f2b8",
+          "mid": "#6fbf73",
+          "dark": "#2f7a52",
+          "glow": "#9fe6a0"
+        }
+      },
+      {
+        "id": "eiskristall",
+        "name": "Eiskristall",
+        "area": "frost",
+        "kind": "eis",
+        "colors": {
+          "light": "#ffffff",
+          "hi": "#e6f7ff",
+          "mid": "#8fd4f0",
+          "dark": "#3f86c4",
+          "glow": "#bfeaff"
+        }
+      }
+    ],
+    "positions": {
+      "hain": [
+        [
+          62,
+          278
+        ],
+        [
+          214,
+          264
+        ],
+        [
+          618,
+          272
+        ]
+      ],
+      "klamm": [
+        [
+          48,
+          244
+        ],
+        [
+          70,
+          206
+        ],
+        [
+          592,
+          238
+        ],
+        [
+          566,
+          208
+        ],
+        [
+          136,
+          300
+        ],
+        [
+          504,
+          300
+        ]
+      ],
+      "forst": [
+        [
+          64,
+          270
+        ],
+        [
+          116,
+          298
+        ],
+        [
+          506,
+          264
+        ],
+        [
+          604,
+          294
+        ],
+        [
+          44,
+          334
+        ]
+      ],
+      "frost": [
+        [
+          94,
+          288
+        ],
+        [
+          250,
+          266
+        ],
+        [
+          590,
+          304
+        ],
+        [
+          60,
+          342
+        ]
+      ]
+    }
   }
 }

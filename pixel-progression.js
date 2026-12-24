@@ -255,6 +255,123 @@
     return range[0] + Math.min(span - 1, Math.floor(r * span));
   }
 
+  // ---------- Runde 47: Endlos-Run (Runden, Skalierung) und Kristalle ----------
+  // Alle Formeln sind rein und nehmen die Runde n (1, 2, 3, …); k = n - 1.
+  function runRoundN(n) {
+    const v = Math.floor(Number(n) || 1);
+    return Math.max(1, v);
+  }
+  function runRound2(v) {
+    return Math.round(Number(v) * 100) / 100;
+  }
+  const RUN_ROUND_NAMES = ["Dämmerpfad", "Reifpfad", "Dämmerglut", "Frostnacht"];
+  const RUN_BOSS_NAMES = ["Frostriese", "Reifriese", "Dämmerkoloss", "Nachtkoloss"];
+  function runRoundName(n) {
+    const nn = runRoundN(n);
+    return nn <= RUN_ROUND_NAMES.length ? RUN_ROUND_NAMES[nn - 1] : "Tiefe " + nn;
+  }
+  function runBossName(n) {
+    const nn = runRoundN(n);
+    return nn <= RUN_BOSS_NAMES.length ? RUN_BOSS_NAMES[nn - 1] : "Frostkoloss · Tiefe " + nn;
+  }
+  function runRoundVariant(n) {
+    const i = (runRoundN(n) - 1) % 4;
+    return ["normal", "reif", "daemmer", "nacht"][i];
+  }
+  function runScaleEnemy(base, n) {
+    const nn = runRoundN(n), k = nn - 1;
+    const o = Object.assign({}, base || {});
+    const b = base || {};
+    o.hp = Math.round((b.hp || 0) * (1 + 0.38 * k + 0.02 * k * k));
+    o.atk = Math.round((b.atk || 0) * (1 + 0.16 * k));
+    o.every = Math.max(1.2, runRound2((b.every || 1) * (1 - 0.03 * k)));
+    o.armor = (b.armor || 0) + Math.min(4, Math.floor(k / 2));
+    if (b.thorns != null) o.thorns = Math.min(3, 1 + Math.floor(k / 3));
+    if (b.healOnce) o.healAmount = 6 + 2 * k;
+    if (b.enrageAt) o.enrageEvery = Math.max(1.35, runRound2(1.75 - 0.03 * k));
+    if (b.phaseAt) o.phaseEvery = Math.max(1.5, runRound2(1.85 - 0.03 * k));
+    o.renown = (b.renown || 0) + Math.floor(k / 2);
+    return o;
+  }
+  function runCoinRange(kind, n) {
+    const nn = runRoundN(n), k = nn - 1;
+    const range = RUN_COIN_DROPS[kind] || RUN_COIN_DROPS.normal;
+    const factor = 1 + 0.2 * k;
+    const min = Math.max(1, Math.round(range[0] * factor));
+    const max = Math.max(min, Math.round(range[1] * factor));
+    return [min, max];
+  }
+  function runCoinDropScaled(kind, roll, n) {
+    const range = runCoinRange(kind, n);
+    const r = Math.max(0, Math.min(0.9999, Number.isFinite(roll) ? roll : Math.random()));
+    const span = range[1] - range[0] + 1;
+    return range[0] + Math.min(span - 1, Math.floor(r * span));
+  }
+  // kind: "normal" | "elite" | "boss" (Gesamt) | "bossBase" | "bossBonus"
+  function runGemGain(opts, n) {
+    const o = typeof opts === "string" ? { kind: opts } : (opts || {});
+    const kind = o.kind || "normal";
+    const nn = runRoundN(n), k = nn - 1;
+    const bonus = Math.floor(k / 3);
+    if (kind === "bossBase") return 6 + 2 * k;
+    if (kind === "bossBonus") return 8 + k;
+    if (kind === "boss") return (6 + 2 * k) + (8 + k);
+    if (kind === "elite") return 1 + bonus;
+    const roll = Number.isFinite(o.roll) ? o.roll : Math.random();
+    return roll < 0.45 ? 1 + bonus : 0;
+  }
+  function runLootCount(kind, n, roll) {
+    const nn = runRoundN(n), k = nn - 1;
+    if (kind === "boss") return 3 + k;
+    if (kind === "elite") return 2 + Math.floor(k / 2);
+    const r = Math.max(0, Math.min(0.9999, Number.isFinite(roll) ? roll : Math.random()));
+    return 1 + Math.floor(k / 3) + (r < Math.min(0.75, 0.45 + 0.05 * k) ? 1 : 0);
+  }
+  function runCrystalFirst(n) {
+    return 1 + Math.floor((runRoundN(n) - 1) / 2);
+  }
+  function runCrystalChance(n) {
+    return Math.min(0.6, 0.25 + 0.05 * (runRoundN(n) - 1));
+  }
+  function runCrystalBossExtra(n) {
+    return 2 + Math.floor((runRoundN(n) - 1) / 3);
+  }
+  // flags: { firstInArea, elite, boss }
+  function runCrystalDrop(flags, n, roll) {
+    const f = flags || {};
+    const nn = runRoundN(n), k = nn - 1;
+    const r = Math.max(0, Math.min(0.9999, Number.isFinite(roll) ? roll : Math.random()));
+    let c = f.firstInArea
+      ? 1 + Math.floor(k / 2)
+      : (r < Math.min(0.6, 0.25 + 0.05 * k) ? 1 : 0);
+    if (f.elite && !f.firstInArea) c += 1;
+    if (f.boss) c += 2 + Math.floor(k / 3);
+    return c;
+  }
+  function runBossTimeBonus(timeLeft) {
+    const t = Math.max(0, Number(timeLeft) || 0);
+    return Math.min(240, t + 75);
+  }
+  // opts: { renownEarned, defeated, bossesDefeated, round }
+  function runXpGain(opts) {
+    const o = opts || {};
+    const nn = runRoundN(o.round);
+    const renown = Math.max(0, Number(o.renownEarned) || 0);
+    const defeated = Math.max(0, Number(o.defeated) || 0);
+    const bosses = Math.max(0, Number(o.bossesDefeated) || 0);
+    return Math.max(10, Math.round(renown * 8 + defeated * 15 + (bosses > 0 ? 100 : 25) + 25 * (nn - 1)));
+  }
+  const RUN_CRYSTALS = [
+    { id: "beeren", name: "Beerenkristall", area: "hain" },
+    { id: "erz", name: "Erzkristall", area: "klamm" },
+    { id: "moos", name: "Mooskristall", area: "forst" },
+    { id: "eis", name: "Eiskristall", area: "frost" },
+  ];
+  function runCrystalName(id) {
+    const c = RUN_CRYSTALS.find((x) => x.id === id);
+    return c ? c.name : String(id || "");
+  }
+
   // ---------- Besondere Items: 10 aus den 50 Ausrüstungsitems ----------
   // 4 im Laden (Gold, ab Stufe freigeschaltet), 6 nur als Dungeon-Beute.
   const SPECIAL_SHOP = [
@@ -302,6 +419,10 @@
     HARE_KEY_LEVEL, HARE_KEY_PITY, HARE_KEY_CHANCE, hareKeyRoll,
     DUNGEON_BOSSES, bossUnlocked, dungeonFight,
     RUN_ENTRY_COST, RUN_COIN_DROPS, runCoinDrop,
+    RUN_ROUND_NAMES, RUN_BOSS_NAMES, runRoundName, runBossName, runRoundVariant, runScaleEnemy,
+    runCoinRange, runCoinDropScaled, runGemGain, runLootCount,
+    runCrystalFirst, runCrystalChance, runCrystalBossExtra, runCrystalDrop, runBossTimeBonus, runXpGain,
+    RUN_CRYSTALS, runCrystalName,
     SPECIAL_SHOP, DUNGEON_ONLY_GEAR, specialShopItems,
     RENOWN_EXCHANGE, exchangeRenown,
     fmt,

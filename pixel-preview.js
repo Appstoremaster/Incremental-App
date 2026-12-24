@@ -3556,11 +3556,13 @@
     // Runde 46: Lieblingstier (Haupttier) – genau dieses Tier wartet an der Wildfahrtlichtung am Feuer
     const favId = favoriteValidId(favoriteAnimal) ? favoriteAnimal : null;
     const favName = favId ? nameOf(favId) : null;
-    cityFacts(cityBody, "Wildpfad-Run", [
+    cityFacts(cityBody, "Wildpfad-Run (endlos)", [
       ["Ruhm", runRecord.renown],
+      ["Beste Runde", runRecord.bestRound > 0 ? runRecord.bestRound + " · " + P.runRoundName(runRecord.bestRound) : "–"],
+      ["Bosse besiegt", runRecord.victories],
       ["Touren", runRecord.runs],
-      ["Siege", runRecord.victories],
-      ["Bestzeit", runRecord.bestTime > 0 ? runFormatDur(runRecord.bestTime) : "–"],
+      ["Bestzeit (Runde 1)", runRecord.bestTime > 0 ? runFormatDur(runRecord.bestTime) : "–"],
+      ["Kristalle", runCrystalRecordText()],
       ["Lieblingstier", favName || "–"],
     ]);
     renderFavoritePicker(favId);
@@ -3652,7 +3654,7 @@
   function renderArena() {
     if (cityHint) cityHint.textContent = "Arena-Kämpfe geben Ruhm und Erfahrung und werden über deine Spielerstufe freigeschaltet. Gold gibt es in der Arena nicht. Goldmünzen findest du nur im Wildpfad-Run; sie wandern auf dein Goldkonto in der Stadt. Bezahlt wird nicht mit Edelsteinen.";
     renderArenaPanel(cityBody);
-    const wildNote = el("p", "lt-hint", "Wildpfad-Runs startest du draußen am Waldrand: Nimm den Truck zurück zum Hof, geh rechts durch das Tor („Zum Wildpfad“) und folge der Brunnenwiese rechts bis zur Wildfahrtlichtung. Dort wählst du am Anschlagbrett dein Tier und startest den Run.");
+    const wildNote = el("p", "lt-hint", "Wildpfad-Runs startest du draußen am Waldrand: Nimm den Truck zurück zum Hof, geh rechts durch das Tor („Zum Wildpfad“) und folge der Brunnenwiese rechts bis zur Wildfahrtlichtung. Dort wählst du am Anschlagbrett dein Tier und startest den Run. Der Wildpfad ist endlos: Mit jeder überstandenen Runde werden die Gegner stärker, die Beute größer und die Abendglocke bekommt +75 s. In jedem Gebiet findest du eigene Kristalle.");
     wildNote.id = "arena-wild-note";
     cityBody.append(wildNote);
     cityBody.append(el("h3", "city-sec", "Rangliste der Tiere"));
@@ -15981,11 +15983,45 @@
 
   let runInfo = null;
   let runEnemySheet = null;
+  // Runde 47: Endlos-Varianten der Gegner (Palettenwäsche je Runde, 8-Frame-Streifen je Gegner)
+  const RUN_ENEMY_TINTS = { reif: "rgba(140, 200, 255, 0.30)", daemmer: "rgba(170, 90, 150, 0.28)", nacht: "rgba(50, 70, 160, 0.34)" };
+  let runEnemyVariants = {};
   const runBgImgs = {};
   let runPick = null;
 
+  function emptyRunCrystals() {
+    return { beeren: 0, erz: 0, moos: 0, eis: 0 };
+  }
+  function runCrystalKindForArea(areaId) {
+    if (areaId === "klamm") return "erz";
+    if (areaId === "forst") return "moos";
+    if (areaId === "frost") return "eis";
+    return "beeren";
+  }
+  function runCrystalName(kind) {
+    return P.runCrystalName(kind);
+  }
+  function runCrystalSum(obj) {
+    let n = 0;
+    if (obj) for (const k of Object.keys(obj)) n += Math.max(0, Math.floor(Number(obj[k]) || 0));
+    return n;
+  }
+  function runCrystalKindsText(obj, sep) {
+    const parts = [];
+    for (const c of P.RUN_CRYSTALS) {
+      const n = obj ? Math.max(0, Math.floor(Number(obj[c.id]) || 0)) : 0;
+      if (n > 0) parts.push(c.name + " +" + n);
+    }
+    return parts.join(sep || ", ");
+  }
+  function runCrystalRecordText() {
+    const total = runRecord.crystals || 0;
+    const kinds = runCrystalKindsText(runRecord.crystalKinds, " · ");
+    return total + (kinds ? " (" + kinds + ")" : "");
+  }
+
   function defaultRunRecord() {
-    return { renown: 0, runs: 0, victories: 0, bestTime: 0 };
+    return { renown: 0, runs: 0, victories: 0, bestTime: 0, bestRound: 0, crystals: 0, crystalKinds: emptyRunCrystals() };
   }
 
   function loadRunRecord() {
@@ -15998,6 +16034,11 @@
       rec.runs = Math.max(0, Math.floor(Number(o.runs) || 0));
       rec.victories = Math.max(0, Math.floor(Number(o.victories) || 0));
       rec.bestTime = Math.max(0, Number(o.bestTime) || 0);
+      // Runde 47: Endlos-Rekorde und Kristalle (alte Spielstände: Defaults 0)
+      rec.bestRound = Math.max(0, Math.floor(Number(o.bestRound) || 0));
+      rec.crystals = Math.max(0, Math.floor(Number(o.crystals) || 0));
+      const ck = o.crystalKinds && typeof o.crystalKinds === "object" ? o.crystalKinds : {};
+      for (const c of P.RUN_CRYSTALS) rec.crystalKinds[c.id] = Math.max(0, Math.floor(Number(ck[c.id]) || 0));
       return rec;
     } catch (e) {
       return defaultRunRecord();
@@ -16042,6 +16083,14 @@
     pendingNext: 0,
     nextNode: 0,
     travelDur: 1.5,
+    // Runde 47: Endlos-Runden (jede Runde stärker, mehr Beute, +75 s Abendglocke)
+    round: 1,
+    roundName: P.runRoundName(1),
+    variant: P.runRoundVariant(1),
+    bossesDefeated: 0,
+    firstAreaWon: {},
+    crystalDrops: { beeren: 0, erz: 0, moos: 0, eis: 0 },
+    bossBonusGems: 0,
     playerX: RUN_PLAYER_X,
     wishSym: 0,
     choices: [],
@@ -16053,7 +16102,7 @@
     autoRationCd: 0,
     hudT: 0,
     enemy: null,
-    bag: { res: {}, gems: 0, gold: 0 },
+    bag: { res: {}, gems: 0, gold: 0, crystals: { beeren: 0, erz: 0, moos: 0, eis: 0 } },
     defeated: 0,
     renownEarned: 0,
     banked: null,
@@ -16203,7 +16252,7 @@
     return pr ? pr.name : key;
   }
   function runBagCount() {
-    let n = (run.bag.gems || 0) + (run.bag.gold || 0);
+    let n = (run.bag.gems || 0) + (run.bag.gold || 0) + runCrystalSum(run.bag.crystals);
     for (const k of Object.keys(run.bag.res)) n += run.bag.res[k] || 0;
     return n;
   }
@@ -16211,6 +16260,16 @@
     const count = Math.max(0, n | 0);
     if (!count) return;
     run.bag.res[key] = (run.bag.res[key] || 0) + count;
+  }
+  // Runde 47: Kristalle liegen getrennt von den Rohstoffen (bag.crystals, nie bag.res)
+  function addRunCrystal(kind, n) {
+    const count = Math.max(0, n | 0);
+    if (!count) return;
+    if (!run.bag.crystals) run.bag.crystals = emptyRunCrystals();
+    if (!(kind in run.bag.crystals)) return;
+    run.bag.crystals[kind] += count;
+    if (!run.crystalDrops) run.crystalDrops = emptyRunCrystals();
+    run.crystalDrops[kind] = (run.crystalDrops[kind] || 0) + count;
   }
   function runRawName(key) {
     return runResName(key);
@@ -16398,6 +16457,9 @@
   const wildToursEl = document.getElementById("wild-tours");
   const wildWinsEl = document.getElementById("wild-wins");
   const wildBestEl = document.getElementById("wild-best");
+  // Runde 47: Endlos-Chips (Template wird vom Lead ergänzt; Zugriffe null-sicher)
+  const wildRoundEl = document.getElementById("wild-round");
+  const wildCrystalsEl = document.getElementById("wild-crystals");
   const wildTipEl = document.getElementById("wild-tip");
   const wildPetbar = document.getElementById("wild-petbar");
   const wildPickerEl = document.getElementById("wild-picker");
@@ -16461,12 +16523,14 @@
     if (wildToursEl) wildToursEl.textContent = String(runRecord.runs);
     if (wildWinsEl) wildWinsEl.textContent = String(runRecord.victories);
     if (wildBestEl) wildBestEl.textContent = runRecord.bestTime > 0 ? runFormatDur(runRecord.bestTime) : "–";
+    if (wildRoundEl) wildRoundEl.textContent = runRecord.bestRound > 0 ? String(runRecord.bestRound) : "–";
+    if (wildCrystalsEl) wildCrystalsEl.textContent = String(runRecord.crystals || 0);
     if (wildPickSub) wildPickSub.textContent = b ? b.name + " · Rang " + b.level : "kein Tier frei";
     if (wildStartSub) wildStartSub.textContent = b ? "Eintritt frei · " + b.special.special : "kein Tier frei";
     if (wildPickBtn) wildPickBtn.classList.toggle("is-locked", !b);
     if (wildStartBtn) wildStartBtn.classList.toggle("is-locked", !b);
     if (wildTipEl) wildTipEl.textContent = b
-      ? "Eintritt frei · max. 4 Minuten · Jeder Schlag läuft als eigene Animation. Goldmünzen und Waren findest du nur im Run; die Beute wird immer gesichert." + (compIsFav ? " Dein Lieblingstier (" + nameOf(compId) + ") wartet am Feuer." : " Tipp: Im Rathaus kannst du dein Lieblingstier wählen – es wartet dann am Feuer.")
+      ? "Abendglocke 4:00 · jeder Boss gibt +75 s · endlos: Runde für Runde stärker · Kristalle sammeln." + (compIsFav ? " Dein Lieblingstier (" + nameOf(compId) + ") wartet am Feuer." : " Tipp: Im Rathaus kannst du dein Lieblingstier wählen – es wartet dann am Feuer.")
       : "Kein Tier frei – kaufe ein Tier im Tierladen in Moosstadt oder hole es aus einem Rohstoffgebiet zurück.";
     if (wildPetbar) {
       wildPetbar.textContent = "";
@@ -16530,6 +16594,7 @@
       startSub: wildStartSub ? wildStartSub.textContent : "",
       renown: wildRenownEl ? wildRenownEl.textContent : "", tours: wildToursEl ? wildToursEl.textContent : "",
       wins: wildWinsEl ? wildWinsEl.textContent : "", best: wildBestEl ? wildBestEl.textContent : "",
+      round: wildRoundEl ? wildRoundEl.textContent : "", crystals: wildCrystalsEl ? wildCrystalsEl.textContent : "",
       tip: wildTipEl ? wildTipEl.textContent : "", petbar: wildPetbar ? wildPetbar.textContent : "",
       cards: wildPickerGrid ? wildPickerGrid.children.length : 0,
       hoverGate: wildGateHovered,
@@ -16583,6 +16648,7 @@
     if (settingsPanel) { settingsPanel.hidden = true; if (settingsOpenBtn) settingsOpenBtn.setAttribute("aria-expanded", "false"); }
     if (RUN_ENTRY_COST > 0) { gold -= RUN_ENTRY_COST; updatePurse(true); saveProgress(); }
     runRecord.runs += 1;
+    if (runRecord.bestRound < 1) runRecord.bestRound = 1;
     saveRunRecord();
     // Zustand zurücksetzen
     run.active = true;
@@ -16613,6 +16679,13 @@
     run.areaIndex = 0;
     run.pendingNext = 0;
     run.nextNode = 0;
+    run.round = 1;
+    run.roundName = P.runRoundName(1);
+    run.variant = P.runRoundVariant(1);
+    run.bossesDefeated = 0;
+    run.firstAreaWon = {};
+    run.crystalDrops = emptyRunCrystals();
+    run.bossBonusGems = 0;
     run.playerX = RUN_PLAYER_X;
     run.wishSym = Math.floor(Math.random() * RUN_SYMBOLS.length) % RUN_SYMBOLS.length;
     run.choices = [];
@@ -16624,7 +16697,7 @@
     run.autoRationCd = 0;
     run.hudT = 0;
     run.enemy = null;
-    run.bag = { res: {}, gems: 0, gold: 0 };
+    run.bag = { res: {}, gems: 0, gold: 0, crystals: emptyRunCrystals() };
     run.defeated = 0;
     run.renownEarned = 0;
     run.banked = null;
@@ -16655,7 +16728,7 @@
 
   function goToRunNode(nodeIndex) {
     if (!run.active) return;
-    if (nodeIndex >= RUN_NODES.length) { finishRun("victory"); return; }
+    if (nodeIndex >= RUN_NODES.length) { beginNextRound(); return; }
     run.node = nodeIndex;
     const node = RUN_NODES[nodeIndex];
     const firstOfArea = nodeIndex % 3 === 0;
@@ -16673,21 +16746,83 @@
       if (runEnemyEl) runEnemyEl.hidden = true;
       initRunParticles(node.area);
       const area = runArea(node.area);
-      showRunAnnounce(area.name, area.sub + " · " + (nodeIndex / 3 + 1) + ". Gebiet");
+      // Runde ≥ 2: Gebietsansage nimmt die Runde mit ins Unterfutter, damit klar bleibt, wo man ist.
+      const areaSub = area.sub + (run.round > 1 ? " · Runde " + run.round : "") + " · " + (nodeIndex / 3 + 1) + ". Gebiet";
+      showRunAnnounce(area.name, areaSub);
       return;
     }
     if (node.kind === "fight") { beginRunBattle(node); return; }
     beginRunEvent(node);
   }
 
+  // Runde 47: Endlos – nach dem Boss beginnt die nächste, stärkere Runde.
+  function beginNextRound() {
+    if (!run.active || run.phase === "result") return;
+    run.round = Math.min(999, (run.round || 1) + 1);
+    run.roundName = P.runRoundName(run.round);
+    run.variant = P.runRoundVariant(run.round);
+    run.firstAreaWon = {};
+    run.node = 0;
+    run.areaIndex = 0;
+    run.pendingNext = 0;
+    run.nextNode = 0;
+    run.enemy = null;
+    run.bt = null;
+    run.choices = [];
+    run.eventT = 0;
+    run.bossesDefeated = Math.max(run.bossesDefeated || 0, run.round - 1);
+    if (runEnemyEl) runEnemyEl.hidden = true;
+    if (runCardsEl) runCardsEl.hidden = true;
+    if (runRecord.bestRound < run.round) { runRecord.bestRound = run.round; }
+    saveRunRecord();
+    // Reise in das erste Gebiet der neuen Runde; die Rundenansage bleibt währenddessen stehen.
+    run.phase = "travel";
+    run.phaseT = 0;
+    run.node = 0;
+    run.areaIndex = RUN_NODES[0].area;
+    run.nextNode = 0;
+    run.travelDur = runTravelDuration();
+    run.playerX = 32;
+    initRunParticles(run.areaIndex);
+    showRunAnnounce("Runde " + run.round + " · " + run.roundName, "Gegner werden stärker · Belohnungen steigen · +75 s Abendglocke");
+    updateRunHud(true);
+  }
+
+  function buildRunEnemyVariants() {
+    runEnemyVariants = {};
+    if (!runEnemySheet || !runInfo || !runInfo.enemies) return;
+    const cellW = runInfo.cellW || 112, cellH = runInfo.cellH || 104, frames = runInfo.frames || 8;
+    for (const vk of Object.keys(RUN_ENEMY_TINTS)) {
+      const byIndex = {};
+      for (const id of Object.keys(runInfo.enemies)) {
+        const e = runInfo.enemies[id];
+        if (!e) continue;
+        const idx = e.index || 0, f = e.frames || frames;
+        try {
+          const cv = document.createElement("canvas");
+          cv.width = f * cellW;
+          cv.height = cellH;
+          const g = cv.getContext("2d");
+          if (!g) continue;
+          g.imageSmoothingEnabled = false;
+          g.drawImage(runEnemySheet, idx * f * cellW, 0, f * cellW, cellH, 0, 0, f * cellW, cellH);
+          g.globalCompositeOperation = "source-atop";
+          g.fillStyle = RUN_ENEMY_TINTS[vk];
+          g.fillRect(0, 0, cv.width, cv.height);
+          byIndex[idx] = cv;
+        } catch (err) { /* Variante ist optional */ }
+      }
+      runEnemyVariants[vk] = byIndex;
+    }
+  }
   function initRunParticles(areaIdx) {
     const area = runArea(areaIdx);
     const kind = area.ambient || "fireflies";
     const count = kind === "snow" ? 70 : kind === "dust" ? 46 : kind === "spores" ? 34 : 30;
     run.particles = [];
-    for (let i = 0; i < count; i++) {
+    const pushParticle = (k) => {
       const p = {
-        kind,
+        kind: k,
         x: Math.random() * 640,
         y: Math.random() * 360,
         vx: (Math.random() - 0.5) * 14,
@@ -16696,12 +16831,15 @@
         phase: Math.random() * Math.PI * 2,
         speed: 0.6 + Math.random() * 1.6,
       };
-      if (kind === "snow") { p.vy = 26 + Math.random() * 38; p.vx = (Math.random() - 0.3) * 16; p.size = Math.random() < 0.35 ? 2 : 1; }
-      else if (kind === "dust") { p.vy = (Math.random() - 0.5) * 5; p.vx = (Math.random() - 0.2) * 12; }
-      else if (kind === "spores") { p.vy = -7 - Math.random() * 8; p.vx = (Math.random() - 0.5) * 6; }
+      if (k === "snow") { p.vy = 26 + Math.random() * 38; p.vx = (Math.random() - 0.3) * 16; p.size = Math.random() < 0.35 ? 2 : 1; }
+      else if (k === "dust") { p.vy = (Math.random() - 0.5) * 5; p.vx = (Math.random() - 0.2) * 12; }
+      else if (k === "spores") { p.vy = -7 - Math.random() * 8; p.vx = (Math.random() - 0.5) * 6; }
       else { p.y = 120 + Math.random() * 190; p.vy = (Math.random() - 0.5) * 6; }
       run.particles.push(p);
-    }
+    };
+    for (let i = 0; i < count; i++) pushParticle(kind);
+    // Runde 47: dezente Schneeflocken in allen Gebieten (Winterwelt), zusätzlich zum Gebiets-Ambient.
+    if (kind !== "snow") for (let i = 0; i < 12; i++) pushParticle("snow");
   }
   function updateRunParticles(dt) {
     for (const p of run.particles) {
@@ -16813,10 +16951,23 @@
     const tag = def.boss ? "Boss" : def.elite ? "Elite" : "Gegner";
     showRunAnnounce(def.name, tag + " · " + (def.note || "Stelle dich dem Kampf!"));
   }
+  // Runde 47: Gegnerwerte der aktuellen Runde (Skalierung, Bossname, dynamische Notiz)
+  function runScaledDef(key) {
+    const base = RUN_ENEMIES[key];
+    if (!base) return null;
+    const def = P.runScaleEnemy(base, run.round);
+    if (def.boss) def.name = P.runBossName(run.round);
+    if (typeof def.note === "string") {
+      if (def.armor > 0) def.note = def.note.replace(/Rüstung \d+/, "Rüstung " + def.armor);
+      if (def.thorns > 0) def.note = def.note.replace(/Dornen \d+/, "Dornen " + def.thorns);
+      if (def.healOnce) def.note = def.note.replace(/\(\+\d+\)/, "(+" + def.healAmount + ")");
+    }
+    return def;
+  }
   function beginRunBattle(node) {
     if (!run.active) return;
     const key = node.enemy;
-    const def = RUN_ENEMIES[key];
+    const def = runScaledDef(key);
     if (!def) return;
     run.enemy = null;
     startRunBattleCommon(def, key);
@@ -17129,7 +17280,7 @@
       const got = {};
       for (let i = 0; i < n; i++) { const k = pickRunLootKey(run.areaIndex); addRunLoot(k, 1); got[k] = (got[k] || 0) + 1; }
       for (const k of Object.keys(got)) parts.push(runResName(k) + " +" + got[k]);
-      const coins = P.runCoinDrop("event", Math.random());
+      const coins = P.runCoinDropScaled("event", Math.random(), run.round);
       run.bag.gold = (run.bag.gold || 0) + coins;
       parts.push("+" + coins + " Goldmünzen");
       const gems = 1 + (Math.random() < 0.5 ? 1 : 0);
@@ -17158,7 +17309,7 @@
     else runToast("Ereignis " + res.def.name + ": " + res.text);
     if (!run.active) return true;
     if (run.node + 1 < RUN_NODES.length) goToRunNode(run.node + 1);
-    else finishRun("victory");
+    else beginNextRound();
     updateRunHud(true);
     return true;
   }
@@ -17222,9 +17373,10 @@
     e.weakenT = Math.max(0, e.weakenT - dt);
     if (e.def.healOnce && !e.healUsed && e.hp > 0 && e.hp < e.maxHp * 0.5) {
       e.healUsed = true;
-      e.hp = Math.min(e.maxHp, e.hp + 6);
-      runToast(e.name + " labt sich mit Moos (+6 Leben)");
-      pushRunPopup("+6", RUN_ENEMY_X, RUN_STAND_Y - 56, "#8fdc8a");
+      const healAmt = Math.max(1, Math.round(e.def.healAmount || 6));
+      e.hp = Math.min(e.maxHp, e.hp + healAmt);
+      runToast(e.name + " labt sich mit Moos (+" + healAmt + " Leben)");
+      pushRunPopup("+" + healAmt, RUN_ENEMY_X, RUN_STAND_Y - 56, "#8fdc8a");
       spawnRunFx(RUN_ENEMY_X, RUN_STAND_Y - 40, "#8fdc8a", 7, { speed: 34, grav: -18 });
       updateRunHud(true);
     }
@@ -17316,42 +17468,66 @@
     if (!e || e.hp > 0) return;
     const id = run.animalId;
     const def = e.def;
+    const round = run.round || 1;
     run.defeated += 1;
     run.renownEarned += def.renown || 1;
+    const lootKind = def.boss ? "boss" : def.elite ? "elite" : "normal";
     const got = {};
     let gemGain = 0;
-    let n;
-    if (def.boss) n = 3;
-    else if (def.elite) n = 2;
-    else n = 1 + (Math.random() < 0.45 ? 1 : 0);
+    let bonusGain = 0;
+    // Runde 47: Beute-Menge wächst mit der Runde
+    let n = P.runLootCount(lootKind, round, Math.random());
     if (id === "cat" && Math.random() < 0.25) n += 1;
     for (let i = 0; i < n; i++) { const k = pickRunLootKey(def.tier || 0); addRunLoot(k, 1); got[k] = (got[k] || 0) + 1; }
+    // Runde 47: Kristalle des Gebiets (Erstfund garantiert, danach Chance, Elite sicher, Boss extra)
+    const areaId = runArea(run.areaIndex).id;
+    const cKind = runCrystalKindForArea(areaId);
+    const cFirst = !(run.firstAreaWon && run.firstAreaWon[areaId]);
+    const cCount = P.runCrystalDrop({ firstInArea: cFirst, elite: !!def.elite, boss: !!def.boss }, round, Math.random());
+    if (!run.firstAreaWon) run.firstAreaWon = {};
+    run.firstAreaWon[areaId] = true;
+    if (cCount > 0) addRunCrystal(cKind, cCount);
     if (def.boss) {
-      gemGain += 6;
+      gemGain += P.runGemGain("bossBase", round);
+      bonusGain += P.runGemGain("bossBonus", round);
       addRunLoot("goldhaar", 1); got.goldhaar = (got.goldhaar || 0) + 1;
       addRunLoot("moos", 1); got.moos = (got.moos || 0) + 1;
-      runGrantBossEgg();
-    } else if (def.elite) gemGain += 1;
-    else if (Math.random() < 0.45) gemGain += 1;
+    } else if (def.elite) gemGain += P.runGemGain("elite", round);
+    else gemGain += P.runGemGain({ kind: "normal", roll: Math.random() }, round);
     if (id === "peacock") gemGain += 1;
     if (id === "chicken") { addRunLoot("ei", 1); got.ei = (got.ei || 0) + 1; }
-    if (gemGain > 0) run.bag.gems += gemGain;
+    if (gemGain + bonusGain > 0) run.bag.gems += gemGain + bonusGain;
     if (id === "cow") runHealFrac(0.05);
-    // Runde 40: Goldmünzen gibt es nur im Run – je nach Gegner (normal, Elite, Boss).
-    const coins = P.runCoinDrop(def.boss ? "boss" : def.elite ? "elite" : "normal", Math.random());
+    // Runde 40/47: Goldmünzen gibt es nur im Run – skaliert mit der Runde.
+    const coins = P.runCoinDropScaled(lootKind, Math.random(), round);
     run.bag.gold = (run.bag.gold || 0) + coins;
-    // Siegbonus: Ruhm, +8 Edelsteine, Goldhaar und Moos (beim Boss), Ei (beim Boss)
-    run.renownEarned += 0; // Ruhm oben schon gezählt
     const parts = [];
     for (const k of Object.keys(got)) parts.push(runResName(k) + " +" + got[k]);
+    if (cCount > 0) parts.push(runCrystalName(cKind) + " +" + cCount);
     parts.push("+" + coins + " Goldmünzen");
     if (gemGain > 0) parts.push("+" + gemGain + " Edelstein" + (gemGain === 1 ? "" : "e"));
     if (def.boss) {
       run.renownEarned += 2; // Siegbonus Ruhm
-      gemGain += 8;
-      run.bag.gems += 8;
-      parts.push("Siegbonus: +8 Edelsteine, Ruhm +2");
-      if (run.eggReward) parts.push("Ei: " + run.eggReward);
+      parts.push("Siegbonus: +" + bonusGain + " Edelsteine, Ruhm +2");
+      // Runde 47: Boss-Sieg gibt sofort +75 s Abendglocke (Deckel 240 s) und zählt als besiegter Boss.
+      const beforeBonus = run.timeLeft;
+      run.timeLeft = P.runBossTimeBonus(run.timeLeft);
+      parts.push("+" + Math.round(run.timeLeft - beforeBonus) + " s Abendglocke");
+      run.bossesDefeated = (run.bossesDefeated || 0) + 1;
+      runRecord.victories += 1;
+      if (round === 1) {
+        const t = Math.round(Math.max(0, RUN_TIME_LIMIT - beforeBonus) * 10) / 10;
+        if (!runRecord.bestTime || t < runRecord.bestTime) runRecord.bestTime = t;
+        runGrantBossEgg();
+        if (run.eggReward) parts.push("Ei: " + run.eggReward);
+      } else {
+        // Ab Runde 2: statt Ei +2 Edelsteine Rundenbonus
+        run.bag.gems += 2;
+        run.bossBonusGems = (run.bossBonusGems || 0) + 2;
+        parts.push("Rundenbonus: +2 Edelsteine");
+      }
+      if ((runRecord.bestRound || 0) < round) runRecord.bestRound = round;
+      saveRunRecord();
     }
     runToast("Sieg über " + e.name + "! " + parts.join(" · "));
     spawnRunFx(RUN_ENEMY_X, RUN_STAND_Y - 44, "#ffe07a", 14, { speed: 85 });
@@ -17359,7 +17535,6 @@
     run.bt = null;
     run.enemy = null;
     if (runEnemyEl) runEnemyEl.hidden = true;
-    if (run.node + 1 >= RUN_NODES.length) { finishRun("victory"); updateRunHud(true); return; }
     run.phase = "reward";
     run.phaseT = 0;
     run.pendingNext = run.node + 1;
@@ -17368,7 +17543,7 @@
 
   /* ---------- Ende, Banking, Ergebnis ---------- */
   function bankRunLoot() {
-    const bag = run.bag || { res: {}, gems: 0, gold: 0 };
+    const bag = run.bag || { res: {}, gems: 0, gold: 0, crystals: emptyRunCrystals() };
     const gemsFromBag = bag.gems || 0;
     // Runde 40: Goldmünzen aus dem Beutel gehen auf das Goldkonto (Stadtbank).
     const goldCoins = Math.max(0, Math.floor(Number(bag.gold) || 0));
@@ -17420,6 +17595,22 @@
       }
       bag.res[key] = 0;
     }
+    // Runde 47: Kristalle wandern in den Run-Rekord (Gesamt + je Sorte); Verwendung folgt später.
+    const bagCrystals = bag.crystals && typeof bag.crystals === "object" ? bag.crystals : {};
+    const crystals = emptyRunCrystals();
+    let crystalTotal = 0;
+    for (const c of P.RUN_CRYSTALS) {
+      const n = Math.max(0, Math.floor(Number(bagCrystals[c.id]) || 0));
+      crystals[c.id] = n;
+      crystalTotal += n;
+      bagCrystals[c.id] = 0;
+    }
+    if (crystalTotal > 0) {
+      runRecord.crystals = (runRecord.crystals || 0) + crystalTotal;
+      if (!runRecord.crystalKinds) runRecord.crystalKinds = emptyRunCrystals();
+      for (const c of P.RUN_CRYSTALS) runRecord.crystalKinds[c.id] = (runRecord.crystalKinds[c.id] || 0) + crystals[c.id];
+      saveRunRecord();
+    }
     const rationsAtEnd = run.rations || 0;
     const fromRations = rationsAtEnd;
     gems += fromRations;
@@ -17429,7 +17620,7 @@
     updatePurse(gems > 0);
     updateHud();
     updateSiteTags();
-    return { gems, gemsFromBag, fromRations, overflow, stored, storedRaw, storedTotal, rationsAtEnd, eggReward: run.eggReward || null, goldCoins };
+    return { gems, gemsFromBag, fromRations, overflow, stored, storedRaw, storedTotal, rationsAtEnd, eggReward: run.eggReward || null, goldCoins, crystals, crystalTotal, bossBonusGems: run.bossBonusGems || 0 };
   }
   function finishRun(outcome) {
     if (!run.active || run.phase === "result") return false;
@@ -17442,16 +17633,14 @@
     if (runEnemyEl) runEnemyEl.hidden = true;
     hideRunAnnounce();
     runRecord.renown += run.renownEarned;
-    if (outcome === "victory") {
-      runRecord.victories += 1;
-      const t = Math.round(run.elapsed * 10) / 10;
-      if (!runRecord.bestTime || t < runRecord.bestTime) runRecord.bestTime = t;
-    }
+    // Runde 47: Endlos – der Run endet nur durch Tod, Zeit oder Aufgeben.
+    // Besiegte Bosse (victories), Bestzeit (Runde 1) und beste Runde werden direkt beim Sieg gepflegt.
+    if ((runRecord.bestRound || 0) < (run.round || 1)) runRecord.bestRound = run.round || 1;
     saveRunRecord();
     run.banked = bankRunLoot();
     // Runde 40: Das Gold kommt nur aus den im Run gefundenen Münzen (oben eingezahlt).
     // Erfahrung und Ruhm kommen wie bisher dazu; der Eintritt ist frei.
-    const runXp = Math.max(10, Math.round((run.renownEarned || 0) * 8 + (run.defeated || 0) * 15 + (outcome === "victory" ? 100 : 25)));
+    const runXp = P.runXpGain({ renownEarned: run.renownEarned || 0, defeated: run.defeated || 0, bossesDefeated: run.bossesDefeated || 0, round: run.round || 1 });
     run.goldEarned = run.banked ? (run.banked.goldCoins || 0) : 0;
     run.xpEarned = runXp;
     run.levelUpAfterRun = false;
@@ -17466,12 +17655,15 @@
   }
   function renderRunResult() {
     if (!runResultEl) return;
-    const banked = run.banked || { gems: 0, storedTotal: 0, stored: {}, gemsFromBag: 0, fromRations: 0, overflow: 0, goldCoins: 0 };
+    const banked = run.banked || { gems: 0, storedTotal: 0, stored: {}, gemsFromBag: 0, fromRations: 0, overflow: 0, goldCoins: 0, crystals: emptyRunCrystals(), crystalTotal: 0 };
+    const round = run.round || 1;
+    const roundName = run.roundName || P.runRoundName(round);
+    const crystals = banked.crystals || emptyRunCrystals();
+    const crystalTotal = banked.crystalTotal || runCrystalSum(crystals);
     const infos = {
-      victory: { title: "Frostriese besiegt!", sub: "Der Wildpfad ist gemeistert. Alle acht Kämpfe und vier Begegnungen liegen hinter dir – die Beute ist gebucht." },
-      dead: { title: "Besiegt – Beute gesichert!", sub: "Dein Tier ruht sich aus. Alles aus dem Beutel ist trotzdem im Lager bzw. Außenlager, auf dem Goldkonto und in deinen Edelsteinen gelandet." },
-      time: { title: "Die Abendglocke läutet", sub: "Die 4 Minuten sind um. Du kehrst mit dem zurück, was du eingesammelt hast." },
-      quit: { title: "Run aufgegeben – Beute gesichert!", sub: "Du hast umgedreht. Der Beutel wird trotzdem komplett ausgezahlt – Goldmünzen auf das Goldkonto." },
+      dead: { title: "Besiegt in Runde " + round + " – Beute gesichert!", sub: "Dein Tier ruht sich aus. Runde " + round + " (" + roundName + ") erreicht. Alles aus dem Beutel ist trotzdem im Lager bzw. Außenlager, auf dem Goldkonto und in deinen Edelsteinen gelandet." },
+      time: { title: "Die Abendglocke läutet – Runde " + round + " erreicht", sub: "Die Zeit ist um. Du kehrst mit dem zurück, was du in " + run.defeated + " Kämpfen (Runde " + round + " · " + roundName + ") eingesammelt hast." },
+      quit: { title: "Run aufgegeben – Beute gesichert!", sub: "Du hast in Runde " + round + " (" + roundName + ") umgedreht. Der Beutel wird trotzdem komplett ausgezahlt – Goldmünzen auf das Goldkonto." },
     };
     const info = infos[run.outcome] || infos.time;
     if (runResultTitleEl) runResultTitleEl.textContent = info.title;
@@ -17484,9 +17676,11 @@
         ["Erfahrung", "+" + (run.xpEarned || 0) + " XP" + (run.levelUpAfterRun ? " · Stufenaufstieg!" : "")],
         ["Beute gesamt", banked.storedTotal + " Teile"],
         ["Edelsteine", "+" + banked.gems],
+        ["Kristalle", "+" + crystalTotal],
+        ["Runde erreicht", round + " · " + roundName],
+        ["Bosse besiegt", String(run.bossesDefeated || 0)],
+        ["Gegner besiegt", String(run.defeated || 0)],
         ["Dauer", runFormatDur(run.elapsed)],
-        ["Gegner besiegt", run.defeated + "/" + RUN_FIGHT_TOTAL],
-        ["Gebiete", (run.areaIndex + 1) + "/4"],
       ];
       for (const [label, value] of cells) {
         const d = el("div");
@@ -17510,12 +17704,15 @@
       if (banked.gemsFromBag > 0) runResultLootEl.append(el("span", null, "Beutel-Edelsteine +" + banked.gemsFromBag));
       if (banked.goldCoins > 0) runResultLootEl.append(el("span", null, "Goldmünzen +" + P.fmt(banked.goldCoins) + " → Goldkonto (Stadtbank): " + P.fmt(gold)));
       if (banked.fromRations > 0) runResultLootEl.append(el("span", null, "Übrige Rationen: " + banked.fromRations + " → +" + banked.fromRations + " Edelsteine"));
+      const cText = runCrystalKindsText(crystals);
+      runResultLootEl.append(el("span", null, "Kristalle: " + (cText || "–") + " → Kristalle gesamt: " + (runRecord.crystals || 0)));
       if (run.eggReward) runResultLootEl.append(el("span", null, "Boss-Bonus: " + run.eggReward));
-      if (!storedKeys.length && !banked.gems && !(banked.goldCoins > 0)) runResultLootEl.append(el("span", null, "Der Beutel war leer – beim nächsten Mal klappt es besser."));
+      if (banked.bossBonusGems > 0) runResultLootEl.append(el("span", null, "Runden-Bossbonus: +" + banked.bossBonusGems + " Edelsteine"));
+      if (!storedKeys.length && !banked.gems && !(banked.goldCoins > 0) && !crystalTotal) runResultLootEl.append(el("span", null, "Der Beutel war leer – beim nächsten Mal klappt es besser."));
       runResultLootEl.append(el("span", "is-gem", "Zusammen +" + banked.gems + " Edelsteine"));
     }
     if (runResultRecordEl) {
-      runResultRecordEl.textContent = "Ruhm gesamt: " + runRecord.renown + " · Touren: " + runRecord.runs + " · Siege: " + runRecord.victories + " · Bestzeit: " + (runRecord.bestTime > 0 ? runFormatDur(runRecord.bestTime) : "–") + ". Das Tier bleibt unverletzt, Ausrüstung und Skins bleiben erhalten.";
+      runResultRecordEl.textContent = "Beste Runde: " + (runRecord.bestRound > 0 ? runRecord.bestRound + " · " + P.runRoundName(runRecord.bestRound) : "–") + " · Ruhm: " + runRecord.renown + " · Touren: " + runRecord.runs + " · Bosse besiegt: " + runRecord.victories + " · Bestzeit (Runde 1): " + (runRecord.bestTime > 0 ? runFormatDur(runRecord.bestTime) : "–") + " · Kristalle gesamt: " + (runRecord.crystals || 0) + ". Das Tier bleibt unverletzt, Ausrüstung und Skins bleiben erhalten.";
     }
     if (runAgainBtn) {
       runAgainBtn.disabled = gold < RUN_ENTRY_COST;
@@ -17672,7 +17869,7 @@
       run.phaseT += dt;
       if (run.phaseT >= 0.95) {
         const nxt = run.pendingNext;
-        if (nxt >= RUN_NODES.length) finishRun("victory");
+        if (nxt >= RUN_NODES.length) beginNextRound();
         else goToRunNode(nxt);
       }
     }
@@ -17690,9 +17887,13 @@
       runTimeEl.textContent = runFormatClock(run.timeLeft);
       if (runTimeEl.parentElement) runTimeEl.parentElement.classList.toggle("is-low", run.timeLeft <= 30);
     }
-    if (runAreaEl) runAreaEl.textContent = (run.areaIndex + 1) + " · " + area.name;
-    if (runProgressEl) runProgressEl.textContent = run.defeated + "/" + RUN_FIGHT_TOTAL;
-        if (runBagEl) runBagEl.textContent = runBagCount() + (run.bag.gems ? " (" + run.bag.gems + "◆)" : "") + (run.bag.gold ? " (" + run.bag.gold + " Goldmünzen)" : "");
+    const round = run.round || 1;
+    if (runAreaEl) runAreaEl.textContent = "R" + round + " · " + (run.areaIndex + 1) + " · " + area.name;
+    // Runde 47: Fortschritt zählt die Kämpfe der aktuellen Runde (1/8 … 8/8), im Ereignis „Ereignis“.
+    const fightNo = Math.max(0, Math.min(RUN_FIGHT_TOTAL, (run.defeated || 0) - (round - 1) * RUN_FIGHT_TOTAL));
+    if (runProgressEl) runProgressEl.textContent = run.phase === "event" ? "Ereignis" : fightNo + "/" + RUN_FIGHT_TOTAL;
+    const crystalBag = runCrystalSum(run.bag.crystals);
+    if (runBagEl) runBagEl.textContent = runBagCount() + (run.bag.gems ? " (" + run.bag.gems + "◆)" : "") + (run.bag.gold ? " (" + run.bag.gold + " Goldmünzen)" : "") + (crystalBag ? " (" + crystalBag + " Kristalle)" : "");
     drawRunSymbol(runWishEl, run.wishSym);
     if (runPetNameEl) runPetNameEl.textContent = run.name || "";
     if (runPetJobEl) runPetJobEl.textContent = run.jobLabel || "";
@@ -17931,11 +18132,32 @@
     const winK = winning ? Math.min(1, bt.t / Math.max(0.01, bt.dur)) : 0;
     drawShadow(ctx, ex, RUN_STAND_Y + 1, 34 * extra, S);
     if (winning) ctx.globalAlpha = Math.max(0.12, 1 - winK * winK);
-    if (runEnemySheet) {
+    // Runde 47: Varianten-Tint je Runde (normal = Original-Sheet)
+    const variant = run.variant || "normal";
+    const varSheet = variant !== "normal" && runEnemyVariants[variant] ? runEnemyVariants[variant][infoE.index || 0] : null;
+    if (varSheet) {
+      const dx = Math.round(ex * S - (cellW / 2) * sc);
+      const dy = Math.round((RUN_STAND_Y + 1 - winK * 3) * S - 101 * sc);
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(varSheet, ef * cellW, 0, cellW, cellH, dx, dy, Math.round(cellW * sc), Math.round(cellH * sc));
+    } else if (runEnemySheet) {
       const dx = Math.round(ex * S - (cellW / 2) * sc);
       const dy = Math.round((RUN_STAND_Y + 1 - winK * 3) * S - 101 * sc);
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(runEnemySheet, frameIdx * cellW, 0, cellW, cellH, dx, dy, Math.round(cellW * sc), Math.round(cellH * sc));
+    }
+    if (varSheet) {
+      // Kosmetische Partikel um den Gegner: Schnee bei Reif/Nacht, Glut bei Dämmerung
+      const cols = variant === "daemmer" ? ["#ffb56a", "#ff8f5a"] : ["#e8f4ff", "#bfe0f5"];
+      for (let i = 0; i < 3; i++) {
+        const ph = run.animT * (0.6 + i * 0.17) + i * 2.1;
+        const px2 = ex + Math.sin(ph) * (24 + i * 7) + (i - 1) * 6;
+        const py2 = RUN_STAND_Y - 46 - i * 13 + Math.cos(ph * 1.3) * 6;
+        ctx.globalAlpha = (winning ? Math.max(0, 1 - winK) : 1) * (0.62 + 0.28 * Math.sin(ph * 2));
+        ctx.fillStyle = cols[i % 2];
+        const sz = (i === 0 ? 2 : 1.5) * S;
+        ctx.fillRect(Math.round(px2 * S), Math.round(py2 * S), sz, sz);
+      }
     }
     ctx.globalAlpha = 1;
     // Lebensbalken über dem Gegner (Shakes-&-Fidget-Stil)
@@ -18012,6 +18234,16 @@
       active: run.active,
       phase: run.phase,
       outcome: run.outcome,
+      // Runde 47: Endlos-Runden & Kristalle
+      round: run.round || 1,
+      roundName: run.roundName || P.runRoundName(run.round || 1),
+      variant: run.variant || P.runRoundVariant(run.round || 1),
+      bossesDefeated: run.bossesDefeated || 0,
+      fightNo: Math.max(0, Math.min(RUN_FIGHT_TOTAL, (run.defeated || 0) - ((run.round || 1) - 1) * RUN_FIGHT_TOTAL)),
+      crystals: Object.assign({}, run.bag.crystals || {}),
+      crystalDrops: Object.assign({}, run.crystalDrops || {}),
+      firstAreaWon: Object.assign({}, run.firstAreaWon || {}),
+      bossBonusGems: run.bossBonusGems || 0,
       areaIndex: run.areaIndex,
       area: runArea(run.areaIndex).name,
       areaId: runArea(run.areaIndex).id,
@@ -18035,7 +18267,7 @@
       hasteNext: run.hasteNext,
       timeLeft: Math.round(run.timeLeft * 10) / 10,
       elapsed: Math.round(run.elapsed * 10) / 10,
-      bag: { res: Object.assign({}, run.bag.res), gems: run.bag.gems, gold: run.bag.gold || 0 },
+      bag: { res: Object.assign({}, run.bag.res), gems: run.bag.gems, gold: run.bag.gold || 0, crystals: Object.assign({}, run.bag.crystals || {}) },
       bagCount: runBagCount(),
       renownEarned: run.renownEarned,
       wishSym: run.wishSym,
@@ -18052,7 +18284,7 @@
       } : null,
       banked: run.banked ? JSON.parse(JSON.stringify(run.banked)) : null,
       eggReward: run.eggReward,
-      record: Object.assign({}, runRecord),
+      record: JSON.parse(JSON.stringify(runRecord)),
       gemsWallet,
       bagText: runBagEl ? runBagEl.textContent : "",
       resultTitle: runResultTitleEl && !runResultEl.hidden ? runResultTitleEl.textContent : "",
@@ -18232,6 +18464,8 @@
           runInfo.areas = RUN_FALLBACK_AREAS.map((f) => Object.assign({}, f, areasById[f.id] || {}));
           for (const a of runInfo.areas) if (a.bg) runBgImgs[a.id] = await loadImage(BASE + a.bg);
           if (runInfo.sheet) runEnemySheet = await loadImage(BASE + runInfo.sheet);
+          // Runde 47: Palettenvarianten für die Endlos-Runden aus dem geladenen Sheet bauen
+          buildRunEnemyVariants();
         }
       } catch (err) {
         console.warn("Wildpfad-Assets fehlen:", err);
@@ -18350,7 +18584,40 @@
         runChoose(i) { return chooseRunEvent(i, false); },
         runFast(sec) { return runFast(sec); },
         runLeave() { return leaveRun(); },
-        runRecord() { return Object.assign({}, runRecord); },
+        runRecord() { return JSON.parse(JSON.stringify(runRecord)); },
+        // Runde 47: Nur für Tests – springt im laufenden Run in Runde n (1..50) und startet die Reise neu.
+        runSetRound(n) {
+          if (!run.active || run.phase === "result") return false;
+          const nn = Math.max(1, Math.min(50, Math.floor(Number(n) || 1)));
+          run.round = nn;
+          run.roundName = P.runRoundName(nn);
+          run.variant = P.runRoundVariant(nn);
+          run.bossesDefeated = Math.max(run.bossesDefeated || 0, nn - 1);
+          run.firstAreaWon = {};
+          run.crystalDrops = emptyRunCrystals();
+          run.bossBonusGems = 0;
+          run.node = 0;
+          run.areaIndex = RUN_NODES[0].area;
+          run.pendingNext = 0;
+          run.nextNode = 0;
+          run.enemy = null;
+          run.bt = null;
+          run.choices = [];
+          run.eventT = 0;
+          if (runEnemyEl) runEnemyEl.hidden = true;
+          if (runCardsEl) runCardsEl.hidden = true;
+          if (runRecord.bestRound < nn) runRecord.bestRound = nn;
+          saveRunRecord();
+          run.timeLeft = Math.max(run.timeLeft, 120);
+          run.phase = "travel";
+          run.phaseT = 0;
+          run.travelDur = runTravelDuration();
+          run.playerX = 32;
+          initRunParticles(run.areaIndex);
+          showRunAnnounce("Runde " + nn + " · " + run.roundName, "Gegner werden stärker · Belohnungen steigen · +75 s Abendglocke");
+          updateRunHud(true);
+          return true;
+        },
         // Runde 39: Hooks für Langzeitspielwert-Tests
         progress() {
           const pr = P.xpProgress(xp);

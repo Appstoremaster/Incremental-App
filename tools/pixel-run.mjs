@@ -1,6 +1,12 @@
 // Runde 30: Pixel-Grafiken für den Wildpfad-Run (4 Gebiete, 8 Gegnertypen).
 // Alles wird prozedural erzeugt, es gibt keine externen Dateien.
 import { Px, C, mulberry32 } from "./pixel-lib.mjs";
+// Runde 52: Wildpfad-Overhaul (Brunnenwiese + Wildfahrtlichtung), umschaltbar über OVERHAUL_WILD
+import {
+  OVERHAUL_WILD, wildMeadowMountain, wildMeadowStream, wildMeadowHorizonTrees, wildMeadowGround, wildMeadowPathPolish,
+  wildMeadowBigTree, wildMeadowLeftTree, wildMeadowFramePine, wildMeadowSnowPatches, wildMeadowFlora, wildMeadowForeBushes,
+  wildMeadowWellPolish, wildHubHorizon, wildHubGround, wildHubTrailPolish, wildHubFire, wildHubProps, wildHubFlora, wildHubForeBushes,
+} from "./pixel-wild-overhaul.mjs";
 
 const W = 640;
 const H = 360;
@@ -2033,6 +2039,8 @@ function bgWildhub() {
   E(p, 520, 150, 42, 42, C("#f6d59c", 80));
   E(p, 520, 150, 34, 34, "#f6d59c");
   E(p, 520, 150, 23, 23, "#fff0c0");
+  if (OVERHAUL_WILD.wild) wildHubHorizon(p, rng);
+  else {
   // ferne verschneite Hügel
   E(p, 96, 194, 236, 78, "#5f7688"); E(p, 86, 170, 112, 24, "#95aab6");
   E(p, 430, 198, 270, 82, "#546b7e"); E(p, 440, 174, 130, 24, "#8ea3b0");
@@ -2049,6 +2057,9 @@ function bgWildhub() {
     if (rng() < 0.5) S(p, x, y, "#b9cbd2");
   }
   R(p, 0, 209, W, 6, "#3f5b57");
+  }
+  if (OVERHAUL_WILD.wild) wildHubGround(p, rng);
+  else {
   // verschneite Lichtung mit Wintergrün wie auf dem Hof (Abendlicht)
   grad(p, 0, 214, W, 146, [0, "#67866b"], [0.45, "#58765e"], [0.8, "#4e6c58"], [1, "#47634f"]);
   const wPatch = ["#5f7d63", "#718e72", "#53705a", "#7d9980"];
@@ -2068,6 +2079,7 @@ function bgWildhub() {
   for (let i = 0; i < 26; i++) {
     const x = rng() * W, y = 232 + rng() * 118;
     E(p, x, y, 5 + rng() * 10, 1.4 + rng() * 1.6, C("#d5e2e5", 150));
+  }
   }
   // Mittelgrund: kleinere Schneetannen (hinter der Lichtung)
   wildSnowPine(p, 128, 247, 76, { col: "#2c4945", dark: "#1c3433", hi: "#3c5f58", seed: 11 });
@@ -2093,6 +2105,7 @@ function bgWildhub() {
     E(p, cx + 0.8 * f, cy, 4.9 * f, 2.8 * f, "#bb946c");
   }
   E(p, 512, 314, 13, 7, C("#243d3b", 110));
+  if (OVERHAUL_WILD.wild) wildHubTrailPolish(p, rng);
   // Fußspuren auf dem Weg (Stiefelabdrücke)
   const trailAt = (t) => {
     const f = t * (trailPts.length - 1);
@@ -2116,6 +2129,8 @@ function bgWildhub() {
   wildNoticeBoard(p, 300, 308);
   wildRunSign(p, 424, 300);
   // Lagerfeuer: Steinkreis und gekreuzte Scheite um (236, 297–301); die Flamme läuft live
+  if (OVERHAUL_WILD.wild) wildHubFire(p);
+  else {
   E(p, 240, 303, 31, 8.4, C("#142524", 74));
   E(p, 236, 301, 25, 9, "#6f655f");
   E(p, 236, 301, 19, 6, "#59504b");
@@ -2136,7 +2151,10 @@ function bgWildhub() {
   E(p, 236, 298, 8, 3, "#2a211b");
   S(p, 228, 294, "#dfeaee");
   S(p, 246, 293, "#dfeaee");
+  }
   // Sitzklotz links neben dem Feuer (Platz fürs Lieblingstier bleibt frei bei x≈166)
+  if (OVERHAUL_WILD.wild) wildHubProps(p);
+  else {
   E(p, 198, 306, 20, 4.4, C("#142524", 72));
   R(p, 184, 296, 26, 8, "#4b3727");
   R(p, 184, 295, 26, 3, "#8b6542");
@@ -2161,6 +2179,7 @@ function bgWildhub() {
     E(p, rx - rw * 0.3, ry - rh - 0.6, rw * 0.62, 1.2, "#e6eff3");
     S(p, rx - 2, ry - rh - 1, "#ffffff");
   }
+  }
   // Grasbüschel (freie Flächen, nicht auf Weg, Schildern oder Feuerplatz)
   const blocked = [
     [232, 208, 368, 314], [382, 228, 466, 316], [30, 248, 82, 316], [98, 262, 134, 318],
@@ -2174,6 +2193,8 @@ function bgWildhub() {
     }
     return Math.abs(x - 500) < 22 && Math.abs(y - 313) < 9;
   };
+  if (OVERHAUL_WILD.wild) wildHubFlora(p, rng, blocked, nearTrail);
+  else {
   let placed = 0;
   for (let i = 0; i < 320 && placed < 76; i++) {
     const x = Math.round(10 + rng() * (W - 20));
@@ -2184,7 +2205,9 @@ function bgWildhub() {
     grassTuft(p, x, y, i % 3 === 0 ? "#6d8a72" : i % 3 === 1 ? "#89a28d" : "#5b7863", 2);
     placed++;
   }
+  }
   // Vordergrund-Büsche mit Schnee
+  if (OVERHAUL_WILD.wild) { wildHubForeBushes(p, rng); return p; }
   snowBush(p, 22, 348, 36, rng);
   snowBush(p, 618, 350, 38, rng);
   snowBush(p, 96, 358, 24, rng);
@@ -2680,6 +2703,8 @@ function bgMeadow() {
   }
 
   /* ---------- 3. Wiese in der Palette des Hofs ---------- */
+  if (OVERHAUL_WILD.meadow) wildMeadowGround(p, rng, W);
+  else {
   R(p, 0, 112, W, 248, "#6c8a62");
   for (let y = 110; y < 126; y++) R(p, 0, y, W, 1, C("#7c987c", Math.round(130 * (1 - (y - 110) / 16))));
   const patchCols = ["#76956a", "#61805a", "#82a078", "#5a7754", "#729068", "#8aa37f"];
@@ -2687,8 +2712,11 @@ function bgMeadow() {
     const x = rng() * W, y = 126 + rng() * 230, rx = 20 + rng() * 50, ry = 8 + rng() * 17;
     E(p, x, y, rx, ry, C(patchCols[(rng() * patchCols.length) | 0], 46));
   }
+  }
 
   /* ---------- 4. Baumreihe am Horizont (mit Schneise für den Nordweg) ---------- */
+  if (OVERHAUL_WILD.meadow) wildMeadowHorizonTrees(p, rng, W, wildSnowPine);
+  else {
   for (let i = 0; i < 24; i++) {
     const x = 8 + i * 28 + ((rng() * 8) | 0);
     if (x > 190 && x < 242) continue; // Schneise für den Nordweg
@@ -2697,16 +2725,20 @@ function bgMeadow() {
     if (i % 4 === 0) pine(p, x, 122, h, "#3f6154", "#315048", "#4a3528", "#cfdde4");
     else roundTree(p, x, 124, h, rng, "#4c382a", true);
   }
+  }
   // dunkle Waldschneise, in der der Nordweg endet
   E(p, 216, 120, 21, 12, "#2f4a3c");
   E(p, 216, 121, 14, 8, "#3b5a48");
 
   /* ---------- 5. Felsberg mit Quelle oben rechts ---------- */
+  if (OVERHAUL_WILD.meadow) wildMeadowMountain(p, rng, wildSnowPine);
+  else {
   meadowMountain(p);
   // kleine Bäume am Bergfuß (rechts vom Bach)
   pine(p, 600, 166, 26, "#3f6154", "#315048", "#4a3528", "#e3eef4");
   roundTree(p, 536, 168, 26, rng, "#4c382a", true);
   E(p, 556, 164, 9, 2.4, "#e9f2f7");
+  }
 
   /* ---------- 6. Wege: lange, flache Hauptstraße + Nord- und Südabzweig ---------- */
   const paths = [
@@ -2719,6 +2751,7 @@ function bgMeadow() {
   E(p, 216, 116, 21, 10.5, "#2f4a3c");
   E(p, 216, 116.5, 13, 6.2, "#3a5847");
   E(p, 217, 119.5, 7, 3.2, "#9c825f");
+  if (OVERHAUL_WILD.meadow) wildMeadowPathPolish(p, paths, rng);
 
   const pathDist = (x, y) => {
     let best = 999;
@@ -2754,6 +2787,9 @@ function bgMeadow() {
     return { x: a[0] + (b[0] - a[0]) * k, y: a[1] + (b[1] - a[1]) * k, tx, ty, t: d / streamTotal };
   };
   const streamW = (t) => 4.0 + 7.6 * Math.pow(t, 0.9);
+  if (OVERHAUL_WILD.meadow) {
+    wildMeadowStream(p, rng, { streamAt, streamW, streamTotal });
+  } else {
   // feuchte Uferkante
   for (let s = 0; s <= streamTotal; s += 0.8) {
     const q = streamAt(s), w = streamW(q.t);
@@ -2807,6 +2843,7 @@ function bgMeadow() {
     if (py < 234) continue;
     E(p, px, py, 1.7 + rng() * 1.3, 0.9 + rng() * 0.6, i % 3 === 0 ? "#d6cab2" : i % 3 === 1 ? "#a79883" : "#8e8170");
   }
+  }
   const streamDist = (x, y) => {
     let best = 999;
     for (let i = 0; i < stream.length - 1; i++) {
@@ -2822,10 +2859,16 @@ function bgMeadow() {
   };
 
   /* ---------- 8. Großer Baum & linker Baum ---------- */
+  if (OVERHAUL_WILD.meadow) {
+    wildMeadowBigTree(p, rng);
+    wildMeadowLeftTree(p, rng);
+    wildMeadowFramePine(p, wildSnowPine);
+  } else {
   bigMeadowTree(p, rng);
   roundTree(p, 64, 232, 126, rng, "#54402e");
   // großer rechter Rahmenbaum am Rand (vor dem Berg)
   pine(p, 630, 250, 96, "#3f6154", "#315048", "#4a3528", "#dbe8ee");
+  }
 
   /* ---------- 9. Brunnen mit Steinkreis, Wasser, Schilf, Seerosen ---------- */
   // Wiesenumrandung
@@ -2898,6 +2941,7 @@ function bgMeadow() {
   E(p, 451, 237, 3, 1.4, "#ffffff");
   for (const [ax1, ay1, ax2, ay2] of [[450, 234.4, 457, 235.2], [461, 237.4, 467, 236.8], [447, 238.2, 452, 238.8]]) L(p, ax1, ay1, ax2, ay2, "#ffffff", 1);
   for (const [dx2, dy2] of [[462, 231], [468, 233], [452, 233], [456, 240]]) S(p, dx2, dy2, "#ffffff");
+  if (OVERHAUL_WILD.meadow) wildMeadowWellPolish(p, rng);
 
   /* ---------- 10. Bänke: schräg, mit Blick zum Brunnen ---------- */
   winterBench(p, 288, 258, 1);
@@ -2913,6 +2957,8 @@ function bgMeadow() {
   fishingSign(p, 438, 286);
 
   /* ---------- 13. Schneereste auf der Wiese (locker, wie auf dem Hof) ---------- */
+  if (OVERHAUL_WILD.meadow) wildMeadowSnowPatches(p, rng);
+  else
   for (const [x, y, rx, ry] of [[60, 186, 16, 4], [430, 154, 20, 4.5], [518, 168, 13, 3.2], [150, 206, 18, 4], [584, 198, 14, 3.4], [104, 246, 12, 2.8], [354, 324, 22, 4.4], [468, 344, 17, 3.6], [196, 342, 16, 3.4], [600, 336, 13, 3], [334, 176, 12, 2.6], [248, 216, 10, 2.2]]) {
     E(p, x, y, rx, ry, C("#e6eff4", 175));
     E(p, x - rx * 0.2, y - 0.8, rx * 0.6, ry * 0.55, C("#f6fafc", 195));
@@ -2938,6 +2984,8 @@ function bgMeadow() {
     if (streamDist(x, y) < 15) return true;
     return false;
   };
+  if (OVERHAUL_WILD.meadow) wildMeadowFlora(p, rng, blocked);
+  else {
   // feine Grashalme & Farbtupfer (Hof-Palette)
   for (let i = 0; i < 560; i++) {
     const x = Math.round(rng() * W), y = Math.round(124 + rng() * 234);
@@ -2961,7 +3009,9 @@ function bgMeadow() {
     grassTuft(p, x, y, i % 3 === 0 ? "#5f7f5a" : i % 3 === 1 ? "#76946c" : "#93ac87", 2);
   }
 
+  }
   /* ---------- 15. Vordergrund: winterliche Büsche mit Schneehaube ---------- */
+  if (OVERHAUL_WILD.meadow) { wildMeadowForeBushes(p, rng); return p; }
   const fgBush = (x, y, r) => {
     for (let i = 0; i < 8; i++) {
       const a = rng() * Math.PI * 2, d = rng() * r * 0.6;

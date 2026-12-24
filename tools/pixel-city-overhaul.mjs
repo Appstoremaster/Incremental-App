@@ -242,11 +242,12 @@ export function paintCityStreets(p, rng) {
   // Marktplatz (Bogenpflaster): ein zusammenhängender Platz zwischen Rathaus, Tierladen,
   // Arena und Laden – mit eigener Kante gegen die Klinkerstraße
   fillRoundRect(204, 257, 358, 323, 4, { tl: 0, tr: 0, br: 12, bl: 12 });
-  fillRoundRect(354, 268, 450, 311, 4, { br: 10 });                 // Ostteil des Platzes (vor der Arena, Spielbereich)
+  fillRoundRect(354, 277, 450, 311, 4, { br: 10 });                 // Ostteil des Platzes (Spielbereich der Kinder, südlich des Arena-Vorplatzes)
   // Rathausplatz (Sandstein): Terrasse vor dem Portal, nach vorn breiter
   fillPoly([[67, 256], [206, 256], [208, 303], [59, 303]], 3);
   // Ladengasse (Klinker): klare Straße vor Arena und Laden, Ecke mit Bank, Abzweig zur Eiergasse
   fillRect(355, 236, 508, 268, 5);                                  // Straße vor der Arena (bis an den Sockel)
+  fillRect(355, 268, 450, 277, 5);                                  // Klinkervorplatz vor der Arena (der Kämpfer steht darauf)
   fillRect(500, 226, 574, 268, 5);                                  // Vorplatz vor dem Laden
   fillRect(448, 268, 498, 314, 5);                                  // Straßenecke mit Bank und Laterne
   fillRect(553, 324, 595, 330, 5);                                  // Türschwelle am Eierladen (verbindet Stufe und Eiergasse)
@@ -933,6 +934,6 @@ export function paintCityFurniture(p) {
   citySnowHeap(p, 198, 347, 8, 2.6);
   citySnowHeap(p, 288, 270, 8, 2.4);
   citySnowHeap(p, 12, 316, 9, 3.0);
-  citySnowHeap(p, 634, 338, 7, 2.4);
+  citySnowHeap(p, 630, 353, 8, 2.6);
 }
 

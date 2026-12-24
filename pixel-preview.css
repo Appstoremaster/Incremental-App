@@ -5302,6 +5302,8 @@ body.game-mode .stage__settings-btn { right: calc(6px + env(safe-area-inset-righ
 /* Runde 41: Brunnenwiese – Hinweise und künftige Wege */
 .meadow-ui .wild-site.is-locked::before { opacity: 0.65; }
 .meadow-ui .wild-site.is-locked .site__sub { color: #d8c39c; }
+/* Runde 45: Brunnenwiese – Wegweiser-Text steht nur bei Hover/Fokus da (als Plakette auf der Szene) */
+.meadow-ui .wild-site .site__tag { display: none; }
 
 /* Runde 41: Shakes-&-Fidget-Kampf – Zug-Anzeige und klarere Lebensleisten */
 .run-turn {

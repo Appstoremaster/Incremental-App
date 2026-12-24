@@ -6,10 +6,11 @@ const W = 640;
 const H = 360;
 const CELL_W = 112;
 const CELL_H = 104;
-const R = (p, x, y, w, h, hex) => p.rect(x, y, w, h, C(hex));
-const E = (p, cx, cy, rx, ry, hex) => p.ellipse(cx, cy, rx, ry, C(hex));
-const L = (p, x0, y0, x1, y1, hex, th = 1) => p.line(x0, y0, x1, y1, C(hex), th);
-const S = (p, x, y, hex) => p.set(x, y, C(hex));
+const colOf = (hex) => (Array.isArray(hex) ? hex : C(hex));
+const R = (p, x, y, w, h, hex) => p.rect(x, y, w, h, colOf(hex));
+const E = (p, cx, cy, rx, ry, hex) => p.ellipse(cx, cy, rx, ry, colOf(hex));
+const L = (p, x0, y0, x1, y1, hex, th = 1) => p.line(x0, y0, x1, y1, colOf(hex), th);
+const S = (p, x, y, hex) => p.set(x, y, colOf(hex));
 
 /* ============================================================
    Hintergrund-Werkzeuge
@@ -917,19 +918,43 @@ function stampWildTrail(p, pts, widths, rng, pebbles) {
   }
 }
 
+/* ============================================================
+   Runde 45: Wildfahrtlichtung – Winterpalette wie der Hof, flachere Wege,
+   Wurzeln, Schatten und sichtbare Kletterstämme
+   ============================================================ */
+
+function wildFramePine(p, x, baseY, height, col, dark, snow) {
+  // Schatten nach unten rechts + Kontakt
+  E(p, x + 18, baseY + 2, 36, 7.5, C("#142524", 82));
+  E(p, x + 4, baseY + 1, 14, 3.4, C("#101f1f", 96));
+  // sichtbarer Stamm (Kletterstamm für Eichhörnchen)
+  R(p, x - 4, baseY - 32, 8, 32, "#2f2520");
+  R(p, x - 3, baseY - 31, 3, 30, "#5c4635");
+  R(p, x - 3, baseY - 31, 1, 30, "#75593f");
+  R(p, x + 1, baseY - 31, 2, 30, "#463427");
+  // Wurzelansatz
+  R(p, x - 7, baseY - 3, 4, 4, "#2f2520"); R(p, x + 3, baseY - 3, 4, 4, "#2f2520");
+  R(p, x - 6, baseY - 2, 2, 2, "#5c4635"); R(p, x + 3, baseY - 2, 2, 2, "#3d2e24");
+  R(p, x - 8, baseY, 2, 1, "#2f2520"); R(p, x + 6, baseY, 2, 1, "#2f2520");
+  // Schneehäufchen am Fuß
+  E(p, x - 5, baseY + 1.5, 9, 2.4, "#dfeaee");
+  E(p, x - 6, baseY + 1, 5, 1.3, "#f2f8fa");
+  pine(p, x, baseY, height, col, dark, "#3a2c28", snow);
+}
+
 function bgWildhub() {
   const p = new Px(W, H);
   const rng = mulberry32(404);
-  // Abendhimmel über dem Waldrand
-  grad(p, 0, 0, W, 214, [0, "#223348"], [0.34, "#3f586c"], [0.6, "#7d7d8e"], [0.8, "#c99180"], [0.93, "#efbc86"], [1, "#f6d39c"]);
+  // Abendhimmel über dem Waldrand (weicher)
+  grad(p, 0, 0, W, 214, [0, "#26394f"], [0.34, "#44607a"], [0.6, "#868a9c"], [0.8, "#cf9c8a"], [0.93, "#f0c08c"], [1, "#f7d7a2"]);
   for (let i = 0; i < 30; i++) {
     const x = (rng() * W) | 0, y = (rng() * 72) | 0;
     S(p, x, y, i % 3 === 0 ? "#f3e6c8" : "#c3d2de");
   }
-  for (const [cx, cy, rx, ry, col] of [[108, 78, 56, 8, "#5d6b80"], [172, 88, 44, 6, "#6d7689"], [452, 70, 52, 7, "#636d85"], [396, 92, 36, 5, "#857f92"]]) E(p, cx, cy, rx, ry, col);
   // tiefstehende Abendsonne
-  E(p, 520, 150, 40, 40, "#f6d59c");
-  E(p, 520, 150, 27, 27, "#fff0c0");
+  E(p, 520, 150, 42, 42, C("#f6d59c", 80));
+  E(p, 520, 150, 34, 34, "#f6d59c");
+  E(p, 520, 150, 23, 23, "#fff0c0");
   // ferne verschneite Hügel
   E(p, 96, 194, 236, 78, "#5f7688"); E(p, 86, 170, 112, 24, "#95aab6");
   E(p, 430, 198, 270, 82, "#546b7e"); E(p, 440, 174, 130, 24, "#8ea3b0");
@@ -941,38 +966,45 @@ function bgWildhub() {
     const h = 46 + rng() * 36;
     pine(p, x, 212, h, "#2f4a4b", "#223839", "#3b2f2c", null);
   }
-  for (let i = 0; i < 150; i++) {
+  for (let i = 0; i < 110; i++) {
     const x = (rng() * W) | 0, y = 168 + ((rng() * 42) | 0);
     if (rng() < 0.5) S(p, x, y, "#b9cbd2");
   }
   R(p, 0, 209, W, 6, "#3f5b57");
-  // verschneite Lichtung
-  grad(p, 0, 214, W, 146, [0, "#8ea19b"], [0.45, "#a8b9b4"], [0.8, "#c2cfcc"], [1, "#cfdad8"]);
-  for (let i = 0; i < 46; i++) {
-    const x = rng() * W, y = 224 + rng() * 124;
-    E(p, x, y, 10 + rng() * 24, 3 + rng() * 5, i % 3 === 0 ? "#7f9387" : i % 3 === 1 ? "#92a69a" : "#74897e");
+  // verschneite Lichtung mit Wintergrün wie auf dem Hof (Abendlicht)
+  grad(p, 0, 214, W, 146, [0, "#67866b"], [0.45, "#58765e"], [0.8, "#4e6c58"], [1, "#47634f"]);
+  const wPatch = ["#5f7d63", "#718e72", "#53705a", "#7d9980"];
+  for (let i = 0; i < 54; i++) {
+    const x = rng() * W, y = 222 + rng() * 128;
+    E(p, x, y, 10 + rng() * 24, 3 + rng() * 5, C(wPatch[i % wPatch.length], 58));
   }
-  for (const [x, y, rx, ry] of [[74, 248, 52, 9], [322, 236, 64, 8], [548, 242, 48, 7], [188, 330, 74, 9], [456, 338, 86, 10], [606, 328, 46, 8], [30, 312, 34, 8]]) {
-    E(p, x, y, rx, ry, "#dde8ea");
-    E(p, x - rx * 0.2, y - 1, rx * 0.62, ry * 0.55, "#eef4f6");
+  // Schneeflecken wie auf dem Hof (nicht flächig)
+  for (const [x, y, rx, ry] of [[74, 248, 44, 7], [322, 236, 52, 6], [548, 242, 38, 5.5], [188, 330, 60, 7], [456, 338, 72, 8], [606, 328, 38, 6], [30, 312, 28, 6], [250, 272, 22, 3.4]]) {
+    E(p, x, y, rx, ry, C("#dfe9ec", 214));
+    E(p, x - rx * 0.2, y - 1, rx * 0.62, ry * 0.55, C("#f1f7f9", 228));
+  }
+  for (let i = 0; i < 26; i++) {
+    const x = rng() * W, y = 232 + rng() * 118;
+    E(p, x, y, 5 + rng() * 10, 1.4 + rng() * 1.6, C("#d5e2e5", 150));
   }
   // dunkler Waldboden hinter dem Pfadeingang
   E(p, 440, 206, 66, 17, "#3a5550");
   E(p, 440, 200, 48, 12, "#2e4644");
-  // große verschneite Tannen als Rahmen
-  pine(p, 34, 258, 150, "#2f4d48", "#223b38", "#3a2c28", "#cfdde2");
-  pine(p, 394, 246, 114, "#33524c", "#243e3b", "#3a2c28", "#cfdde2");
-  pine(p, 578, 266, 156, "#2e4c48", "#213a38", "#392b28", "#cfdde2");
-  pine(p, 624, 252, 104, "#355550", "#27423f", "#392b28", "#cfdde2");
-  // Wege: vom Hof rechts herein, zur Lichtung links und in den Wald hinein
-  stampWildTrail(p, [[474, 264], [508, 274], [548, 286], [592, 297], [646, 305]], [11, 8.6, 5.4], rng, 46);
-  stampWildTrail(p, [[474, 264], [438, 278], [398, 290], [352, 299], [306, 303], [258, 305], [206, 303], [150, 296], [106, 288]], [10.5, 8.2, 5.2], rng, 70);
-  stampWildTrail(p, [[474, 268], [466, 252], [456, 236], [444, 218], [430, 200], [416, 186]], [9.5, 7.5, 4.6], rng, 26);
+  // große verschneite Tannen als Rahmen (mit Wurzeln, Schatten, Kletterstamm)
+  wildFramePine(p, 34, 258, 150, "#2f4d48", "#223b38", "#cfdde2");
+  wildFramePine(p, 394, 246, 114, "#33524c", "#243e3b", "#cfdde2");
+  wildFramePine(p, 578, 266, 156, "#2e4c48", "#213a38", "#cfdde2");
+  wildFramePine(p, 624, 252, 104, "#355550", "#27423f", "#cfdde2");
+  // Wege: flach vom Hof herein, zur Lichtung und in den Wald
+  stampWildTrail(p, [[474, 264], [508, 268], [548, 274], [592, 280], [646, 286]], [10.6, 8.6, 5.4], rng, 46);
+  stampWildTrail(p, [[482, 268], [462, 270], [432, 274], [398, 278], [352, 280], [306, 281], [258, 281], [206, 281], [150, 279], [106, 276]], [10.4, 8.2, 5.2], rng, 70);
+  stampWildTrail(p, [[474, 264], [466, 253], [457, 241], [447, 228], [436, 215], [425, 203], [416, 193]], [9.2, 7.4, 4.6], rng, 26);
   // Pfadeingang (Tor in den Wildpfad)
   const gx1 = 438, gx2 = 494, gtop = 226, gbase = 278;
+  E(p, 466, gbase + 2, 46, 6.6, C("#142524", 78));
   R(p, gx1, gtop, 8, gbase - gtop, "#4f3b2a"); R(p, gx1 + 1, gtop, 3, gbase - gtop, "#7a5a3d");
   R(p, gx2, gtop, 8, gbase - gtop, "#4f3b2a"); R(p, gx2 + 1, gtop, 3, gbase - gtop, "#7a5a3d");
-  E(p, gx1 + 4, gbase, 11, 3, "#3a2f2b"); E(p, gx2 + 4, gbase, 11, 3, "#3a2f2b");
+  E(p, gx1 + 4, gbase, 8, 2.4, C("#142524", 95)); E(p, gx2 + 4, gbase, 8, 2.4, C("#142524", 95));
   R(p, gx1 - 8, gtop - 10, gx2 - gx1 + 24, 14, "#4b3727");
   R(p, gx1 - 7, gtop - 9, gx2 - gx1 + 22, 9, "#8b6542");
   R(p, gx1 - 7, gtop - 9, gx2 - gx1 + 22, 2, "#ab8259");
@@ -995,8 +1027,11 @@ function bgWildhub() {
     R(p, lx - 2, gtop + 2, 4, 7, "#ffd77a"); R(p, lx - 3, gtop + 1, 6, 2, "#3a2a1c"); S(p, lx, gtop + 4, "#fff4c4");
   }
   // Anschlagbrett links (Tier wählen)
+  E(p, 112, 306, 64, 8, C("#142524", 78));
+  E(p, 68, 305, 12, 3, C("#101f1f", 92)); E(p, 152, 305, 12, 3, C("#101f1f", 92));
   R(p, 64, 274, 6, 30, "#4b3727"); R(p, 65, 274, 2, 30, "#7a5a3d");
   R(p, 148, 274, 6, 30, "#4b3727"); R(p, 149, 274, 2, 30, "#7a5a3d");
+  E(p, 61, 303, 6, 2, "#e2edf0"); E(p, 152, 303, 6, 2, "#e2edf0");
   R(p, 52, 238, 114, 46, "#3a2a1c");
   R(p, 55, 241, 108, 40, "#a57c4e"); R(p, 55, 241, 108, 3, "#c79d6c"); R(p, 55, 278, 108, 3, "#7c5b39");
   R(p, 48, 232, 122, 7, "#4b3727"); R(p, 50, 230, 118, 4, "#8b6542");
@@ -1008,6 +1043,7 @@ function bgWildhub() {
     S(p, nx + 10, ny + 1, pin); S(p, nx + 11, ny + 1, pin);
   }
   // Lagerfeuer: Steinkreis und gekreuzte Scheite (die Flamme läuft live)
+  E(p, 240, 303, 31, 8.4, C("#142524", 74));
   E(p, 236, 301, 25, 9, "#6f655f");
   E(p, 236, 301, 19, 6, "#59504b");
   for (let i = 0; i < 9; i++) {
@@ -1021,15 +1057,18 @@ function bgWildhub() {
   E(p, 250, 294, 3, 2.4, "#c79a62"); E(p, 250, 294, 1.4, 1.2, "#7a5434");
   E(p, 236, 298, 8, 3, "#2a211b");
   // Sitzklotz neben dem Feuer
+  E(p, 198, 306, 20, 4.4, C("#142524", 72));
   R(p, 184, 296, 26, 8, "#4b3727"); R(p, 184, 295, 26, 3, "#8b6542"); E(p, 210, 300, 5, 4, "#b98a52"); E(p, 210, 300, 2.4, 2, "#7a5434");
-  // Steine und Gras
-  rock(p, 364, 314, 7, 4, "#7e858b", "#b3b9bd", "#5d646a");
-  rock(p, 552, 322, 6, 3, "#7e858b", "#b3b9bd", "#5d646a");
-  rock(p, 132, 318, 6, 3, "#7e858b", "#b3b9bd", "#5d646a");
-  for (let i = 0; i < 48; i++) {
+  E(p, 192, 294, 8, 1.8, "#e6eff3");
+  // Steine und winterliches Gras
+  rock(p, 364, 312, 7, 4, "#7e858b", "#b3b9bd", "#5d646a");
+  rock(p, 552, 318, 6, 3, "#7e858b", "#b3b9bd", "#5d646a");
+  rock(p, 132, 316, 6, 3, "#7e858b", "#b3b9bd", "#5d646a");
+  for (const [rx, ry, rw] of [[364, 312, 7], [552, 318, 6], [132, 316, 6]]) E(p, rx - rw * 0.3, ry - 3.6, rw * 0.6, 1, "#e6eff3");
+  for (let i = 0; i < 64; i++) {
     const x = Math.round(12 + rng() * (W - 24));
-    const y = Math.round(312 + rng() * 42);
-    if (x > 60 && x < 590 && rng() < 0.7) grassTuft(p, x, y, i % 2 ? "#6f8676" : "#8ba091", 2);
+    const y = Math.round(306 + rng() * 48);
+    grassTuft(p, x, y, i % 3 === 0 ? "#6d8a72" : i % 3 === 1 ? "#89a28d" : "#5b7863", 2);
   }
   // Vordergrund-Büsche mit Schnee
   snowBush(p, 22, 348, 36, rng);
@@ -1040,47 +1079,417 @@ function bgWildhub() {
 }
 
 /* ============================================================
-   Runde 41: Brunnenwiese – große Y-Kreuzung mit Brunnen, Fröschen und Apfelbaum
+   Runde 45: Winter-Brunnenwiese & Wildfahrtlichtung – Werkzeuge
+   ============================================================ */
+
+function polyFill(p, pts, col) {
+  let minY = Infinity, maxY = -Infinity;
+  for (const [, y] of pts) { if (y < minY) minY = y; if (y > maxY) maxY = y; }
+  const y0 = Math.max(0, Math.floor(minY)), y1 = Math.min(p.h - 1, Math.ceil(maxY));
+  for (let y = y0; y <= y1; y++) {
+    const yc = y + 0.5;
+    const xs = [];
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i], b = pts[(i + 1) % pts.length];
+      if ((a[1] <= yc && b[1] > yc) || (b[1] <= yc && a[1] > yc)) {
+        xs.push(a[0] + ((yc - a[1]) / (b[1] - a[1])) * (b[0] - a[0]));
+      }
+    }
+    xs.sort((m, n) => m - n);
+    for (let k = 0; k + 1 < xs.length; k += 2) {
+      const xa = Math.round(xs[k]), xb = Math.round(xs[k + 1]);
+      for (let x = xa; x < xb; x++) p.set(x, y, col);
+    }
+  }
+}
+
+function expandPoly(pts, d) {
+  let cx = 0, cy = 0;
+  for (const [x, y] of pts) { cx += x; cy += y; }
+  cx /= pts.length; cy /= pts.length;
+  return pts.map(([x, y]) => {
+    const ex = x - cx, ey = y - cy, l = Math.hypot(ex, ey) || 1;
+    return [x + (ex / l) * d, y + (ey / l) * d];
+  });
+}
+
+function polyPoint(pts, t) {
+  const f = Math.max(0, Math.min(1, t)) * (pts.length - 1);
+  const i = Math.min(pts.length - 2, Math.floor(f));
+  const k = f - i;
+  return [pts[i][0] + (pts[i + 1][0] - pts[i][0]) * k, pts[i][1] + (pts[i + 1][1] - pts[i][1]) * k];
+}
+
+/* Pfeilförmig abgeschnittenes Wegweiser-Brett (Skyrim-Stil), Anker = Brettanfang am Pfosten */
+function arrowBoard(p, ax, ay, dx, dy, len, hgt, opts = {}) {
+  const n = Math.hypot(dx, dy) || 1;
+  const ux = dx / n, uy = dy / n;
+  const nx = -uy, ny = ux;
+  const tip = opts.tip || 7;
+  const shaftEnd = len - tip;
+  const hh = hgt / 2, hw = hgt * 0.8;
+  const P = (along, across) => [ax + ux * along + nx * across, ay + uy * along + ny * across];
+  const body = [P(0, -hh), P(shaftEnd, -hh), P(shaftEnd, -hw), P(len, 0), P(shaftEnd, hw), P(shaftEnd, hh), P(0, hh)];
+  const outline = "#2c2118";
+  const wood = opts.wood || "#a97b4c";
+  const woodHi = opts.hi || "#c99d66";
+  const woodLo = opts.lo || "#825c38";
+  // weicher Wurf-Schatten des Bretts auf der Wiese
+  polyFill(p, body.map(([x, y]) => [x + 2.4, y + 3.4]), C("#1f2c1c", 40));
+  polyFill(p, expandPoly(body, 1.5), C(outline));
+  polyFill(p, body, C(wood));
+  // helle Oberkante, dunkle Unterkante (Licht von oben links)
+  polyFill(p, [P(1.2, -hh + 0.5), P(shaftEnd - 0.4, -hh + 0.5), P(shaftEnd - 0.4, -hh + 2.3), P(1.2, -hh + 2.3)], C(woodHi));
+  polyFill(p, [P(1.2, hh - 2.1), P(shaftEnd - 0.4, hh - 2.1), P(shaftEnd - 0.4, hh - 0.3), P(1.2, hh - 0.3)], C(woodLo));
+  // Pfeilspitze: untere Hälfte schattiert
+  polyFill(p, [P(shaftEnd, 0.2), P(shaftEnd, hw - 0.6), P(len - 1.2, 0.2)], C(woodLo));
+  polyFill(p, [P(shaftEnd, -hw + 0.6), P(shaftEnd, -0.4), P(len - 1.6, -0.4)], C(woodHi));
+  // Holzkerben (keine Schrift – Text kommt nur beim Drüberfahren)
+  for (const [q, w, th] of [[0.24, 0.7, 0.5], [0.46, 0.55, 0.8], [0.7, 0.7, 0.5]]) {
+    const a = shaftEnd * q;
+    polyFill(p, [P(a, -hh + 2.4), P(a + w, -hh + 2.4), P(a + w + 1.1 * th, hh - 2.2), P(a + 1.1 * th, hh - 2.2)], C(woodLo));
+  }
+  // Schneekante auf der oberen Kante
+  if (opts.snow !== false) {
+    polyFill(p, [P(2.2, -hh - 0.9), P(shaftEnd * 0.74, -hh - 0.9), P(shaftEnd * 0.74, -hh + 0.9), P(2.2, -hh + 0.9)], C("#f3f9fc"));
+    polyFill(p, [P(2.2, -hh - 0.9), P(shaftEnd * 0.4, -hh - 0.9), P(shaftEnd * 0.4, -hh - 0.2), P(2.2, -hh - 0.2)], C("#ffffff"));
+  }
+}
+
+/* Großer Wegweiser-Pfosten mit Schneehaube und Pfeilbrettern */
+function winterPost(p, x, baseY, dir) {
+  const top = baseY - 40;
+  // Bodenschatten (Kontakt + Wurf nach unten rechts)
+  E(p, x + 4.5, baseY + 1.6, 9.5, 2.8, C("#22331f", 74));
+  E(p, x + 1, baseY + 0.9, 5, 1.8, C("#1c2a1a", 105));
+  // Pfosten
+  R(p, x - 3, top, 6, 41, "#2f2319");
+  R(p, x - 2, top + 1, 4, 39, "#6b4b33");
+  R(p, x - 2, top + 1, 1, 39, "#8d6846");
+  R(p, x + 1, top + 1, 1, 39, "#4d3626");
+  // Wurzelansatz
+  R(p, x - 4, baseY - 3, 2, 3, "#2f2319"); R(p, x + 2, baseY - 3, 2, 3, "#2f2319");
+  R(p, x - 4, baseY - 2, 1, 2, "#5a3f2c"); R(p, x + 2, baseY - 2, 1, 2, "#3f2d20");
+  // Schneehaube
+  E(p, x, top - 1, 4.6, 2.8, "#f2f8fb");
+  E(p, x - 0.8, top - 1.7, 2.6, 1.3, "#ffffff");
+  S(p, x + 2, top, "#d3e3ea");
+  const woodA = "#a97b4c", woodB = "#b98a56";
+  if (dir === "left") {
+    arrowBoard(p, x - 1, top + 13, -1, 0.02, 27, 8, { wood: woodA });
+    arrowBoard(p, x - 1, top + 25, -1, -0.03, 20, 7, { wood: woodB });
+  } else if (dir === "right") {
+    arrowBoard(p, x + 1, top + 13, 1, 0.02, 27, 8, { wood: woodA });
+    arrowBoard(p, x + 1, top + 25, 1, -0.03, 20, 7, { wood: woodB });
+  } else if (dir === "up") {
+    arrowBoard(p, x - 1, top + 9, -0.93, -0.36, 27, 8, { wood: woodA });
+    arrowBoard(p, x - 1, top + 21, -0.94, -0.34, 19, 7, { wood: woodB });
+  } else {
+    arrowBoard(p, x + 1, top + 12, -0.94, 0.34, 25, 8, { wood: woodA });
+    arrowBoard(p, x + 1, top + 23, -0.95, 0.31, 18, 6.5, { wood: woodB });
+  }
+}
+
+/* Schräg gestellte Bank im 2,5D-Parallelblick; Sitzfläche schaut zum Brunnen */
+function winterBench(p, cx, cy, dir) {
+  // dir = +1: schaut nach rechts (Bank links vom Brunnen), -1: nach links (rechts vom Brunnen)
+  const A = dir > 0 ? [cx - 19, cy + 7] : [cx + 19, cy + 7]; // nahes Ende (unten)
+  const B = dir > 0 ? [cx + 19, cy - 7] : [cx - 19, cy - 7]; // fernes Ende (oben)
+  const D = [8.5 * dir, 4.2]; // Tiefe: Rücken -> Sitzvorderkante
+  const top = -13.5;
+  // Wurf-Schatten nach unten rechts + Kontakt
+  E(p, cx + 6, cy + 10, 25, 5.4, C("#22331f", 66));
+  E(p, cx + 3, cy + 8, 19, 3.6, C("#1f2e1c", 72));
+  // hintere Beine (dunkler, halb verdeckt)
+  const backLeg = (P, off) => {
+    R(p, P[0] - 1.5 + off, P[1] - 1, 3, 7.5, "#35261c");
+    R(p, P[0] - 1.5 + off, P[1] - 1, 1, 7.5, "#5a4030");
+  };
+  backLeg(A, 2); backLeg(B, -2);
+  // Rückenlehnen-Latten
+  const rail = (h0, h1) => {
+    const pts = [[A[0], A[1] + h1], [B[0], B[1] + h1], [B[0], B[1] + h0], [A[0], A[1] + h0]];
+    polyFill(p, expandPoly(pts, 1.3), C("#2c2118"));
+    polyFill(p, pts, C("#7a5638"));
+    polyFill(p, [[A[0], A[1] + h1], [B[0], B[1] + h1], [B[0], B[1] + h1 + 1.7], [A[0], A[1] + h1 + 1.7]], C("#a37a52"));
+    polyFill(p, [[A[0], A[1] + h0 - 1.4], [B[0], B[1] + h0 - 1.4], [B[0], B[1] + h0], [A[0], A[1] + h0]], C("#5f422d"));
+  };
+  rail(top + 7, top + 10.5);
+  rail(top + 1.5, top + 5.0);
+  // Pfosten der Lehne (A = nah, B = fern)
+  for (const P of [A, B]) {
+    R(p, P[0] - 2, P[1] + top, 4, -top + 2, "#2c2118");
+    R(p, P[0] - 1, P[1] + top, 2, -top + 1, "#6b4b33");
+    S(p, P[0] - 1, P[1] + top - 1, "#ffffff"); S(p, P[0], P[1] + top - 1, "#f2f8fb"); S(p, P[0] - 1, P[1] + top, "#e3eef4"); S(p, P[0] + 0, P[1] + top, "#e3eef4");
+  }
+  // Sitzfläche als Parallelogramm
+  const seat = [A, B, [B[0] + D[0], B[1] + D[1]], [A[0] + D[0], A[1] + D[1]]];
+  polyFill(p, expandPoly(seat, 1.4), C("#2c2118"));
+  polyFill(p, seat, C("#8a6442"));
+  const seatHi = [[A[0], A[1]], [B[0], B[1]], [B[0] + D[0] * 0.45, B[1] + D[1] * 0.45], [A[0] + D[0] * 0.45, A[1] + D[1] * 0.45]];
+  polyFill(p, seatHi, C("#a98058"));
+  // Lattenfugen parallel zur Längsachse
+  for (const f of [0.38, 0.7]) {
+    const X0 = [A[0] + D[0] * f, A[1] + D[1] * f], X1 = [B[0] + D[0] * f, B[1] + D[1] * f];
+    L(p, X0[0], X0[1], X1[0], X1[1], "#5f452e", 1);
+  }
+  // Schattenkante vorn
+  polyFill(p, [[A[0] + D[0], A[1] + D[1] - 1.6], [B[0] + D[0], B[1] + D[1] - 1.6], [B[0] + D[0], B[1] + D[1] + 1.2], [A[0] + D[0], A[1] + D[1] + 1.2]], C("#6f4f34"));
+  // vordere Beine an den sichtbaren Ecken
+  const legAt = (P, drop) => {
+    const lx = P[0], ly = P[1];
+    R(p, lx - 1.6, ly - 1, 3.4, drop, "#2c2118");
+    R(p, lx - 1, ly - 1, 1.6, drop - 1, "#6b4b33");
+    R(p, lx - 1, ly - 1, 1, 3, "#8d6846");
+  };
+  legAt([A[0] + D[0] - 2.4, A[1] + D[1] - 0.5], 8.5);
+  legAt([B[0] + D[0] - 0.4, B[1] + D[1] - 0.5], 7.5);
+  // Schnee auf der oberen Lehnenlatte (in Stücken) und auf der Sitzfläche
+  for (let k = 0; k < 7; k++) {
+    if ((k + (dir > 0 ? 0 : 1)) % 4 === 2) continue;
+    const f0 = 0.12 + k * 0.105, f1 = Math.min(0.86, f0 + 0.085);
+    const a0 = [A[0] + (B[0] - A[0]) * f0, A[1] + (B[1] - A[1]) * f0 + top + 7 - 0.6];
+    const a1 = [A[0] + (B[0] - A[0]) * f1, A[1] + (B[1] - A[1]) * f1 + top + 7 - 0.6];
+    L(p, a0[0], a0[1], a1[0], a1[1], k % 2 ? "#e3eef4" : "#ffffff", 2);
+  }
+  E(p, cx + dir * 1.5, cy - 4.2, 7.5, 2.0, C("#e6eff4", 190));
+  E(p, cx + dir * 1.5, cy - 4.8, 4.6, 1.1, C("#ffffff", 210));
+}
+
+/* Angel-Schild „Under Construction“ am Brunnen */
+function fishingSign(p, x, y) {
+  // Bodenschatten + Pfosten
+  E(p, x + 3.5, y + 1.2, 8, 2.2, C("#22331f", 78));
+  E(p, x + 1, y + 0.6, 4.2, 1.5, C("#1c2a1a", 100));
+  R(p, x - 2.5, y - 15, 5, 16, "#2f2319");
+  R(p, x - 1.5, y - 14, 3, 15, "#6b4b33");
+  R(p, x - 1.5, y - 14, 1, 15, "#8d6846");
+  // Tafel (leicht schräg), Outline, Fläche und Lichtkante
+  const b = [[x - 15, y - 28], [x + 12.5, y - 30.5], [x + 15, y - 15], [x - 12.5, y - 12.5]];
+  polyFill(p, expandPoly(b, 1.5), C("#2c2118"));
+  polyFill(p, b, C("#c79a63"));
+  polyFill(p, [[x - 14, y - 27.2], [x + 11.6, y - 29.5], [x + 12.1, y - 26.1], [x - 13.5, y - 23.8]], C("#dcb27a"));
+  polyFill(p, [[x - 12.4, y - 15.2], [x + 14.2, y - 17.6], [x + 14.4, y - 15.6], [x - 12.4, y - 13.2]], C("#a57c4e"));
+  // Fisch-Symbol
+  const fy = y - 22;
+  E(p, x - 8, fy, 4.6, 2.3, "#3d6e86");
+  E(p, x - 7.2, fy - 0.4, 2.9, 1.2, "#7fb2c6");
+  polyFill(p, [[x - 12, fy], [x - 15.2, fy - 2.3], [x - 15.2, fy + 2.3]], C("#3d6e86"));
+  S(p, x - 5.5, fy - 0.8, "#14232b");
+  // Baustellen-Schraffur (gelb/dunkel)
+  for (let k = 0; k < 5; k++) {
+    const tx = x - 1 + k * 2.7;
+    L(p, tx, y - 16.5, tx + 3, y - 26, k % 2 ? "#e8b93e" : "#3a3a3a", 2);
+  }
+  // Schneehaube auf der Tafel
+  E(p, x - 1, y - 29.6, 10, 1.8, "#f4f9fc");
+  E(p, x - 2.5, y - 29.9, 5.5, 1.0, "#ffffff");
+}
+
+/* Schneebedeckter Felsberg oben rechts mit Quellgrotte */
+function meadowMountain(p) {
+  const ridge = [[526, 164], [538, 152], [546, 143], [554, 135], [562, 125], [568, 115], [576, 105], [582, 95], [589, 85], [595, 73], [601, 61], [608, 54], [613, 58], [618, 68], [624, 78], [630, 84], [635, 82], [640, 90]];
+  const topAt = (x) => {
+    if (x <= ridge[0][0]) return 200;
+    for (let i = 0; i < ridge.length - 1; i++) {
+      const a = ridge[i], b = ridge[i + 1];
+      if (x >= a[0] && x <= b[0]) return a[1] + ((b[1] - a[1]) * (x - a[0])) / Math.max(1, b[0] - a[0]);
+    }
+    return 90;
+  };
+  // Grundmasse mit Licht von links oben
+  for (let x = 526; x < W; x++) {
+    const top = Math.round(topAt(x));
+    for (let y = top; y < 166; y++) {
+      const lit = x < 607 ? (x < 566 ? 0.6 : 0.9) : 0.3;
+      const col = lit > 0.75 ? "#a6b3bc" : lit > 0.5 ? "#8b9aa5" : "#6f7f8b";
+      S(p, x, y, col);
+    }
+  }
+  // dunkle Felsflanken (rechte Schattenseite) und Stufen
+  const darkFacets = [
+    [[610, 86], [622, 78], [640, 92], [640, 126], [622, 112], [612, 104]],
+    [[602, 96], [612, 104], [618, 126], [606, 140], [598, 120]],
+    [[584, 100], [596, 108], [592, 128], [580, 120]],
+    [[566, 118], [578, 124], [572, 142], [560, 134]],
+    [[625, 118], [640, 112], [640, 146], [630, 138]],
+    [[552, 148], [566, 136], [572, 148], [560, 158]],
+  ];
+  darkFacets.forEach((pts, i) => polyFill(p, pts, C(["#667683", "#74848f", "#84939e", "#6c7c89", "#60707d", "#7a8994"][i])));
+  // helle Grate (linke Lichtseite)
+  for (const pts of [
+    [[552, 140], [566, 122], [574, 130], [560, 148]],
+    [[578, 104], [590, 88], [598, 96], [586, 114]],
+    [[596, 76], [606, 58], [610, 68], [600, 86]],
+    [[540, 152], [552, 140], [557, 148], [546, 160]],
+  ]) polyFill(p, pts, C("#aab7c0"));
+  // Schneerinnen vom Gipfel bergab
+  for (const pts of [
+    [[606, 62], [610, 64], [604, 104], [600, 100]],
+    [[598, 72], [602, 74], [588, 116], [584, 112]],
+    [[614, 70], [617, 76], [620, 112], [615, 108]],
+    [[588, 92], [591, 94], [572, 134], [568, 130]],
+    [[622, 86], [626, 92], [634, 108], [628, 104]],
+  ]) polyFill(p, pts, C("#e9f2f7"));
+  // Schneekappe oben (Lichtseite heller)
+  for (let x = 584; x < 637; x++) {
+    const top = Math.round(topAt(x));
+    const cap = top + (x < 607 ? 26 - (607 - x) * 0.4 : 16 - (x - 607) * 0.22);
+    for (let y = top; y < Math.min(164, cap); y++) {
+      S(p, x, y, y < top + 4 ? "#f6fbfd" : x < 607 ? "#e3eef4" : "#cbdae2");
+    }
+  }
+  // Felsstufe und Quellgrotte am Fuß
+  E(p, 562, 156, 18, 8, "#5e6e7a");
+  E(p, 559, 152, 12, 6.4, "#7d8d98");
+  E(p, 556, 149, 7.4, 3.4, "#a4b2bb");
+  E(p, 571, 157, 9, 5.8, "#26343d");
+  E(p, 571, 158, 6.2, 3.6, "#17232a");
+  E(p, 552, 150, 5, 2, "#e9f2f7");
+  // Geröll und Schnee am Fuß
+  rock(p, 542, 160, 5.2, 2.6, "#7e8c96", "#b3c0c8", "#5f6e79");
+  rock(p, 590, 162, 6, 3, "#7e8c96", "#b3c0c8", "#5f6e79");
+  rock(p, 534, 163, 4, 2.2, "#7e8c96", "#b3c0c8", "#5f6e79");
+  E(p, 553, 161, 10, 2.4, "#e9f2f7");
+  E(p, 600, 163, 11, 2.6, "#e9f2f7");
+}
+
+/* Großer Apfelbaum (Krone wie bisher, winterlich) mit Wurzeln, Schnee und Schatten */
+function bigMeadowTree(p, rng) {
+  const bx = 316, by = 207;
+  // weicher Wurf-Schatten der Krone nach unten rechts
+  E(p, bx + 26, by + 10, 80, 18, C("#263a28", 52));
+  E(p, bx + 12, by + 8, 54, 12, C("#263a28", 68));
+  // Wurzeln (nach links/rechts auslaufend)
+  polyFill(p, [[bx - 8, by - 5], [bx - 32, by + 4], [bx - 26, by + 8], [bx - 4, by + 1]], C("#4c3527"));
+  polyFill(p, [[bx + 6, by - 5], [bx + 34, by + 5], [bx + 26, by + 8], [bx + 3, by + 1]], C("#463125"));
+  polyFill(p, [[bx - 5, by], [bx - 17, by + 8], [bx - 10, by + 9], [bx - 1, by + 2]], C("#5a4030"));
+  polyFill(p, [[bx + 2, by], [bx + 15, by + 8], [bx + 8, by + 9], [bx, by + 2]], C("#5a4030"));
+  L(p, bx - 26, by + 5, bx - 32, by + 4, "#7a5a3f", 1);
+  L(p, bx + 27, by + 5, bx + 34, by + 5, "#7a5a3f", 1);
+  // Stamm mit Lichtkante
+  R(p, bx - 8, by - 48, 17, 48, "#4c3527");
+  R(p, bx - 7, by - 48, 6, 46, "#7a5a3f");
+  R(p, bx - 5, by - 46, 2, 43, "#8d6b4b");
+  R(p, bx + 3, by - 48, 5, 47, "#5f4532");
+  // Rindenkerben
+  for (const [yy, hh] of [[by - 34, 5], [by - 20, 7], [by - 12, 4]]) L(p, bx - 3, yy, bx - 2, yy + hh, "#3f2d20", 1);
+  // Starkäste
+  L(p, bx - 2, by - 46, bx - 32, by - 68, "#5a4030", 5);
+  L(p, bx + 4, by - 46, bx + 32, by - 70, "#5a4030", 5);
+  L(p, bx - 26, by - 74, bx - 42, by - 90, "#6b4c35", 3);
+  L(p, bx + 26, by - 76, bx + 44, by - 94, "#6b4c35", 3);
+  L(p, bx - 4, by - 50, bx - 10, by - 80, "#5a4030", 4);
+  L(p, bx + 6, by - 52, bx + 12, by - 84, "#5a4030", 4);
+  // Krone in Schichten (Textur wie bisher, leicht winterlicher)
+  const crown = [
+    [bx + 2, by - 80, 56, 47, "#3d644c"],
+    [bx - 38, by - 66, 35, 31, "#365e48"],
+    [bx + 38, by - 62, 37, 31, "#456f56"],
+    [bx + 2, by - 104, 42, 29, "#4f7b5e"],
+    [bx - 24, by - 90, 31, 25, "#5a8868"],
+    [bx + 30, by - 92, 32, 23, "#487459"],
+    [bx - 8, by - 118, 30, 19, "#5f8f6e"],
+    [bx + 22, by - 116, 26, 18, "#517d60"],
+    [bx - 46, by - 78, 24, 20, "#42694f"],
+    [bx + 48, by - 76, 24, 19, "#3b624b"],
+    [bx - 2, by - 56, 44, 26, "#355b46"],
+  ];
+  for (const [cx, cy, rx, ry, col] of crown) E(p, cx, cy, rx, ry, col);
+  // dunkle Kronenunterseite für Volumen
+  E(p, bx + 6, by - 46, 38, 14, "#2f5341");
+  E(p, bx - 30, by - 54, 20, 10, "#2f5341");
+  // Blattflecken (Textur)
+  const speckCols = ["#7ba886", "#2f5242", "#5e8f6e", "#6f9d79", "#3a614e", "#86b490", "#33594a", "#79a583"];
+  for (let i = 0; i < 110; i++) {
+    const a = rng() * Math.PI * 2, d = Math.sqrt(rng()) * 0.92;
+    const sx = Math.round(bx + 2 + Math.cos(a) * d * 58);
+    const sy = Math.round(by - 84 + Math.sin(a) * d * 42);
+    S(p, sx, sy, speckCols[(rng() * speckCols.length) | 0]);
+    if (i % 5 === 0) S(p, sx + 1, sy, speckCols[(rng() * speckCols.length) | 0]);
+  }
+  // Schneehauben nur auf den oberen Kronenbüscheln (dünn, nicht extrem)
+  for (const [sx, sy, rx, ry, col] of [
+    [300, 71, 11, 2.6, "#eef6fb"], [326, 69, 8, 2.3, "#f4f9fc"], [284, 83, 7, 2.1, "#e6f0f6"],
+    [344, 81, 8, 2.1, "#e9f2f7"], [314, 82, 4.5, 1.5, "#edf5fa"], [272, 99, 5, 1.8, "#e6f0f6"],
+    [360, 97, 5, 1.7, "#e0ebf2"], [252, 112, 4.5, 1.6, "#e6f0f6"], [378, 110, 4.5, 1.6, "#e0ebf2"],
+  ]) E(p, sx, sy, rx, ry, col);
+  // Schneehäufchen am Stammfuß
+  E(p, bx - 8, by + 3, 16, 4, "#e6eff5");
+  E(p, bx - 11, by + 2, 9, 2.4, "#f6fafc");
+  E(p, bx + 12, by + 4, 8, 2.2, "#dfeaf1");
+}
+
+/* Kleiner winterlicher Laubbaum mit Wurzeln, Schatten und Schneehauch */
+function roundTree(p, x, baseY, h, rng, trunk = "#5a4030", far = false) {
+  const tw = Math.max(3, Math.round(h * 0.075));
+  const th = Math.round(h * 0.42);
+  if (!far) {
+    E(p, x + h * 0.1, baseY + 1.5, h * 0.26, h * 0.07, C("#263a28", 58));
+    E(p, x + 1, baseY + 0.8, h * 0.12, h * 0.035, C("#1f2e1c", 84));
+  }
+  R(p, x - tw, baseY - th, tw * 2, th, trunk);
+  R(p, x - tw, baseY - th, Math.max(1, tw), th, "#7b5a40");
+  if (!far) {
+    R(p, x - tw - 2, baseY - 2, 2, 3, trunk); R(p, x + tw, baseY - 2, 2, 3, "#463125");
+    R(p, x - tw - 1, baseY - 1, 1, 2, "#8a6544");
+  }
+  const cy = baseY - Math.round(h * 0.62);
+  const r = Math.round(h * 0.34);
+  E(p, x, cy, r, r * 0.86, "#3f6650");
+  E(p, x - r * 0.45, cy + r * 0.18, r * 0.66, r * 0.6, "#365c49");
+  E(p, x + r * 0.42, cy + r * 0.22, r * 0.62, r * 0.56, "#4a7359");
+  E(p, x - r * 0.2, cy - r * 0.34, r * 0.62, r * 0.5, "#5c886a");
+  for (let i = 0; i < 14; i++) {
+    const a = rng() * Math.PI * 2, d = rng() * r * 0.85;
+    S(p, Math.round(x + Math.cos(a) * d), Math.round(cy + Math.sin(a) * d * 0.8), i % 3 === 0 ? "#7ba88a" : i % 3 === 1 ? "#2f5242" : "#517c60");
+  }
+  // Schneehauch auf der Krone (dünn, in Stücken)
+  for (let i = 0; i < 4; i++) {
+    const sx = Math.round(x - r * 0.55 + i * r * 0.34 + rng() * 2);
+    const sy = Math.round(cy - r * 0.64 + Math.abs(i - 1.5) * r * 0.13);
+    E(p, sx, sy, Math.max(2, r * 0.17), Math.max(1, r * 0.058), i % 2 ? "#e6f0f6" : "#f3f9fc");
+  }
+  if (!far) {
+    E(p, x - 2, baseY + 0.6, tw * 2.4, Math.max(1.4, tw * 0.7), "#e6eff5");
+  }
+}
+
+/* ============================================================
+   Runde 45: Brunnenwiese im Winter (Hof-Palette, Bergbach, Bänke am Brunnen)
    ============================================================ */
 
 function stampMeadowPaths(p, paths, rng, junction) {
-  const pos = (pts, t) => {
-    const f = t * (pts.length - 1);
-    const seg = Math.min(pts.length - 2, Math.floor(f));
-    const lt = f - seg;
-    const a = pts[seg], b = pts[seg + 1];
-    return [a[0] + (b[0] - a[0]) * lt, a[1] + (b[1] - a[1]) * lt];
-  };
-  // Alle vier Arme zusammen als EINE Wegefläche anlegen: erst Grassäume,
-  // dann Erdkanten, dann Füllungen. So läuft die Kreuzung nahtlos ineinander.
+  const pos = (pts, t) => polyPoint(pts, t);
+  // Erst Grassäume (winterlich), dann Erdkanten, Füllungen und Kern
   for (const pth of paths) {
     const [wo] = pth.w;
-    for (let i = 0; i <= 150; i++) { const [x, y] = pos(pth.pts, i / 150); E(p, x, y - 0.5, wo + 2.4, wo * 0.62 + 1.4, "#5c8d46"); }
+    for (let i = 0; i <= 170; i++) { const [x, y] = pos(pth.pts, i / 170); E(p, x, y - 0.5, wo + 2.4, wo * 0.62 + 1.4, "#5f7f5a"); }
   }
   for (const pth of paths) {
     const [wo] = pth.w;
-    for (let i = 0; i <= 150; i++) { const [x, y] = pos(pth.pts, i / 150); E(p, x, y, wo, wo * 0.6, "#7a6145"); }
+    for (let i = 0; i <= 170; i++) { const [x, y] = pos(pth.pts, i / 170); E(p, x, y, wo, wo * 0.6, "#7a6145"); }
   }
   for (const pth of paths) {
     const [, wi] = pth.w;
-    for (let i = 0; i <= 150; i++) { const [x, y] = pos(pth.pts, i / 150); E(p, x, y, wi, wi * 0.58, "#a3855d"); }
+    for (let i = 0; i <= 170; i++) { const [x, y] = pos(pth.pts, i / 170); E(p, x, y, wi, wi * 0.58, "#a3855d"); }
   }
   for (const pth of paths) {
     const [, , wc] = pth.w;
-    for (let i = 0; i <= 150; i++) { const [x, y] = pos(pth.pts, i / 150); E(p, x + 1, y, wc, wc * 0.56, "#bb9a6e"); }
+    for (let i = 0; i <= 170; i++) { const [x, y] = pos(pth.pts, i / 170); E(p, x + 1, y, wc, wc * 0.56, "#bb9a6e"); }
   }
-  // Kreuzungsmitte zusammenziehen, damit keine einzelnen Bänder überstehen
   if (junction) {
-    const [jx, jy] = junction;
-    E(p, jx, jy, 15, 8.4, "#a3855d");
-    E(p, jx + 0.6, jy, 10.5, 5.8, "#bb9a6e");
-    E(p, jx + 1, jy - 1, 5, 2.2, "#cbb083");
+    for (const [jx, jy, k] of junction) {
+      E(p, jx, jy, 14 * k, 7.8 * k, "#a3855d");
+      E(p, jx + 0.6, jy, 10 * k, 5.4 * k, "#bb9a6e");
+      E(p, jx + 1, jy - 1, 4.6 * k, 2 * k, "#cbb083");
+    }
   }
-  const nearJ = (x, y) => junction && Math.hypot(x - junction[0], y - junction[1]) < 26;
+  const nearJ = (x, y) => !!junction && junction.some(([jx, jy]) => Math.hypot(x - jx, y - jy) < 24);
   for (const pth of paths) {
     const [, , wc] = pth.w;
-    for (let i = 0; i <= 80; i++) {
-      const [x, y] = pos(pth.pts, i / 80);
+    for (let i = 0; i <= 100; i++) {
+      const [x, y] = pos(pth.pts, i / 100);
       if (nearJ(x, y)) continue;
       const off = wc * 0.55;
       E(p, x - off, y, 2.1, 1.2, "#cbb083");
@@ -1100,73 +1509,101 @@ function stampMeadowPaths(p, paths, rng, junction) {
   }
   for (const pth of paths) {
     const [wo] = pth.w;
-    for (let i = 0; i < 14; i++) {
+    for (let i = 0; i < 16; i++) {
       const [x, y] = pos(pth.pts, rng());
       if (nearJ(x, y)) continue;
       const side = rng() < 0.5 ? -1 : 1;
-      grassTuft(p, Math.round(x + side * (wo + 2 + rng() * 5)), Math.round(y + (rng() - 0.5) * 4 + 2), i % 2 ? "#5c8f46" : "#6da152", 2);
+      // Schneereste am Wegesrand
+      if (i % 2 === 0) E(p, x + side * (wo + 1.2 + rng() * 2), y + (rng() - 0.5) * 4, 2.6 + rng() * 3, 1.1 + rng() * 0.7, C("#e6eff4", 205));
+      else grassTuft(p, Math.round(x + side * (wo + 2 + rng() * 5)), Math.round(y + (rng() - 0.5) * 4 + 2), i % 2 ? "#5f7f5a" : "#76946c", 2);
     }
-  }
-}
-
-function roundTree(p, x, baseY, h, rng, trunk = "#5a4030") {
-  const tw = Math.max(3, Math.round(h * 0.075));
-  const th = Math.round(h * 0.42);
-  R(p, x - tw, baseY - th, tw * 2, th, trunk);
-  R(p, x - tw, baseY - th, Math.max(1, tw), th, "#7b5a40");
-  const cy = baseY - Math.round(h * 0.62);
-  const r = Math.round(h * 0.34);
-  E(p, x, cy, r, r * 0.86, "#3f6d44");
-  E(p, x - r * 0.45, cy + r * 0.18, r * 0.66, r * 0.6, "#35603c");
-  E(p, x + r * 0.42, cy + r * 0.22, r * 0.62, r * 0.56, "#4a7b4b");
-  E(p, x - r * 0.2, cy - r * 0.34, r * 0.62, r * 0.5, "#5c9155");
-  for (let i = 0; i < 14; i++) {
-    const a = rng() * Math.PI * 2, d = rng() * r * 0.85;
-    S(p, Math.round(x + Math.cos(a) * d), Math.round(cy + Math.sin(a) * d * 0.8), i % 3 === 0 ? "#76a862" : i % 3 === 1 ? "#2f5638" : "#4c7f4d");
   }
 }
 
 function bgMeadow() {
   const p = new Px(W, H);
-  const rng = mulberry32(4141);
-  // warmer Nachmittagshimmel
-  grad(p, 0, 0, W, 116, [0, "#6fa9d2"], [0.42, "#a8d2e2"], [0.78, "#e6e6c2"], [1, "#f6e2ae"]);
-  E(p, 86, 42, 22, 22, "#fbe9b4");
-  E(p, 86, 42, 15, 15, "#fff6d6");
-  for (const [cx, cy, rx, ry, col] of [[190, 32, 34, 6, "#e3eef2"], [220, 28, 24, 5, "#f2f7f6"], [396, 44, 40, 6, "#dcebf0"], [436, 40, 26, 5, "#f3f7f4"], [548, 26, 30, 5, "#e8f1f2"]]) E(p, cx, cy, rx, ry, col);
-  // ferne Hügel und Wald
-  E(p, 130, 112, 190, 42, "#8eb1a4");
-  E(p, 480, 114, 230, 46, "#84a89c");
-  R(p, 0, 112, W, 24, "#7ea694");
-  for (let i = 0; i < 22; i++) {
-    const x = 10 + i * 30 + ((rng() * 10) | 0);
-    const h = 30 + rng() * 26;
-    if (i % 4 === 0) pine(p, x, 126, h, "#3d6a4d", "#2f5740", "#4a3528", null);
-    else roundTree(p, x, 128, h, rng, "#4c382a");
+  const rng = mulberry32(4545);
+
+  /* ---------- 1. gedeckter Winterhimmel ---------- */
+  grad(p, 0, 0, W, 114, [0, "#7fa1c0"], [0.34, "#98b6cf"], [0.62, "#b9cad8"], [0.84, "#d6d7d4"], [1, "#e8d8c8"]);
+  // blasse Wintersonne hinter Dunst
+  E(p, 94, 40, 30, 30, C("#f6eedd", 30));
+  E(p, 94, 40, 22, 22, C("#f8f1e2", 46));
+  E(p, 94, 40, 13, 13, C("#fff7e8", 92));
+  // ruhige Wolkenbänder (die ziehenden Wolken zeichnet die Runtime)
+  for (const [cx, cy, rx, ry, a] of [[180, 30, 40, 6, 120], [214, 26, 26, 4, 110], [330, 44, 46, 5, 90], [372, 40, 28, 4, 80], [478, 24, 34, 5, 110], [512, 22, 22, 4, 90]]) {
+    E(p, cx, cy, rx, ry, C("#f2f6f8", a));
   }
-  // sonnige Lichtung
-  grad(p, 0, 122, W, 238, [0, "#a5cf74"], [0.35, "#8fbf62"], [0.75, "#77ac53"], [1, "#629a47"]);
-  for (let i = 0; i < 34; i++) {
-    const x = rng() * W, y = 136 + rng() * 208;
-    const rx = 14 + rng() * 34, ry = 3.5 + rng() * 6;
-    E(p, x, y, rx, ry, i % 4 === 0 ? "#b7dc88" : i % 4 === 1 ? "#9dcb70" : i % 4 === 2 ? "#84b65c" : "#6fa550");
+
+  /* ---------- 2. ferne Hügel (wie Hof, blau & salbeigrün) ---------- */
+  const hill1 = (x) => 86 - (10 + Math.sin(x / 74 + 0.4) * 5.4 + Math.sin(x / 31 + 1.9) * 2.4);
+  for (let x = 0; x < W; x++) {
+    const top = Math.round(hill1(x));
+    for (let y = top; y < 118; y++) {
+      const d = y - top;
+      let col = "#9bb4bd";
+      if (d <= 1) col = "#c6d8dc"; else if (d <= 3) col = "#b3c9cf"; else if (d > 10) col = "#8eaab1";
+      S(p, x, y, col);
+    }
   }
-  for (let i = 0; i < 3; i++) E(p, 150 + i * 34, 176 + i * 26, 70, 9, "#b9dc8a");
-  // Bach von rechts oben in den Brunnen
-  const stream = [[634, 112], [612, 128], [590, 146], [570, 166], [552, 186], [534, 204], [514, 218], [494, 228], [474, 236]];
-  for (let i = 0; i < stream.length - 1; i++) { const a = stream[i], b = stream[i + 1]; L(p, a[0], a[1], b[0], b[1], "#5a8a48", 12 - i * 0.4); }
-  for (let i = 0; i < stream.length - 1; i++) { const a = stream[i], b = stream[i + 1]; L(p, a[0], a[1], b[0], b[1], "#4b94b5", 8 - i * 0.3); }
-  for (let i = 0; i < stream.length - 1; i++) { const a = stream[i], b = stream[i + 1]; L(p, a[0] - 1, a[1] - 1, b[0] - 1, b[1] - 1, "#7cc3dc", 3); }
-  for (let i = 0; i < stream.length - 1; i++) { const a = stream[i], b = stream[i + 1]; L(p, a[0] - 2, a[1] - 2, b[0] - 2, b[1] - 2, "#c4ebf4", 1); }
-  for (const [sx, sy] of [[604, 140], [584, 158], [562, 178], [544, 198], [522, 214], [500, 228], [482, 240]]) rock(p, sx, sy, 3.2, 2, "#8a8f96", "#bcc1c5", "#666b72");
-  // Pfade: von links (Hof) zur Kreuzung, dann Y nach oben, unten und rechts
+  for (let x = 0; x < W; x += 2) {
+    if (Math.sin(x * 0.3) + Math.sin(x * 0.13 + 2) > 0.85) { S(p, x, Math.round(hill1(x)), "#f2f8fb"); S(p, x + 1, Math.round(hill1(x)), "#e5f1f7"); }
+  }
+  const hill2 = (x) => 101 - (8.2 + Math.sin(x / 98 + 2.6) * 4.6 + Math.sin(x / 41 + 0.7) * 2.0);
+  for (let x = 0; x < W; x++) {
+    const top = Math.round(hill2(x));
+    for (let y = top; y < 120; y++) {
+      const d = y - top;
+      let col = "#7e9a80";
+      if (d <= 1) col = "#a6bfa2"; else if (d <= 3) col = "#90ab8e"; else if (d > 5) col = "#769374";
+      S(p, x, y, col);
+    }
+  }
+  for (let x = 1; x < W - 2; x += 2) {
+    if (Math.sin(x * 0.22 + 0.9) + Math.sin(x * 0.11 + 1.4) > 0.95) S(p, x, Math.round(hill2(x)), "#f4f9fc");
+  }
+
+  /* ---------- 3. Wiese in der Palette des Hofs ---------- */
+  R(p, 0, 112, W, 248, "#6c8a62");
+  for (let y = 110; y < 126; y++) R(p, 0, y, W, 1, C("#7c987c", Math.round(130 * (1 - (y - 110) / 16))));
+  const patchCols = ["#76956a", "#61805a", "#82a078", "#5a7754", "#729068", "#8aa37f"];
+  for (let i = 0; i < 78; i++) {
+    const x = rng() * W, y = 126 + rng() * 230, rx = 20 + rng() * 50, ry = 8 + rng() * 17;
+    E(p, x, y, rx, ry, C(patchCols[(rng() * patchCols.length) | 0], 46));
+  }
+
+  /* ---------- 4. Baumreihe am Horizont (mit Schneise für den Nordweg) ---------- */
+  for (let i = 0; i < 24; i++) {
+    const x = 8 + i * 28 + ((rng() * 8) | 0);
+    if (x > 190 && x < 242) continue; // Schneise für den Nordweg
+    if (x > 520) continue; // Platz für den Felsberg
+    const h = 28 + rng() * 22;
+    if (i % 4 === 0) pine(p, x, 122, h, "#3f6154", "#315048", "#4a3528", "#cfdde4");
+    else roundTree(p, x, 124, h, rng, "#4c382a", true);
+  }
+  // dunkle Waldschneise, in der der Nordweg endet
+  E(p, 216, 120, 21, 12, "#2f4a3c");
+  E(p, 216, 121, 14, 8, "#3b5a48");
+
+  /* ---------- 5. Felsberg mit Quelle oben rechts ---------- */
+  meadowMountain(p);
+  // kleine Bäume am Bergfuß (rechts vom Bach)
+  pine(p, 600, 166, 26, "#3f6154", "#315048", "#4a3528", "#e3eef4");
+  roundTree(p, 536, 168, 26, rng, "#4c382a", true);
+  E(p, 556, 164, 9, 2.4, "#e9f2f7");
+
+  /* ---------- 6. Wege: lange, flache Hauptstraße + Nord- und Südabzweig ---------- */
   const paths = [
-    { pts: [[-10, 238], [52, 240], [112, 239], [166, 237], [214, 236]], w: [10.5, 8.6, 5.8], pebbles: 40 },
-    { pts: [[214, 236], [203, 214], [197, 190], [198, 164], [202, 140], [205, 120]], w: [8.6, 7, 4.8], pebbles: 30 },
-    { pts: [[214, 236], [211, 260], [202, 286], [190, 314], [178, 340], [170, 366]], w: [8.6, 7, 4.8], pebbles: 30 },
-    { pts: [[214, 236], [244, 250], [278, 268], [316, 286], [362, 300], [414, 310], [470, 314], [524, 308], [574, 298], [616, 292], [650, 290]], w: [10, 8.2, 5.4], pebbles: 70 },
+    { pts: [[-12, 292], [40, 294], [95, 291], [150, 288], [205, 286], [250, 287], [300, 291], [345, 296], [390, 299], [438, 297], [482, 291], [525, 286], [568, 285], [608, 288], [652, 287]], w: [9.6, 8.0, 5.4], pebbles: 76 },
+    { pts: [[250, 287], [240, 270], [230, 252], [220, 232], [213, 212], [208, 192], [206, 172], [208, 148], [213, 128], [217, 113]], w: [7.8, 6.3, 4.2], pebbles: 28 },
+    { pts: [[270, 289], [279, 305], [287, 321], [292, 338], [296, 352], [300, 368]], w: [7.8, 6.3, 4.2], pebbles: 24 },
   ];
-  stampMeadowPaths(p, paths, rng, [214, 236]);
+  stampMeadowPaths(p, paths, rng, [[254, 287, 1], [268, 288.5, 0.82]]);
+  // Waldöffnung über dem Nordweg-Ende: der Weg verschwindet in der Schneise
+  E(p, 216, 116, 21, 10.5, "#2f4a3c");
+  E(p, 216, 116.5, 13, 6.2, "#3a5847");
+  E(p, 217, 119.5, 7, 3.2, "#9c825f");
+
   const pathDist = (x, y) => {
     let best = 999;
     for (const pth of paths) {
@@ -1174,143 +1611,86 @@ function bgMeadow() {
       for (let i = 0; i < pts.length - 1; i++) {
         const a = pts[i], b = pts[i + 1];
         const dx = b[0] - a[0], dy = (b[1] - a[1]) * 1.7;
-        const py = a[1] + (y - a[1]) / 1.7;
+        const py = y;
         const l2 = dx * dx + dy * dy || 1;
         let t = ((x - a[0]) * dx + (py - a[1]) * dy) / l2;
         t = Math.max(0, Math.min(1, t));
-        const d = Math.hypot(x - (a[0] + dx * t), y - (a[1] + dy * t / 1.7));
+        const d = Math.hypot(x - (a[0] + dx * t), py - (a[1] + dy * t));
         if (d < best) best = d;
       }
     }
     return best;
   };
-  // Wiesenumrandung des Brunnenbeckens
-  E(p, 400, 248, 92, 36, "#6b9c4f");
-  E(p, 400, 246, 84, 31, "#7fae5c");
-  // Steinkreis um den Brunnen (flache Steine im Kreis)
-  for (let i = 0; i < 20; i++) {
-    const a = (i / 20) * Math.PI * 2 + 0.12;
-    const sx = Math.round(400 + Math.cos(a) * 84), sy = Math.round(251 + Math.sin(a) * 30);
-    const big = i % 3 === 0;
-    rock(p, sx, sy, big ? 5 : 3.6, big ? 2.8 : 2.1, i % 2 ? "#8b9097" : "#9aa0a6", "#c2c7cb", "#666b72");
-  }
-  // Brunnenbecken mit Steinring
-  E(p, 400, 245, 71, 25, "#6d5f47");
-  E(p, 400, 243, 68, 23, "#8f8577");
-  for (let i = 0; i < 26; i++) {
-    const a = (i / 26) * Math.PI * 2;
-    if (Math.cos(a) > 0.86) continue; // Öffnung für den Bach
-    const sx = Math.round(400 + Math.cos(a) * 62), sy = Math.round(241 + Math.sin(a) * 20);
-    const big = i % 2 === 0;
-    E(p, sx, sy, big ? 7.4 : 5.6, big ? 4.6 : 3.6, i % 3 === 0 ? "#80858c" : i % 3 === 1 ? "#9aa0a6" : "#8d9298");
-    E(p, sx - 1.5, sy - 1.4, big ? 5 : 3.8, big ? 2.6 : 2, i % 2 ? "#bcc1c5" : "#aeb3b8");
-    S(p, sx - 2, sy - 2, "#e2e7ea");
-  }
-  // Wasser im Brunnen
-  E(p, 400, 240, 50, 15, "#2f7293");
-  E(p, 400, 239, 47, 13.4, "#4488aa");
-  E(p, 398, 238, 41, 11, "#57a1c2");
-  E(p, 388, 236, 23, 5, "#77bdd6");
-  E(p, 376, 235, 10, 2.4, "#a9dceb");
-  for (const [wx, wy, wr] of [[402, 240, 8], [418, 243, 5], [386, 243, 6], [408, 235, 4]]) L(p, wx - wr, wy, wx + wr, wy, "#9bd3e4", 1);
-  // Einlaufschaum am Bachmund
-  E(p, 460, 238, 9, 5, "#dff2f6");
-  E(p, 464, 238, 5, 3.4, "#bfe6ef");
-  E(p, 455, 240, 4, 2.4, "#ffffff");
-  // Seerosenblätter
-  for (const [lx, ly] of [[366, 240], [374, 246], [356, 246], [430, 247]]) {
-    E(p, lx, ly, 5.4, 2.2, "#3f7f52");
-    E(p, lx - 1, ly - 0.6, 3.4, 1.2, "#5a9c66");
-    S(p, lx + 3, ly, "#2f6a46");
-  }
-  // Schilf am rechten Ufer
-  for (let i = 0; i < 7; i++) {
-    const rx = 470 + (i % 4) * 4 - (i > 3 ? 2 : 0), ry = 247 - (i % 3) * 2;
-    L(p, rx, ry, rx + (i % 2 ? 2 : -1), ry - 11, i % 2 ? "#4d8a4a" : "#3f7743", 1);
-    R(p, rx + (i % 2 ? 1 : -2), ry - 14, 2, 3, "#7a5a3a");
-  }
-  // Apfelbaum (trägt gerade keine Früchte): Stamm, Äste, volle grüne Krone
-  R(p, 310, 164, 16, 48, "#5a4030");
-  R(p, 310, 164, 5, 48, "#80603f");
-  R(p, 304, 202, 28, 8, "#5a4030");
-  E(p, 318, 208, 22, 5, "#4f7f45");
-  L(p, 316, 178, 288, 152, "#5a4030", 5);
-  L(p, 322, 176, 348, 150, "#5a4030", 5);
-  L(p, 300, 150, 284, 132, "#6b4c35", 3);
-  L(p, 340, 148, 358, 128, "#6b4c35", 3);
-  L(p, 282, 131, 272, 122, "#6b4c35", 2);
-  L(p, 360, 127, 372, 119, "#6b4c35", 2);
-  for (const [cx, cy, rx, ry, col] of [
-    [318, 126, 54, 46, "#3f7045"],
-    [282, 140, 34, 30, "#376540"],
-    [352, 144, 36, 30, "#467a4a"],
-    [318, 100, 40, 28, "#4f8a52"],
-    [294, 114, 30, 24, "#5b9658"],
-    [342, 112, 30, 22, "#548c54"],
-    [318, 140, 34, 26, "#467a4a"],
-  ]) E(p, cx, cy, rx, ry, col);
-  // Blattwerk-Details, Licht oben links (keine Äpfel)
-  for (let i = 0; i < 170; i++) {
-    const a = rng() * Math.PI * 2, d = Math.sqrt(rng());
-    const bx = Math.round(320 + Math.cos(a) * d * 58), by = Math.round(126 + Math.sin(a) * d * 46);
-    if (bx < 256 || bx > 384 || by < 74 || by > 176) continue;
-    const hh = (Math.sin(bx * 12.9898 + by * 78.233) * 43758.5453) % 1;
-    const col = hh > 0.62 ? "#69a45f" : hh > 0.3 ? "#3a6b41" : hh > 0 ? "#4d8250" : "#7db46a";
-    if (hh < -0.4) continue;
-    E(p, bx, by, 3.2, 2.2, col);
-  }
-  for (let i = 0; i < 22; i++) {
-    const bx = 286 + rng() * 44, by = 92 + rng() * 26;
-    E(p, bx, by, 4, 2.4, i % 2 ? "#86bd72" : "#76ae64");
-  }
-  for (let i = 0; i < 12; i++) {
-    const fx = 268 + rng() * 100, fy = 208 + rng() * 16;
-    S(p, Math.round(fx), Math.round(fy), i % 2 ? "#8a9a4a" : "#a7b45a");
-    S(p, Math.round(fx) + 1, Math.round(fy), "#6f8340");
-  }
-  // Bänke: links und rechts vom Brunnen, mit Blick aufs Wasser
-  const drawBench = (bx, by, flip) => {
-    R(p, bx - 24, by - 18, 48, 4, "#6b4a30");
-    R(p, bx - 24, by - 18, 48, 1, "#966e47");
-    R(p, bx - 24, by - 11, 48, 4, "#7a5638");
-    R(p, bx - 24, by - 11, 48, 1, "#a37a52");
-    R(p, bx - 23, by - 20, 4, 16, "#4f3727");
-    R(p, bx + 19, by - 20, 4, 16, "#4f3727");
-    R(p, bx - 27, by - 5, 54, 5, "#7c5a3b");
-    R(p, bx - 27, by - 5, 54, 2, "#a37c53");
-    R(p, bx - 27, by, 54, 2, "#4f3727");
-    R(p, bx - 25, by + 1, 4, 9, "#4a3324");
-    R(p, bx + 21, by + 1, 4, 9, "#4a3324");
-    R(p, bx - 25, by + 9, 4, 2, "#2f231a");
-    R(p, bx + 21, by + 9, 4, 2, "#2f231a");
-    if (flip) { R(p, bx - 29, by - 8, 5, 3, "#8a6542"); R(p, bx + 24, by - 8, 5, 3, "#8a6542"); }
+
+  /* ---------- 7. Bach vom Berg zur Brunnenmündung ---------- */
+  const stream = [[572, 156], [571, 165], [562, 174], [558, 183], [561, 192], [552, 199], [537, 205], [521, 211], [505, 218], [490, 224], [476, 229], [464, 232]];
+  const streamCum = [0];
+  for (let i = 0; i < stream.length - 1; i++) streamCum.push(streamCum[i] + Math.hypot(stream[i + 1][0] - stream[i][0], stream[i + 1][1] - stream[i][1]));
+  const streamTotal = streamCum[streamCum.length - 1];
+  const streamAt = (s) => {
+    const d = Math.max(0, Math.min(streamTotal, s));
+    let i = 0;
+    while (i < stream.length - 2 && streamCum[i + 1] < d) i++;
+    const a = stream[i], b = stream[i + 1];
+    const segLen = Math.max(0.001, streamCum[i + 1] - streamCum[i]);
+    const k = Math.max(0, Math.min(1, (d - streamCum[i]) / segLen));
+    const tx = (b[0] - a[0]) / segLen, ty = (b[1] - a[1]) / segLen;
+    return { x: a[0] + (b[0] - a[0]) * k, y: a[1] + (b[1] - a[1]) * k, tx, ty, t: d / streamTotal };
   };
-  E(p, 274, 251, 23, 3.4, "#5a8b45");
-  drawBench(274, 238, false);
-  E(p, 530, 273, 23, 3.4, "#5a8b45");
-  drawBench(532, 260, true);
-  // Wegweiser an den Ausgängen (jeweils mit Abstand zum Weg)
-  signpost(p, 158, 176, "#c9a26b", "#6b4a2f");
-  signpost(p, 136, 338, "#c9a26b", "#6b4a2f");
-  signpost(p, 590, 284, "#c9a26b", "#6b4a2f");
-  signpost(p, 52, 292, "#c9a26b", "#6b4a2f");
-  // Nordausgang: dunkle Waldschneise, flankiert von zwei sauberen Bäumen
-  E(p, 205, 116, 20, 12, "#2f4f3a");
-  E(p, 205, 118, 13, 8, "#3d6047");
-  E(p, 205, 122, 8, 4.5, "#a3855d");
-  roundTree(p, 164, 130, 54, rng, "#46352a");
-  roundTree(p, 238, 130, 34, rng, "#46352a");
-  // Walddurchlass unten: Büsche links und rechts vom Pfad
-  for (const [x, y, r] of [[96, 346, 22], [128, 356, 16], [216, 346, 22], [242, 358, 28], [272, 352, 15]]) {
-    E(p, x, y, r, r * 0.62, "#3d6d44");
-    E(p, x - r * 0.3, y - r * 0.3, r * 0.6, r * 0.36, "#52854f");
-    E(p, x + r * 0.25, y - r * 0.15, r * 0.45, r * 0.3, "#5e9458");
+  const streamW = (t) => 4.0 + 7.6 * Math.pow(t, 0.9);
+  // feuchte Uferkante
+  for (let s = 0; s <= streamTotal; s += 0.8) {
+    const q = streamAt(s), w = streamW(q.t);
+    E(p, q.x, q.y + 0.4, w + 3.2, (w + 3.2) * 0.62, "#566a60");
   }
-  // Rahmen-Bäume an den Seiten (rechts unten, damit der Bach frei bleibt)
-  roundTree(p, 24, 192, 138, rng, "#54402e");
-  pine(p, 644, 272, 100, "#3c6a4c", "#2f5740", "#4a3528", null);
-  // Blumenwiese (nicht auf Wegen, am Brunnen, am Bach oder unter dem Baum)
-  const flowerCols = [["#fff6e0", "#ffe07a"], ["#ffe27a", "#f0b046"], ["#f6a8c2", "#fff0d0"], ["#a8c8f0", "#ffe07a"]];
+  for (let s = 0; s <= streamTotal; s += 0.8) {
+    const q = streamAt(s), w = streamW(q.t);
+    E(p, q.x, q.y, w + 1.6, (w + 1.6) * 0.6, C("#dbe7ec", 160));
+  }
+  // Wasser in Schichten
+  for (let s = 0; s <= streamTotal; s += 0.7) {
+    const q = streamAt(s), w = streamW(q.t);
+    E(p, q.x, q.y, w, w * 0.62, "#3b7c9c");
+  }
+  for (let s = 0; s <= streamTotal; s += 0.7) {
+    const q = streamAt(s), w = streamW(q.t);
+    E(p, q.x - 0.3, q.y - 0.5, w * 0.72, w * 0.44, "#4c93b4");
+  }
+  for (let s = 0; s <= streamTotal; s += 0.7) {
+    const q = streamAt(s), w = streamW(q.t);
+    E(p, q.x - w * 0.2, q.y - w * 0.24, w * 0.34, w * 0.2, "#77bed7");
+  }
+  // kleine Becken mit Gischt
+  const streamPool = (tx, ty, rx, ry) => {
+    E(p, tx, ty + 0.4, rx + 1.8, ry + 1.3, "#566a60");
+    E(p, tx, ty, rx, ry, "#3b7c9c");
+    E(p, tx, ty - 0.4, rx * 0.76, ry * 0.72, "#4c93b4");
+    E(p, tx - 1, ty - 0.7, rx * 0.42, ry * 0.38, "#79c0d8");
+    E(p, tx - 1, ty - ry * 0.3, rx * 0.5, 0.9, "#e6f6fa");
+    E(p, tx + 1, ty + ry * 0.25, rx * 0.34, 0.8, "#c9eaf3");
+  };
+  streamPool(557.5, 185.5, 7.4, 4.2);
+  streamPool(532, 206.5, 8.4, 4.6);
+  // Kaskaden- und Riffelstriche (Gischt, quer zur Fließrichtung)
+  for (const t of [0.05, 0.11, 0.18, 0.25, 0.33, 0.4, 0.47, 0.54, 0.64, 0.72, 0.8, 0.88, 0.95]) {
+    const q = streamAt(t * streamTotal), w = streamW(q.t);
+    const nx = -q.ty, ny = q.tx;
+    const hw = w * 0.66;
+    L(p, q.x - nx * hw, q.y - ny * hw * 0.62, q.x + nx * hw, q.y + ny * hw * 0.62, "#c9eaf3", 1);
+    L(p, q.x - nx * hw * 0.45 + q.tx * 1.0, q.y - ny * hw * 0.28 + q.ty * 1.0, q.x + nx * hw * 0.45 + q.tx * 1.0, q.y + ny * hw * 0.28 + q.ty * 1.0, "#f2fbfd", 1);
+  }
+  // Steine im und am Bach
+  for (const [rx, ry, rw, rh] of [[567, 169, 2.6, 1.6], [552, 177, 2.2, 1.4], [551, 195, 2.8, 1.7], [543, 202, 2.4, 1.4], [512, 214, 2.6, 1.6], [497, 223, 2.3, 1.4], [483, 226, 2.1, 1.3]]) {
+    rock(p, rx, ry, rw, rh, "#7e8c96", "#b3c0c8", "#5f6e79");
+    E(p, rx - rw * 0.3, ry - rh - 0.4, rw * 0.7, 0.9, "#eef6fb");
+  }
+  // Kies- und Schotterbank an der Mündung
+  for (let i = 0; i < 30; i++) {
+    const a = rng() * Math.PI * 2, d = Math.sqrt(rng());
+    const px = Math.round(468 + Math.cos(a) * d * 13), py = Math.round(235 + Math.sin(a) * d * 5.4);
+    if (py < 234) continue;
+    E(p, px, py, 1.7 + rng() * 1.3, 0.9 + rng() * 0.6, i % 3 === 0 ? "#d6cab2" : i % 3 === 1 ? "#a79883" : "#8e8170");
+  }
   const streamDist = (x, y) => {
     let best = 999;
     for (let i = 0; i < stream.length - 1; i++) {
@@ -1324,44 +1704,160 @@ function bgMeadow() {
     }
     return best;
   };
+
+  /* ---------- 8. Großer Baum & linker Baum ---------- */
+  bigMeadowTree(p, rng);
+  roundTree(p, 64, 232, 126, rng, "#54402e");
+  // großer rechter Rahmenbaum am Rand (vor dem Berg)
+  pine(p, 630, 250, 96, "#3f6154", "#315048", "#4a3528", "#dbe8ee");
+
+  /* ---------- 9. Brunnen mit Steinkreis, Wasser, Schilf, Seerosen ---------- */
+  // Wiesenumrandung
+  E(p, 400, 248, 98, 35, C("#5c7d58", 150));
+  E(p, 400, 246, 91, 31, "#68885f");
+  // weicher Schatten unter dem Ring nach unten rechts
+  E(p, 405, 250, 88, 29, C("#22331f", 62));
+  // Steinkreis außen
+  E(p, 400, 245, 86, 29, "#6c645a");
+  E(p, 399, 243, 84, 27, "#998f81");
+  // Steine einzeln (mit Lücke für den Einlauf oben rechts)
+  for (let i = 0; i < 24; i++) {
+    let a = (i / 24) * Math.PI * 2 + 0.08;
+    if (a > Math.PI) a -= Math.PI * 2;
+    if (a > -0.78 && a < -0.26) continue; // Einlauföffnung
+    const sx = 400 + Math.cos(a) * 77, sy = 243 + Math.sin(a) * 24.5;
+    const big = i % 2 === 0;
+    const rx = big ? 7.6 : 5.8, ry = big ? 4.8 : 3.8;
+    E(p, sx + 1.4, sy + 1.5, rx + 0.8, ry + 0.7, C("#2c3d2b", 80));
+    E(p, sx, sy, rx + 0.9, ry + 0.9, "#3b4a40");
+    E(p, sx, sy, rx, ry, i % 3 === 0 ? "#82888e" : i % 3 === 1 ? "#9aa0a6" : "#8d9298");
+    E(p, sx - 1.6, sy - 1.5, rx * 0.64, ry * 0.6, i % 2 ? "#bcc1c5" : "#aeb3b8");
+    S(p, sx - 2, sy - 2, "#e2e7ea");
+    // Schneehauch auf einigen Steinen oben
+    if (i % 3 === 0) { E(p, sx - 1.5, sy - ry - 0.8, rx * 0.5, 1.3, "#eef6fb"); S(p, sx - 2, sy - ry - 1, "#ffffff"); }
+  }
+  // Innenrand
+  E(p, 400, 243, 68, 21, "#75695a");
+  E(p, 400, 242, 64, 19, "#8f8577");
+  // Wasser (cx 400, cy 242, rx 54, ry 17)
+  E(p, 400, 242, 54, 17, "#2c6888");
+  E(p, 400, 241.2, 51.5, 15.6, "#3d7d9e");
+  E(p, 400, 240.5, 47, 13.6, "#4f97b8");
+  E(p, 390, 238.5, 29, 7, "#66afc9");
+  E(p, 380, 237, 14, 3, "#8fcbe0");
+  for (const [wx, wy, wr] of [[396, 245, 9], [414, 246, 6], [380, 244, 7], [408, 236, 5], [422, 240, 5], [366, 240, 4]]) {
+    L(p, wx - wr, wy, wx + wr, wy, "#a9dceb", 1);
+  }
+  // Seerosenblätter
+  for (const [lx, ly] of [[364, 243], [373, 247], [356, 247], [430, 248], [438, 245]]) {
+    E(p, lx + 0.8, ly + 0.8, 5.6, 2.3, C("#1e3326", 90));
+    E(p, lx, ly, 5.4, 2.2, "#3f7f52");
+    E(p, lx - 1, ly - 0.6, 3.4, 1.2, "#5a9c66");
+    S(p, lx + 3, ly, "#2f6a46");
+  }
+  // Schilf am rechten unteren Ufer
+  for (let i = 0; i < 7; i++) {
+    const rx = 478 + (i % 4) * 3.6 - (i > 3 ? 2 : 0), ry = 258 - (i % 3) * 1.6;
+    E(p, rx + 1, ry + 0.5, 3, 1.2, C("#22331f", 80));
+    L(p, rx, ry, rx + (i % 2 ? 2.4 : -1.2), ry - 11, i % 2 ? "#4d8a4a" : "#3f7743", 1);
+    R(p, rx + (i % 2 ? 1 : -2), ry - 14, 2, 3, "#7a5a3a");
+    S(p, rx + (i % 2 ? 1 : -2), ry - 15, "#eef6fb");
+  }
+  // Trittsteine vom Weg zum Brunnen
+  for (const [sx, sy, rx, ry] of [[399, 279, 6.5, 2.2], [388, 287, 5.6, 1.9], [404, 292.5, 5.4, 1.8], [393, 297, 4.8, 1.6]]) {
+    E(p, sx + 1, sy + 1.2, rx + 0.8, ry + 0.8, C("#2c3d2b", 70));
+    E(p, sx, sy, rx + 0.8, ry + 0.8, "#5e5a54");
+    E(p, sx, sy, rx, ry, "#9a948a");
+    E(p, sx - 1, sy - 0.7, rx * 0.6, ry * 0.55, "#c2bcb0");
+  }
+  // Einlauf: Wasser läuft über die Ringlücke in das Becken
+  E(p, 465, 231, 8, 4.4, "#3b7c9c");
+  E(p, 463, 232, 5.6, 3.0, "#4c93b4");
+  E(p, 461, 232.5, 3, 1.6, "#77bed7");
+  rock(p, 473, 229, 3.2, 2.0, "#7e8c96", "#b3c0c8", "#5f6e79");
+  E(p, 472, 226.6, 2.4, 1.0, "#eef6fb");
+  // Einlaufschaum im Becken (dezent, mit Schaumlinie)
+  E(p, 460, 235, 8.6, 3.4, "#cdebf2");
+  E(p, 456, 236.2, 5.6, 2.2, "#e8f6fa");
+  E(p, 451, 237, 3, 1.4, "#ffffff");
+  for (const [ax1, ay1, ax2, ay2] of [[450, 234.4, 457, 235.2], [461, 237.4, 467, 236.8], [447, 238.2, 452, 238.8]]) L(p, ax1, ay1, ax2, ay2, "#ffffff", 1);
+  for (const [dx2, dy2] of [[462, 231], [468, 233], [452, 233], [456, 240]]) S(p, dx2, dy2, "#ffffff");
+
+  /* ---------- 10. Bänke: schräg, mit Blick zum Brunnen ---------- */
+  winterBench(p, 288, 258, 1);
+  winterBench(p, 518, 258, -1);
+
+  /* ---------- 11. Wegweiser im Skyrim-Stil (Bretter ohne Text) ---------- */
+  winterPost(p, 88, 262, "left");
+  winterPost(p, 566, 256, "right");
+  winterPost(p, 242, 164, "up");
+  winterPost(p, 320, 328, "down");
+
+  /* ---------- 12. Angel-Schild „Under Construction“ am Brunnen ---------- */
+  fishingSign(p, 438, 286);
+
+  /* ---------- 13. Schneereste auf der Wiese (locker, wie auf dem Hof) ---------- */
+  for (const [x, y, rx, ry] of [[60, 186, 16, 4], [430, 154, 20, 4.5], [518, 168, 13, 3.2], [150, 206, 18, 4], [584, 198, 14, 3.4], [104, 246, 12, 2.8], [354, 324, 22, 4.4], [468, 344, 17, 3.6], [196, 342, 16, 3.4], [600, 336, 13, 3], [334, 176, 12, 2.6], [248, 216, 10, 2.2]]) {
+    E(p, x, y, rx, ry, C("#e6eff4", 175));
+    E(p, x - rx * 0.2, y - 0.8, rx * 0.6, ry * 0.55, C("#f6fafc", 195));
+  }
+
+  /* ---------- 14. Blumen, Gras und Struktur ---------- */
+  const flowerCols = [["#fff6e0", "#ffe07a"], ["#ffe27a", "#f0b046"], ["#f6a8c2", "#fff0d0"], ["#a8c8f0", "#ffe07a"]];
   const blocked = (x, y) => {
-    if (x > 244 && x < 384 && y > 72 && y < 214) return true; // Apfelbaum
-    if (Math.hypot((x - 400) / 104, (y - 248) / 42) < 1) return true; // Brunnen + Steinkreis
-    if (x > 244 && x < 304 && y > 214 && y < 258) return true; // Bank links
-    if (x > 500 && x < 564 && y > 236 && y < 280) return true; // Bank rechts
-    if (x > 134 && x < 192 && y > 136 && y < 182) return true; // Wegweiser Nord
-    if (x > 112 && x < 172 && y > 298 && y < 342) return true; // Wegweiser Süd
-    if (x > 566 && x < 626 && y > 244 && y < 290) return true; // Wegweiser Ost
-    if (x > 28 && x < 88 && y > 252 && y < 298) return true; // Wegweiser West
-    if (x > 148 && x < 258 && y < 136) return true; // Bäume am Nordausgang
-    if (pathDist(x, y) < 13) return true;
-    if (streamDist(x, y) < 11) return true;
-    if (y > 310 && (x < 148 || (x > 188 && x < 292) || x > 540)) return true; // Büsche unten
+    if (x > 238 && x < 396 && y > 56 && y < 224) return true;    // großer Baum
+    if (x > 20 && x < 108 && y > 130 && y < 240) return true;    // linker Baum
+    if (x > 606 && y > 148 && y < 256) return true;              // rechter Rahmenbaum
+    if (Math.hypot((x - 400) / 106, (y - 247) / 44) < 1) return true; // Brunnen + Steinkreis
+    if (x > 255 && x < 322 && y > 230 && y < 284) return true;   // Bank links
+    if (x > 484 && x < 552 && y > 228 && y < 284) return true;   // Bank rechts
+    if (x > 58 && x < 100 && y > 218 && y < 270) return true;    // Pfosten West
+    if (x > 548 && x < 616 && y > 212 && y < 262) return true;   // Pfosten Ost
+    if (x > 210 && x < 256 && y > 100 && y < 172) return true;   // Pfosten Nord
+    if (x > 284 && x < 340 && y > 278 && y < 334) return true;   // Pfosten Süd
+    if (x > 418 && x < 462 && y > 250 && y < 294) return true;   // Angel-Schild
+    if (x > 522 && y < 168) return true;                         // Felsberg
+    if (y > 330 && (x < 96 || x > 556)) return true;             // Vordergrundbüsche
+    if (pathDist(x, y) < 12) return true;
+    if (streamDist(x, y) < 15) return true;
     return false;
   };
-  for (let i = 0; i < 130; i++) {
-    const x = Math.round(8 + rng() * (W - 16)), y = Math.round(128 + rng() * 224);
+  // feine Grashalme & Farbtupfer (Hof-Palette)
+  for (let i = 0; i < 560; i++) {
+    const x = Math.round(rng() * W), y = Math.round(124 + rng() * 234);
+    if (blocked(x, y)) continue;
+    if (rng() < 0.55) {
+      S(p, x, y, "#5c7a54"); S(p, x + 1, y, "#7c9a6c"); S(p, x, y - 1, "#9bb38a");
+    } else {
+      S(p, x, y, rng() < 0.5 ? "#b3c79a" : "#4f6d49");
+    }
+  }
+  for (let i = 0; i < 110; i++) {
+    const x = Math.round(8 + rng() * (W - 16)), y = Math.round(132 + rng() * 220);
     if (blocked(x, y)) continue;
     const [petal, center] = flowerCols[i % flowerCols.length];
     tinyFlower(p, x, y, petal, center);
     if (i % 4 === 0) tinyFlower(p, x + 4, y + 3, flowerCols[(i + 1) % flowerCols.length][0], "#ffe07a");
   }
-  for (let i = 0; i < 90; i++) {
-    const x = Math.round(8 + rng() * (W - 16)), y = Math.round(132 + rng() * 220);
+  for (let i = 0; i < 84; i++) {
+    const x = Math.round(8 + rng() * (W - 16)), y = Math.round(134 + rng() * 220);
     if (blocked(x, y)) continue;
-    grassTuft(p, x, y, i % 3 === 0 ? "#5c8f45" : i % 3 === 1 ? "#72a555" : "#a3cf7a", 2);
+    grassTuft(p, x, y, i % 3 === 0 ? "#5f7f5a" : i % 3 === 1 ? "#76946c" : "#93ac87", 2);
   }
-  // Vordergrund: Blumen und Blätter an den unteren Ecken
-  for (const [x, y, r] of [[16, 358, 32], [44, 368, 22], [612, 358, 40], [574, 368, 22]]) {
-    E(p, x, y, r, r * 0.58, "#3b6a43");
-    E(p, x - r * 0.28, y - r * 0.26, r * 0.62, r * 0.36, "#4f8550");
-    E(p, x + r * 0.2, y - r * 0.2, r * 0.44, r * 0.28, "#5f9959");
-    for (let i = 0; i < 4; i++) tinyFlower(p, Math.round(x - r * 0.4 + rng() * r * 0.9), Math.round(y - r * 0.35 + rng() * r * 0.4), i % 2 ? "#fff6e0" : "#ffe27a");
-  }
-  // Farbtupfer (Schmetterlinge, die live flattern, starten hier)
-  for (const [x, y] of [[148, 286], [330, 338], [566, 246]]) {
-    S(p, x, y, "#fff0f4"); S(p, x + 1, y - 1, "#ffe27a"); S(p, x - 1, y - 1, "#f6a8c2");
-  }
+
+  /* ---------- 15. Vordergrund: winterliche Büsche mit Schneehaube ---------- */
+  const fgBush = (x, y, r) => {
+    for (let i = 0; i < 8; i++) {
+      const a = rng() * Math.PI * 2, d = rng() * r * 0.6;
+      E(p, x + Math.cos(a) * d, y + Math.sin(a) * d * 0.55, r * 0.5, r * 0.36, i % 3 === 0 ? "#4e7259" : i % 3 === 1 ? "#3f5f4c" : "#466753");
+    }
+    for (let i = 0; i < 3; i++) {
+      const a = rng() * Math.PI * 2, d = rng() * r * 0.36;
+      E(p, x + Math.cos(a) * d - r * 0.12, y + Math.sin(a) * d * 0.4 - r * 0.3, r * 0.36, r * 0.17, i % 2 ? "#e6eff4" : "#f4f9fc");
+    }
+  };
+  fgBush(18, 354, 33); fgBush(62, 366, 21); fgBush(610, 354, 37); fgBush(564, 366, 21);
+  for (let i = 0; i < 8; i++) tinyFlower(p, 12 + Math.round(rng() * 70), 340 + Math.round(rng() * 14), i % 2 ? "#fff6e0" : "#ffe27a");
   return p;
 }
 

@@ -1,0 +1,19 @@
+{
+  "stream": [[572, 156], [571, 165], [562, 174], [558, 183], [561, 192], [552, 199], [537, 205], [521, 211], [505, 218], [490, 224], [476, 229], [464, 232]],
+  "spring": [572, 156],
+  "inflow": [464, 232],
+  "water": { "cx": 400, "cy": 242, "rx": 54, "ry": 17 },
+  "posts": {
+    "west": { "x": 88, "y": 262, "dir": "left", "text": "Zum Hof" },
+    "east": { "x": 566, "y": 256, "dir": "right", "text": "Zur Wildfahrtlichtung" },
+    "north": { "x": 242, "y": 164, "dir": "up", "text": "Weg nach oben" },
+    "south": { "x": 320, "y": 328, "dir": "down", "text": "Weg nach unten" }
+  },
+  "squirrelTrees": [
+    { "x": 316, "baseY": 205, "h": 58, "dir": 1 },
+    { "x": 64, "baseY": 232, "h": 62, "dir": -1 }
+  ],
+  "leaf": { "x": 316, "y": 132, "rx": 60, "ry": 34 },
+  "angelnSign": { "x": 438, "y": 286 },
+  "clouds": { "yMin": 10, "yMax": 64 }
+}

@@ -2464,10 +2464,12 @@
       }
     },
     "meadow": {
-      "bg": "meadow-bg.png"
+      "bg": "meadow-bg.png",
+      "meta": "meadow-meta.json"
     },
     "wild": {
-      "bg": "wild-bg.png"
+      "bg": "wild-bg.png",
+      "meta": "wild-meta.json"
     },
     "run": {
       "sheet": "run-enemies.png",

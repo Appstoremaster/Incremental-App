@@ -5304,6 +5304,67 @@ body.game-mode .stage__settings-btn { right: calc(6px + env(safe-area-inset-righ
 .meadow-ui .wild-site.is-locked .site__sub { color: #d8c39c; }
 /* Runde 45: Brunnenwiese – Wegweiser-Text steht nur bei Hover/Fokus da (als Plakette auf der Szene) */
 .meadow-ui .wild-site .site__tag { display: none; }
+/* Runde 46: Wildfahrtlichtung – auch hier erscheint der Schildertext nur als Hover-Plakette */
+.wild-ui .wild-site .site__tag { display: none; }
+/* Runde 46: Rathaus – Lieblingstier-Auswahl */
+.lt-favorite {
+  margin: 10px 0 4px;
+  padding: 9px 11px;
+  border: 2px solid #c9b38a;
+  border-radius: 9px;
+  background: rgba(255, 248, 230, 0.72);
+}
+.lt-favorite .lt-desc { margin: 0 0 6px; }
+.lt-fav-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 4px 0 8px;
+}
+.lt-fav-btn {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 5px 10px;
+  border: 2px solid #241911;
+  border-radius: 8px;
+  background: linear-gradient(180deg, #f1dfbc 0%, #dcc092 100%);
+  color: #3a2a1c;
+  font: inherit;
+  font-size: 0.78rem;
+  line-height: 1.1;
+  cursor: pointer;
+  box-shadow: 0 2px 0 #2e241a;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.lt-fav-btn small {
+  font-size: 0.64rem;
+  font-weight: 600;
+  opacity: 0.72;
+}
+.lt-fav-btn:hover {
+  background: linear-gradient(180deg, #fdeed0 0%, #f0d5a0 100%);
+}
+.lt-fav-btn:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 #2e241a;
+}
+.lt-fav-btn:focus-visible {
+  outline: 3px solid #5f8c4c;
+  outline-offset: 2px;
+}
+.lt-fav-btn.is-on {
+  background: linear-gradient(180deg, #b9dc8e 0%, #8fbe69 100%);
+  border-color: #2e4a22;
+  box-shadow: 0 2px 0 #1f3317;
+}
+.lt-fav-clear {
+  padding: 4px 9px;
+  font-size: 0.72rem;
+}
+.lt-fav-clear.is-on { background: linear-gradient(180deg, #f1dfbc 0%, #dcc092 100%); border-color: #241911; }
 
 /* Runde 41: Shakes-&-Fidget-Kampf – Zug-Anzeige und klarere Lebensleisten */
 .run-turn {

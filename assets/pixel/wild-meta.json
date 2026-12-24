@@ -1,8 +1,15 @@
 {
+  "posts": {
+    "home": { "x": 56, "y": 300, "dir": "left", "text": "Zur Brunnenwiese", "topY": 254 },
+    "pick": { "x": 300, "y": 308, "dir": "down", "text": "Tier wählen", "topY": 212 },
+    "start": { "x": 424, "y": 300, "dir": "right", "text": "Run starten", "topY": 238 }
+  },
+  "pet": { "x": 166, "y": 304 },
+  "fire": { "x": 236, "y": 297 },
   "squirrelTrees": [
-    { "x": 34, "baseY": 258, "h": 13, "dir": 1 },
-    { "x": 578, "baseY": 266, "h": 13, "dir": -1 }
+    { "x": 34, "baseY": 258, "h": 52, "dir": 1 },
+    { "x": 578, "baseY": 266, "h": 52, "dir": -1 }
   ],
   "clouds": { "yMin": 10, "yMax": 104 },
-  "birds": [[210, 316], [334, 320], [524, 314]]
+  "birds": [[100, 304], [474, 294], [556, 306]]
 }

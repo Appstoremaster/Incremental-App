@@ -336,6 +336,9 @@
   let meadowSignHover = null;
   let angelnHovered = false;
   let frogHoverIdx = -1;
+  // Runde 46: Wildfahrtlichtung – Hover-Plakette & Lieblingstier (Haupttier)
+  let wildSignHover = null;
+  let favoriteAnimal = null;
   let workStations = [];
   let workOpen = false;
   let workStationId = null;
@@ -2991,6 +2994,8 @@
       affection: { points: { ...affection.points }, lastGain: { ...affection.lastGain } },
       // Runde 44: Vorrat und Regenerationsanker der Rohstoffgebiete
       workCycles: cycleSnap,
+      // Runde 46: Lieblingstier (Haupttier), das an der Wildfahrtlichtung am Feuer wartet
+      favorite: favoriteAnimal || null,
     };
   }
   function saveProgress() {
@@ -3075,6 +3080,7 @@
         }
       }
       if (Array.isArray(data.penIds)) penIds = data.penIds.filter((id) => ownedAnimals.has(id) && ids.has(id));
+      favoriteAnimal = typeof data.favorite === "string" && ids.has(data.favorite) && ownedAnimals.has(data.favorite) ? data.favorite : null;
     } else {
       // Testzustand: keine Starttiere, 999.000 von allem, alle Preise werden bezahlt.
       gold = P.DEFAULT_GOLD;
@@ -3083,6 +3089,7 @@
       xp = 0; dungeonKeys = 0; keyPity = 0; hareKeysFound = 0;
       arenaWins = {}; dungeonWins = {}; orders = [0, 1, 2]; orderNext = 3; ordersDone = 0;
       ownedAnimals.clear(); owned.skins.length = 0; owned.gear.length = 0; owned.decos.length = 0; owned.eggs.length = 0;
+      favoriteAnimal = null;
       penIds = [];
       houseState.skin = 2; houseState.unlocked = { 1: true, 2: true, 3: false };
       buildState.trog = false; buildState.laterne = false;
@@ -3546,12 +3553,17 @@
       ["Streicheleinheiten", pets],
       ["Hasen-Besuche", hareVisits],
     ]);
+    // Runde 46: Lieblingstier (Haupttier) – genau dieses Tier wartet an der Wildfahrtlichtung am Feuer
+    const favId = favoriteValidId(favoriteAnimal) ? favoriteAnimal : null;
+    const favName = favId ? nameOf(favId) : null;
     cityFacts(cityBody, "Wildpfad-Run", [
       ["Ruhm", runRecord.renown],
       ["Touren", runRecord.runs],
       ["Siege", runRecord.victories],
       ["Bestzeit", runRecord.bestTime > 0 ? runFormatDur(runRecord.bestTime) : "–"],
+      ["Lieblingstier", favName || "–"],
     ]);
+    renderFavoritePicker(favId);
     cityFacts(cityBody, "Lager (Tier-Produkte)", [
       ["Tier-Produkte", prodDefs.reduce((n, pr) => n + (resources[pr.id] || 0), 0)],
       ["Lager belegt", storageTotal() + " von " + storageCapacity() + " (" + storageFree() + " frei)"],
@@ -3598,6 +3610,43 @@
       }
       cityBody.append(basket);
     }
+  }
+
+  // Runde 46: Auswahl des Lieblingstiers im Rathaus
+  function renderFavoritePicker(favId) {
+    if (!cityBody || !manifest) return;
+    const ownedIds = manifest.animals.filter((m) => ownedAnimals.has(m.id) && !removedIds.has(m.id)).map((m) => m.id);
+    const wrap = el("div", "lt-favorite");
+    wrap.append(el("p", "lt-desc", "Dein Lieblingstier kommt draußen an der Wildfahrtlichtung mit zum Lagerfeuer. Genau ein Tier – dein Haupttier."));
+    if (ownedIds.length) {
+      const grid = el("div", "lt-fav-grid");
+      for (const id of ownedIds) {
+        const b = runBuild(id);
+        const on = favId === id;
+        const btn = el("button", "lt-fav-btn" + (on ? " is-on" : ""));
+        btn.type = "button";
+        btn.dataset.animal = id;
+        btn.setAttribute("aria-pressed", on ? "true" : "false");
+        btn.append(el("b", null, nameOf(id)), el("small", null, b ? "Rang " + b.level : ""));
+        btn.addEventListener("click", () => { setFavoriteAnimal(id); });
+        grid.append(btn);
+      }
+      wrap.append(grid);
+      const cur = el("p", "lt-desc", favId
+        ? "Am Feuer wartet: " + nameOf(favId) + "."
+        : "Kein Lieblingstier gewählt – dann kommt automatisch das Tier mit, das für den Run gewählt ist.");
+      cur.id = "lt-fav-current";
+      wrap.append(cur);
+      if (favId) {
+        const clear = el("button", "lt-fav-btn lt-fav-clear", "Auswahl aufheben");
+        clear.type = "button";
+        clear.addEventListener("click", () => { setFavoriteAnimal(null); });
+        wrap.append(clear);
+      }
+    } else {
+      wrap.append(el("p", "lt-desc", "Noch kein eigenes Tier – kaufe eins im Tierladen, dann kannst du es hier zum Lieblingstier machen."));
+    }
+    cityBody.append(wrap);
   }
 
   function renderArena() {
@@ -11195,9 +11244,16 @@
     clouds: { yMin: 10, yMax: 64 },
   };
   const WILD_META_DEFAULT = {
-    squirrelTrees: [{ x: 575, baseY: 240, h: 74, dir: -1 }, { x: 35, baseY: 246, h: 74, dir: 1 }],
-    clouds: { yMin: 14, yMax: 110 },
-    birds: [[140, 290], [520, 286]],
+    posts: {
+      home: { x: 56, y: 284, dir: "left", text: "Zur Brunnenwiese", topY: 250 },
+      pick: { x: 300, y: 308, dir: "down", text: "Tier wählen", topY: 224 },
+      start: { x: 424, y: 306, dir: "right", text: "Run starten", topY: 244 },
+    },
+    pet: { x: 166, y: 306 },
+    fire: { x: 236, y: 297 },
+    squirrelTrees: [{ x: 34, baseY: 258, h: 55, dir: 1 }, { x: 578, baseY: 266, h: 55, dir: -1 }],
+    clouds: { yMin: 10, yMax: 104 },
+    birds: [[128, 330], [486, 332], [556, 324]],
   };
   function objOr(v, fb) { return v && typeof v === "object" && !Array.isArray(v) ? v : fb; }
   function meadowMeta() {
@@ -11221,7 +11277,12 @@
   function wildMeta() {
     const raw = objOr(wildMetaRaw, {});
     const D = WILD_META_DEFAULT;
+    const posts = {};
+    for (const k of ["home", "pick", "start"]) posts[k] = Object.assign({}, D.posts[k], objOr(raw.posts && raw.posts[k], {}));
     return {
+      posts,
+      pet: Object.assign({}, D.pet, objOr(raw.pet, {})),
+      fire: Object.assign({}, D.fire, objOr(raw.fire, {})),
       squirrelTrees: Array.isArray(raw.squirrelTrees) && raw.squirrelTrees.length ? raw.squirrelTrees : D.squirrelTrees,
       clouds: Object.assign({}, D.clouds, objOr(raw.clouds, {})),
       birds: Array.isArray(raw.birds) && raw.birds.length ? raw.birds : D.birds,
@@ -11839,6 +11900,29 @@
     const w = Math.ceil(measurePlaqueText(text)) + 12, h = 15;
     drawTinyPlaque(text, bx + w / 2, by, false);
   }
+  /* Runde 46: Hover-Plaketten für die Wildfahrtlichtung (Tier wählen, Run starten, Zur Brunnenwiese) */
+  function wildSignTipFor(dir) {
+    if (!dir) return null;
+    const meta = ensureWildLife().meta;
+    const p = meta.posts && meta.posts[dir];
+    if (!p) return null;
+    const text = String(p.text || "");
+    const w = Math.ceil(measurePlaqueText(text)) + 12, h = 15;
+    const x = Math.max(4, Math.min(SW - w - 4, Math.round(p.x - w / 2)));
+    const topY = Number.isFinite(p.topY) ? p.topY : p.y - 34;
+    const y = Math.max(5, Math.round(topY - 20));
+    return { dir, text, px: p.x, py: topY, x, y, w, h };
+  }
+  function wildHoverSignSnapshot() {
+    const info = wildSignTipFor(wildSignHover);
+    return { hover: wildSignHover, text: info ? info.text : null, x: info ? info.x : 0, y: info ? info.y : 0, w: info ? info.w : 0, h: info ? info.h : 0 };
+  }
+  function drawWildSignTip() {
+    if (!wildSignHover) return;
+    const info = wildSignTipFor(wildSignHover);
+    if (!info) return;
+    drawTinyPlaqueAt(info.text, info.x, info.y);
+  }
   function measurePlaqueText(text) {
     const S = SCALE;
     ctx.save();
@@ -12101,7 +12185,8 @@
   // Runde 41: Wildfahrtlichtung – 2,5D-Welt mit Feuer, Tier und Pfadeingang
   function drawWildFire() {
     const S = SCALE;
-    const fx = 236, fy = 297;
+    const fire = ensureWildLife().meta.fire;
+    const fx = fire.x, fy = fire.y;
     ctx.save();
     ctx.imageSmoothingEnabled = false;
     const g = ctx.createRadialGradient(fx * S, (fy - 8) * S, 4 * S, fx * S, (fy - 8) * S, 58 * S);
@@ -12149,19 +12234,21 @@
     for (const s of life.squirrels) drawSceneSquirrel(s);
     drawWildFire();
     for (const b of life.birds) drawSceneBird(b);
-    const pick = runEnsurePick();
-    if (pick && manifest) {
-      const meta = metaOf(pick);
+    // Runde 46: Genau ein Tier wartet am Feuer – das Lieblingstier aus dem Rathaus (sonst der Run-Pick)
+    const pet = favoriteCompanion();
+    if (pet && manifest) {
+      const meta = metaOf(pet);
       if (meta) {
-        const x = 306, y = 304;
+        const x = life.meta.pet.x, y = life.meta.pet.y;
         const idle = meta.idle || { start: 0, count: 1, ms: 200 };
         const frame = idle.start + (Math.floor((elapsed * 1000) / Math.max(1, idle.ms)) % Math.max(1, idle.count));
         drawShadow(ctx, x + 2, y, meta.shadowW, SCALE);
-        drawFrame(ctx, animalSheet(pick), meta, frame, x, y, -1, SCALE);
-        const gl = equippedGear(pick);
-        if (gl.length) drawGearAt(ctx, pick, gl, x, y, -1, SCALE);
+        drawFrame(ctx, animalSheet(pet), meta, frame, x, y, 1, SCALE);
+        const gl = equippedGear(pet);
+        if (gl.length) drawGearAt(ctx, pet, gl, x, y, 1, SCALE);
       }
     }
+    drawWildSignTip();
   }
 
   function drawFarm() {
@@ -16053,6 +16140,30 @@
     runPick = list.length ? list[0].id : null;
     return runPick;
   }
+  // Runde 46: Lieblingstier – darf auch arbeiten oder im Gehege sein, nur entfernt/fehlend nicht
+  function favoriteValidId(id) {
+    if (!id || !manifest) return false;
+    if (!manifest.animals.some((m) => m.id === id)) return false;
+    return ownedAnimals.has(id) && !removedIds.has(id);
+  }
+  function favoriteCompanion() {
+    if (favoriteValidId(favoriteAnimal)) return favoriteAnimal;
+    return runEnsurePick();
+  }
+  function setFavoriteAnimal(id) {
+    if (id === null || id === undefined || id === "") {
+      favoriteAnimal = null;
+    } else if (favoriteValidId(id)) {
+      favoriteAnimal = id;
+    } else {
+      return false;
+    }
+    saveProgress();
+    updateWildUi();
+    if (cityOpen && cityPlace === "townhall" && cityBody) renderCityPlace();
+    redrawNow();
+    return true;
+  }
   function runJobLabel(job) {
     const j = JOBS.find((x) => x.id === job);
     return j ? j.label : job;
@@ -16342,6 +16453,10 @@
     if (!wildUi) return;
     const pick = runEnsurePick();
     const b = pick ? runBuild(pick) : null;
+    // Runde 46: Am Feuer steht das Lieblingstier (Fallback: Run-Pick)
+    const compId = favoriteCompanion();
+    const comp = compId ? runBuild(compId) : null;
+    const compIsFav = !!compId && compId === favoriteAnimal && favoriteValidId(compId);
     if (wildRenownEl) wildRenownEl.textContent = String(runRecord.renown);
     if (wildToursEl) wildToursEl.textContent = String(runRecord.runs);
     if (wildWinsEl) wildWinsEl.textContent = String(runRecord.victories);
@@ -16351,35 +16466,51 @@
     if (wildPickBtn) wildPickBtn.classList.toggle("is-locked", !b);
     if (wildStartBtn) wildStartBtn.classList.toggle("is-locked", !b);
     if (wildTipEl) wildTipEl.textContent = b
-      ? "Eintritt frei · max. 4 Minuten · Jeder Schlag läuft als eigene Animation. Goldmünzen und Waren findest du nur im Run; die Beute wird immer gesichert."
+      ? "Eintritt frei · max. 4 Minuten · Jeder Schlag läuft als eigene Animation. Goldmünzen und Waren findest du nur im Run; die Beute wird immer gesichert." + (compIsFav ? " Dein Lieblingstier (" + nameOf(compId) + ") wartet am Feuer." : " Tipp: Im Rathaus kannst du dein Lieblingstier wählen – es wartet dann am Feuer.")
       : "Kein Tier frei – kaufe ein Tier im Tierladen in Moosstadt oder hole es aus einem Rohstoffgebiet zurück.";
     if (wildPetbar) {
       wildPetbar.textContent = "";
-      if (b) {
-        wildPetbar.append(el("b", null, "Gewählt: " + b.name), el("span", null, "Rang " + b.level + " · " + b.jobLabel));
-        wildPetbar.append(el("span", null, "Leben " + b.maxHp + " · Schaden " + b.dmg + " · Ausdauer " + b.maxStamina + " · Rationen " + b.rations));
-        wildPetbar.append(el("span", "wild-petbar__special", "Spezial: " + b.special.special + " – " + b.special.specialDesc + " · Passiv: " + b.special.passive));
+      if (comp) {
+        wildPetbar.append(el("b", null, (compIsFav ? "Lieblingstier am Feuer: " : "Am Feuer: ") + comp.name), el("span", null, "Rang " + comp.level + " · " + comp.jobLabel));
+        wildPetbar.append(el("span", null, "Leben " + comp.maxHp + " · Schaden " + comp.dmg + " · Ausdauer " + comp.maxStamina + " · Rationen " + comp.rations));
+        wildPetbar.append(el("span", "wild-petbar__special", "Spezial: " + comp.special.special + " – " + comp.special.specialDesc + " · Passiv: " + comp.special.passive));
+        if (b && comp.id !== b.id) wildPetbar.append(el("span", null, "Startet in den Run: " + b.name));
       } else {
         wildPetbar.append(el("b", null, "Wildfahrtlichtung"), el("span", null, "Hier wählst du dein Tier und startest den Run in die Wildnis."));
       }
     }
-    if (wildPickerNote) wildPickerNote.textContent = "Alle eigenen Tiere, die nicht gerade in einem Rohstoffgebiet arbeiten. Der Eintritt ist frei; das Tier bleibt unverletzt.";
+    if (wildPickerNote) wildPickerNote.textContent = "Alle eigenen Tiere, die nicht gerade in einem Rohstoffgebiet arbeiten. Der Eintritt ist frei; das Tier bleibt unverletzt. Am Feuer wartet immer dein Lieblingstier (im Rathaus einstellbar).";
     if (wildPickerOpen) renderWildPicker();
   }
 
   function enterWild() {
     if (!ready) return false;
     closeSceneOverlays();
+    wildSignHover = null;
     activateOutdoorScene("wild");
     return true;
   }
 
   function leaveWild() {
     if (sceneMode !== "wild") return false;
+    wildSignHover = null;
     enterMeadow();
     return true;
   }
 
+  // Runde 46: Schilder-Texte nur bei Hover/Fokus/Tippen anzeigen (kein Dauertext)
+  function bindWildSignHover(btn, dir) {
+    if (!btn) return;
+    const on = () => { wildSignHover = dir; if (sceneMode === "wild") redrawNow(); };
+    const off = () => { if (wildSignHover === dir) { wildSignHover = null; if (sceneMode === "wild") redrawNow(); } };
+    btn.addEventListener("pointerenter", on);
+    btn.addEventListener("pointerleave", off);
+    btn.addEventListener("focus", on);
+    btn.addEventListener("blur", off);
+  }
+  bindWildSignHover(wildHomeSite, "home");
+  bindWildSignHover(wildPickBtn, "pick");
+  bindWildSignHover(wildStartBtn, "start");
   if (wildHomeTopBtn) wildHomeTopBtn.addEventListener("click", leaveWild);
   if (wildHomeSite) wildHomeSite.addEventListener("click", leaveWild);
   if (wildPickBtn) wildPickBtn.addEventListener("click", () => {
@@ -16402,6 +16533,9 @@
       tip: wildTipEl ? wildTipEl.textContent : "", petbar: wildPetbar ? wildPetbar.textContent : "",
       cards: wildPickerGrid ? wildPickerGrid.children.length : 0,
       hoverGate: wildGateHovered,
+      favorite: favoriteValidId(favoriteAnimal) ? favoriteAnimal : null,
+      petName: favoriteCompanion(),
+      hover: wildHoverSignSnapshot(),
     };
   }
 
@@ -18925,6 +19059,26 @@
           return sceneMode;
         },
         wild: wildSnapshot,
+        // Runde 46: Lieblingstier & Hover-Plaketten der Wildfahrtlichtung
+        favorite() {
+          const ok = favoriteValidId(favoriteAnimal);
+          return { id: ok ? favoriteAnimal : null, name: ok ? nameOf(favoriteAnimal) : null, raw: favoriteAnimal || null };
+        },
+        setFavorite(id) { return setFavoriteAnimal(id === null || id === undefined ? null : String(id)); },
+        wildCompanion() {
+          const id = favoriteCompanion();
+          return { id, name: id ? nameOf(id) : null, isFavorite: !!id && id === favoriteAnimal && favoriteValidId(id), favId: favoriteValidId(favoriteAnimal) ? favoriteAnimal : null };
+        },
+        wildHoverSign() { return wildHoverSignSnapshot(); },
+        setWildSignHover(dir) {
+          wildSignHover = dir === "home" || dir === "pick" || dir === "start" ? dir : null;
+          if (sceneMode === "wild") { drawScene(); redrawNow(); }
+          return wildHoverSignSnapshot();
+        },
+        wildMeta() {
+          const m = ensureWildLife().meta;
+          return { posts: m.posts, pet: m.pet, fire: m.fire, squirrelTrees: m.squirrelTrees, clouds: m.clouds, birds: m.birds, metaWild: !!wildMetaRaw };
+        },
         // Runde 42: Hooks für NPCs, Hover-Umrandung, Türen und Szenenmaße
         npcList() { return npcList(); },
         npcAt(x, y) { return npcAt(Number(x), Number(y)); },

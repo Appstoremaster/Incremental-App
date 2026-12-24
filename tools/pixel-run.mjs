@@ -919,33 +919,334 @@ function stampWildTrail(p, pts, widths, rng, pebbles) {
 }
 
 /* ============================================================
-   Runde 45: Wildfahrtlichtung – Winterpalette wie der Hof, flachere Wege,
-   Wurzeln, Schatten und sichtbare Kletterstämme
+   Runde 46: Wildfahrtlichtung – verschneite Tannen mit Schneekappen,
+   ein Weg von links, Schilder mittig, mehr Details
    ============================================================ */
 
-function wildFramePine(p, x, baseY, height, col, dark, snow) {
-  // Schatten nach unten rechts + Kontakt
-  E(p, x + 18, baseY + 2, 36, 7.5, C("#142524", 82));
-  E(p, x + 4, baseY + 1, 14, 3.4, C("#101f1f", 96));
-  // sichtbarer Stamm (Kletterstamm für Eichhörnchen)
-  R(p, x - 4, baseY - 32, 8, 32, "#2f2520");
-  R(p, x - 3, baseY - 31, 3, 30, "#5c4635");
-  R(p, x - 3, baseY - 31, 1, 30, "#75593f");
-  R(p, x + 1, baseY - 31, 2, 30, "#463427");
-  // Wurzelansatz
-  R(p, x - 7, baseY - 3, 4, 4, "#2f2520"); R(p, x + 3, baseY - 3, 4, 4, "#2f2520");
-  R(p, x - 6, baseY - 2, 2, 2, "#5c4635"); R(p, x + 3, baseY - 2, 2, 2, "#3d2e24");
-  R(p, x - 8, baseY, 2, 1, "#2f2520"); R(p, x + 6, baseY, 2, 1, "#2f2520");
-  // Schneehäufchen am Fuß
-  E(p, x - 5, baseY + 1.5, 9, 2.4, "#dfeaee");
-  E(p, x - 6, baseY + 1, 5, 1.3, "#f2f8fa");
-  pine(p, x, baseY, height, col, dark, "#3a2c28", snow);
+const WILD_SNOW = { light: "#edf4f6", white: "#ffffff", mid: "#c6d8e0", shade: "#93aebd", deep: "#7694a6" };
+
+/* Verschneite Tanne: Etagen aus Nadelbüscheln, Schnee nur als Kappe oben auf jeder Etage.
+   Licht von oben links, Abendlicht (kühle Schneetöne), Schatten nach unten rechts. */
+function wildSnowPine(p, x, baseY, height, opts = {}) {
+  const col = opts.col || "#2f4d48";
+  const dark = opts.dark || "#1e3635";
+  const hi = opts.hi || "#41655d";
+  const SN = WILD_SNOW;
+  const clear = opts.clearTrunk != null ? opts.clearTrunk : Math.round(Math.max(12, height * 0.15));
+  const wide = opts.wide || 1;
+  const seed = opts.seed || 1;
+  const rnd = mulberry32(seed * 7919 + 17);
+  const rint = (a, b) => a + Math.floor(rnd() * (b - a + 1));
+  const trunkW = Math.max(4, Math.round(height * 0.055));
+  // Wurfschatten nach unten rechts + Kontakt am Fuß (kühles Dunkel, kein Weiß)
+  E(p, x + Math.round(height * 0.09), baseY + 2, Math.max(12, Math.round(height * 0.2)), Math.max(4, height * 0.05), C("#132629", 60));
+  E(p, x + 2, baseY + 1, trunkW + 4, 3, C("#0c1c1f", 105));
+  // Wurzeln (zwei Finger je Seite, links mit Lichtkante)
+  for (const dir of [-1, 1]) {
+    const base = Math.round(trunkW / 2);
+    const lenA = Math.round(height * (dir < 0 ? 0.06 : 0.082));
+    for (let k = 0; k < lenA; k++) {
+      const drop = Math.round((k / lenA) * 2.2);
+      const px = x + dir * (base + k);
+      const py = baseY - 2 + drop;
+      p.set(px, py, C(dir < 0 ? "#3a2b21" : "#261d18"));
+      p.set(px, py + 1, C("#1b1411"));
+      if (dir < 0 && k < lenA - 2) p.set(px, py, C("#5f4835"));
+    }
+    const lenB = Math.max(3, Math.round(lenA * 0.55));
+    for (let k = 0; k < lenB; k++) {
+      const px = x + dir * (base + 1 + k * 0.8);
+      const py = baseY - 1 + Math.round((k / lenB) * 1.5);
+      p.set(px, py, C(dir < 0 ? "#33261e" : "#211915"));
+    }
+  }
+  // Stamm (bis oben durchgezogen, unter der Krone schattig)
+  const topY = baseY - height;
+  const crownBottom = baseY - clear;
+  const trunkTop = topY + Math.round(height * 0.07);
+  for (let y = baseY; y >= trunkTop; y--) {
+    const k = (baseY - y) / Math.max(1, baseY - trunkTop);
+    const hw = Math.max(1, Math.round((trunkW / 2) * (1 - k * 0.72)));
+    for (let dx = -hw; dx <= hw; dx++) {
+      let c;
+      if (dx === -hw) c = y > crownBottom ? "#6a5140" : "#3a2c24";
+      else if (dx === hw) c = "#211915";
+      else if (dx === -hw + 1 && y > crownBottom) c = "#57412f";
+      else c = y > crownBottom ? "#3d2e24" : "#2a211c";
+      p.set(x + dx, y, C(c));
+    }
+  }
+  // Rindenkerben am sichtbaren Stamm
+  for (const [kdy, kdx, kw, kc] of [[0.25, 0.02, 2, "#2a1f18"], [0.5, -0.12, 2, "#57412f"], [0.72, 0.06, 3, "#281d16"]]) {
+    const yy = Math.round(baseY - (baseY - crownBottom) * kdy);
+    const xx = x + Math.round(trunkW * kdx);
+    if (yy > crownBottom + 2) R(p, xx, yy, kw, 1, kc);
+  }
+  // Schneehäufchen am Fuß (links hell, rechts Schatten)
+  E(p, x - trunkW * 0.3, baseY + 1.4, trunkW * 0.9 + 2, 2.4, SN.mid);
+  E(p, x - trunkW * 0.5, baseY + 0.8, trunkW * 0.6 + 1.4, 1.4, SN.light);
+  // Etagen der Krone: von unten nach oben zeichnen, obere überlappen die unteren
+  const n = opts.tiers || (height >= 120 ? 6 : height >= 84 ? 5 : 4);
+  const folTop = topY + Math.round(height * 0.025);
+  const span = Math.max(12, crownBottom - folTop);
+  const snowWeights = opts.snow === false ? null : [1.12, 1.04, 0.92, 0.78, 0.62, 0.46];
+  for (let i = n - 1; i >= 0; i--) {
+    const t = (i + 1) / n;
+    const yBot = folTop + span * t;
+    const yTop = i === 0 ? folTop : folTop + span * ((i - 0.42) / n);
+    const maxHalf = Math.max(3, Math.round(height * (0.055 + 0.225 * Math.pow(t, 1.05)) * wide));
+    const th = Math.max(5, yBot - yTop);
+    // Nadelbüschel: ruhige Fläche, rechte Seite und Unterseite im Schatten
+    for (let y = Math.round(yTop); y <= Math.round(yBot); y++) {
+      const k = Math.max(0, Math.min(1, (y - yTop) / th));
+      const hw = Math.max(1, Math.round(1.2 + (maxHalf - 1.2) * Math.pow(k, 0.86)));
+      const rightShade = x + Math.ceil(hw * 0.34);
+      const leftRim = x - hw;
+      for (let dx = -hw; dx <= hw; dx++) {
+        const ax = Math.abs(dx);
+        let c = col;
+        if (x + dx >= rightShade) c = dark;
+        if (k > 0.86) c = ax > hw * 0.4 || (x + dx + y) % 3 === 0 ? dark : col;
+        // feine Nadelstriche (unregelmäßig, kein Raster)
+        const hsh = (Math.imul(y + i * 17, 374761393) + Math.imul(dx + 101, 668265263)) >>> 0;
+        if (c === col && hsh % 13 === 0) c = dark;
+        if (c === col && hsh % 23 === 0) c = hi;
+        p.set(x + dx, y, C(c));
+      }
+      // Lichtkante links (nur an der Außenkante, nicht jede Zeile)
+      if ((y + i) % 3 === 0) p.set(leftRim, y, C(hi));
+    }
+    // Fransen/Spitzen an der Unterkante (Büschel hängen leicht durch)
+    const yb = Math.round(yBot);
+    for (let dx = -maxHalf + 1; dx <= maxHalf - 1; dx++) {
+      if (dx % 3 === 0 && Math.abs(dx) > 1) {
+        p.set(x + dx, yb + 1, C(dark));
+        if (Math.abs(dx) > maxHalf * 0.6) p.set(x + dx, yb + 2, C(dark));
+      }
+    }
+    // Schneekappe: liegt nur oben auf der Etage (unregelmäßige Klumpen, oben links am dicksten)
+    const wgt = snowWeights ? snowWeights[Math.min(snowWeights.length - 1, i)] * (opts.snowAmt || 1) : 0;
+    if (wgt > 0.15 && (i < 2 || rnd() > 0.08)) {
+      const cover = Math.min(0.94, 0.82 + rnd() * 0.1);
+      const halfCap = maxHalf * cover;
+      const phase = rnd() * 6.28;
+      const gapPhase = rnd() * 6.28;
+      // Der obere Teil der Etage wird von der Etage darüber verdeckt: Schnee sitzt auf dem sichtbaren Schulterstück
+      const kVis = i === 0 ? 0 : 0.3;
+      const capLim = Math.floor(halfCap);
+      for (let dx = -capLim; dx <= capLim; dx++) {
+        const q = Math.abs(dx) / Math.max(1, halfCap);
+        // untere Etagen: Schnee in Klumpen mit Lücken (kein durchgehendes Band)
+        if (i >= 3 && Math.sin(dx * 0.17 + gapPhase) < -0.42) continue;
+        const edge = Math.pow(1 - q, 0.35);
+        const clump = 0.82 + 0.18 * Math.sin(dx * 0.42 + phase);
+        let thk = (1.3 + 2.9 * wgt) * edge * clump;
+        if (dx < 0) thk += 0.5 * wgt * edge; // Licht von links: links etwas mehr Schnee
+        if (dx > halfCap * 0.7) thk *= 0.7;
+        thk = Math.round(thk);
+        if (thk <= 0) continue;
+        const ax = Math.abs(dx);
+        const k0 = Math.pow(Math.max(0, ax - 1.2) / Math.max(1, maxHalf - 1.2), 1 / 0.86);
+        const ey = Math.round(yTop + (kVis + k0 * (1 - kVis)) * th);
+        // leichte Beule nach oben in der Mitte
+        if (thk >= 3 && q < 0.5) p.set(x + dx, ey - 1, C(dx <= halfCap * 0.2 ? SN.light : SN.mid));
+        for (let j = 0; j < thk; j++) {
+          const yy = ey + j;
+          let sc;
+          if (j === thk - 1) sc = thk >= 3 && dx < halfCap * 0.12 ? SN.deep : SN.shade;
+          else if (j === 0) sc = dx <= halfCap * 0.34 ? SN.light : SN.mid;
+          else sc = dx < -halfCap * 0.22 ? SN.light : SN.mid;
+          p.set(x + dx, yy, C(sc));
+        }
+        // reine Lichtspitze oben links
+        if (thk >= 3 && dx < -halfCap * 0.05 && dx > -halfCap * 0.55 && ((dx + i) & 1) === 0) p.set(x + dx, ey, C(SN.white));
+        // Nadelschatten direkt unter der Kappe
+        p.set(x + dx, ey + thk, C("#152a2c"));
+      }
+    }
+  }
+  // Schneehaube auf der Spitze
+  if (snowWeights) {
+    E(p, x - 0.5, folTop + 2.2, 4.8, 3, SN.light);
+    E(p, x + 1.3, folTop + 3.8, 3.4, 1.9, SN.mid);
+    E(p, x, folTop + 4.6, 2.4, 1.1, SN.shade);
+    p.set(x - 2, folTop + 1, C(SN.white));
+    p.set(x - 1, folTop + 1, C(SN.white));
+  }
+}
+
+function wildGroundShadow(p, x, y, rx, ry, a = 76) {
+  E(p, x + rx * 0.18, y + 1, rx, ry, C("#0f2226", a));
+  E(p, x, y, rx * 0.55, Math.max(1.4, ry * 0.48), C("#0b1a1d", Math.min(125, a + 22)));
+}
+
+/* Holzpfosten mit pfeilförmigen Brettern (Rückweg-Schild links) */
+function wildSignPost(p, x, baseY, dir, topLen = 40) {
+  const top = baseY - topLen;
+  wildGroundShadow(p, x, baseY + 0.5, 11, 3, 72);
+  R(p, x - 3, top, 6, topLen + 1, "#2a1f17");
+  R(p, x - 2, top + 1, 4, topLen - 1, "#6b4b33");
+  R(p, x - 2, top + 1, 1, topLen - 1, "#93704b");
+  R(p, x + 1, top + 1, 1, topLen - 1, "#493323");
+  R(p, x - 4, baseY - 2, 2, 3, "#2a1f17");
+  R(p, x + 2, baseY - 2, 2, 3, "#2a1f17");
+  R(p, x - 4, baseY - 2, 1, 2, "#5a3f2c");
+  R(p, x + 2, baseY - 2, 1, 1, "#3f2d20");
+  E(p, x, top - 1, 4.6, 2.8, "#edf4f6");
+  E(p, x - 0.8, top - 1.7, 2.6, 1.3, "#ffffff");
+  S(p, x + 2, top, "#a9c2ce");
+  E(p, x - 1.5, baseY + 1, 6.5, 2, "#c6d8e0");
+  E(p, x - 2.2, baseY + 0.5, 3.4, 1.1, "#edf4f6");
+  const A = "#a27a4c", B = "#af8555", hi = "#d0a572", lo = "#7d5935";
+  if (dir === "left") {
+    arrowBoard(p, x - 1, top + 13, -1, 0.02, 27, 8, { wood: A, hi, lo });
+    arrowBoard(p, x - 1, top + 25, -1, -0.03, 21, 7, { wood: B, hi, lo });
+  } else if (dir === "right") {
+    arrowBoard(p, x + 1, top + 13, 1, 0.02, 27, 8, { wood: A, hi, lo });
+    arrowBoard(p, x + 1, top + 25, 1, -0.03, 21, 7, { wood: B, hi, lo });
+  }
+}
+
+/* Anschlagbrett mittig (Tier wählen) – 114×46 px Brett, zwei Pfosten, Schneehaube */
+function wildNoticeBoard(p, cx, footY) {
+  const x0 = cx - 57, y0 = 224;
+  wildGroundShadow(p, cx, footY + 2.6, 62, 8, 70);
+  for (const px of [cx - 32, cx + 32]) {
+    R(p, px - 3, y0 + 44, 6, footY - (y0 + 44), "#2a1f17");
+    R(p, px - 2, y0 + 45, 2, footY - (y0 + 45), "#7a5a3d");
+    R(p, px - 2, y0 + 45, 1, footY - (y0 + 45), "#96724d");
+    R(p, px + 1, y0 + 45, 1, footY - (y0 + 45), "#4a3424");
+    R(p, px - 4, footY - 2, 2, 3, "#2a1f17");
+    R(p, px + 3, footY - 2, 2, 3, "#2a1f17");
+    E(p, px - 1.5, footY + 1, 6.5, 2, "#c6d8e0");
+    E(p, px - 2.4, footY + 0.6, 3.2, 1.1, "#edf4f6");
+  }
+  // Brett mit Rahmen, Lichtkante oben links, Schattenkante unten rechts
+  R(p, x0, y0, 114, 46, "#2c2018");
+  R(p, x0 + 3, y0 + 3, 108, 40, "#a57c4e");
+  R(p, x0 + 3, y0 + 3, 108, 3, "#c79d6c");
+  R(p, x0 + 3, y0 + 40, 108, 3, "#7c5b39");
+  R(p, x0 + 3, y0 + 3, 2, 40, "#bd9262");
+  R(p, x0 + 109, y0 + 3, 2, 40, "#8a6540");
+  // Holzmaserung
+  for (const [gx, gy, gl] of [[x0 + 10, y0 + 11, 16], [x0 + 78, y0 + 36, 18], [x0 + 56, y0 + 8, 12], [x0 + 14, y0 + 35, 10]]) {
+    L(p, gx, gy, gx + gl, gy, "#966f45", 1);
+    S(p, gx + 2, gy + 1, "#8a6540");
+  }
+  // Schatten der Traufe aufs Brett
+  R(p, x0 + 3, y0 + 4, 108, 2, C("#2a1d13", 64));
+  // Querbalken oben
+  R(p, cx - 60, y0 - 7, 120, 7, "#3a2a1c");
+  R(p, cx - 59, y0 - 9, 118, 4, "#8b6542");
+  R(p, cx - 59, y0 - 9, 118, 1, "#b08658");
+  // Schneehaube auf dem Balken (Klumpen mit Lücken)
+  for (let k = 0; k < 118; k += 4) {
+    if (((k / 4) | 0) % 6 === 3) continue;
+    R(p, cx - 57 + k, y0 - 12, 4, 3, k % 8 === 0 ? "#ffffff" : "#e3eef2");
+  }
+  E(p, cx - 57, y0 - 10, 6, 3, "#edf4f6");
+  E(p, cx + 58, y0 - 10, 5, 2.6, "#e3eef2");
+  E(p, cx - 28, y0 - 12.5, 8, 1.8, "#ffffff");
+  // Notizzettel mit Nadeln
+  const notes = [
+    [cx - 45, y0 + 11, "#efe2c4", "#c99752"],
+    [cx - 17, y0 + 10, "#dfe9d0", "#6f9a58"],
+    [cx + 11, y0 + 11, "#f0d7c2", "#b8674e"],
+    [cx - 26, y0 + 25, "#dfe0ee", "#6f7cab"],
+    [cx + 2, y0 + 25, "#f2e3b6", "#c29a3e"],
+  ];
+  for (const [nx, ny, col, pin] of notes) {
+    R(p, nx, ny, 22, 11, "#5a4430");
+    R(p, nx + 1, ny + 1, 20, 9, col);
+    L(p, nx + 4, ny + 4, nx + 15, ny + 4, "#7a6650", 1);
+    L(p, nx + 4, ny + 7, nx + 12, ny + 7, "#7a6650", 1);
+    S(p, nx + 10, ny + 1, pin);
+    S(p, nx + 11, ny + 1, pin);
+  }
+}
+
+/* Run-Schild direkt rechts neben dem Anschlagbrett: Pfosten mit Holzbrett, eingeritzte Pfote + Pfeil nach rechts */
+function wildRunSign(p, x, footY) {
+  const top = 234;
+  wildGroundShadow(p, x, footY + 0.5, 15, 3.8, 74);
+  R(p, x - 3, top, 6, footY - top + 1, "#2a1f17");
+  R(p, x - 2, top + 1, 2, footY - top - 1, "#7a5a3d");
+  R(p, x - 2, top + 1, 1, footY - top - 1, "#94704c");
+  R(p, x + 1, top + 1, 1, footY - top - 1, "#4a3424");
+  R(p, x - 5, footY - 2, 2, 3, "#2a1f17");
+  R(p, x + 4, footY - 2, 2, 3, "#2a1f17");
+  E(p, x, top - 1, 4.4, 2.4, "#edf4f6");
+  S(p, x - 1.2, top - 1.8, "#ffffff");
+  S(p, x + 2, top - 0.6, "#a9c2ce");
+  E(p, x - 1.5, footY + 1, 7, 2, "#c6d8e0");
+  E(p, x - 2.2, footY + 0.5, 3.4, 1.1, "#edf4f6");
+  // Schatten des Bretts auf den Pfosten
+  R(p, x + 2, 274, 2, 8, C("#1c1410", 70));
+  // Brett 58×30
+  const bx = x - 29, by = 244, bw = 58, bh = 30;
+  R(p, bx - 2, by - 2, bw + 4, bh + 4, "#2c2018");
+  R(p, bx, by, bw, bh, "#b18357");
+  R(p, bx, by, bw, 3, "#d0a572");
+  R(p, bx, by + bh - 3, bw, 3, "#8a623f");
+  R(p, bx, by, 2, bh, "#c79a6a");
+  R(p, bx + bw - 2, by, 2, bh, "#8a623f");
+  // Maserung + Nägel
+  L(p, bx + 6, by + 7, bx + 24, by + 7, "#9a7046", 1);
+  L(p, bx + 36, by + 25, bx + 52, by + 25, "#9a7046", 1);
+  S(p, bx + 3, by + 3, "#7a5a3d");
+  S(p, bx + bw - 4, by + 3, "#7a5a3d");
+  S(p, bx + 3, by + bh - 4, "#7a5a3d");
+  S(p, bx + bw - 4, by + bh - 4, "#7a5a3d");
+  // Eingeritztes Symbol (V-Schnitt: dunkle Kerbe, helle Kante unten rechts)
+  const light = "#eccb98", groove = "#5c3f28";
+  const paw = (ox, oy, col) => {
+    E(p, bx + 10.5 + ox, by + 19 + oy, 2.6, 1.9, C(col));
+    E(p, bx + 7 + ox, by + 13 + oy, 1.1, 1.4, C(col));
+    E(p, bx + 10.5 + ox, by + 11.4 + oy, 1.1, 1.5, C(col));
+    E(p, bx + 14 + ox, by + 12.8 + oy, 1.1, 1.4, C(col));
+  };
+  const arrow = (ox, oy, col) => {
+    R(p, bx + 18 + ox, by + 13 + oy, 20, 4, col);
+    polyFill(p, [[bx + 37 + ox, by + 7 + oy], [bx + 52 + ox, by + 15 + oy], [bx + 37 + ox, by + 23 + oy], [bx + 40 + ox, by + 15 + oy]], C(col));
+  };
+  paw(0.9, 1.2, light);
+  arrow(0.9, 1.2, light);
+  paw(0, 0, groove);
+  arrow(0, 0, groove);
+  // Schneehaube auf der Brettkante
+  for (let k = 0; k < 60; k += 4) {
+    if (((k / 4) | 0) % 5 === 2) continue;
+    R(p, bx - 1 + k, by - 4, 4, 3, k % 8 === 0 ? "#ffffff" : "#e6f0f3");
+  }
+  E(p, bx - 1, by - 3, 5, 2.4, "#edf4f6");
+  E(p, bx + 59, by - 3, 4, 2.2, "#d5e4ea");
+  E(p, bx + 20, by - 4.6, 7, 1.7, "#ffffff");
+}
+
+/* Kleine Laterne am Wegrand mit warmem Schein */
+function wildLantern(p, x, footY) {
+  const top = footY - 40;
+  wildGroundShadow(p, x, footY + 0.5, 9, 2.6, 70);
+  E(p, x, top + 4, 22, 16, C("#ffcf6a", 24));
+  R(p, x - 2, top + 8, 4, 32, "#2a1f17");
+  R(p, x - 1, top + 9, 1, 31, "#6a4d36");
+  R(p, x + 1, top + 9, 1, 31, "#3f2d20");
+  E(p, x - 1.2, footY + 0.8, 5.6, 1.8, "#c6d8e0");
+  E(p, x - 2, footY + 0.3, 2.8, 1, "#edf4f6");
+  R(p, x - 3, top + 8, 6, 3, "#2a1f17");
+  R(p, x - 6, top + 2, 12, 3, "#2c2118");
+  R(p, x - 5, top + 3, 10, 1, "#5a4430");
+  R(p, x - 5, top + 5, 10, 9, "#3a2a1c");
+  R(p, x - 3, top + 6, 6, 7, "#ffd77a");
+  R(p, x - 1, top + 7, 2, 5, "#fff4c4");
+  E(p, x - 0.5, top + 1.4, 5.4, 2.2, "#edf4f6");
+  E(p, x - 1.6, top + 0.8, 3, 1.1, "#ffffff");
 }
 
 function bgWildhub() {
   const p = new Px(W, H);
   const rng = mulberry32(404);
-  // Abendhimmel über dem Waldrand (weicher)
+  // Abendhimmel über dem Waldrand (Stimmung und Perspektive bleiben)
   grad(p, 0, 0, W, 214, [0, "#26394f"], [0.34, "#44607a"], [0.6, "#868a9c"], [0.8, "#cf9c8a"], [0.93, "#f0c08c"], [1, "#f7d7a2"]);
   for (let i = 0; i < 30; i++) {
     const x = (rng() * W) | 0, y = (rng() * 72) | 0;
@@ -978,71 +1279,66 @@ function bgWildhub() {
     const x = rng() * W, y = 222 + rng() * 128;
     E(p, x, y, 10 + rng() * 24, 3 + rng() * 5, C(wPatch[i % wPatch.length], 58));
   }
-  // Schneeflecken wie auf dem Hof (nicht flächig)
-  for (const [x, y, rx, ry] of [[74, 248, 44, 7], [322, 236, 52, 6], [548, 242, 38, 5.5], [188, 330, 60, 7], [456, 338, 72, 8], [606, 328, 38, 6], [30, 312, 28, 6], [250, 272, 22, 3.4]]) {
-    E(p, x, y, rx, ry, C("#dfe9ec", 214));
-    E(p, x - rx * 0.2, y - 1, rx * 0.62, ry * 0.55, C("#f1f7f9", 228));
+  // dunkler Waldboden unter den rechten Rahmen-Tannen (natürlicher Waldrand)
+  E(p, 566, 264, 78, 14, C("#2c4847", 110));
+  E(p, 620, 276, 44, 16, C("#28423f", 120));
+  E(p, 508, 254, 34, 8, C("#355250", 86));
+  // Schneeflecken wie auf dem Hof (nicht flächig, Wege/Schilder freihalten)
+  for (const [x, y, rx, ry] of [[96, 258, 40, 6], [548, 236, 28, 4.6], [26, 282, 20, 4], [154, 344, 32, 5], [318, 342, 50, 6], [604, 332, 32, 5], [546, 286, 24, 4], [398, 288, 22, 3.6], [250, 262, 22, 3.6], [452, 282, 18, 3.2]]) {
+    E(p, x, y, rx, ry, C("#dfe9ec", 210));
+    E(p, x - rx * 0.2, y - 1, rx * 0.62, ry * 0.55, C("#f1f7f9", 226));
   }
   for (let i = 0; i < 26; i++) {
     const x = rng() * W, y = 232 + rng() * 118;
     E(p, x, y, 5 + rng() * 10, 1.4 + rng() * 1.6, C("#d5e2e5", 150));
   }
-  // dunkler Waldboden hinter dem Pfadeingang
-  E(p, 440, 206, 66, 17, "#3a5550");
-  E(p, 440, 200, 48, 12, "#2e4644");
-  // große verschneite Tannen als Rahmen (mit Wurzeln, Schatten, Kletterstamm)
-  wildFramePine(p, 34, 258, 150, "#2f4d48", "#223b38", "#cfdde2");
-  wildFramePine(p, 394, 246, 114, "#33524c", "#243e3b", "#cfdde2");
-  wildFramePine(p, 578, 266, 156, "#2e4c48", "#213a38", "#cfdde2");
-  wildFramePine(p, 624, 252, 104, "#355550", "#27423f", "#cfdde2");
-  // Wege: flach vom Hof herein, zur Lichtung und in den Wald
-  stampWildTrail(p, [[474, 264], [508, 268], [548, 274], [592, 280], [646, 286]], [10.6, 8.6, 5.4], rng, 46);
-  stampWildTrail(p, [[482, 268], [462, 270], [432, 274], [398, 278], [352, 280], [306, 281], [258, 281], [206, 281], [150, 279], [106, 276]], [10.4, 8.2, 5.2], rng, 70);
-  stampWildTrail(p, [[474, 264], [466, 253], [457, 241], [447, 228], [436, 215], [425, 203], [416, 193]], [9.2, 7.4, 4.6], rng, 26);
-  // Pfadeingang (Tor in den Wildpfad)
-  const gx1 = 438, gx2 = 494, gtop = 226, gbase = 278;
-  E(p, 466, gbase + 2, 46, 6.6, C("#142524", 78));
-  R(p, gx1, gtop, 8, gbase - gtop, "#4f3b2a"); R(p, gx1 + 1, gtop, 3, gbase - gtop, "#7a5a3d");
-  R(p, gx2, gtop, 8, gbase - gtop, "#4f3b2a"); R(p, gx2 + 1, gtop, 3, gbase - gtop, "#7a5a3d");
-  E(p, gx1 + 4, gbase, 8, 2.4, C("#142524", 95)); E(p, gx2 + 4, gbase, 8, 2.4, C("#142524", 95));
-  R(p, gx1 - 8, gtop - 10, gx2 - gx1 + 24, 14, "#4b3727");
-  R(p, gx1 - 7, gtop - 9, gx2 - gx1 + 22, 9, "#8b6542");
-  R(p, gx1 - 7, gtop - 9, gx2 - gx1 + 22, 2, "#ab8259");
-  for (let k = 0; k < 14; k++) S(p, gx1 + 8 + k * 9, gtop - 5 - (k % 2), "#6d4f36");
-  for (let k = 0; k < gx2 - gx1 + 14; k += 3) {
-    if (((k / 3) | 0) % 4 === 1) continue;
-    R(p, gx1 - 4 + k, gtop - 14, 3, 3, k % 6 === 0 ? "#ffffff" : "#e3edf0");
+  // Mittelgrund: kleinere Schneetannen (hinter der Lichtung)
+  wildSnowPine(p, 128, 247, 76, { col: "#2c4945", dark: "#1c3433", hi: "#3c5f58", seed: 11 });
+  wildSnowPine(p, 168, 241, 56, { col: "#31504a", dark: "#203a38", hi: "#42665e", seed: 12, wide: 1.04 });
+  wildSnowPine(p, 366, 243, 80, { col: "#2d4b46", dark: "#1d3634", hi: "#3e615a", seed: 13 });
+  wildSnowPine(p, 488, 251, 72, { col: "#2b4844", dark: "#1c3432", hi: "#3b5e57", seed: 14 });
+  // Rahmen-Tannen mit sichtbarem Kletterstamm (links und rechts)
+  wildSnowPine(p, 34, 258, 150, { col: "#2f4d48", dark: "#1e3635", hi: "#42655d", seed: 21, clearTrunk: 54 });
+  wildSnowPine(p, 578, 266, 156, { col: "#2e4c48", dark: "#1d3534", hi: "#40645c", seed: 22, clearTrunk: 54 });
+  wildSnowPine(p, 624, 252, 102, { col: "#345550", dark: "#213c3a", hi: "#466a62", seed: 23, clearTrunk: 26, wide: 0.96 });
+  // Hauptweg: kommt von links, läuft flach vor Feuer und Schildern entlang, endet am rechten Waldrand
+  const trailPts = [[0, 312], [56, 319], [118, 324], [176, 326], [236, 326], [296, 324], [352, 320], [404, 316], [448, 315], [478, 314]];
+  stampWildTrail(p, trailPts, [10.2, 8.0, 5.2], rng, 84);
+  // Wegausläufer in den dunklen Wald (läuft spitz und schmal im Schatten aus)
+  for (let k = 0; k <= 44; k++) {
+    const t = k / 44;
+    const cx = 474 + t * 40;
+    const cy = 314 + t * 0.8 - t * t * 1.2;
+    const f = 1 - t * 0.9;
+    E(p, cx, cy - 0.5, 11.6 * f + 1.2, 7.2 * f + 0.8, C("#dde8ea", 235));
+    E(p, cx, cy, 9.6 * f, 6.2 * f, "#756354");
+    E(p, cx, cy, 7.6 * f, 4.6 * f, "#a8835f");
+    E(p, cx + 0.8 * f, cy, 4.9 * f, 2.8 * f, "#bb946c");
   }
-  E(p, gx1 - 7, gtop - 12, 6, 3, "#eef4f6"); E(p, gx2 + 15, gtop - 12, 6, 3, "#eef4f6");
-  // hängendes Schild am Tor
-  const sx0 = 451, sy0 = gtop + 8, sw = 34, sh = 22;
-  L(p, sx0 + 6, sy0, sx0 + 6, sy0 - 8, "#3a2a1c", 1); L(p, sx0 + sw - 6, sy0, sx0 + sw - 6, sy0 - 8, "#3a2a1c", 1);
-  R(p, sx0 - 2, sy0 - 2, sw + 4, sh + 4, "#3a2a1c");
-  R(p, sx0, sy0, sw, sh, "#b98a52"); R(p, sx0, sy0, sw, 2, "#d5ab78"); R(p, sx0, sy0 + sh - 2, sw, 2, "#8a6540");
-  R(p, sx0 + 7, sy0 + 6, 15, 2, "#f4e2b8"); R(p, sx0 + 7, sy0 + 11, 11, 2, "#f4e2b8"); R(p, sx0 + 7, sy0 + 16, 7, 2, "#f4e2b8");
-  S(p, sx0 + 24, sy0 + 7, "#f4e2b8"); S(p, sx0 + 23, sy0 + 6, "#f4e2b8"); S(p, sx0 + 23, sy0 + 8, "#f4e2b8"); S(p, sx0 + 22, sy0 + 7, "#f4e2b8");
-  R(p, sx0 + 2, sy0 - 4, sw - 4, 2, "#eef4f6");
-  // kleine Laternen an den Torpfosten
-  for (const lx of [gx1 - 2, gx2 + 8]) {
-    R(p, lx - 2, gtop + 2, 4, 7, "#ffd77a"); R(p, lx - 3, gtop + 1, 6, 2, "#3a2a1c"); S(p, lx, gtop + 4, "#fff4c4");
+  E(p, 512, 314, 13, 7, C("#243d3b", 110));
+  // Fußspuren auf dem Weg (Stiefelabdrücke)
+  const trailAt = (t) => {
+    const f = t * (trailPts.length - 1);
+    const i = Math.min(trailPts.length - 2, Math.floor(f));
+    const k = f - i;
+    return [trailPts[i][0] + (trailPts[i + 1][0] - trailPts[i][0]) * k, trailPts[i][1] + (trailPts[i + 1][1] - trailPts[i][1]) * k];
+  };
+  for (let i = 0; i < 16; i++) {
+    const [fx, fy] = trailAt(0.05 + i * 0.056);
+    const left = i % 2 === 0;
+    const px = Math.round(fx + (left ? -3.6 : 3.6));
+    const py = Math.round(fy + 2 + (left ? 1.6 : 0));
+    E(p, px, py, 2.3, 1.25, C("#6c5a4b", 190));
+    E(p, px + 0.6, py + 0.8, 1.5, 0.8, C("#d0b691", 190));
+    E(p, px + 1.2, py + 1.6, 1.6, 0.7, C("#e8d9bb", 120));
   }
-  // Anschlagbrett links (Tier wählen)
-  E(p, 112, 306, 64, 8, C("#142524", 78));
-  E(p, 68, 305, 12, 3, C("#101f1f", 92)); E(p, 152, 305, 12, 3, C("#101f1f", 92));
-  R(p, 64, 274, 6, 30, "#4b3727"); R(p, 65, 274, 2, 30, "#7a5a3d");
-  R(p, 148, 274, 6, 30, "#4b3727"); R(p, 149, 274, 2, 30, "#7a5a3d");
-  E(p, 61, 303, 6, 2, "#e2edf0"); E(p, 152, 303, 6, 2, "#e2edf0");
-  R(p, 52, 238, 114, 46, "#3a2a1c");
-  R(p, 55, 241, 108, 40, "#a57c4e"); R(p, 55, 241, 108, 3, "#c79d6c"); R(p, 55, 278, 108, 3, "#7c5b39");
-  R(p, 48, 232, 122, 7, "#4b3727"); R(p, 50, 230, 118, 4, "#8b6542");
-  for (let k = 0; k < 108; k += 4) { if (((k / 4) | 0) % 5 === 2) continue; R(p, 56 + k, 227, 4, 3, k % 8 === 0 ? "#ffffff" : "#e3edf0"); }
-  const notes = [[66, 248, "#efe2c4", "#c99752"], [94, 247, "#dfe9d0", "#6f9a58"], [122, 248, "#f0d7c2", "#b8674e"], [82, 262, "#dfe0ee", "#6f7cab"], [112, 262, "#f2e3b6", "#c29a3e"]];
-  for (const [nx, ny, col, pin] of notes) {
-    R(p, nx, ny, 22, 11, "#5a4430"); R(p, nx + 1, ny + 1, 20, 9, col);
-    L(p, nx + 4, ny + 4, nx + 15, ny + 4, "#7a6650", 1); L(p, nx + 4, ny + 7, nx + 12, ny + 7, "#7a6650", 1);
-    S(p, nx + 10, ny + 1, pin); S(p, nx + 11, ny + 1, pin);
-  }
-  // Lagerfeuer: Steinkreis und gekreuzte Scheite (die Flamme läuft live)
+  // Rückweg-Schild links am Weg (zur Brunnenwiese) + kleine Laterne am Wegrand
+  wildSignPost(p, 56, 300, "left");
+  wildLantern(p, 116, 309);
+  // Anschlagbrett mittig (Tier wählen) und Run-Schild direkt rechts daneben
+  wildNoticeBoard(p, 300, 308);
+  wildRunSign(p, 424, 300);
+  // Lagerfeuer: Steinkreis und gekreuzte Scheite um (236, 297–301); die Flamme läuft live
   E(p, 240, 303, 31, 8.4, C("#142524", 74));
   E(p, 236, 301, 25, 9, "#6f655f");
   E(p, 236, 301, 19, 6, "#59504b");
@@ -1051,30 +1347,73 @@ function bgWildhub() {
     const cx = Math.round(236 + Math.cos(a) * 19), cy = Math.round(301 + Math.sin(a) * 6);
     E(p, cx, cy, 3.4, 2.4, i % 2 ? "#8b9097" : "#767c84");
     S(p, cx - 1, cy - 2, "#b6bbc0");
+    if (i % 2 === 0) {
+      S(p, cx - 1, cy - 2, "#e6eff3");
+      S(p, cx, cy - 2, "#c6d8e0");
+    }
   }
   L(p, 224, 300, 250, 295, "#4a3324", 4);
   L(p, 224, 296, 250, 300, "#5c412c", 3);
-  E(p, 250, 294, 3, 2.4, "#c79a62"); E(p, 250, 294, 1.4, 1.2, "#7a5434");
+  E(p, 250, 294, 3, 2.4, "#c79a62");
+  E(p, 250, 294, 1.4, 1.2, "#7a5434");
   E(p, 236, 298, 8, 3, "#2a211b");
-  // Sitzklotz neben dem Feuer
+  S(p, 228, 294, "#dfeaee");
+  S(p, 246, 293, "#dfeaee");
+  // Sitzklotz links neben dem Feuer (Platz fürs Lieblingstier bleibt frei bei x≈166)
   E(p, 198, 306, 20, 4.4, C("#142524", 72));
-  R(p, 184, 296, 26, 8, "#4b3727"); R(p, 184, 295, 26, 3, "#8b6542"); E(p, 210, 300, 5, 4, "#b98a52"); E(p, 210, 300, 2.4, 2, "#7a5434");
+  R(p, 184, 296, 26, 8, "#4b3727");
+  R(p, 184, 295, 26, 3, "#8b6542");
+  E(p, 210, 300, 5, 4, "#b98a52");
+  E(p, 210, 300, 2.4, 2, "#7a5434");
   E(p, 192, 294, 8, 1.8, "#e6eff3");
-  // Steine und winterliches Gras
-  rock(p, 364, 312, 7, 4, "#7e858b", "#b3b9bd", "#5d646a");
-  rock(p, 552, 318, 6, 3, "#7e858b", "#b3b9bd", "#5d646a");
-  rock(p, 132, 316, 6, 3, "#7e858b", "#b3b9bd", "#5d646a");
-  for (const [rx, ry, rw] of [[364, 312, 7], [552, 318, 6], [132, 316, 6]]) E(p, rx - rw * 0.3, ry - 3.6, rw * 0.6, 1, "#e6eff3");
-  for (let i = 0; i < 64; i++) {
-    const x = Math.round(12 + rng() * (W - 24));
-    const y = Math.round(306 + rng() * 48);
+  E(p, 189, 293.4, 4, 1, "#ffffff");
+  // Scheitstapel zwischen Anschlagbrett und Run-Schild
+  E(p, 365, 306, 16, 3.8, C("#0f2226", 70));
+  for (const [lx, ly, lw, lh, c1, c2] of [[352, 301, 22, 4.6, "#6b4d33", "#8a6544"], [354, 296, 19, 4.2, "#7a5a3d", "#9a7550"], [356, 292, 16, 3.8, "#86643f", "#a88259"]]) {
+    R(p, lx, ly, lw, lh, "#3a2a1c");
+    R(p, lx + 1, ly + 1, lw - 2, lh - 2, c1);
+    R(p, lx + 1, ly + 1, lw - 2, 1.4, c2);
+    E(p, lx + lw - 3, ly + lh / 2, 2.2, lh / 2 - 0.4, "#c79a62");
+    E(p, lx + lw - 3, ly + lh / 2, 1.1, lh / 2 - 1.4, "#8a6544");
+  }
+  E(p, 364, 292, 10, 1.8, "#e6f0f3");
+  E(p, 360, 291, 5, 1.1, "#ffffff");
+  // Steine mit Schneekappen
+  for (const [rx, ry, rw, rh] of [[132, 302, 6, 3.4], [486, 296, 6, 3.2], [554, 322, 6, 3], [86, 333, 5, 2.8]]) {
+    rock(p, rx, ry, rw, rh, "#7e858b", "#b3b9bd", "#5d646a");
+    E(p, rx - rw * 0.3, ry - rh - 0.6, rw * 0.62, 1.2, "#e6eff3");
+    S(p, rx - 2, ry - rh - 1, "#ffffff");
+  }
+  // Grasbüschel (freie Flächen, nicht auf Weg, Schildern oder Feuerplatz)
+  const blocked = [
+    [232, 208, 368, 314], [382, 228, 466, 316], [30, 248, 82, 316], [98, 262, 134, 318],
+    [138, 284, 186, 314], [176, 282, 266, 314], [342, 286, 384, 312], [462, 284, 504, 310],
+    [128, 296, 138, 308], [478, 290, 494, 302], [544, 316, 562, 328],
+  ];
+  const nearTrail = (x, y) => {
+    for (let i = 0; i <= 30; i++) {
+      const [tx, ty] = trailAt(i / 30);
+      if (Math.abs(tx - x) < 17 && Math.abs(ty - y) < 11) return true;
+    }
+    return Math.abs(x - 500) < 22 && Math.abs(y - 313) < 9;
+  };
+  let placed = 0;
+  for (let i = 0; i < 320 && placed < 76; i++) {
+    const x = Math.round(10 + rng() * (W - 20));
+    const y = Math.round(262 + rng() * 92);
+    if (nearTrail(x, y)) continue;
+    if (blocked.some(([x0, y0, x1, y1]) => x >= x0 && x <= x1 && y >= y0 && y <= y1)) continue;
+    if (y > 336 && (x < 132 || x > 594 || (x > 540 && x < 590) || (x > 124 && x < 160))) continue;
     grassTuft(p, x, y, i % 3 === 0 ? "#6d8a72" : i % 3 === 1 ? "#89a28d" : "#5b7863", 2);
+    placed++;
   }
   // Vordergrund-Büsche mit Schnee
   snowBush(p, 22, 348, 36, rng);
   snowBush(p, 618, 350, 38, rng);
   snowBush(p, 96, 358, 24, rng);
   snowBush(p, 566, 360, 24, rng);
+  snowBush(p, 142, 356, 14, rng);
+  snowBush(p, 458, 358, 15, rng);
   return p;
 }
 

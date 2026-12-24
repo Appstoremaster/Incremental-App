@@ -3067,7 +3067,14 @@
   }
 
   function cityHotspot(id) {
-    return ((cityInfo && cityInfo.hotspots) || []).find((h) => h.id === id) || null;
+    if (!id || id === "markt") return null; // Runde 42: Tauschstand kommt raus
+    const list = (cityInfo && cityInfo.hotspots) || [];
+    const hit = list.find((h) => h.id === id);
+    if (hit) return hit;
+    const g = cityScene().hotspots[id];
+    if (!g) return null;
+    const names = { townhall: "Rathaus", arena: "Arena", shop: "Laden", saddler: "Ausstatter", eggs: "Eierladen", tiere: "Tierladen", dungeon: "Dungeon-Luke" };
+    return { id, x: g.x, y: g.y, w: g.w, h: g.h, name: names[id] || id, sub: "" };
   }
 
   function purseText() {
@@ -3161,7 +3168,6 @@
       ["Stufe", pr.level + " · " + pr.into + "/" + pr.need + " XP bis Stufe " + (pr.level + 1)],
       ["Edelsteine (nur für Skins & Deko)", P.fmt(gemsWallet)],
       ["Dungeonschlüssel", dungeonKeys + (pr.level < P.HARE_KEY_LEVEL ? " · Hasen-Schlüssel ab Stufe " + P.HARE_KEY_LEVEL : " · nächster Schlüssel spätestens nach " + (P.HARE_KEY_PITY - keyPity) + " Edelstein-Abgaben")],
-      ["Tausch-Aufträge erfüllt", ordersDone],
       ["Arena-Erstsiege", Object.keys(arenaWins).filter((k) => arenaWins[k] > 0).length + " von " + P.ARENA_TIERS.length],
       ["Dungeon-Bosse besiegt", Object.keys(dungeonWins).filter((k) => dungeonWins[k] > 0).length + " von " + P.DUNGEON_BOSSES.length + " (" + dungeonKeys + " Schlüssel übrig)"],
     ]);
@@ -4103,9 +4109,12 @@
 
   function openCityPlace(id) {
     if (!ready || sceneMode !== "city" || !cityModal) return false;
+    if (id === "markt") return false; // Runde 42: Tauschstand ist raus
     if (houseOpen) closeHouseMenu(true);
     const spot = cityHotspot(id);
     if (!spot) return false;
+    if (npcDialog) closeNpcDialog();
+    clearCityHover();
     if (cityPlace !== id) cityPage = 0;
     if (modalOpen) closeBookSilent();
     if (petOpen) {
@@ -4219,6 +4228,8 @@
     if (houseOpen) closeHouseMenu(true);
     if (to === "city" && sceneMode !== "farm") return false;
     if (to === "farm" && sceneMode !== "city") return false;
+    if (npcDialog) closeNpcDialog();
+    clearCityHover();
     if (cityOpen) closeCityPlace(true);
     if (modalOpen) closeBookSilent();
     if (petOpen) {
@@ -4345,15 +4356,316 @@
   /* ---------- Runde 14: Stadtleben, Türen, Klingel, geparkter Truck (Laufzeit) ---------- */
   let cityTime = 0;
   let cityHoverDoor = null;
+  let cityHoverBuilding = null; // Runde 42: Gebäude unter dem Zeiger (weiße Umrandung + offene Tür)
+  let cityNpcHover = null;      // Runde 42: NPC unter dem Zeiger
   let bellPlays = 0;
-  // Türbereiche in Szenenkoordinaten (640×360), abgestimmt auf city-bg.png
-  const CITY_DOORS = {
-    townhall: { x0: 105, y0: 198, x1: 143, y1: 236 },
-    arena: { x0: 419, y0: 206, x1: 456, y1: 237 },
-    shop: { x0: 552, y0: 183, x1: 566, y1: 226 },
-    saddler: { x0: 48, y0: 282, x1: 66, y1: 317 },
-    eggs: { x0: 501, y0: 281, x1: 526, y1: 323 },
+  let cityOutlines = {};        // Runde 42: weiße Hover-Outlines (aus dem Manifest geladen)
+  let npcDialog = null;         // Runde 42: offener NPC-Dialog (id) oder null
+  let npcDialogOpenedAt = 0;
+  let cityClouds = null;        // Runde 42: ziehende Wolken am Himmel
+  let truckSil = null;          // Runde 42: weiße Truck-Silhouette für die Umrandung
+  // Runde 42: Szenenmaße der neuen Stadt (tools/pixel-city.mjs → Manifest scene.city.scene),
+  // mit Rückfall auf die zuletzt abgestimmten Werte, damit die App auch ohne Manifest-Update läuft.
+  const CITY_SCENE_FALLBACK = {
+    lake: { cx: 284, cy: 114, rx: 64, ry: 15, benches: [{ x: 238, y: 132 }, { x: 330, y: 132 }] },
+    clock: { x: 124, y: 116, r: 10 },
+    flag: { x: 124, y: 42, w: 20, h: 12 },
+    doors: {
+      townhall: { x0: 110, y0: 188, x1: 138, y1: 236, arch: true, archCy: 200, archRy: 12 },
+      arena: { x0: 416, y0: 188, x1: 444, y1: 232, arch: true, archCy: 200, archRy: 12 },
+      shop: { x0: 553, y0: 196, x1: 566, y1: 222, arch: false },
+      saddler: { x0: 48, y0: 287, x1: 63, y1: 317, arch: false },
+      eggs: { x0: 567, y0: 289, x1: 582, y1: 322, arch: true, archCy: 293, archRy: 4 },
+      tierladen: { x0: 268, y0: 236, x1: 282, y1: 250, arch: false },
+    },
+    npcs: { speaker: { x: 206, y: 265 }, saddler: { x: 124, y: 332 }, fighter: { x: 412, y: 272 } },
+    truck: { cx: 388, groundY: 352 },
+    manhole: { x: 312, y: 344, rx: 13, ry: 5 },
+    hotspots: {
+      townhall: { x: 46, y: 36, w: 158, h: 224 },
+      arena: { x: 350, y: 122, w: 160, h: 126 },
+      shop: { x: 496, y: 132, w: 108, h: 98 },
+      saddler: { x: 4, y: 226, w: 110, h: 104 },
+      eggs: { x: 530, y: 218, w: 94, h: 120 },
+      tiere: { x: 216, y: 192, w: 86, h: 68 },
+      dungeon: { x: 272, y: 285, w: 66, h: 32 },
+      home: { x: 334, y: 300, w: 110, h: 60 },
+    },
   };
+  const CITY_FALLBACK_NAMES = { townhall: "Rathaus", arena: "Arena", shop: "Laden", saddler: "Ausstatter", eggs: "Eierladen", tiere: "Tierladen", dungeon: "Dungeon-Luke", home: "Zurück zum Hof" };
+  let citySceneCache = null;
+  function resetCityScene() { citySceneCache = null; }
+  function cityScene() {
+    if (citySceneCache) return citySceneCache;
+    const fb = CITY_SCENE_FALLBACK, src = (cityInfo && cityInfo.scene) || {};
+    const merge = (a, b) => Object.assign({}, a, b || {});
+    const out = {
+      lake: merge(fb.lake, src.lake),
+      clock: merge(fb.clock, src.clock),
+      flag: merge(fb.flag, src.flag),
+      doors: {},
+      npcs: {
+        speaker: merge(fb.npcs.speaker, src.npcs && src.npcs.speaker),
+        saddler: merge(fb.npcs.saddler, src.npcs && src.npcs.saddler),
+        fighter: merge(fb.npcs.fighter, src.npcs && src.npcs.fighter),
+      },
+      truck: merge(fb.truck, src.truck),
+      manhole: merge(fb.manhole, src.manhole),
+      hotspots: merge(fb.hotspots, src.hotspots),
+    };
+    if (src.lake && Array.isArray(src.lake.benches) && src.lake.benches.length >= 2) out.lake.benches = src.lake.benches;
+    for (const k of Object.keys(fb.doors)) out.doors[k] = merge(fb.doors[k], src.doors && src.doors[k]);
+    citySceneCache = out;
+    return out;
+  }
+  function cityDoor(id) {
+    const d = cityScene().doors[id];
+    return d && typeof d.x0 === "number" ? d : null;
+  }
+
+  /* ---------- Runde 42: die drei Haupt-NPCs (nur Redner, Ausstatterin, Arena-Kämpfer) ---------- */
+  const NPC_DATA = {
+    speaker: { id: "speaker", name: "Bürgermeister Aldo", role: "Rathaus Moosstadt", text: "Willkommen in Moosstadt! Ich halte gerade eine Rede – schau dich ruhig in der Stadt um.", quest: null },
+    saddler: { id: "saddler", name: "Lena", role: "Ausstatterin", text: "Hallo! Ich sattle gerade das Pferd. Im Ausstatter nebenan findest du Hüte, Umhänge und Pflegezeug für deine Tiere.", quest: null },
+    fighter: { id: "fighter", name: "Ritter Falk", role: "Arena-Kämpfer", text: "Meine Klinge ist scharf! Bald habe ich eine Aufgabe für dich – dann gibt es hier einen echten Auftrag.", quest: null },
+  };
+  // Klickflächen in Szenenkoordinaten (großzügig, damit die Figuren mit Maus und Finger gut treffen)
+  const NPC_HITS = {
+    speaker: { x0: 188, y0: 208, x1: 224, y1: 268 },
+    saddler: { x0: 111, y0: 276, x1: 142, y1: 334 },
+    fighter: { x0: 398, y0: 214, x1: 444, y1: 275 },
+  };
+  function npcAt(x, y) {
+    for (const id of ["fighter", "saddler", "speaker"]) {
+      const b = NPC_HITS[id];
+      if (x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1) return id;
+    }
+    return null;
+  }
+  function npcList() {
+    const s = cityScene().npcs;
+    return ["speaker", "saddler", "fighter"].map((id) => ({
+      id, name: NPC_DATA[id].name, role: NPC_DATA[id].role, text: NPC_DATA[id].text,
+      x: s[id].x, y: s[id].y, box: Object.assign({}, NPC_HITS[id]),
+    }));
+  }
+  function setCityHoverBuilding(id) {
+    id = id || null;
+    if (id === "markt") id = null;
+    if (cityHoverBuilding === id) return;
+    cityHoverBuilding = id;
+    cityHoverDoor = id && cityDoor(id) ? id : null;
+    redrawNow();
+  }
+  function setCityNpcHover(id) {
+    id = id && NPC_DATA[id] ? id : null;
+    if (cityNpcHover === id) return;
+    cityNpcHover = id;
+    if (cityUi) cityUi.classList.toggle("is-npc-hover", !!id);
+    if (id) { cityHoverBuilding = null; cityHoverDoor = null; }
+    redrawNow();
+  }
+  function clearCityHover() {
+    let changed = false;
+    if (cityNpcHover) { cityNpcHover = null; if (cityUi) cityUi.classList.remove("is-npc-hover"); changed = true; }
+    if (cityHoverBuilding) { cityHoverBuilding = null; cityHoverDoor = null; changed = true; }
+    if (changed) redrawNow();
+  }
+  function npcSetHoverFromPoint(x, y) { const id = npcAt(x, y); setCityNpcHover(id); return id; }
+  // Runde 42: Hover-/Klick-Verdrahtung für NPCs, Dialog und Stadt-Hotspots (einmalig, robust bei fehlendem Markup)
+  function initCityUiExtras() {
+    const sv = document.getElementById("stage-view");
+    if (sv && !sv.dataset.cityHoverBound) {
+      sv.dataset.cityHoverBound = "1";
+      sv.addEventListener("pointermove", onCityPointerMove, true);
+      sv.addEventListener("pointerleave", clearCityHover, true);
+      sv.addEventListener("click", (ev) => {
+        if (sceneMode !== "city" || cityOpen || drive.active) return;
+        const sp = cityPointerScene(ev);
+        if (!sp) return;
+        const id = npcAt(sp.x, sp.y);
+        if (!id) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        openNpcDialog(id);
+      }, true);
+    }
+    const dlg = document.getElementById("npc-dialog");
+    if (dlg && !dlg.dataset.npcBound) {
+      dlg.dataset.npcBound = "1";
+      const ok = document.getElementById("npc-dialog-ok");
+      if (ok) ok.addEventListener("click", closeNpcDialog);
+      const cl = document.getElementById("npc-dialog-close");
+      if (cl) cl.addEventListener("click", closeNpcDialog);
+    }
+    if (!initCityUiExtras._docBound) {
+      initCityUiExtras._docBound = true;
+      document.addEventListener("click", (ev) => {
+        if (!npcDialog) return;
+        const now = (typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now();
+        if (now - npcDialogOpenedAt < 260) return;
+        const t = ev.target;
+        if (t instanceof Element && t.closest("#npc-dialog")) return;
+        closeNpcDialog();
+      });
+    }
+    // Truck-Klickfläche an den neuen Parkplatz anpassen (überstimmt alte CSS-Werte)
+    if (cityHome) {
+      const h = cityScene().hotspots.home;
+      if (h) {
+        cityHome.style.left = ((h.x / SW) * 100).toFixed(2) + "%";
+        cityHome.style.top = ((h.y / SH) * 100).toFixed(2) + "%";
+        cityHome.style.width = ((h.w / SW) * 100).toFixed(2) + "%";
+        cityHome.style.height = ((h.h / SH) * 100).toFixed(2) + "%";
+        cityHome.style.bottom = "auto";
+      }
+    }
+    resetCityScene();
+  }
+
+  function npcDom(id) { return document.getElementById(id); }
+  function openNpcDialog(id) {
+    const n = NPC_DATA[id];
+    if (!n) return false;
+    if (sceneMode !== "city" || drive.active) return false;
+    const dlg = npcDom("npc-dialog");
+    if (!dlg) return false;
+    if (cityOpen) closeCityPlace(true);
+    if (cityNpcHover) { cityNpcHover = null; if (cityUi) cityUi.classList.remove("is-npc-hover"); }
+    if (cityHoverBuilding) { cityHoverBuilding = null; cityHoverDoor = null; }
+    npcDialog = id;
+    npcDialogOpenedAt = (typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now();
+    const role = npcDom("npc-dialog-role"), name = npcDom("npc-dialog-name"), text = npcDom("npc-dialog-text"), quest = npcDom("npc-dialog-quest");
+    if (role) role.textContent = n.role;
+    if (name) name.textContent = n.name;
+    if (text) text.textContent = n.text;
+    if (quest) {
+      const q = n.quest && (n.quest.title || n.quest.text) ? n.quest : null;
+      if (q) { quest.textContent = (q.title ? q.title + ": " : "") + (q.text || ""); quest.hidden = false; }
+      else { quest.textContent = ""; quest.hidden = true; }
+    }
+    dlg.hidden = false;
+    dlg.classList.add("is-open");
+    drawNpcPortrait();
+    const ok = npcDom("npc-dialog-ok");
+    if (ok && typeof ok.focus === "function") { try { ok.focus({ preventScroll: true }); } catch (err) { ok.focus(); } }
+    redrawNow();
+    return true;
+  }
+  function closeNpcDialog() {
+    if (!npcDialog) return false;
+    npcDialog = null;
+    const dlg = npcDom("npc-dialog");
+    if (dlg) { dlg.hidden = true; dlg.classList.remove("is-open"); }
+    const pc = npcDom("npc-dialog-portrait");
+    if (pc && pc.getContext) { const g = pc.getContext("2d"); g.clearRect(0, 0, pc.width, pc.height); }
+    redrawNow();
+    return true;
+  }
+
+  /* ---------- Runde 42: Feinpixel-Sprites (1 Feinpixel = 0,5 Szenenpixel) für NPCs, Pferd, Porträt ---------- */
+  const FINE = 0.5;
+  const NPC_SPRITES = {
+    speaker: { w: 80, h: 116, fx: 38, fy: 112 },
+    saddler: { w: 80, h: 116, fx: 36, fy: 112 },
+    fighter: { w: 124, h: 134, fx: 48, fy: 122 },
+  };
+  const HORSE_SPRITE = { w: 148, h: 122 };
+  const npcSpriteCache = {};
+  function makeFineSprite(w, h) {
+    const c = document.createElement("canvas");
+    c.width = w; c.height = h;
+    const g = c.getContext("2d");
+    g.imageSmoothingEnabled = false;
+    return { c, g, w, h };
+  }
+  function ensureNpcSprite(id) {
+    let s = npcSpriteCache[id];
+    if (s) return s;
+    const def = NPC_SPRITES[id];
+    const base = makeFineSprite(def.w, def.h);
+    s = npcSpriteCache[id] = { base, fx: def.fx, fy: def.fy, sil: null, disp: null };
+    return s;
+  }
+  let horseSpriteCache = null;
+  function ensureHorseSprite() {
+    if (!horseSpriteCache) horseSpriteCache = { base: makeFineSprite(HORSE_SPRITE.w, HORSE_SPRITE.h), sil: null, disp: null };
+    return horseSpriteCache;
+  }
+  function fx(g, x, y, w, h, col) { g.fillStyle = col; g.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); }
+  function fxLine(g, x0, y0, x1, y1, th, col) {
+    const n = Math.max(1, Math.ceil(Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0))));
+    for (let i = 0; i <= n; i++) {
+      const t = i / n;
+      fx(g, x0 + (x1 - x0) * t - th / 2, y0 + (y1 - y0) * t - th / 2, th, th, col);
+    }
+  }
+  function fxEll(g, cx, cy, rx, ry, col) {
+    g.fillStyle = col;
+    g.beginPath();
+    g.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+    g.fill();
+  }
+  function silhouetteCanvas(src, color) {
+    const c = document.createElement("canvas");
+    c.width = src.width; c.height = src.height;
+    const g = c.getContext("2d");
+    g.imageSmoothingEnabled = false;
+    g.drawImage(src, 0, 0);
+    g.globalCompositeOperation = "source-in";
+    g.fillStyle = color;
+    g.fillRect(0, 0, c.width, c.height);
+    return c;
+  }
+  // dunkler Umriss (1 Feinpixel) um das Sprite, wie bei den Tieren
+  function compositeOutlined(src, sil, pad) {
+    const w = src.width + pad * 2, h = src.height + pad * 2;
+    const c = document.createElement("canvas");
+    c.width = w; c.height = h;
+    const g = c.getContext("2d");
+    g.imageSmoothingEnabled = false;
+    for (let dy = -pad; dy <= pad; dy++) {
+      for (let dx = -pad; dx <= pad; dx++) {
+        if (!dx && !dy) continue;
+        g.drawImage(sil, pad + dx, pad + dy);
+      }
+    }
+    g.drawImage(src, pad, pad);
+    return c;
+  }
+  const NPC_OUTLINE_OFFSETS = [[-2, 0], [2, 0], [0, -2], [0, 2], [-2, -2], [2, -2], [-2, 2], [2, 2], [-2, -1], [-2, 1], [2, -1], [2, 1], [-1, -2], [1, -2], [-1, 2], [1, 2]];
+  // zeichnet ein Feinsprite (mit dunklem Umriss) an Szenenkoordinate (left, top); optional mit weißer Hover-Umrandung
+  function drawFineSprite(targetCtx, base, sil, disp, left, top, hoverAlpha) {
+    const S = SCALE;
+    const fw = FINE * S;
+    const dw = base.w * fw, dh = base.h * fw;
+    const x = left * S, y = top * S;
+    targetCtx.save();
+    targetCtx.imageSmoothingEnabled = false;
+    if (hoverAlpha) {
+      targetCtx.globalAlpha = hoverAlpha;
+      for (const o of NPC_OUTLINE_OFFSETS) targetCtx.drawImage(sil, x + o[0] * fw, y + o[1] * fw, dw, dh);
+      targetCtx.globalAlpha = 1;
+    }
+    targetCtx.drawImage(disp, x - fw, y - fw, dw + fw * 2, dh + fw * 2);
+    targetCtx.restore();
+  }
+
+  /* ---------- Runde 42: Geräusche für Hund und Katze (gedrosselt, leise über MoosMusic) ---------- */
+  const petSoundAt = { dog: -99, cat: -99 };
+  function petPlaySound(kind, chance) {
+    if (chance !== undefined && Math.random() > chance) return false;
+    const gap = kind === "dog" ? 22 : 24;
+    if (cityTime - petSoundAt[kind] < gap) return false;
+    const M = window.MoosMusic;
+    if (!M || !M.ambient) return false;
+    try {
+      const ok = M.ambient(kind);
+      if (ok) petSoundAt[kind] = cityTime;
+      return !!ok;
+    } catch (err) { return false; }
+  }
+
   // sechs Schlittschuhläufer auf dem zugefrorenen See (Szene: Mitte 284,152)
   // Runde 17: der See liegt 16 px weiter hinten (Mitte 284,136) – die Spuren wandern mit
   const CITY_SKATERS = [
@@ -4364,58 +4676,48 @@
     { lane: 127, span: 40, speed: 0.72, phase: 3.3, coat: "#a878d0", coatD: "#7e54a6", hat: "#f6ead0", scarf: "#f2cf5b", kid: true },
     { lane: 137, span: 48, speed: 0.5, phase: 5.2, coat: "#3fa6a0", coatD: "#2a7d78", hat: "#f2cf5b", scarf: "#c7584b", kid: false },
   ];
-  // Runde 34: Streuner laufen auf Wegpunkten durch die Straßen und Gassen der Stadt.
-  // Jeder Weg beginnt und endet hinter dem geparkten Truck (dort sind die Tiere verdeckt).
-  // Wegpunkte mit drittem Wert sind kurze Pausen (Schnuppern, Sitzen).
-  const ROUTE_DOG = [
-    [322, 338], [322, 328], [320, 314], [316, 300],
-    [300, 292], [282, 284], [268, 274], [262, 262],
-    [256, 252], [244, 247], [230, 250], [222, 258],   // hinter der Parkbank hindurch
-    [214, 266], [200, 273], [180, 277], [150, 276],
-    [112, 276], [86, 274], [76, 279],
-    [94, 283], [128, 284], [164, 284], [188, 282],
-    [212, 288], [240, 292], [270, 294], [294, 288],
-    [320, 284], [350, 286], [382, 290], [414, 290],
-    [438, 284], [456, 274], [478, 268], [504, 264],
-    [524, 252], [540, 244], [558, 238, 0.8], [576, 240],  // Schnuppern vor dem Laden
-    [586, 252], [574, 264], [552, 270], [524, 274],
-    [494, 280], [464, 284], [438, 290], [414, 294],
-    [388, 294], [362, 300], [344, 300], [332, 304],
-    [324, 314], [322, 328], [322, 338],
-  ];
-  const ROUTE_CAT_WEST = [
-    [322, 338], [322, 328], [320, 314], [314, 302],
-    [298, 296], [278, 292], [254, 286], [232, 282],
-    [212, 278], [190, 278], [168, 280], [140, 276],
-    [112, 272, 1.2], [88, 268], [74, 274], [76, 281],  // Pause vor dem Rathaus
-    [96, 284], [124, 284], [156, 284], [180, 284],
-    [204, 290], [230, 294], [262, 296], [290, 296],
-    [312, 302], [322, 314], [322, 328], [322, 338],
-  ];
-  const ROUTE_CAT_EAST = [
-    [322, 338], [322, 328], [326, 314], [334, 302],
-    [352, 298], [372, 300], [392, 302], [414, 300],
-    [434, 304], [452, 308], [470, 316], [476, 326],  // an der Eierbude vorbei
-    [490, 334], [512, 336], [538, 336], [562, 334],
-    [572, 326], [556, 322], [534, 323], [510, 324],  // hinter Stufe und Korb zurück
-    [486, 322], [470, 314], [452, 304], [436, 296],
-    [414, 294], [392, 296], [366, 298], [344, 298],
-    [330, 304], [322, 316], [322, 328], [322, 338],
-  ];
-  const ROUTE_MOUSE = [
-    [322, 338], [322, 328], [320, 312], [318, 300],
-    [326, 292], [340, 288], [356, 284], [380, 282],
-    [390, 270], [374, 266], [356, 262], [340, 256],
-    [322, 256], [300, 260], [280, 266], [262, 260],
-    [252, 264], [244, 270], [236, 276, 0.5], [244, 284],
-    [260, 288], [278, 290], [296, 296], [310, 302],
-    [318, 312], [322, 328], [322, 338],
-  ];
-  const PET_ROUTES = {
-    dog: [ROUTE_DOG],
-    cat: [ROUTE_CAT_WEST, ROUTE_CAT_EAST],
-    mouse: [ROUTE_MOUSE],
+  // Runde 42: Die Streuner folgen keinem festen Rundkurs mehr. Sie wandern frei über ein
+  // Wegenetz aus sicheren Pflaster-Knoten (Platz, Straße, Gassen) und wählen ihre Aktivitäten
+  // zufällig: Hund streift/schnüffelt/sitzt/bellt, Katze streift/sitzt/putzt sich/jagt die Maus,
+  // Maus kommt aus dem Gullydeckel und verschwindet dort wieder (Jagd: Katze jagt sie bis zum Gully).
+  // Knoten: [x, y, Nachbarn]; s1/s2 sind die unteren Bildrand-Einstiege, g2 der Gullydeckel.
+  // Knoten liegen auf dem Pflaster der neuen Stadt (Platz, Vorplätze, Gassen, Hauptstraße) und
+  // meiden Bänke, Laternen, Poller, Pferd, Pult, Kämpfer, Truck, Gebäude und Grasflächen.
+  // Runde 42b: Wegenetz an das endgültige Pflaster angepasst (Hauptstraße jetzt durchgehend bis
+  // auf den Platz, neuer Fußweg zum Eierladen). Knoten liegen auf Stein, meiden Bank, Laterne,
+  // Gully-Luke, Pult, Pferd, Kämpfer, Truck, Parkbucht und Gras. s1/e4 sind Einstiege am Rand.
+  const PET_GRAPH = {
+    r1: [118, 272, ["r2", "r4"]],
+    r2: [166, 270, ["r1", "r3"]],
+    r3: [196, 272, ["r2", "r4"]],
+    r4: [198, 298, ["r1", "r3", "r5"]],
+    r5: [236, 303, ["r4", "p2"]],
+    p2: [266, 303, ["r5", "p4"]],
+    p4: [274, 277, ["p2", "c1"]],
+    c1: [306, 282, ["p4", "c2", "c0"]],
+    c2: [350, 268, ["c1", "a1", "c0"]],
+    a1: [386, 270, ["c2", "aLow"]],
+    aLow: [440, 284, ["a1", "aX"]],
+    aX: [454, 260, ["aLow", "nE", "nE2"]],
+    nE: [488, 258, ["aX", "nE2"]],
+    nE2: [522, 256, ["aX", "nE"]],
+    c0: [342, 300, ["c1", "c2", "g1", "f0"]],
+    g1: [312, 324, ["c0", "g2"]],
+    g2: [312, 352, ["g1", "s1"]],
+    s1: [294, 354, ["g2"]],
+    f0: [466, 304, ["c0", "f1"]],
+    f1: [480, 322, ["f0", "f2"]],
+    f2: [488, 338, ["f1", "e3"]],
+    e3: [554, 341, ["f2", "e4"]],
+    e4: [598, 341, ["e3"]],
   };
+  const PET_EDGE_NODES = { s1: true, e4: true };
+  const PET_GRAPH_NODES = Object.keys(PET_GRAPH).filter((n) => !PET_EDGE_NODES[n] && n !== "g2");
+  const PET_SPAWNS = ["s1", "e4"];
+  const PET_TOUR_SNIFF = { dog: ["e3", "r3", "p2", "nE2", "aX", "c1", "aLow", "r1"], cat: ["nE2", "r3", "e3", "c2", "aX", "r4"] };
+  const PET_TOUR_SIT = { dog: ["p2", "aLow", "e3", "r3", "r1"], cat: ["p2", "e3", "aX", "r3", "nE2", "c2"] };
+  const MOUSE_TOUR_NODES = ["r5", "p2", "p4", "c1", "c2", "a1", "aLow", "aX", "nE", "nE2", "f0", "f1", "f2", "e3", "r4", "r3", "r2", "r1", "c0"];
+  const petHunt = { active: false, phase: "", t: 0, sniff: 0, pending: false, shown: false };
   // Sitzplätze für Stadtvögel (Dachfirste, Laternen, Arena-Rand)
   const CITY_PERCHES = [
     [106, 121], [140, 121], [428, 150], [450, 154],
@@ -4423,70 +4725,350 @@
   ];
   const PET_LANES = {
     dog: { speed: 30, min: 7, max: 15 },
-    cat: { speed: 20, min: 8, max: 16 },
-    mouse: { speed: 38, min: 5, max: 11 },
+    cat: { speed: 22, min: 6, max: 13 },
+    mouse: { speed: 36, min: 6, max: 12 },
   };
-  const cityPets = {
-    dog: { key: "dog", timer: 4, active: false, x: 322, y: 338, dir: 1, speed: 30, t: 0, route: null, routeId: 0, idx: 0, wait: 0, walked: 0, frozen: false },
-    cat: { key: "cat", timer: 7, active: false, x: 322, y: 338, dir: 1, speed: 20, t: 0, route: null, routeId: 0, idx: 0, wait: 0, walked: 0, frozen: false },
-    mouse: { key: "mouse", timer: 5, active: false, x: 322, y: 338, dir: 1, speed: 38, t: 0, route: null, routeId: 0, idx: 0, wait: 0, walked: 0, frozen: false },
-  };
+  function makePet(key) {
+    return {
+      key, timer: 0, active: false, x: 300, y: 357, dir: 1, speed: PET_LANES[key].speed, t: 0, route: [], routeId: 0, idx: 0, wait: 0, walked: 0, frozen: false,
+      node: null, path: null, pathDest: null, plan: null, activity: "hidden", mode: "hidden", pose: "", alpha: 1, dest: null,
+      emergeT: 0, diveT: 0, huntCooldown: 0,
+    };
+  }
+  const cityPets = { dog: makePet("dog"), cat: makePet("cat"), mouse: makePet("mouse") };
+  cityPets.dog.timer = 3 + Math.random() * 3;
+  cityPets.cat.timer = 5 + Math.random() * 3;
+  cityPets.mouse.timer = 4 + Math.random() * 3;
 
+  function petGraphPath(from, to) {
+    if (from === to && PET_GRAPH[from]) return [to];
+    if (!PET_GRAPH[from] || !PET_GRAPH[to]) return [to];
+    const q = [from], prev = {};
+    prev[from] = null;
+    while (q.length) {
+      const cur = q.shift();
+      for (const nb of PET_GRAPH[cur][2]) {
+        if (nb in prev) continue;
+        prev[nb] = cur;
+        if (nb === to) {
+          const path = [to];
+          let n = cur;
+          while (n) { path.unshift(n); n = prev[n]; }
+          return path;
+        }
+        q.push(nb);
+      }
+    }
+    return [from];
+  }
+  function petNearestNode(x, y) {
+    let best = null, bd = Infinity;
+    for (const n of Object.keys(PET_GRAPH)) {
+      const d = Math.pow(PET_GRAPH[n][0] - x, 2) + Math.pow(PET_GRAPH[n][1] - y, 2);
+      if (d < bd) { bd = d; best = n; }
+    }
+    return best || "g1";
+  }
+  function petGoto(p, toNode) {
+    const from = p.node && PET_GRAPH[p.node] ? p.node : toNode;
+    const names = petGraphPath(from, toNode);
+    p.path = names.map((n) => ({ x: PET_GRAPH[n][0], y: PET_GRAPH[n][1], node: n }));
+    p.idx = 0;
+    p.dest = toNode;
+    if (p.path.length > 1 && Math.abs(p.x - p.path[0].x) < 0.02 && Math.abs(p.y - p.path[0].y) < 0.02) p.idx = 1;
+    return p.path.length;
+  }
+  function petWalk(p, dt, speed) {
+    if (!p.path || p.idx >= p.path.length) return true;
+    const n = p.path[p.idx];
+    const dx = n.x - p.x, dy = n.y - p.y;
+    const dist = Math.hypot(dx, dy);
+    const step = speed * dt;
+    if (dist > 0.3 && Math.abs(dx) > 0.4) p.dir = dx > 0 ? 1 : -1;
+    if (dist <= step || dist < 0.05) {
+      p.x = n.x; p.y = n.y;
+      if (n.node) p.node = n.node;
+      p.idx += 1;
+      p.walked += dist;
+      return p.idx >= p.path.length;
+    }
+    p.x += (dx / dist) * step;
+    p.y += (dy / dist) * step;
+    p.walked += step;
+    return false;
+  }
+  // Planschritte: goto (Knoten anlaufen), pause (stehen/sitzen/schnuppern), alpha (ein-/ausblenden), call (Aktion)
+  function petPlanStep(p, dt, speed) {
+    if (!p.plan || !p.plan.length) return true;
+    const step = p.plan[0];
+    if (step.type === "goto") {
+      p.mode = "walk";
+      p.activity = step.activity || "walk";
+      p.pose = "";
+      p.wait = 0;
+      if (p.pathDest !== step.node || !p.path) { petGoto(p, step.node); p.pathDest = step.node; }
+      if (petWalk(p, dt, step.speed || speed)) {
+        p.path = null; p.pathDest = null;
+        p.plan.shift();
+      }
+    } else if (step.type === "pause") {
+      p.mode = "pause";
+      p.activity = step.activity || "pause";
+      p.pose = step.pose || "";
+      if (!step._on) {
+        step._on = true;
+        step._left = step.dur;
+        if (step.sound) petPlaySound(step.sound, step.chance === undefined ? 1 : step.chance);
+      }
+      step._left -= dt;
+      p.wait = Math.max(0, step._left);
+      p.t += 0;
+      if (step._left <= 0) { p.pose = ""; p.wait = 0; p.plan.shift(); }
+    } else if (step.type === "alpha") {
+      p.mode = step.dir < 0 ? "leave" : "enter";
+      p.pose = "";
+      p.alpha = Math.max(0, Math.min(1, p.alpha + dt * step.rate * (step.dir < 0 ? -1 : 1)));
+      if ((step.dir < 0 && p.alpha <= 0) || (step.dir > 0 && p.alpha >= 1)) p.plan.shift();
+    } else if (step.type === "call") {
+      step.fn();
+      if (p.plan && p.plan[0] === step) p.plan.shift();
+    } else {
+      p.plan.shift();
+    }
+    return !p.plan || !p.plan.length;
+  }
+  function petHide(p, min, max) {
+    p.active = false; p.frozen = false; p.mode = "hidden"; p.activity = "hidden"; p.pose = "";
+    p.plan = null; p.path = null; p.pathDest = null; p.alpha = 1; p.wait = 0; p.pose = "";
+    p.timer = min + Math.random() * (max - min);
+  }
+  function petTourSteps(key, count, opts) {
+    const steps = [];
+    if (opts.withAlphaIn) steps.push({ type: "alpha", dir: 1, rate: 2.6 });
+    let last = opts.start;
+    for (let i = 0; i < count; i++) {
+      let next = last, guard = 0;
+      do { next = PET_GRAPH_NODES[Math.floor(Math.random() * PET_GRAPH_NODES.length)]; guard++; } while ((next === last || next === opts.start) && guard < 30);
+      steps.push({ type: "goto", node: next, speed: opts.speed * (0.9 + Math.random() * 0.25), activity: opts.walkActivity });
+      const pause = opts.pauseFor ? opts.pauseFor(next) : null;
+      if (pause) steps.push(pause);
+      last = next;
+    }
+    const d1 = Math.abs(PET_GRAPH[last][0] - PET_GRAPH.s1[0]), d2 = Math.abs(PET_GRAPH[last][0] - PET_GRAPH.e4[0]);
+    const leave = d1 <= d2 ? "s1" : "e4";
+    steps.push({ type: "goto", node: leave, speed: opts.speed, activity: opts.walkActivity });
+    steps.push({ type: "alpha", dir: -1, rate: 1.9 });
+    steps.push({ type: "call", fn: () => petHide(cityPets[key], opts.hideMin, opts.hideMax) });
+    return steps;
+  }
+  function dogPauseFor(node) {
+    const fav = PET_TOUR_SNIFF.dog.includes(node) || PET_TOUR_SIT.dog.includes(node);
+    const r = Math.random();
+    if (r < (fav ? 0.4 : 0.18)) return { type: "pause", dur: 1.6 + Math.random() * 1.5, activity: "sniff", pose: "sniff" };
+    if (r < 0.52) return { type: "pause", dur: 1.5, activity: "bark", pose: "bark", sound: "dog" };
+    if (r < (fav ? 0.72 : 0.54)) return { type: "pause", dur: 3.5 + Math.random() * 3.5, activity: "sit", pose: "sit" };
+    return null;
+  }
+  function catPauseFor(node) {
+    const fav = PET_TOUR_SIT.cat.includes(node) || PET_TOUR_SNIFF.cat.includes(node);
+    const r = Math.random();
+    if (r < (fav ? 0.34 : 0.16)) return { type: "pause", dur: 5 + Math.random() * 4, activity: "sit", pose: "sit", sound: "cat", chance: 0.45 };
+    if (r < 0.58) return { type: "pause", dur: 4 + Math.random() * 3, activity: "wash", pose: "wash", sound: "cat", chance: 0.35 };
+    if (r < (fav ? 0.8 : 0.7)) return { type: "pause", dur: 1.5 + Math.random() * 1.2, activity: "sniff", pose: "sniff" };
+    return null;
+  }
+  function petPickNode(list, not) {
+    for (let i = 0; i < 20; i++) { const n = list[Math.floor(Math.random() * list.length)]; if (n !== not) return n; }
+    return list[0];
+  }
+  function dogSpawn() {
+    const p = cityPets.dog;
+    const start = PET_SPAWNS[Math.floor(Math.random() * PET_SPAWNS.length)];
+    p.node = start; p.x = PET_GRAPH[start][0]; p.y = PET_GRAPH[start][1];
+    p.active = true; p.frozen = false; p.alpha = 0; p.dir = 1; p.walked = 0; p.t = 0; p.wait = 0; p.pose = "";
+    p.path = null; p.pathDest = null; p.plan = null; p.idx = 0; p.routeId = 0; p.mode = "enter"; p.activity = "trot";
+    p.speed = PET_LANES.dog.speed * (0.92 + Math.random() * 0.18);
+    p.plan = petTourSteps("dog", 3 + Math.floor(Math.random() * 3), { start, speed: p.speed, withAlphaIn: true, pauseFor: dogPauseFor, walkActivity: "trot", hideMin: 7, hideMax: 15 });
+  }
+  function catSpawn() {
+    const p = cityPets.cat;
+    const start = PET_SPAWNS[Math.floor(Math.random() * PET_SPAWNS.length)];
+    p.node = start; p.x = PET_GRAPH[start][0]; p.y = PET_GRAPH[start][1];
+    p.active = true; p.frozen = false; p.alpha = 0; p.dir = 1; p.walked = 0; p.t = 0; p.wait = 0; p.pose = "";
+    p.path = null; p.pathDest = null; p.plan = null; p.idx = 0; p.routeId = 0; p.mode = "enter"; p.activity = "stroll";
+    p.speed = PET_LANES.cat.speed * (0.92 + Math.random() * 0.2);
+    p.plan = petTourSteps("cat", 3 + Math.floor(Math.random() * 3), { start, speed: p.speed, withAlphaIn: true, pauseFor: catPauseFor, walkActivity: "stroll", hideMin: 6, hideMax: 13 });
+  }
+  function updatePetDog(dt) {
+    const p = cityPets.dog;
+    if (p.frozen) return;
+    if (!p.active) {
+      p.timer -= dt;
+      if (p.timer <= 0) dogSpawn();
+      return;
+    }
+    p.t += dt;
+    const done = petPlanStep(p, dt, p.speed);
+    if (done && p.active) dogSpawn();
+  }
+  function updatePetCat(dt) {
+    const p = cityPets.cat;
+    p.huntCooldown = Math.max(0, p.huntCooldown - dt);
+    if (p.frozen) return;
+    if (petHunt.active) return; // wird von der Jagd gesteuert
+    if (!p.active) {
+      p.timer -= dt;
+      if (p.timer <= 0) catSpawn();
+      return;
+    }
+    p.t += dt;
+    const done = petPlanStep(p, dt, p.speed);
+    if (done && p.active) catSpawn();
+  }
+  function mouseEmerge() {
+    const p = cityPets.mouse, m = cityScene().manhole;
+    p.active = true; p.frozen = false; p.mode = "emerge"; p.activity = "emerge"; p.pose = "";
+    p.emergeT = 0; p.t = 0; p.walked = 0; p.wait = 0; p.alpha = 1; p.dir = 1;
+    p.x = m.x; p.y = m.y + 2; p.node = "g2"; p.path = null; p.pathDest = null; p.plan = null;
+    petHunt.pending = Math.random() < 0.72 || !petHunt.shown;
+    if (petHunt.pending) {
+      const c = cityPets.cat;
+      if (!c.active) c.timer = Math.min(c.timer, 1.2);
+    }
+  }
+  function mousePlanTour(p) {
+    const steps = [];
+    const count = 2 + Math.floor(Math.random() * 3);
+    let last = p.node;
+    for (let i = 0; i < count; i++) {
+      let next = last, guard = 0;
+      do { next = MOUSE_TOUR_NODES[Math.floor(Math.random() * MOUSE_TOUR_NODES.length)]; guard++; } while ((next === last || next === "g1") && guard < 30);
+      steps.push({ type: "goto", node: next, speed: 36 * (0.9 + Math.random() * 0.3), activity: "scurry" });
+      if (Math.random() < 0.45) steps.push({ type: "pause", dur: 0.5 + Math.random() * 0.7, activity: "sniff", pose: "sniff" });
+      last = next;
+    }
+    steps.push({ type: "goto", node: "g1", speed: 40, activity: "scurry" });
+    steps.push({ type: "goto", node: "g2", speed: 44, activity: "scurry" });
+    p.plan = steps; p.path = null; p.pathDest = null; p.pathDest = null; p.mode = "out"; p.activity = "scurry"; p.pose = "";
+  }
+  function updatePetMouse(dt) {
+    const p = cityPets.mouse;
+    const m = cityScene().manhole;
+    if (p.frozen) return;
+    p.t += dt;
+    if (!p.active || p.mode === "hidden") {
+      if (petHunt.active) return;
+      p.timer -= dt;
+      if (p.timer <= 0) mouseEmerge();
+      return;
+    }
+    if (p.mode === "emerge") {
+      p.emergeT += dt;
+      const k = Math.min(1, p.emergeT / 0.65);
+      p.x = m.x; p.y = m.y + 2 - k * 20;
+      p.dir = 1; p.walked += dt * 40; p.activity = "emerge"; p.pose = "";
+      if (k >= 1) {
+        p.mode = "out"; p.node = "g1"; p.x = PET_GRAPH.g1[0]; p.y = PET_GRAPH.g1[1];
+        mousePlanTour(p);
+      }
+      return;
+    }
+    if (p.mode === "dive") {
+      p.diveT -= dt;
+      const k = Math.max(0, p.diveT / 0.42);
+      p.x = m.x; p.y = m.y + 2 - k * 12;
+      p.walked += dt * 50;
+      if (p.diveT <= 0) {
+        p.active = false; p.mode = "hidden"; p.activity = "hidden"; p.pose = ""; p.plan = null; p.path = null; p.pathDest = null; p.alpha = 1;
+        p.timer = 7 + Math.random() * 7; p.node = "g2";
+      }
+      return;
+    }
+    if (p.mode === "flee") {
+      p.activity = "flee"; p.pose = "";
+      const arrived = petWalk(p, dt, 58);
+      if (arrived && p.node === "g2") { p.mode = "dive"; p.diveT = 0.42; p.x = m.x; p.y = m.y - 10; }
+      return;
+    }
+    const done = petPlanStep(p, dt, 36);
+    if (done) {
+      if (p.active && p.node === "g2") {
+        p.mode = "dive"; p.diveT = 0.42; p.x = m.x; p.y = m.y - 10; p.activity = "dive"; p.plan = null; p.path = null; p.pathDest = null;
+      } else if (p.active) mousePlanTour(p);
+    }
+  }
+  function startHunt() {
+    const cat = cityPets.cat, mouse = cityPets.mouse;
+    petHunt.active = true; petHunt.phase = "chase"; petHunt.t = 0; petHunt.sniff = 0;
+    cat.mode = "chase"; cat.activity = "chase"; cat.pose = ""; cat.plan = null; cat.path = null; cat.pathDest = null;
+    cat.alpha = 1;
+    mouse.mode = "flee"; mouse.activity = "flee"; mouse.pose = ""; mouse.plan = null; mouse.path = null; mouse.pathDest = null; mouse.wait = 0;
+    if (!mouse.node || !PET_GRAPH[mouse.node]) mouse.node = petNearestNode(mouse.x, mouse.y);
+    cat.node = petNearestNode(cat.x, cat.y);
+    petGoto(mouse, "g2");
+    petPlaySound("cat", 1);
+    petGoto(cat, "g1");
+    cat.pathDest = "g1";
+  }
+  function endHunt() {
+    const cat = cityPets.cat;
+    petHunt.active = false; petHunt.phase = ""; petHunt.t = 0; petHunt.sniff = 0; petHunt.pending = false; petHunt.shown = true;
+    cat.huntCooldown = 16 + Math.random() * 10;
+    cat.pose = ""; cat.path = null; cat.pathDest = null;
+    if (cat.active) {
+      const start = cat.node && PET_GRAPH[cat.node] ? cat.node : "c2";
+      cat.mode = "walk"; cat.activity = "walk";
+      cat.plan = petTourSteps("cat", 2 + Math.floor(Math.random() * 2), { start, speed: PET_LANES.cat.speed, withAlphaIn: false, pauseFor: catPauseFor, walkActivity: "stroll", hideMin: 6, hideMax: 13 });
+    }
+  }
+  function updatePetHunt(dt) {
+    const cat = cityPets.cat, mouse = cityPets.mouse, m = cityScene().manhole;
+    if (!petHunt.active) {
+      const mouseOut = mouse.active && !mouse.frozen && (mouse.mode === "walk" || mouse.mode === "pause" || mouse.mode === "out") && mouse.node && mouse.node !== "g2";
+      const catReady = cat.active && !cat.frozen && cat.alpha >= 0.99 && (cat.mode === "walk" || cat.mode === "pause") && cat.node && cat.huntCooldown <= 0;
+      if (petHunt.pending && mouseOut && catReady) startHunt();
+      return;
+    }
+    petHunt.t += dt;
+    if (petHunt.phase === "chase") {
+      if (mouse.active && mouse.mode === "flee") {
+        const mArrived = petWalk(mouse, dt, 58);
+        if (mArrived && mouse.node === "g2") {
+          mouse.mode = "dive"; mouse.diveT = 0.42; mouse.x = m.x; mouse.y = m.y - 10; mouse.activity = "dive"; mouse.plan = null; mouse.path = null; mouse.pathDest = null;
+        }
+      }
+      if (cat.mode === "chase") {
+        const cArrived = petWalk(cat, dt, 44);
+        if (cArrived) {
+          cat.mode = "sniff"; cat.pose = "sniff"; cat.activity = "sniff"; cat.plan = null; cat.path = null; cat.pathDest = null;
+          petHunt.phase = "sniff"; petHunt.sniff = 2.4;
+          petPlaySound("cat", 0.5);
+        }
+      }
+      if (petHunt.t > 16) endHunt();
+    } else if (petHunt.phase === "sniff") {
+      cat.mode = "pause"; cat.activity = "sniff"; cat.pose = "sniff";
+      petHunt.sniff -= dt;
+      if (petHunt.sniff <= 0) endHunt();
+    }
+  }
   function updateCityLife(dt) {
     cityTime += dt;
     if (sceneMode !== "city") return;
-    for (const key of ["dog", "cat", "mouse"]) {
-      const p = cityPets[key];
-      const cfg = PET_LANES[key];
-      if (!p.active) {
-        p.timer -= dt;
-        if (p.timer <= 0) {
-          const routes = PET_ROUTES[key];
-          p.routeId = Math.floor(Math.random() * routes.length);
-          p.route = routes[p.routeId];
-          p.active = true;
-          p.frozen = false;
-          p.idx = 1;
-          p.x = p.route[0][0];
-          p.y = p.route[0][1];
-          p.speed = cfg.speed * (0.9 + Math.random() * 0.2);
-          p.dir = 1;
-          p.t = 0; p.walked = 0; p.wait = 0;
-          const n = petPoint(p);
-          p.dir = n.x >= p.x ? 1 : -1;
-        }
-        continue;
-      }
-      if (p.frozen) continue;
-      p.t += dt;
-      if (p.wait > 0) { p.wait = Math.max(0, p.wait - dt); continue; }
-      const n = petPoint(p);
-      const dx = n.x - p.x, dy = n.y - p.y;
-      const dist = Math.hypot(dx, dy);
-      const step = p.speed * dt;
-      if (dist > 0.001 && Math.abs(dx) > 0.4) p.dir = dx > 0 ? 1 : -1;
-      if (dist <= step) {
-        p.x = n.x; p.y = n.y;
-        p.idx++;
-        if (n.wait) p.wait = n.wait;
-        if (p.idx >= p.route.length) {
-          p.active = false;
-          p.frozen = false;
-          p.timer = cfg.min + Math.random() * (cfg.max - cfg.min);
-        }
-      } else {
-        p.x += (dx / dist) * step;
-        p.y += (dy / dist) * step;
-      }
-      p.walked += step;
-    }
+    if (!cityClouds) initCityClouds();
+    updateCityClouds(dt);
+    updatePetDog(dt);
+    updatePetCat(dt);
+    updatePetMouse(dt);
+    updatePetHunt(dt);
   }
 
   function petPoint(p) {
-    const r = p.route;
-    if (!r || !r.length) return { x: p.x, y: p.y, wait: 0 };
-    const pt = r[Math.min(p.idx, r.length - 1)];
-    return { x: pt[0], y: pt[1], wait: pt[2] || 0 };
+    if (p.path && p.path.length) {
+      const n = p.path[Math.min(p.idx, p.path.length - 1)];
+      return { x: n.x, y: n.y, wait: 0 };
+    }
+    return { x: p.x, y: p.y, wait: 0 };
   }
 
   // Wie stark ist das Tier gerade von Stadtobjekten verdeckt? (0..1, für Prüfung/Hook)
@@ -4551,46 +5133,61 @@
   }
 
   function cityDoorHit(id, sx, sy) {
-    const d = CITY_DOORS[id];
+    const d = cityDoor(id);
     if (!d) return false;
     return sx >= d.x0 && sx <= d.x1 && sy >= d.y0 && sy <= d.y1;
   }
 
+  // Runde 42: Hover wird über den Zeiger im Bühnenbereich bestimmt (NPC hat Vorrang vor Gebäuden),
+  // damit die weiße Umrandung, die offene Tür und der Zeiger immer zusammenpassen.
+  function cityButtonId(el) {
+    if (!el || !el.closest) return null;
+    const b = el.closest(".city-site, .city-home");
+    if (!b) return null;
+    if (b.classList.contains("city-home")) return "home";
+    const id = b.dataset.city || b.dataset.place || null;
+    return id === "markt" ? null : id;
+  }
+  function cityPointerScene(ev) {
+    const rect = canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return null;
+    if (ev.clientX < rect.left - 1 || ev.clientX > rect.right + 1 || ev.clientY < rect.top - 1 || ev.clientY > rect.bottom + 1) return null;
+    const pt = scenePoint(ev);
+    return { x: pt.x - cityShiftX, y: pt.y };
+  }
+  function onCityPointerMove(ev) {
+    if (sceneMode !== "city" || cityOpen || drive.active || npcDialog || modalOpen || petOpen || workOpen || penOpen || debugOpen || houseOpen || mailOpen || storageOpen || decoOpen) { clearCityHover(); return; }
+    const sp = cityPointerScene(ev);
+    if (!sp) { clearCityHover(); return; }
+    const npc = npcAt(sp.x, sp.y);
+    if (npc) { setCityNpcHover(npc); return; }
+    if (cityNpcHover) setCityNpcHover(null);
+    setCityHoverBuilding(cityButtonId(ev.target));
+  }
   function bindCityDoor(btn) {
-    const id = btn.dataset.city;
-    btn.addEventListener("pointermove", (ev) => {
-      if (sceneMode !== "city" || drive.active) return;
-      const spot = cityHotspot(id);
-      if (!spot) return;
-      const r = btn.getBoundingClientRect();
-      if (!r.width || !r.height) return;
-      const sx = spot.x + ((ev.clientX - r.left) / r.width) * spot.w;
-      const sy = spot.y + ((ev.clientY - r.top) / r.height) * spot.h;
-      const over = cityDoorHit(id, sx, sy);
-      if (over && cityHoverDoor !== id) {
-        cityHoverDoor = id;
-        redrawNow();
-      } else if (!over && cityHoverDoor === id) {
-        cityHoverDoor = null;
-        redrawNow();
-      }
-      btn.style.cursor = over ? "pointer" : "";
+    const id = btn.dataset.city || btn.dataset.place || null;
+    btn.addEventListener("focus", () => {
+      if (sceneMode === "city" && !cityOpen && !drive.active && !cityNpcHover && id) setCityHoverBuilding(id);
     });
-    btn.addEventListener("pointerleave", () => {
-      btn.style.cursor = "";
-      if (cityHoverDoor === id) {
-        cityHoverDoor = null;
-        redrawNow();
-      }
-    });
+    btn.addEventListener("blur", () => { if (cityHoverBuilding === id) setCityHoverBuilding(null); });
   }
 
+  // Runde 42: Der See liegt weiter hinten; Bahnen, Spannen und Tempo skalieren mit seinen Maßen.
+  function skaterPos(sk) {
+    const L = cityScene().lake;
+    const t = cityTime * sk.speed + sk.phase;
+    return {
+      x: L.cx + Math.sin(t) * sk.span * (L.rx / 74),
+      y: L.cy + (sk.lane - 136) * (L.ry / 17.5) + Math.sin(cityTime * 3.1 + sk.phase) * 0.8,
+      dir: Math.cos(t) >= 0 ? 1 : -1,
+    };
+  }
   function drawSkater(sk) {
     const S = SCALE;
-    const t = cityTime * sk.speed + sk.phase;
-    const x = Math.round(284 + Math.sin(t) * sk.span);
-    const y = Math.round(sk.lane + Math.sin(cityTime * 3.1 + sk.phase) * 0.8);
-    const dir = Math.cos(t) >= 0 ? 1 : -1;
+    const pos = skaterPos(sk);
+    const x = Math.round(pos.x);
+    const y = Math.round(pos.y);
+    const dir = pos.dir;
     const bob = Math.sin(cityTime * 6.4 + sk.phase * 3) > 0.2 ? 1 : 0;
     const h = sk.kid ? 8 : 11;
     const top = y - h - bob;
@@ -4628,197 +5225,352 @@
     for (const sk of CITY_SKATERS) drawSkater(sk);
   }
 
-  // Sattler: Person sattelt ein Pferd (Szene um x 150, Boden y 333)
-  function drawCitySattler() {
-    const t = cityTime;
-    const S = SCALE;
-    ctx.save();
-    ctx.fillStyle = "rgba(31, 42, 51, 0.22)";
-    ctx.beginPath();
-    ctx.ellipse(153 * S, 333 * S, 28 * S, 3 * S, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-    const headBob = Math.round(Math.sin(t * 1.3) * 1.4);
-    const swish = Math.round(Math.sin(t * 2.1) * 1.6);
-    // Schweif
-    pxr(131, 306, 2, 9, "#4a3424");
-    pxr(129, 312 + swish, 2, 5, "#3a281c");
-    pxr(128, 317 + swish, 2, 3, "#2e2018");
-    // Beine
-    pxr(135, 318, 4, 14, "#7a5636");
-    pxr(136, 331, 3, 2, "#3a281c");
-    pxr(142, 319, 4, 14, "#6b4a2f");
-    pxr(143, 332, 3, 2, "#2e2018");
-    pxr(157, 318, 4, 14, "#7a5636");
-    pxr(158, 331, 3, 2, "#3a281c");
-    pxr(163, 318, 4, 14, "#6b4a2f");
-    pxr(164, 332, 3, 2, "#2e2018");
-    // Rumpf
-    pxr(134, 303, 32, 17, "#8a6340");
-    pxr(134, 303, 32, 3, "#a1774d");
-    pxr(136, 317, 28, 3, "#6f4f32");
-    pxr(161, 305, 5, 13, "#7a5636");
-    // Hals und Kopf
-    const hx = 172, hy = 288 + headBob;
-    pxr(162, 296, 8, 12, "#8a6340");
-    pxr(164, 292, 7, 8, "#966d47");
-    pxr(hx, hy, 11, 9, "#966d47");
-    pxr(hx, hy, 11, 2, "#ad8256");
-    pxr(hx + 8, hy + 5, 7, 5, "#ad8256");
-    pxr(hx + 13, hy + 6, 2, 2, "#2e2018");
-    pxr(hx + 12, hy + 8, 2, 1, "#7a5a3d");
-    pxr(hx + 5, hy + 2, 2, 2, "#2e2018");
-    pxr(hx + 4, hy - 2, 2, 3, "#8a6340");
-    pxr(hx + 8, hy - 3, 2, 4, "#7a5636");
-    pxr(hx - 1, hy - 1, 3, 7, "#4a3424");
-    // Mähne
-    for (let i = 0; i < 5; i++) pxr(163 + i, 291 + i + (i % 2 ? 0 : 1), 3, 3, "#3a281c");
-    // Satteldecke (rot mit Goldrand), Sattel und Gurt
-    pxr(141, 302, 20, 4, "#c2483d");
-    pxr(141, 302, 20, 1, "#e6bb58");
-    pxr(141, 306, 20, 2, "#9c3a32");
-    pxr(147, 306, 3, 15, "#5a3a22");
-    pxr(143, 299, 16, 3, "#5a3a22");
-    pxr(144, 299, 14, 1, "#8a6544");
-    pxr(150, 299, 2, 2, "#d9b06a"); // Steigbügel oben
-    pxr(149, 306, 1, 8, "#3a281c");
-    pxr(148, 314, 4, 2, "#c9ced6");
-    // Person links daneben, reicht mit beiden Händen zur Satteldecke
-    const reach = Math.sin(t * 1.7) * 2.4;
-    const handX = 141 + Math.round(Math.sin(t * 1.7) * 1.2);
-    const handY = 304 + Math.round(reach);
-    pxr(119, 324, 4, 8, "#3b2f2a");
-    pxr(125, 324, 4, 8, "#3b2f2a");
-    pxr(118, 330, 6, 2, "#2a211d");
-    pxr(124, 330, 6, 2, "#2a211d");
-    pxr(120, 314, 8, 11, "#5a5148");
-    pxr(119, 302, 10, 13, "#4f7a45");
-    pxr(119, 302, 10, 2, "#6a9a5b");
-    pxr(126, 304, 3, 11, "#3f6537");
-    pxr(128, 304, 3, 4, "#f2e6d0");
-    for (let i = 0; i <= 14; i++) {
-      const f = i / 14;
-      pxr(130 + (handX - 130) * f, 306 + (handY - 306) * f, 2, 2, i < 4 ? "#4f7a45" : "#f0c9a4");
+  /* ============================================================
+     Runde 42: NPCs & Pferd in Feinpixel-Qualität (1 Feinpixel = 0,5 Szenenpixel)
+     Alle drei Figuren behalten Design, Farben und Pose; dazu kommen Umriss,
+     Schattierungen, Highlights, Gesichter, Hände und kleine Details.
+     ============================================================ */
+  // ---- Pferd beim Ausstatter (Feinsprite 148×122, Szene x 120..194, y 274..335) ----
+  const HORSE_POS = { left: 120, top: 274 };
+  function paintHorse(g, t) {
+    const r = (x, y, w, h, c) => fx(g, x, y, w, h, c);
+    const line = (x0, y0, x1, y1, th, c) => fxLine(g, x0, y0, x1, y1, th, c);
+    const swish = Math.sin(t * 2.1) * 2.2;
+    const headBob = Math.round(Math.sin(t * 1.3) * 1.5);
+    // ---- Schweif (hinter dem Rumpf) ----
+    line(23, 44, 15 + swish * 0.3, 66, 10, "#3a281c");
+    line(15 + swish * 0.3, 66, 9 + swish * 0.7, 90, 8, "#3a281c");
+    line(9 + swish * 0.7, 90, 8 + swish, 108, 6, "#2e2018");
+    line(20, 48, 13 + swish * 0.3, 68, 4, "#4a3424");
+    line(13 + swish * 0.3, 68, 8 + swish * 0.6, 88, 3, "#5a3c26");
+    fx(g, 5 + swish, 104, 3, 10, "#2e2018"); fx(g, 9 + swish, 106, 3, 9, "#3a281c"); fx(g, 13 + swish * 0.8, 104, 3, 8, "#2e2018");
+    r(17 + swish * 0.4, 52, 3, 12, "#5a3c26"); r(11 + swish * 0.6, 72, 3, 14, "#4a3424");
+    // ---- Hinterbeine (fern, dunkler) ----
+    r(48, 60, 14, 28, "#6b4a2f"); r(51, 86, 9, 24, "#5a3c26"); r(49, 108, 13, 6, "#5a3c26"); r(47, 113, 16, 7, "#2a1e16"); r(48, 113, 11, 2, "#4a382a"); r(47, 119, 16, 1, "#1f1610"); r(52, 64, 3, 20, "#5a3c26");
+    r(86, 58, 13, 28, "#6b4a2f"); r(88, 84, 9, 26, "#5a3c26"); r(86, 108, 13, 6, "#5a3c26"); r(84, 113, 16, 7, "#2a1e16"); r(85, 113, 11, 2, "#4a382a"); r(84, 119, 16, 1, "#1f1610"); r(89, 62, 3, 20, "#5a3c26");
+    r(46, 108, 4, 7, "#4a3424"); r(84, 108, 4, 7, "#4a3424");
+    // ---- Rumpf ----
+    r(22, 46, 9, 24, "#8a6340"); r(20, 52, 4, 15, "#8a6340");
+    r(26, 40, 66, 36, "#8a6340"); r(86, 42, 11, 30, "#8a6340"); r(90, 46, 8, 24, "#8a6340");
+    r(30, 38, 58, 5, "#a1774d"); r(26, 42, 9, 4, "#a1774d"); r(88, 42, 10, 4, "#a1774d");
+    r(36, 39, 18, 2, "#b68c5e"); r(62, 39, 12, 1, "#b68c5e");
+    r(30, 68, 58, 8, "#6f4f32"); r(26, 64, 8, 8, "#6f4f32"); r(84, 66, 11, 8, "#6a4a2f"); r(34, 73, 50, 3, "#5f4229");
+    r(82, 48, 8, 18, "#7a5636"); r(28, 52, 8, 16, "#7a5636");
+    r(44, 50, 6, 3, "#966d47"); r(58, 56, 5, 3, "#966d47"); r(70, 48, 5, 3, "#966d47"); r(50, 62, 6, 2, "#7a5636"); r(66, 64, 5, 2, "#7a5636");
+    // ---- Hals und Brust ----
+    r(92, 24, 18, 36, "#8a6340"); r(100, 16, 16, 28, "#8a6340"); r(106, 14, 12, 24, "#966d47");
+    r(94, 24, 5, 30, "#a1774d"); r(102, 18, 5, 20, "#ad8256"); r(106, 32, 8, 18, "#7a5636"); r(114, 28, 8, 16, "#966d47");
+    r(96, 50, 14, 22, "#8a6340"); r(96, 52, 4, 16, "#a1774d"); r(104, 56, 6, 14, "#7a5636"); r(97, 70, 10, 3, "#6a4a2f");
+    // ---- Mähne (weht leicht) ----
+    for (let i = 0; i < 8; i++) {
+      const mx = 106 - i * 3.1 + Math.sin(t * 2.4 + i * 0.7) * 1.3;
+      const my = 8 + i * 3.9;
+      r(mx - 3, my - 2, 9, 7, "#3a281c"); r(mx - 2, my - 2, 5, 3, "#5a3c26"); r(mx - 6, my + 1, 4, 4, "#2e2018");
     }
-    pxr(handX, handY - 1, 3, 3, "#f0c9a4");
-    pxr(handX + 2, handY, 3, 2, "#6b4a2f");
-    pxr(handX + 4, handY + 1, 2, 2, "#e6bb58");
-    // Kopf und Kappe
-    pxr(121, 293, 7, 7, "#f0c9a4");
-    pxr(120, 296, 1, 3, "#e2b48c");
-    pxr(127, 295, 2, 2, "#2e2018");
-    pxr(119, 289, 10, 4, "#7a5636");
-    pxr(124, 288, 8, 2, "#8a6340");
-    pxr(120, 292, 8, 1, "#5a3a22");
+    // ---- Kopf (mit ruhigem Nicken) ----
+    const dy = headBob;
+    r(114, 2 + dy, 6, 12, "#8a6340"); r(116, 4 + dy, 3, 6, "#6b4a2f"); r(115, 2 + dy, 4, 3, "#5a3c26"); // Ohr hinten
+    r(123, 1 + dy, 6, 12, "#966d47"); r(125, 3 + dy, 3, 6, "#7a5636"); r(124, 1 + dy, 4, 3, "#5a3c26"); // Ohr vorn
+    r(110, 12 + dy, 24, 18, "#966d47"); r(114, 12 + dy, 16, 4, "#ad8256"); r(122, 22 + dy, 8, 4, "#7a5636");
+    r(118, 20 + dy, 18, 18, "#966d47"); r(118, 22 + dy, 5, 10, "#a1774d"); r(128, 26 + dy, 6, 8, "#7a5636");
+    r(126, 12 + dy, 3, 8, "#d9c6b0"); r(127, 13 + dy, 1, 5, "#c2ab92"); // Blesse
+    r(130, 28 + dy, 14, 12, "#ad8256"); r(130, 28 + dy, 14, 3, "#c29a6c"); r(131, 38 + dy, 9, 2, "#966d47");
+    r(138, 31 + dy, 3, 3, "#3a281c"); r(138, 31 + dy, 1, 1, "#5a3c26"); r(133, 37 + dy, 10, 1, "#3a281c");
+    r(131, 28 + dy, 14, 2, "#3a281c"); r(132, 28 + dy, 9, 1, "#5a3c26"); r(135, 28 + dy, 2, 2, "#e6bb58"); // Nasenriemen
+    fxLine(g, 118, 14 + dy, 130, 30 + dy, 2, "#3a281c"); fxLine(g, 124, 26 + dy, 130, 30 + dy, 1, "#5a3c26"); // Backenriemen
+    r(112, 12 + dy, 18, 2, "#3a281c"); r(119, 12 + dy, 2, 2, "#e6bb58"); // Stirnband
+    r(122, 21 + dy, 4, 4, "#2e2018"); r(122, 21 + dy, 2, 2, "#ffffff"); r(121, 20 + dy, 6, 1, "#3a281c"); // Auge
+    r(112, 10 + dy, 8, 7, "#3a281c"); r(113, 10 + dy, 5, 3, "#5a3c26"); // Schopf
+    // Zügel vom Gebiss zum Sattel
+    fxLine(g, 134, 35 + dy, 112, 47 + dy * 0.4, 2, "#3a281c"); fxLine(g, 112, 47 + dy * 0.4, 94, 52, 2, "#3a281c"); fxLine(g, 112, 46 + dy * 0.4, 94, 51, 1, "#5a3c26");
+    // ---- Satteldecke (rot mit Goldborte), Sattel, Gurt, Steigbügel ----
+    r(44, 34, 40, 22, "#c2483d"); r(44, 34, 40, 2, "#e6bb58"); r(44, 54, 40, 3, "#e6bb58"); r(44, 52, 40, 2, "#9c3a32");
+    r(46, 38, 4, 14, "#d9573f"); r(76, 38, 8, 14, "#9c3a32"); r(54, 42, 3, 3, "#f2cf5b"); r(64, 46, 3, 3, "#f2cf5b"); r(72, 42, 3, 3, "#f2cf5b"); r(58, 42, 1, 1, "#9c3a32"); r(68, 46, 1, 1, "#9c3a32");
+    r(44, 57, 2, 4, "#e6bb58"); r(82, 57, 2, 4, "#e6bb58");
+    r(50, 28, 28, 9, "#5a3a22"); r(52, 28, 22, 2, "#8a6544"); r(54, 33, 20, 4, "#4a2e1a");
+    r(46, 24, 8, 12, "#5a3a22"); r(46, 24, 6, 2, "#8a6544"); r(46, 34, 8, 2, "#3a2418"); // Hinterzwiesel
+    r(76, 22, 8, 14, "#5a3a22"); r(76, 22, 6, 2, "#8a6544"); r(78, 19, 4, 4, "#e6bb58"); r(79, 19, 2, 1, "#fff3c4"); // Vorderzwiesel + Horn
+    r(60, 56, 6, 22, "#5a3a22"); r(60, 56, 2, 22, "#7a5434"); r(60, 66, 6, 4, "#e6bb58"); r(62, 67, 2, 2, "#8a6a2a");
+    r(62, 48, 2, 26, "#3a281c"); r(58, 74, 10, 2, "#c9ced6"); r(58, 74, 2, 8, "#c9ced6"); r(66, 74, 2, 8, "#8a8f98"); r(58, 82, 10, 2, "#8a8f98"); r(58, 74, 4, 1, "#ffffff");
+    fxLine(g, 82, 44, 98, 52, 2, "#5a3a22"); r(92, 51, 5, 5, "#e6bb58"); r(94, 53, 1, 1, "#b98a2e"); r(90, 55, 3, 4, "#c2483d");
+    // ---- Vorderbeine (nah) ----
+    r(86, 58, 16, 30, "#8a6340"); r(86, 60, 5, 24, "#a1774d"); r(97, 64, 5, 20, "#7a5636");
+    r(88, 84, 11, 8, "#7a5636"); r(89, 88, 4, 4, "#966d47");
+    r(89, 92, 9, 18, "#8a6340"); r(89, 92, 3, 16, "#a1774d"); r(86, 108, 4, 7, "#5a3c26"); r(88, 108, 12, 5, "#7a5636");
+    r(87, 113, 14, 7, "#2e2018"); r(88, 113, 9, 2, "#5a4a40"); r(87, 119, 14, 1, "#1f1610");
+    // ---- Hinterbein (nah) ----
+    r(28, 58, 18, 26, "#8a6340"); r(28, 58, 6, 22, "#a1774d"); r(40, 64, 6, 18, "#7a5636");
+    r(32, 82, 10, 8, "#7a5636"); r(33, 84, 4, 4, "#966d47");
+    r(33, 88, 9, 22, "#8a6340"); r(33, 88, 3, 20, "#a1774d"); r(30, 110, 4, 6, "#5a3c26"); r(32, 108, 11, 5, "#7a5636");
+    r(31, 113, 14, 7, "#2e2018"); r(32, 113, 9, 2, "#5a4a40"); r(31, 119, 14, 1, "#1f1610");
   }
 
-  // Rathaus: Redner am Pult (Szene um x 206, Boden y 265)
-  function drawCitySpeaker() {
-    const t = cityTime;
-    const S = SCALE;
-    ctx.save();
-    ctx.fillStyle = "rgba(31, 42, 51, 0.22)";
-    ctx.beginPath();
-    ctx.ellipse(206 * S, 265 * S, 20 * S, 3 * S, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-    // Redner: blauer Mantel, goldener Schal, graue Haare
-    pxr(202, 232, 9, 20, "#2f4f86");
-    pxr(202, 232, 9, 3, "#e6bb58");
-    pxr(209, 235, 2, 17, "#24406e");
-    pxr(204, 224, 6, 8, "#f0c9a4");
-    pxr(204, 224, 6, 2, "#d8dde2");
-    pxr(203, 226, 1, 4, "#c9ced6");
-    pxr(208, 227, 2, 3, "#c9ced6");
-    pxr(208, 228, 1, 1, "#2e2018");
-    pxr(206, 231, 3, 1, "#8a4b3a");
-    // winkender Arm
-    if (Math.sin(t * 2.6) > 0.1) {
-      pxr(210, 225, 2, 7, "#2f4f86");
-      pxr(211, 219, 2, 6, "#f0c9a4");
-      pxr(212, 216, 3, 4, "#f0c9a4");
-      pxr(215, 214, 2, 3, "#f0c9a4");
-    } else {
-      pxr(210, 234, 5, 2, "#2f4f86");
-      pxr(214, 233, 4, 2, "#f0c9a4");
-      pxr(217, 232, 2, 2, "#f0c9a4");
-    }
-    // Rednerpult aus Holz mit rotem Banner und Goldstreifen
-    pxr(194, 249, 24, 16, "#8a5a38");
-    pxr(192, 245, 28, 4, "#a87447");
-    pxr(192, 245, 28, 1, "#c99662");
-    pxr(194, 250, 24, 2, "#5a3a22");
-    pxr(203, 254, 7, 9, "#c2483d");
-    pxr(204, 256, 5, 1, "#f2cf5b");
-    pxr(204, 259, 5, 1, "#f2cf5b");
-    pxr(196, 250, 2, 15, "#7a4c2e");
-    pxr(214, 250,2, 15, "#7a4c2e");
-    // Mikrofon und Redemanuskript
-    pxr(205, 243, 1, 3, "#3a3f47");
-    pxr(204, 241, 3, 2, "#5b6470");
-    pxr(197, 246, 6, 3, "#f6ead0");
-    // Sprechbläschen
-    const d = Math.floor((t * 2.2) % 3);
-    for (let i = 0; i <= d; i++) pxr(217 + i * 4, 225 - i * 2, 2, 2, i === d ? "#ffffff" : "#f2cf5b");
+  // ---- Bürgermeister Aldo (Redner am Pult, Anker 206,265; Sprite 80×116) ----
+  function paintSpeaker(g, t, talking) {
+    const O = 4;
+    const r = (x, y, w, h, c) => fx(g, x + O, y, w, h, c);
+    const line = (x0, y0, x1, y1, th, c) => fxLine(g, x0 + O, y0, x1 + O, y1, th, c);
+    const hb = Math.round(Math.sin(t * 1.25) * 0.9);
+    const talk = talking || (Math.sin(t * 6.3) * Math.sin(t * 1.9) > 0.12);
+    // Mantel
+    r(18, 36, 34, 48, "#2f4f86"); r(18, 36, 4, 46, "#3f66a6"); r(46, 40, 6, 42, "#24406e"); r(40, 44, 4, 30, "#2a477a"); r(32, 40, 2, 40, "#1f3963");
+    r(16, 36, 4, 8, "#2f4f86"); r(50, 36, 4, 8, "#24406e"); r(26, 36, 3, 13, "#24406e"); r(39, 36, 3, 13, "#24406e");
+    r(33, 48, 2, 2, "#f2cf5b"); r(33, 57, 2, 2, "#e6bb58"); r(33, 66, 2, 2, "#e6bb58"); r(22, 64, 8, 1, "#24406e");
+    // linker Arm auf dem Pult
+    line(19, 43, 13, 58, 7, "#2f4f86"); line(18, 44, 13, 57, 2, "#3f66a6");
+    r(10, 58, 7, 8, "#2f4f86"); r(10, 58, 2, 8, "#3f66a6"); r(10, 64, 8, 3, "#f6ead0");
+    r(9, 67, 9, 5, "#f0c9a4"); r(9, 67, 3, 4, "#f8d9b8"); r(9, 71, 9, 1, "#d9a87f"); r(12, 69, 1, 3, "#d9a87f"); r(15, 69, 1, 3, "#d9a87f");
+    // Schal
+    r(24, 31, 20, 8, "#e6bb58"); r(24, 31, 20, 2, "#f6d67e"); r(24, 37, 20, 2, "#c9973f"); r(27, 33, 2, 5, "#c9973f"); r(33, 33, 2, 5, "#c9973f"); r(39, 33, 2, 5, "#c9973f");
+    r(43, 38, 7, 16, "#e6bb58"); r(43, 38, 7, 2, "#f6d67e"); r(43, 44, 7, 2, "#c9973f"); r(43, 50, 7, 2, "#c9973f"); r(43, 54, 2, 3, "#c9973f"); r(46, 54, 2, 3, "#e6bb58"); r(49, 54, 1, 3, "#c9973f");
+    // Rednerpult
+    r(4, 72, 60, 3, "#c99662"); r(4, 72, 60, 1, "#e6bb8a"); r(4, 75, 60, 4, "#a87447"); r(4, 78, 60, 2, "#5a3a22");
+    r(6, 80, 56, 30, "#8a5a38"); r(6, 80, 2, 30, "#a87447"); r(58, 80, 4, 30, "#74492c"); r(6, 108, 56, 4, "#5a3a22");
+    r(12, 82, 1, 26, "#7a4c2e"); r(50, 82, 1, 26, "#7a4c2e"); r(56, 82, 1, 26, "#6b4226");
+    r(16, 84, 34, 22, "#96643f"); r(17, 85, 32, 20, "#8a5a38");
+    r(25, 86, 16, 22, "#c2483d"); r(25, 86, 16, 2, "#e07868"); r(37, 88, 4, 20, "#9c3a32");
+    r(26, 91, 14, 2, "#f2cf5b"); r(26, 99, 14, 2, "#f2cf5b");
+    r(32, 94, 3, 3, "#f2cf5b"); r(33, 93, 1, 1, "#f2cf5b"); r(33, 97, 1, 1, "#f2cf5b"); r(31, 95, 1, 1, "#f2cf5b"); r(35, 95, 1, 1, "#f2cf5b");
+    r(26, 106, 2, 2, "#f2cf5b"); r(30, 106, 2, 2, "#f6d67e"); r(34, 106, 2, 2, "#f2cf5b"); r(38, 106, 2, 2, "#c9973f");
+    // Mikrofon und Manuskript
+    r(17, 68, 13, 5, "#f6ead0"); r(17, 68, 13, 3, "#fff8ec"); r(18, 70, 10, 1, "#c9b28a"); r(18, 72, 7, 1, "#d9c6a0");
+    r(33, 62, 2, 10, "#3a3f47"); r(33, 62, 1, 10, "#5b6470"); r(30, 56, 7, 6, "#5b6470"); r(31, 56, 5, 2, "#8a95a3"); r(30, 61, 7, 1, "#3a3f47");
+    // Kopf
+    r(30, 31, 8, 4, "#e2b48c");
+    r(25, 11 + hb, 18, 20, "#f0c9a4"); r(26, 13 + hb, 3, 13, "#f8d9b8"); r(39, 13 + hb, 4, 15, "#e2b48c"); r(28, 29 + hb, 12, 2, "#d9a87f");
+    r(23, 18 + hb, 2, 5, "#e8b992"); r(43, 18 + hb, 2, 5, "#d9a87f");
+    r(24, 6 + hb, 20, 8, "#d8dde2"); r(26, 5 + hb, 12, 2, "#eef2f5"); r(38, 10 + hb, 6, 4, "#b4bcc4"); r(22, 10 + hb, 3, 11, "#c9d0d6"); r(43, 10 + hb, 3, 10, "#b4bcc4"); r(30, 7 + hb, 9, 2, "#f2f5f7"); r(28, 12 + hb, 1, 2, "#b4bcc4"); r(36, 12 + hb, 1, 2, "#b4bcc4"); r(41, 12 + hb, 1, 3, "#b4bcc4");
+    r(28, 17 + hb, 4, 1, "#8f979f"); r(36, 17 + hb, 4, 1, "#8f979f");
+    r(29, 19 + hb, 3, 2, "#2e2018"); r(29, 19 + hb, 1, 1, "#ffffff"); r(37, 19 + hb, 3, 2, "#2e2018"); r(37, 19 + hb, 1, 1, "#ffffff");
+    r(33, 20 + hb, 2, 4, "#dba67c"); r(32, 23 + hb, 4, 1, "#d9a87f"); r(27, 23 + hb, 3, 2, "#eab596"); r(39, 23 + hb, 3, 2, "#e0a588");
+    r(30, 26 + hb, 4, 1, "#c9d0d6"); r(36, 26 + hb, 4, 1, "#c9d0d6");
+    if (talk) { r(31, 28 + hb, 7, 3, "#6b3328"); r(33, 30 + hb, 3, 1, "#b5523b"); r(31, 28 + hb, 7, 1, "#f6ead0"); }
+    else { r(31, 28 + hb, 7, 1, "#8a4b3a"); }
+    // winkender Arm (rechts)
+    const waveA = -1.02 + Math.sin(t * 3.4) * 0.36;
+    const shX = 50, shY = 44;
+    const elX = 56 + Math.round(Math.sin(t * 1.6) * 1.2), elY = 36 + Math.round(Math.sin(t * 1.6 + 0.8) * 1.2);
+    line(shX, shY, elX, elY, 8, "#24406e"); line(shX + 1, shY - 1, elX, elY - 1, 3, "#3f66a6");
+    const wrX = elX + Math.cos(waveA) * 11.5, wrY = elY + Math.sin(waveA) * 11.5;
+    line(elX, elY, wrX, wrY, 6, "#2f4f86"); line(elX + 0.5, elY - 0.5, wrX, wrY - 0.5, 2, "#4a72b4");
+    const hx = Math.round(wrX + Math.cos(waveA) * 3), hy = Math.round(wrY + Math.sin(waveA) * 3);
+    r(wrX - 3, wrY - 3, 6, 3, "#f6ead0");
+    r(hx - 4, hy - 3, 8, 8, "#f0c9a4"); r(hx - 4, hy - 3, 3, 6, "#f8d9b8"); r(hx + 2, hy - 1, 3, 6, "#e2b48c"); r(hx - 5, hy, 3, 4, "#f0c9a4");
+    r(hx - 2, hy + 4, 1, 2, "#d9a87f"); r(hx, hy + 4, 1, 2, "#d9a87f"); r(hx + 2, hy + 4, 1, 2, "#d9a87f");
   }
 
-  // Arena: Person schwingt und prüft ihr Schwert (Szene um x 412, Boden y 272)
-  function drawCitySword() {
-    const t = cityTime;
-    const S = SCALE;
-    const gy = 272, cx = 412;
-    ctx.save();
-    ctx.fillStyle = "rgba(31, 42, 51, 0.22)";
-    ctx.beginPath();
-    ctx.ellipse(cx * S, (gy + 1) * S, 10 * S, 2.4 * S, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-    // Beine und Stiefel
-    pxr(cx - 3, gy - 8, 3, 8, "#4a3a2c");
-    pxr(cx + 1, gy - 8, 3, 8, "#4a3a2c");
-    pxr(cx - 4, gy - 2, 4, 2, "#2e2018");
-    pxr(cx + 1, gy - 2, 4, 2, "#2e2018");
-    // rote Tunika mit Goldgürtel
-    pxr(cx - 4, gy - 19, 9, 12, "#c2483d");
-    pxr(cx - 4, gy - 19, 9, 2, "#e07868");
-    pxr(cx + 2, gy - 17, 3, 10, "#9c3a32");
-    pxr(cx - 4, gy - 10, 9, 2, "#e6bb58");
-    pxr(cx - 1, gy - 10, 2, 2, "#fff3c4");
+  // ---- Ausstatterin Lena (Anker 124,332; Sprite 80×116) ----
+  function paintSaddler(g, t, talking) {
+    const r = (x, y, w, h, c) => fx(g, x, y, w, h, c);
+    const line = (x0, y0, x1, y1, th, c) => fxLine(g, x0, y0, x1, y1, th, c);
+    const hb = Math.round(Math.sin(t * 1.1) * 0.9);
+    const talk = talking || (Math.sin(t * 4.6) * Math.sin(t * 1.3) > 0.3);
+    // Stiefel
+    r(22, 99, 12, 12, "#3b2f2a"); r(38, 99, 12, 12, "#3b2f2a"); r(21, 108, 14, 4, "#2a211d"); r(37, 108, 14, 4, "#2a211d");
+    r(23, 100, 7, 2, "#5a4a40"); r(39, 100, 7, 2, "#5a4a40"); r(28, 102, 2, 6, "#2e2520"); r(44, 102, 2, 6, "#2e2520");
+    // Hosenbeine
+    r(24, 85, 9, 16, "#5a5148"); r(39, 85, 9, 16, "#504840"); r(24, 85, 2, 14, "#6b6056"); r(32, 86, 2, 14, "#463f38");
+    // Schürze (Rock)
+    r(22, 73, 28, 14, "#f2e6d0"); r(44, 73, 6, 14, "#d9cbb4"); r(22, 85, 28, 2, "#d9cbb4"); r(29, 75, 1, 10, "#d9cbb4"); r(35, 75, 1, 10, "#d9cbb4"); r(41, 75, 1, 10, "#d9cbb4");
+    // Jacke
+    r(20, 38, 32, 36, "#4f7a45"); r(20, 38, 4, 34, "#6a9a5b"); r(46, 40, 6, 32, "#3f6537"); r(42, 46, 4, 24, "#456d3b");
+    r(28, 36, 16, 5, "#6a9a5b"); r(28, 40, 2, 5, "#3f6537"); r(42, 40, 2, 5, "#3f6537");
+    // Schürzenlatz mit Werkzeug
+    r(29, 48, 16, 27, "#f2e6d0"); r(41, 48, 4, 27, "#d9cbb4"); r(29, 66, 16, 1, "#d9cbb4"); r(30, 40, 3, 9, "#f2e6d0"); r(41, 38, 3, 11, "#e6d9c1");
+    r(31, 58, 10, 8, "#e6d9c1"); r(31, 58, 10, 1, "#c9b89e"); r(33, 53, 2, 5, "#b9c0c8"); r(33, 52, 2, 2, "#e6bb58"); r(37, 54, 2, 4, "#c9b89e");
+    r(25, 50, 2, 2, "#e6bb58"); r(25, 60, 2, 2, "#e6bb58"); r(25, 70, 2, 2, "#e6bb58");
+    r(20, 70, 32, 3, "#3f6537"); r(34, 69, 5, 5, "#e6bb58"); r(36, 70, 1, 3, "#8a6a2a");
+    // linker Arm mit Lederriemen
+    line(23, 43, 16, 57, 7, "#4f7a45"); line(22, 43, 16, 56, 2, "#6a9a5b");
+    r(13, 55, 8, 8, "#4f7a45"); r(13, 55, 2, 8, "#6a9a5b"); r(13, 61, 8, 3, "#f2e6d0");
+    r(14, 64, 9, 6, "#f0c9a4"); r(14, 64, 3, 4, "#f8d9b8"); r(14, 69, 9, 1, "#d9a87f");
+    r(17, 67, 10, 4, "#8a5c38"); r(17, 67, 10, 1, "#b27e51"); r(23, 67, 3, 4, "#e6bb58"); r(24, 68, 1, 2, "#8a6a2a");
+    // rechter Arm (greift zum Sattel)
+    const shX = 48, shY = 44;
+    const elX = 57 + Math.round(Math.sin(t * 1.7) * 1.0), elY = 51 + Math.round(Math.sin(t * 1.7 + 0.6) * 1.0);
+    const wrX = 65 + Math.round(Math.sin(t * 1.7 + 0.3) * 1.6), wrY = 58 + Math.round(Math.sin(t * 2.3) * 2.6);
+    line(shX, shY, elX, elY, 8, "#456d3b"); line(shX, shY - 1, elX, elY - 1, 3, "#6a9a5b");
+    line(elX, elY, wrX, wrY, 6, "#4f7a45"); line(elX, elY - 0.5, wrX, wrY - 0.5, 2, "#6a9a5b");
+    r(wrX - 3, wrY - 3, 6, 3, "#f2e6d0");
+    const hx = Math.round(wrX + 3), hy = Math.round(wrY - 1);
+    r(hx, hy, 8, 7, "#f0c9a4"); r(hx, hy, 8, 2, "#f8d9b8"); r(hx + 5, hy + 2, 3, 5, "#e2b48c"); r(hx + 2, hy + 5, 1, 2, "#d9a87f"); r(hx + 4, hy + 5, 1, 2, "#d9a87f");
+    r(hx + 3, hy - 4, 5, 5, "#e6bb58"); r(hx + 4, hy - 3, 3, 3, "#b98a2e"); r(hx + 5, hy - 2, 1, 1, "#fff3c4");
+    // Hals, Halstuch, Kopf
+    r(31, 32, 10, 6, "#e2b48c"); r(31, 32, 10, 2, "#c99a78");
+    r(27, 37, 18, 4, "#c2483d"); r(28, 37, 14, 1, "#e07868"); r(40, 38, 5, 3, "#9c3a32");
+    r(27, 14 + hb, 18, 20, "#f0c9a4"); r(28, 16 + hb, 3, 13, "#f8d9b8"); r(41, 16 + hb, 4, 14, "#e2b48c"); r(30, 31 + hb, 12, 2, "#d9a87f");
+    r(25, 20 + hb, 2, 5, "#e8b992"); r(25, 24 + hb, 2, 2, "#e6bb58");
+    r(23, 16 + hb, 5, 17, "#6b4a2f"); r(23, 18 + hb, 2, 10, "#8a6340"); r(20, 25 + hb, 5, 15, "#6b4a2f"); r(20, 27 + hb, 2, 9, "#8a6340"); r(21, 26 + hb, 4, 2, "#c2483d"); r(21, 38 + hb, 1, 3, "#5a3c26"); r(23, 38 + hb, 1, 3, "#5a3c26");
+    r(26, 6 + hb, 20, 9, "#7a5636"); r(28, 6 + hb, 14, 2, "#a1774d"); r(26, 13 + hb, 20, 2, "#5a3a22"); r(44, 13 + hb, 11, 3, "#5a3a22"); r(44, 13 + hb, 11, 1, "#7a5636"); r(30, 9 + hb, 2, 3, "#6b4a2f"); r(35, 9 + hb, 2, 3, "#6b4a2f");
+    r(30, 19 + hb, 5, 1, "#6b4a2f"); r(38, 19 + hb, 5, 1, "#6b4a2f");
+    r(31, 21 + hb, 3, 2, "#2e2018"); r(31, 21 + hb, 1, 1, "#ffffff"); r(39, 21 + hb, 3, 2, "#2e2018"); r(39, 21 + hb, 1, 1, "#ffffff");
+    r(36, 23 + hb, 2, 3, "#dba67c"); r(35, 25 + hb, 3, 1, "#d9a87f"); r(29, 25 + hb, 3, 2, "#eab596"); r(41, 25 + hb, 3, 2, "#e0a588");
+    if (talk) { r(33, 28 + hb, 6, 3, "#6b3328"); r(34, 30 + hb, 3, 1, "#b5523b"); }
+    else { r(33, 28 + hb, 6, 1, "#8a4b3a"); r(38, 27 + hb, 2, 1, "#8a4b3a"); }
+  }
+
+  // ---- Ritter Falk (Arena-Kämpfer, Anker 412,272; Sprite 124×134, Zeichnung in Planmaßen + Versatz) ----
+  function paintFighter(g, t, talking, ox, oy) {
+    const OX = ox === undefined ? 14 : ox, OY = oy === undefined ? 8 : oy;
+    const r = (x, y, w, h, c) => fx(g, x + OX, y + OY, w, h, c);
+    const line = (x0, y0, x1, y1, th, c) => fxLine(g, x0 + OX, y0 + OY, x1 + OX, y1 + OY, th, c);
+    const talk = talking || (Math.sin(t * 3.1) * Math.sin(t * 0.7) > 0.5);
+    const bob = Math.round(Math.sin(t * 1.8) * 0.8);
+    // Beine, Knieplatten, Stiefel
+    r(22, 82, 12, 22, "#4a3a2c"); r(38, 82, 12, 22, "#4a3a2c"); r(22, 84, 3, 17, "#5e4a38"); r(39, 84, 3, 17, "#5e4a38"); r(32, 84, 2, 18, "#3a2c20");
+    r(22, 92, 10, 5, "#8a8f98"); r(23, 92, 6, 1, "#b9c0c8"); r(22, 96, 10, 1, "#6f757e"); r(40, 92, 10, 5, "#8a8f98"); r(41, 92, 6, 1, "#b9c0c8"); r(40, 96, 10, 1, "#6f757e");
+    r(22, 90, 10, 1, "#3a2c20"); r(40, 90, 10, 1, "#3a2c20");
+    r(20, 103, 16, 10, "#2e2018"); r(38, 103, 16, 10, "#2e2018"); r(20, 103, 16, 2, "#4a3a2c"); r(38, 103, 16, 2, "#4a3a2c");
+    r(18, 108, 4, 6, "#2e2018"); r(52, 108, 3, 6, "#2e2018"); r(21, 107, 13, 1, "#5a4632"); r(39, 107, 13, 1, "#5a4632");
+    // Tunika
+    r(18, 48 + bob, 32, 38, "#c2483d"); r(18, 48 + bob, 4, 34, "#e07868"); r(44, 54 + bob, 6, 30, "#9c3a32"); r(33, 52 + bob, 2, 30, "#a8342b");
+    r(18, 82 + bob, 32, 3, "#e6bb58"); r(18, 85 + bob, 32, 2, "#b98a2e"); r(22, 84 + bob, 2, 2, "#fff3c4"); r(30, 84 + bob, 2, 2, "#fff3c4"); r(38, 84 + bob, 2, 2, "#fff3c4"); r(46, 84 + bob, 2, 2, "#fff3c4");
+    // Lederriemen + Sonnenemblem
+    line(22, 50 + bob, 42, 74 + bob, 3, "#6b4a2f"); r(31, 60 + bob, 5, 5, "#e6bb58"); r(32, 59 + bob, 3, 1, "#fff3c4"); r(32, 65 + bob, 3, 1, "#fff3c4"); r(30, 61 + bob, 1, 3, "#fff3c4"); r(36, 61 + bob, 1, 3, "#fff3c4"); r(33, 62 + bob, 1, 1, "#8a6a2a");
+    // Gürtel
+    r(17, 72 + bob, 34, 6, "#6b4a2f"); r(17, 72 + bob, 34, 1, "#8a6544"); r(31, 71 + bob, 8, 8, "#e6bb58"); r(32, 72 + bob, 6, 1, "#fff3c4"); r(33, 73 + bob, 4, 4, "#8a6a2a");
+    // Schulterschutz + Halsberge
+    r(12, 44 + bob, 14, 11, "#8a8f98"); r(13, 44 + bob, 10, 2, "#c9d0d8"); r(14, 52 + bob, 12, 2, "#6f757e"); r(12, 55 + bob, 14, 1, "#e6bb58"); r(14, 47 + bob, 1, 5, "#e6bb58");
+    r(42, 44 + bob, 14, 11, "#8a8f98"); r(43, 44 + bob, 10, 2, "#c9d0d8"); r(44, 52 + bob, 12, 2, "#6f757e"); r(42, 55 + bob, 14, 1, "#e6bb58"); r(55, 47 + bob, 1, 5, "#e6bb58");
+    r(26, 44 + bob, 16, 6, "#8a8f98"); r(28, 44 + bob, 10, 1, "#c9d0d8"); r(26, 49 + bob, 16, 1, "#e6bb58");
+    // linker Arm (Hand an der Hüfte)
+    line(16, 53 + bob, 9, 64 + bob, 7, "#c2483d"); line(16, 53 + bob, 10, 63 + bob, 2, "#e07868");
+    line(9, 64 + bob, 14, 73 + bob, 6, "#6b4a2f"); line(9, 64 + bob, 13, 72 + bob, 2, "#8a6544");
+    r(13, 72 + bob, 7, 6, "#f0c9a4"); r(13, 72 + bob, 2, 4, "#f8d9b8"); r(13, 77 + bob, 7, 1, "#d9a87f");
     // Kopf mit Helm
-    pxr(cx - 3, gy - 27, 7, 8, "#f0c9a4");
-    pxr(cx - 4, gy - 29, 9, 4, "#8a8f98");
-    pxr(cx - 4, gy - 26, 1, 5, "#6f757e");
-    pxr(cx + 2, gy - 25, 2, 2, "#2e2018");
-    pxr(cx - 1, gy - 22, 3, 1, "#8a4b3a");
-    // linke Hand an der Hüfte
-    pxr(cx - 6, gy - 14, 3, 2, "#c2483d");
-    pxr(cx - 7, gy - 12, 3, 2, "#f0c9a4");
-    // Schwertarm: schwingt auf und ab
+    r(28, 40 + bob, 12, 6, "#e2b48c"); r(28, 40 + bob, 12, 2, "#c99a78");
+    r(24, 18 + bob, 20, 21, "#f0c9a4"); r(25, 20 + bob, 3, 15, "#f8d9b8"); r(40, 20 + bob, 4, 16, "#e2b48c"); r(27, 37 + bob, 14, 2, "#d9a87f");
+    r(22, 26 + bob, 2, 5, "#e8b992"); r(44, 26 + bob, 2, 5, "#d9a87f");
+    r(22, 28 + bob, 3, 8, "#6b4a2f"); r(43, 28 + bob, 3, 8, "#5a3c26");
+    r(21, 8 + bob, 26, 14, "#8a8f98"); r(23, 8 + bob, 18, 3, "#b9c0c8"); r(25, 9 + bob, 6, 2, "#e6edf3"); r(42, 10 + bob, 5, 12, "#6f757e");
+    r(20, 20 + bob, 28, 3, "#6f757e"); r(20, 20 + bob, 28, 1, "#aab1ba"); r(22, 21 + bob, 2, 2, "#e6bb58"); r(33, 21 + bob, 2, 2, "#e6bb58"); r(44, 21 + bob, 2, 2, "#e6bb58");
+    r(32, 21 + bob, 4, 11, "#8a8f98"); r(32, 22 + bob, 1, 9, "#c9d0d8");
+    r(20, 22 + bob, 3, 7, "#8a8f98"); r(45, 22 + bob, 3, 7, "#6f757e");
+    // Federbusch
+    r(30, 2 + bob, 6, 6, "#c2483d"); r(26, 3 + bob, 6, 4, "#c2483d"); r(22, 5 + bob, 6, 4, "#9c3a32"); r(19, 8 + bob, 5, 3, "#9c3a32"); r(29, 2 + bob, 3, 3, "#e07868");
+    // Augen, Brauen, Narbe, Nase, Mund
+    r(27, 24 + bob, 5, 1, "#6b4a2f"); r(37, 24 + bob, 5, 1, "#6b4a2f");
+    r(28, 26 + bob, 3, 2, "#2e2018"); r(28, 26 + bob, 1, 1, "#ffffff"); r(37, 26 + bob, 3, 2, "#2e2018"); r(37, 26 + bob, 1, 1, "#ffffff");
+    r(26, 23 + bob, 1, 2, "#ecd0c0"); r(25, 25 + bob, 1, 1, "#ecd0c0");
+    r(33, 28 + bob, 3, 4, "#dba67c"); r(32, 31 + bob, 4, 1, "#d9a87f"); r(27, 31 + bob, 3, 2, "#e8b09a"); r(40, 31 + bob, 3, 2, "#e0a588");
+    if (talk) { r(30, 35 + bob, 8, 3, "#6b3328"); r(32, 37 + bob, 4, 1, "#b5523b"); }
+    else { r(30, 35 + bob, 8, 1, "#8a4b3a"); }
+    // Schwertarm (schwingt auf und ab)
     const a = -1.12 + Math.sin(t * 2.2) * 0.52 + Math.sin(t * 0.9) * 0.16;
-    const sx = cx + 4, sy = gy - 18;
+    const sx = 50, sy = 58 + bob;
     const bx = Math.cos(a), by = Math.sin(a);
-    for (let i = 0; i <= 8; i++) pxr(sx + bx * i, sy + by * i, 2, 2, i < 3 ? "#c2483d" : "#f0c9a4");
-    const handX = sx + bx * 9, handY = sy + by * 9;
-    // Klinge
-    for (let i = 0; i <= 17; i++) {
-      pxr(handX + bx * i - 0.5, handY + by * i - 0.5, 2, 2, i > 2 ? (i % 5 === 0 ? "#ffffff" : "#d9e2ea") : "#8a939c");
+    const px = -by, py = bx;
+    const handX = sx + bx * 16, handY = sy + by * 16;
+    const elX = sx + bx * 8, elY = sy + by * 8;
+    line(sx, sy, elX, elY, 8, "#c2483d"); line(sx + 0.5, sy - 0.5, elX, elY - 0.5, 2, "#e07868");
+    line(elX, elY, handX, handY, 6, "#6b4a2f"); line(elX, elY - 0.5, handX, handY - 0.5, 2, "#8a6544");
+    // Knauf, Griff, Parierstange
+    for (let i = -9; i <= 5; i++) r(handX + bx * i - 2, handY + by * i - 2, 4, 4, i < -5 ? "#8a6a2a" : (i % 3 === 0 ? "#e6bb58" : "#6b4a2f"));
+    for (let k = -9; k <= 9; k++) {
+      const col = k < -3 ? "#ffe58c" : k > 4 ? "#b98a2e" : "#e6bb58";
+      r(handX + bx * 7 + px * k - 1.5, handY + by * 7 + py * k - 1.5, 3, 3, col);
     }
-    const tipX = handX + bx * 18, tipY = handY + by * 18;
-    // goldene Parierstange quer zur Klinge
-    const gx = -by, gy2 = bx;
-    for (let k = -3; k <= 3; k++) pxr(handX + gx * k - 0.5, handY + gy2 * k - 0.5, 2, 2, "#e6bb58");
-    pxr(handX - bx * 3 - 0.5, handY - by * 3 - 0.5, 2, 2, "#b88a3a");
-    // Funkeln an der Schwertspitze
-    const tw = 0.5 + 0.5 * Math.sin(t * 6.5);
-    if (tw > 0.3) {
-      pxr(tipX - 0.5, tipY - 0.5, 2, 2, "#ffffff");
-      if (tw > 0.68) {
-        pxr(tipX - 2, tipY - 0.5, 1, 2, "#fff3c4");
-        pxr(tipX + 2, tipY - 0.5, 1, 2, "#fff3c4");
-        pxr(tipX - 0.5, tipY - 2.5, 2, 1, "#fff3c4");
-        pxr(tipX - 0.5, tipY + 2, 2, 1, "#fff3c4");
+    r(handX + bx * 7 + px * 11 - 2, handY + by * 7 + py * 11 - 2, 4, 4, "#e6bb58");
+    r(handX + bx * 7 - px * 11 - 2, handY + by * 7 - py * 11 - 2, 4, 4, "#e6bb58");
+    // Klinge
+    const bEnd = 43;
+    for (let i = 9; i <= bEnd; i++) {
+      for (let k = -2; k <= 2; k++) {
+        if (i > bEnd - 4 && Math.abs(k) > Math.round((bEnd - i) * 0.9)) continue;
+        let col = k < 0 ? "#eef4f9" : k === 0 ? "#d9e2ea" : k === 1 ? "#b9c4cf" : "#8a939c";
+        if (k === -2) col = "#ffffff";
+        if (i % 9 === 0 && k === -1) col = "#ffffff";
+        r(handX + bx * i + px * k, handY + by * i + py * k, 2, 2, col);
       }
     }
+    r(handX + bx * 8 - 2, handY + by * 8 - 2, 4, 4, "#8a6544");
+    // Hand über dem Griff
+    r(handX - 3, handY - 3, 7, 7, "#f0c9a4"); r(handX - 3, handY - 3, 3, 3, "#f8d9b8"); r(handX + 2, handY, 2, 4, "#e2b48c"); r(handX - 1, handY + 3, 1, 1, "#d9a87f"); r(handX + 1, handY + 3, 1, 1, "#d9a87f");
+    // Funkeln an der Schwertspitze
+    const tipX = Math.round(handX + bx * (bEnd + 1)) + OX, tipY = Math.round(handY + by * (bEnd + 1)) + OY;
+    const tw = 0.5 + 0.5 * Math.sin(t * 6.5);
+    if (tw > 0.35) {
+      fx(g, tipX - 1, tipY - 1, 3, 3, "#ffffff");
+      if (tw > 0.7) {
+        fx(g, tipX - 5, tipY, 2, 2, "#fff3c4"); fx(g, tipX + 4, tipY, 2, 2, "#fff3c4"); fx(g, tipX, tipY - 5, 2, 2, "#fff3c4"); fx(g, tipX, tipY + 4, 2, 2, "#fff3c4");
+      }
+    }
+  }
+
+  function paintNpcSprite(id) {
+    const s = ensureNpcSprite(id);
+    const def = NPC_SPRITES[id];
+    const g = s.base.g;
+    g.clearRect(0, 0, def.w, def.h);
+    const talking = npcDialog === id;
+    if (id === "speaker") paintSpeaker(g, cityTime, talking);
+    else if (id === "saddler") paintSaddler(g, cityTime, talking);
+    else paintFighter(g, cityTime, talking);
+    s.sil = silhouetteCanvas(s.base.c, "#ffffff");
+    s.disp = compositeOutlined(s.base.c, silhouetteCanvas(s.base.c, "#2b2118"), 1);
+    return s;
+  }
+
+  // Sattler: Pferd (Feinsprite) mit Bodenschatten
+  function drawCitySattler() {
+    const S = SCALE;
+    ctx.save();
+    ctx.fillStyle = "rgba(31, 42, 51, 0.24)";
+    ctx.beginPath();
+    ctx.ellipse(156 * S, 333 * S, 29 * S, 3.2 * S, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    const hs = ensureHorseSprite();
+    hs.base.g.clearRect(0, 0, HORSE_SPRITE.w, HORSE_SPRITE.h);
+    paintHorse(hs.base.g, cityTime);
+    hs.sil = silhouetteCanvas(hs.base.c, "#ffffff");
+    hs.disp = compositeOutlined(hs.base.c, silhouetteCanvas(hs.base.c, "#2b2118"), 1);
+    drawFineSprite(ctx, hs.base, hs.sil, hs.disp, HORSE_POS.left, HORSE_POS.top, 0);
+  }
+
+  // zeichnet die drei Haupt-NPCs (Bürgermeister, Ausstatterin, Arena-Kämpfer) inkl. Hover-Umrandung
+  function drawCityNpcs() {
+    const S = SCALE, s = cityScene().npcs;
+    const pulse = 0.8 + 0.2 * Math.sin(cityTime * 6.4);
+    ctx.save();
+    ctx.fillStyle = "rgba(31, 42, 51, 0.24)";
+    ctx.beginPath(); ctx.ellipse(s.saddler.x * S, (s.saddler.y + 1) * S, 14 * S, 2.6 * S, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(s.speaker.x * S, s.speaker.y * S, 18 * S, 2.8 * S, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse((s.fighter.x + 2) * S, (s.fighter.y + 1) * S, 13 * S, 2.6 * S, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    for (const id of ["saddler", "speaker", "fighter"]) {
+      const def = NPC_SPRITES[id];
+      const sp = paintNpcSprite(id);
+      const left = s[id].x - def.fx * FINE, top = s[id].y - def.fy * FINE;
+      drawFineSprite(ctx, sp.base, sp.sil, sp.disp, left, top, cityNpcHover === id ? pulse : 0);
+    }
+  }
+
+  // Porträt im kleinen NPC-Dialog (Canvas 96×96, Ausschnitt aus dem Feinsprite)
+  const NPC_PORTRAIT = {
+    speaker: { sx: 14, sy: 0, sw: 50, sh: 50, bg: ["#e3cfa6", "#b99c6e", "#8f7454"], accent: "#c2483d" },
+    saddler: { sx: 8, sy: 4, sw: 50, sh: 50, bg: ["#d6dfc8", "#a9bd97", "#7f9a70"], accent: "#4f7a45" },
+    fighter: { sx: 22, sy: 6, sw: 52, sh: 52, bg: ["#ecd3b0", "#c99578", "#9c5a46"], accent: "#c2483d" },
+  };
+  function drawNpcPortrait() {
+    if (!npcDialog) return;
+    const pc = npcDom("npc-dialog-portrait");
+    if (!pc || !pc.getContext) return;
+    const cfg = NPC_PORTRAIT[npcDialog];
+    if (!cfg) return;
+    const g = pc.getContext("2d");
+    g.imageSmoothingEnabled = false;
+    const W = pc.width || 96, H = pc.height || 96;
+    g.clearRect(0, 0, W, H);
+    g.fillStyle = cfg.bg[0]; g.fillRect(0, 0, W, H);
+    g.fillStyle = cfg.bg[1]; g.fillRect(0, Math.round(H * 0.55), W, Math.round(H * 0.3));
+    g.fillStyle = cfg.bg[2]; g.fillRect(0, Math.round(H * 0.85), W, Math.round(H * 0.15));
+    g.fillStyle = "rgba(255,255,255,0.16)"; g.fillRect(0, Math.round(H * 0.16), Math.round(W * 0.14), Math.round(H * 0.5));
+    g.fillStyle = cfg.accent; g.fillRect(Math.round(W * 0.82), Math.round(H * 0.08), Math.round(W * 0.08), Math.round(H * 0.3));
+    g.fillStyle = "#f2cf5b"; g.fillRect(Math.round(W * 0.82), Math.round(H * 0.13), Math.round(W * 0.08), Math.max(2, Math.round(H * 0.035)));
+    const sp = paintNpcSprite(npcDialog);
+    g.drawImage(sp.base.c, cfg.sx, cfg.sy, cfg.sw, cfg.sh, 0, 0, W, H);
+    g.fillStyle = "rgba(255,255,255,0.10)"; g.fillRect(0, 0, W, 2);
   }
 
   // Runde 34: Hilfsebene in Szenengröße für pixelgenaue Verdeckung
@@ -4861,7 +5613,7 @@
 
   // malt das Tier in Szenenpixeln (1 px = 1 Einheit) auf eine beliebige Zeichenfläche
   function paintPet(g, key, p, x, y) {
-    const moving = p.active && p.wait <= 0;
+    const moving = p.active && (p.mode === "walk" || p.mode === "chase" || p.mode === "flee" || p.mode === "enter" || p.mode === "leave");
     const frame = moving ? Math.floor(p.walked / 2.4) % 2 : 0;
     const d = p.dir;
     // weicher, pixeliger Schatten
@@ -4922,6 +5674,24 @@
       else mir(0, 2, y, 1, "#c9a2a2");
       mir(-4, 2, y - 2, 1, "#d9a2a2");
     }
+    // Runde 42: kleine Posen für Sitzen, Putzen, Schnüffeln und Bellen
+    const pose = p.pose || "";
+    if (pose === "sit") {
+      if (key === "cat") { mir(-7, 4, y - 1, 1, "#71767f"); mir(-9, 2, y - 2, 1, "#8a8f98"); mir(1, 2, y - 3, 1, "#71767f"); mir(-3, 2, y - 1, 2, "#71767f"); }
+      else if (key === "dog") { mir(-7, 3, y - 1, 1, "#6f4826"); mir(-9, 2, y - 2, 1, "#9a6a3f"); mir(1, 3, y - 3, 1, "#6f4826"); mir(-5, 2, y - 1, 2, "#6f4826"); }
+    } else if (pose === "wash" && key === "cat") {
+      const lick = Math.floor(p.t * 7) % 2;
+      mir(4, 2, y - 10 - lick, 3, "#a9aeb6");
+      mir(5, 1, y - 8 - lick, 1, "#f4c7c0");
+      mir(-8, 2, y - 2 + lick, 2, "#8a8f98");
+    } else if (pose === "sniff") {
+      if (key === "dog") { mir(6, 2, y - 7, 1, "#2e241a"); mir(5, 1, y - 8, 1, "#f2e6d0"); }
+      else if (key === "cat") { mir(5, 2, y - 6, 1, "#4a4f57"); mir(6, 1, y - 5, 1, "#f4c7c0"); }
+      else { mir(5, 1, y - 2, 1, "#2e241a"); }
+    } else if (key === "dog" && (pose === "bark" || p.activity === "bark") && Math.sin(p.t * 16) > 0) {
+      mir(6, 2, y - 7, 1, "#9a6a3f");
+      mir(7, 1, y - 6, 2, "#5a2a22");
+    }
   }
 
   // Hund, Katze, Maus (2-Frame-Trab) – Runde 34 mit Tiefenverdeckung
@@ -4929,26 +5699,40 @@
     const p = cityPets[key];
     if (!p || !p.active) return;
     const x = Math.round(p.x), y = Math.round(p.y);
+    const a = p.alpha === undefined ? 1 : Math.max(0, Math.min(1, p.alpha));
+    if (a <= 0.01) return;
+    ctx.save();
+    ctx.globalAlpha *= a;
     drawDepthMasked(x - 11, y - 13, 23, 18, p.y, (g) => paintPet(g, key, p, x, y));
+    ctx.restore();
   }
 
-  // offene Tür: schwarzes Inneres + aufgeschlagenes Türblatt (nur bei Hover)
+  // Runde 42: offene Türen (nur bei Hover/Fokus des Gebäudes). Jede Tür zeigt dunkles Inneres und
+  // DASSELBE Türblatt-Modell wie die geschlossene Tür (Holz, Bretter, Fenster, Herz, Beschläge),
+  // nur nach innen geklappt; der Rahmen bleibt stehen. Die Arena bekommt einen freien Bogen ohne Gitter.
   function drawCityDoorOverlay() {
-    const id = cityHoverDoor;
-    if (!id || cityOpen || !CITY_DOORS[id]) return;
+    const id = cityOpen ? null : cityHoverBuilding;
+    if (!id || id === "home") return;
+    const d = cityDoor(id);
+    if (!d) return;
     const S = SCALE;
     const fr = (x, y, w, h, col) => pxr(x, y, w, h, col);
-    const fillArch = (cx, topY, baseY, w, col) => {
-      const r = w / 2;
-      ctx.fillStyle = col;
+    const pathDoor = () => {
       ctx.beginPath();
-      ctx.moveTo((cx - r) * S, baseY * S);
-      ctx.lineTo((cx - r) * S, (topY + r) * S);
-      ctx.arc(cx * S, (topY + r) * S, r * S, Math.PI, 0);
-      ctx.lineTo((cx + r) * S, baseY * S);
+      if (d.arch) {
+        const cx = (d.x0 + d.x1) / 2, rx = (d.x1 - d.x0) / 2;
+        const cy = d.archCy || d.y0, ry = Math.max(1, d.archRy || rx);
+        ctx.moveTo(d.x0 * S, d.y1 * S);
+        ctx.lineTo(d.x0 * S, cy * S);
+        ctx.ellipse(cx * S, cy * S, rx * S, ry * S, 0, Math.PI, 0, false);
+        ctx.lineTo(d.x1 * S, d.y1 * S);
+      } else {
+        ctx.rect(d.x0 * S, d.y0 * S, (d.x1 - d.x0) * S, (d.y1 - d.y0) * S);
+      }
       ctx.closePath();
-      ctx.fill();
     };
+    const fillDoor = (col) => { ctx.fillStyle = col; pathDoor(); ctx.fill(); };
+    const clipDoor = () => { ctx.save(); pathDoor(); ctx.clip(); };
     const poly = (pts, col) => {
       ctx.fillStyle = col;
       ctx.beginPath();
@@ -4957,44 +5741,99 @@
       ctx.closePath();
       ctx.fill();
     };
+    const quad = (x0, y0, x1, y1, x2, y2, x3, y3, col) => poly([[x0, y0], [x1, y1], [x2, y2], [x3, y3]], col);
     if (id === "townhall") {
-      fillArch(123.5, 201, 236, 29, "#07090b");
-      fr(109, 230, 29, 6, "#15171b");
-      // Türblatt nach innen links aufgeschlagen
-      poly([[108.5, 204], [116, 208], [116, 234], [108.5, 236]], "#6b4a2f");
-      poly([[109.5, 206], [114, 209], [114, 233], [109.5, 234]], "#8a6544");
-      fr(112, 219, 2, 2, "#e6bb58");
+      fillDoor("#140e0a");
+      clipDoor();
+      poly([[d.x0 + 4, d.y1], [d.x1 - 4, d.y1], [d.x1 - 9, d.y1 - 10], [d.x0 + 9, d.y1 - 10]], "#2a1c14");
+      poly([[d.x0 + 8, d.y1], [d.x1 - 8, d.y1], [d.x1 - 11, d.y1 - 5], [d.x0 + 11, d.y1 - 5]], "#3a2618");
+      fr((d.x0 + d.x1) / 2 - 1, d.y0, 2, (d.y1 - d.y0) * 0.5, "#241712");
+      // linker Flügel (Angel links, nach innen geklappt)
+      quad(d.x0 + 0.5, d.archCy - 1, d.x0 + 9, d.archCy + 4, d.x0 + 9, d.y1 - 6, d.x0 + 0.5, d.y1, "#8a5c3c");
+      quad(d.x0 + 1.5, d.archCy + 1, d.x0 + 7.5, d.archCy + 5.5, d.x0 + 7.5, d.y1 - 7, d.x0 + 1.5, d.y1 - 1.5, "#b07b4e");
+      fr(d.x0 + 3.5, d.y1 - 7, 1, 4, "#d09c6e"); fr(d.x0 + 5, d.y1 - 6, 1, 5, "#8a5c38");
+      fr(d.x0 + 2, d.archCy + 14, 5, 1, "#3a2f28"); fr(d.x0 + 2, d.archCy + 26, 5, 1, "#3a2f28");
+      // rechter Flügel (Angel rechts)
+      quad(d.x1 - 0.5, d.archCy - 1, d.x1 - 9, d.archCy + 4, d.x1 - 9, d.y1 - 6, d.x1 - 0.5, d.y1, "#7a4e32");
+      quad(d.x1 - 1.5, d.archCy + 1, d.x1 - 7.5, d.archCy + 5.5, d.x1 - 7.5, d.y1 - 7, d.x1 - 1.5, d.y1 - 1.5, "#a5713f");
+      fr(d.x1 - 6, d.y1 - 7, 1, 4, "#8a5c38"); fr(d.x1 - 4.5, d.y1 - 6, 1, 5, "#7a4c2e");
+      fr(d.x1 - 7, d.archCy + 14, 5, 1, "#3a2f28"); fr(d.x1 - 7, d.archCy + 26, 5, 1, "#3a2f28");
+      // Ringgriffe an den freien Kanten + Kranz am linken Flügel
+      fr(d.x0 + 7, d.y1 - 26, 2, 2, "#e3b341"); fr(d.x0 + 7, d.y1 - 24, 1, 3, "#c9973f");
+      fr(d.x1 - 9, d.y1 - 26, 2, 2, "#e3b341"); fr(d.x1 - 9, d.y1 - 24, 1, 3, "#c9973f");
+      fr(d.x0 + 4, d.archCy + 9, 4, 5, "#3f6a32"); fr(d.x0 + 4, d.archCy + 9, 3, 1, "#7fae5c"); fr(d.x0 + 7, d.archCy + 12, 1, 1, "#d9573f");
+      ctx.restore();
+      fr(d.x0, d.y1 - 1, d.x1 - d.x0, 1, "#e6d0a4");
     } else if (id === "arena") {
-      fillArch(437.5, 209, 238, 34, "#07090b");
-      fr(421, 232, 33, 5, "#15171b");
-      // hochgezogenes Fallgitter oben
-      for (let gx = 423; gx <= 451; gx += 5) fr(gx, 209, 2, 10, "#4a535e");
-      fr(422, 216, 31, 2, "#5b6470");
-      fr(422, 211, 31, 1, "#39414b");
-      // schräge Lichtschlitze im Dunkeln
-      fr(430, 222, 2, 12, "#10141a");
-      fr(440, 222, 2, 12, "#10141a");
+      // offener Bogen: Gitter komplett weg, dunkles Inneres mit warmem Licht
+      fillDoor("#1a120e");
+      clipDoor();
+      const cx = (d.x0 + d.x1) / 2;
+      poly([[cx - 4, d.y1], [cx + 4, d.y1], [cx + 2, d.y0 + 4], [cx - 2, d.y0 + 4]], "#120c09");
+      const gy = d.y1;
+      poly([[d.x0 + 2, gy], [d.x1 - 2, gy], [d.x1 - 8, gy - 9], [d.x0 + 8, gy - 9]], "#8a5c38");
+      poly([[d.x0 + 6, gy], [d.x1 - 6, gy], [d.x1 - 10, gy - 6], [d.x0 + 10, gy - 6]], "#c9863f");
+      poly([[cx - 6, gy], [cx + 6, gy], [cx + 4, gy - 3], [cx - 4, gy - 3]], "#f2c45f");
+      poly([[cx - 11, d.archCy + 2], [cx - 6, d.archCy + 2], [cx - 9, gy - 8], [cx - 16, gy - 8]], "rgba(255,224,150,0.16)");
+      poly([[cx + 5, d.archCy + 2], [cx + 10, d.archCy + 2], [cx + 15, gy - 8], [cx + 8, gy - 8]], "rgba(255,224,150,0.13)");
+      fr(d.x0 + 2, d.archCy + 6, 2, 14, "#3a2a20"); fr(d.x1 - 4, d.archCy + 6, 2, 14, "#3a2a20");
+      fr(d.x0 + 4, d.archCy + 4, d.x1 - d.x0 - 8, 1, "#33241c");
+      ctx.restore();
+      fr(d.x0, d.y1 - 1, d.x1 - d.x0, 1, "#e8d6a8");
     } else if (id === "shop") {
-      fillArch(558.5, 187, 225, 12, "#07090b");
-      fr(553, 221, 11, 4, "#15171b");
-      poly([[553, 189], [557, 191], [557, 223], [553, 225]], "#a87447");
-      poly([[554, 191], [556, 192], [556, 222], [554, 223]], "#c99662");
-      fr(555, 206, 1, 2, "#e6bb58");
+      fillDoor("#0e0a08");
+      clipDoor();
+      poly([[d.x0 + 2, d.y1], [d.x1 - 2, d.y1], [d.x1 - 4, d.y1 - 8], [d.x0 + 4, d.y1 - 8]], "#241a12");
+      // linkes Türblatt (Angel links), Holz wie die geschlossene Tür + kleines Fenster
+      quad(d.x0 + 0.5, d.y0 + 0.5, d.x0 + 6, d.y0 + 3, d.x0 + 6, d.y1 - 3, d.x0 + 0.5, d.y1, "#8a5c34");
+      quad(d.x0 + 1.5, d.y0 + 2, d.x0 + 5, d.y0 + 4, d.x0 + 5, d.y1 - 4.5, d.x0 + 1.5, d.y1 - 1.5, "#b98352");
+      fr(d.x0 + 1.5, d.y0 + 2, 3.5, 1, "#d9a879");
+      fr(d.x0 + 3, d.y0 + 11, 1, 14, "#96663d");
+      quad(d.x0 + 2, d.y0 + 6, d.x0 + 4.5, d.y0 + 7, d.x0 + 4.5, d.y0 + 14, d.x0 + 2, d.y0 + 13.5, "#8fbcd6");
+      fr(d.x0 + 2, d.y0 + 6, 2.5, 1, "#cfe8f4");
+      fr(d.x0 + 4.5, d.y1 - 15, 1.5, 2, "#e8c268"); fr(d.x0 + 4.5, d.y1 - 15, 1, 1, "#fff3c4");
+      ctx.restore();
+      fr(d.x0, d.y1 - 1, d.x1 - d.x0, 1, "#b8ad9b");
     } else if (id === "saddler") {
-      fillArch(57, 286, 317, 16, "#07090b");
-      fr(49, 312, 16, 5, "#15171b");
-      poly([[48.5, 288], [54, 291], [54, 315], [48.5, 317]], "#8a5a36");
-      poly([[49.5, 290], [52.5, 292], [52.5, 314], [49.5, 315]], "#b27e51");
-      fr(50, 292, 1, 21, "#96663d");
-      fr(52, 302, 1, 2, "#e6bb58");
+      fillDoor("#0e0a08");
+      clipDoor();
+      poly([[d.x0 + 2, d.y1], [d.x1 - 2, d.y1], [d.x1 - 4, d.y1 - 8], [d.x0 + 4, d.y1 - 8]], "#2a1c12");
+      quad(d.x0 + 0.5, d.y0 + 0.5, d.x0 + 6.5, d.y0 + 3, d.x0 + 6.5, d.y1 - 3, d.x0 + 0.5, d.y1, "#8a5c38");
+      quad(d.x0 + 1.5, d.y0 + 2, d.x0 + 5.5, d.y0 + 4, d.x0 + 5.5, d.y1 - 4, d.x0 + 1.5, d.y1 - 1.5, "#b98352");
+      fr(d.x0 + 1.5, d.y0 + 2, 4, 1, "#d9a879");
+      fr(d.x0 + 3.2, d.y0 + 8, 1, 16, "#8a5c38");
+      quad(d.x0 + 2, d.y0 + 4.5, d.x0 + 5, d.y0 + 5.5, d.x0 + 5, d.y0 + 12, d.x0 + 2, d.y0 + 11.5, "#8fbcd6");
+      fr(d.x0 + 2, d.y0 + 4.5, 3, 1, "#cfe8f4");
+      fr(d.x0 + 5, d.y1 - 14, 1.5, 2, "#e8c268"); fr(d.x0 + 5, d.y1 - 14, 1, 1, "#fff3c4");
+      ctx.restore();
+      fr(d.x0, d.y1 - 1, d.x1 - d.x0, 1, "#b8ad9b");
     } else if (id === "eggs") {
-      fillArch(514, 288, 322, 20, "#07090b");
-      fr(504, 317, 21, 5, "#15171b");
-      // rosa Türblatt nach innen rechts aufgeschlagen
-      poly([[523.5, 290], [516, 294], [516, 320], [523.5, 323]], "#e78da3");
-      poly([[522.5, 292], [517, 296], [517, 319], [522.5, 321]], "#f4a0b3");
-      poly([[521.5, 296], [518, 299], [518, 318], [521.5, 319]], "#b98352");
-      fr(519, 307, 1, 2, "#ecc25c");
+      fillDoor("#170f0c");
+      clipDoor();
+      poly([[d.x0 + 2, d.y1], [d.x1 - 2, d.y1], [d.x1 - 4, d.y1 - 9], [d.x0 + 4, d.y1 - 9]], "#33201a");
+      poly([[d.x0 + 4, d.y1], [d.x1 - 4, d.y1], [d.x1 - 6, d.y1 - 4], [d.x0 + 6, d.y1 - 4]], "rgba(242,176,106,0.5)");
+      // Echte Holztür mit Herz-Ausschnitt (wie die geschlossene), nach innen geklappt – KEIN rosa Blatt
+      quad(d.x0 + 0.5, d.archCy + 0.5, d.x0 + 8, d.archCy + 4.5, d.x0 + 8, d.y1 - 6, d.x0 + 0.5, d.y1, "#8a5c38");
+      quad(d.x0 + 1.5, d.archCy + 2.5, d.x0 + 6.5, d.archCy + 6, d.x0 + 6.5, d.y1 - 7, d.x0 + 1.5, d.y1 - 1.5, "#b98352");
+      fr(d.x0 + 1.5, d.archCy + 2.5, 5, 1, "#d9a879");
+      fr(d.x0 + 3.3, d.archCy + 8, 1, 18, "#96663d"); fr(d.x0 + 5.2, d.archCy + 7, 1, 21, "#96663d");
+      const hx = d.x0 + 3, hy = d.archCy + 12;
+      fr(hx, hy + 1, 4, 2, "#2a1814"); fr(hx + 1, hy, 1, 1, "#2a1814"); fr(hx + 3, hy, 1, 1, "#2a1814"); fr(hx + 1, hy + 3, 2, 1, "#2a1814");
+      fr(d.x0 + 6.5, d.y1 - 16, 1.6, 2, "#ecc25c"); fr(d.x0 + 6.5, d.y1 - 16, 1, 1, "#fff3c4");
+      ctx.restore();
+      fr(d.x0, d.y1 - 1, d.x1 - d.x0, 1, "#bdb19a");
+    } else if (id === "tierladen") {
+      fillDoor("#0e0a08");
+      clipDoor();
+      poly([[d.x0 + 2, d.y1], [d.x1 - 2, d.y1], [d.x1 - 4, d.y1 - 7], [d.x0 + 4, d.y1 - 7]], "#241a12");
+      quad(d.x0 + 0.5, d.y0 + 0.5, d.x0 + 5.5, d.y0 + 2.5, d.x0 + 5.5, d.y1 - 2.5, d.x0 + 0.5, d.y1, "#3f5f48");
+      quad(d.x0 + 1.5, d.y0 + 2, d.x0 + 4.5, d.y0 + 3.5, d.x0 + 4.5, d.y1 - 4, d.x0 + 1.5, d.y1 - 1.5, "#5f8a6b");
+      fr(d.x0 + 1.5, d.y0 + 2, 3, 1, "#7fae8a");
+      fr(d.x0 + 3, d.y0 + 5, 1, 7, "#476a52");
+      fr(d.x0 + 2.2, d.y0 + 4.2, 2.4, 2.4, "#f6ead0"); fr(d.x0 + 3.1, d.y0 + 5.1, 0.8, 0.8, "#8a5a38");
+      fr(d.x0 + 4.2, d.y1 - 8, 1.2, 1.6, "#e8c268");
+      ctx.restore();
+      fr(d.x0, d.y1 - 1, d.x1 - d.x0, 1, "#b8ad9b");
     }
   }
 
@@ -5054,7 +5893,8 @@
   function drawCityParkedTruck() {
     if (!truckImg) return;
     const S = SCALE;
-    const cx = 322, groundY = 352;
+    const tp = cityScene().truck;
+    const cx = tp.cx, groundY = tp.groundY;
     const td = truckDims();
     ctx.fillStyle = "rgba(24, 30, 36, 0.30)";
     ctx.beginPath();
@@ -5072,7 +5912,9 @@
 
   // Runde 17: Rathausuhr – zeigt die aktuelle Uhrzeit, die Zeiger wandern mit (Sekundenzeiger rot)
   function drawCityClock() {
-    const S = SCALE, cx = 125, cy = 116;
+    const S = SCALE;
+    const clk = cityScene().clock;
+    const cx = clk.x, cy = clk.y, k = (clk.r || 10) / 10;
     const now = new Date();
     const sec = now.getSeconds() + now.getMilliseconds() / 1000;
     const min = now.getMinutes() + sec / 60;
@@ -5088,12 +5930,12 @@
       ctx.stroke();
     };
     ctx.save();
-    hand((hr / 12) * Math.PI * 2, 5.2, 2.0, "#3a2a1c");
-    hand((min / 60) * Math.PI * 2, 7.9, 1.5, "#3a2a1c");
-    hand((sec / 60) * Math.PI * 2, 8.5, 0.7, "#b5523b");
+    hand((hr / 12) * Math.PI * 2, 5.2 * k, 2.0, "#3a2a1c");
+    hand((min / 60) * Math.PI * 2, 7.9 * k, 1.5, "#3a2a1c");
+    hand((sec / 60) * Math.PI * 2, 8.5 * k, 0.7, "#b5523b");
     ctx.fillStyle = "#c9973f";
     ctx.beginPath();
-    ctx.arc(cx * S, cy * S, 1.7 * S, 0, Math.PI * 2);
+    ctx.arc(cx * S, cy * S, 1.7 * k * S, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   }
@@ -5103,6 +5945,182 @@
     const p2 = (n) => String(n).padStart(2, "0");
     const hr = (d.getHours() % 12) + d.getMinutes() / 60;
     return { h: d.getHours(), m: d.getMinutes(), s: d.getSeconds(), label: p2(d.getHours()) + ":" + p2(d.getMinutes()), hourAngle: +(hr / 12 * 360).toFixed(1), minAngle: +((d.getMinutes() + d.getSeconds() / 60) / 60 * 360).toFixed(1), secAngle: +((d.getSeconds() + d.getMilliseconds() / 1000) / 60 * 360).toFixed(1) };
+  }
+
+  // Runde 42: vier Zuschauer auf den Bänken am zugefrorenen See (Stil wie früher im Hintergrund)
+  function drawCitySitter(sx, headY, coat, coatDark, hat, scarf, kid) {
+    const w = kid ? 6 : 8;
+    const bodyH = kid ? 9 : 11;
+    pxr(sx - w / 2 - 1, headY, w + 2, bodyH + 1, "#2e2a2c");
+    pxr(sx - w / 2, headY + 1, w, bodyH - 1, coat);
+    pxr(sx + w / 2 - 2, headY + 1, 2, bodyH - 1, coatDark);
+    pxr(sx - w / 2, headY + 1, w, 2, scarf);
+    pxr(sx - 3, headY - 4, 6, 5, "#2e2a2c");
+    pxr(sx - 2, headY - 3, 4, 3, "#f0c9a4");
+    pxr(sx - 3, headY - 6, 6, 3, hat);
+    pxr(sx - 2, headY - 7, 4, 1, hat);
+    if (kid) pxr(sx - 1, headY - 8, 2, 1, "#ffffff");
+  }
+  function drawCitySitters() {
+    const b = cityScene().lake.benches || [];
+    if (b[0]) {
+      drawCitySitter(b[0].x - 5, b[0].y - 9, "#c7584b", "#9c4036", "#f6ead0", "#f2cf5b", false);
+      drawCitySitter(b[0].x + 4, b[0].y - 7, "#e6bb58", "#b98d3e", "#c7584b", "#f6ead0", true);
+    }
+    if (b[1]) {
+      drawCitySitter(b[1].x - 6, b[1].y - 9, "#4f86d9", "#2c4f9c", "#f2cf5b", "#f6ead0", false);
+      drawCitySitter(b[1].x + 5, b[1].y - 8, "#5f8a4c", "#456d3b", "#f6ead0", "#c7584b", false);
+    }
+  }
+
+  // Runde 42: ziehende Wolken am Himmel (der Hintergrund ist wolkenfrei; nur oben im Himmel)
+  function makeCloudSprite(w, h, seed) {
+    const c = document.createElement("canvas");
+    c.width = w; c.height = h;
+    const g = c.getContext("2d");
+    g.imageSmoothingEnabled = false;
+    let sd = seed >>> 0;
+    const rnd = () => { sd = (sd * 1664525 + 1013904223) >>> 0; return sd / 4294967296; };
+    const n = 4 + Math.floor(rnd() * 3);
+    const lobes = [];
+    for (let i = 0; i < n; i++) lobes.push({ x: 6 + ((i + 0.5) * (w - 12)) / n + (rnd() - 0.5) * 4, y: h * 0.58 - rnd() * h * 0.32, r: 3.4 + rnd() * 3.6 });
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        let inside = false, core = false;
+        for (const l of lobes) {
+          const dx = (x + 0.5 - l.x) / l.r, dy = (y + 0.5 - l.y) / (l.r * 0.78);
+          const d = dx * dx + dy * dy;
+          if (d <= 1) inside = true;
+          if (d <= 0.42) core = true;
+        }
+        if (y >= h * 0.56 && y < h - 2 && x >= 3 && x <= w - 4) inside = true;
+        if (!inside) continue;
+        let col = "#edf5fb";
+        if (y >= h - 3) col = "#c3d8e8";
+        else if (y >= h * 0.7) col = "#d5e5f1";
+        else if (core && y < h * 0.58) col = "#ffffff";
+        if (y < 3) col = "#ffffff";
+        g.fillStyle = col;
+        g.fillRect(x, y, 1, 1);
+      }
+    }
+    return c;
+  }
+  function initCityClouds() {
+    cityClouds = [];
+    const specs = [
+      { y: 7, w: 46, h: 15, x: 24, speed: 1.7, seed: 11 },
+      { y: 18, w: 34, h: 12, x: 150, speed: 2.3, seed: 23 },
+      { y: 5, w: 30, h: 10, x: 268, speed: 1.5, seed: 37 },
+      { y: 24, w: 50, h: 16, x: 356, speed: 2.8, seed: 41 },
+      { y: 12, w: 38, h: 13, x: 470, speed: 2.1, seed: 53 },
+      { y: 30, w: 28, h: 10, x: 584, speed: 3.1, seed: 67 },
+    ];
+    for (const s of specs) cityClouds.push({ x: s.x, y: s.y, w: s.w, h: s.h, speed: s.speed, sprite: makeCloudSprite(s.w, s.h, s.seed), alpha: 0.92 });
+  }
+  function updateCityClouds(dt) {
+    if (!cityClouds) return;
+    for (const c of cityClouds) {
+      c.x += c.speed * dt;
+      if (c.x > SW + 20) c.x = -c.w - 12 - Math.random() * 40;
+    }
+  }
+  function drawCityClouds() {
+    if (!cityClouds) initCityClouds();
+    const S = SCALE;
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    for (const c of cityClouds) {
+      const x = Math.round(c.x), y = Math.round(c.y);
+      if (x > SW || x + c.w < 0) continue;
+      ctx.globalAlpha = c.alpha;
+      ctx.drawImage(c.sprite, x * S, y * S, c.w * S, c.h * S);
+    }
+    ctx.restore();
+  }
+
+  // Runde 42: die eine Rathausfahne weht im Wind (der Mast ist im Hintergrund)
+  function drawCityFlag() {
+    const f = cityScene().flag;
+    const t = cityTime;
+    const x0 = f.x + 2, y0 = f.y, w = f.w, h = f.h;
+    pxr(f.x, y0 + 0.5, 2, 1, "#e3b341");
+    pxr(f.x, y0 + h - 1.5, 2, 1, "#e3b341");
+    for (let i = 0; i < w; i++) {
+      const ph = t * 5.4 - i * 0.5;
+      const amp = 0.4 + i * 0.085;
+      const oy = Math.sin(ph) * amp;
+      const fold = Math.sin(ph + 0.9);
+      const hh = Math.max(5, Math.round(h - Math.abs(Math.cos(ph * 0.5 + 0.6)) * 1.6 - (i > w - 5 ? (w - i) * 0.25 : 0)));
+      const top = Math.round(y0 + oy + (h - hh) / 2);
+      const px = x0 + i;
+      for (let j = 0; j < hh; j++) {
+        let col;
+        if (j <= 1 || j >= hh - 2) col = fold < -0.35 ? "#b98a2e" : fold > 0.35 ? "#ffe58c" : "#e3b341";
+        else col = fold < -0.35 ? "#9c2f24" : fold > 0.35 ? "#e0584a" : "#c0392b";
+        if (i >= 4 && i <= 12) {
+          const ci = i - 8, cj = j - (hh / 2 - 0.5);
+          const rr = Math.sqrt(ci * ci + cj * cj);
+          if (rr <= 2.7) col = fold < -0.35 ? "#b98a2e" : "#f2cf5b";
+          if (rr <= 1.5) col = fold < -0.35 ? "#2f5a3a" : "#3f8a4c";
+        }
+        pxr(px, top + j, 1, 1, col);
+      }
+      if (i === 0) pxr(px, top, 1, hh, "rgba(255,255,255,0.14)");
+      if (i === w - 1) pxr(px, top, 1, hh, "rgba(60,20,15,0.25)");
+    }
+  }
+
+  // Runde 42: Vorderkante des Gullydeckels über der Maus, damit sie sichtbar hinein- und hinausklettert
+  function drawManholeMouseLip() {
+    const p = cityPets.mouse, m = cityScene().manhole;
+    if (!p.active || (p.mode !== "emerge" && p.mode !== "dive")) return;
+    const S = SCALE;
+    ctx.save();
+    ctx.fillStyle = "#3a3835";
+    ctx.beginPath(); ctx.ellipse(m.x * S, (m.y + 0.8) * S, (m.rx - 0.8) * S, (m.ry - 0.2) * S, 0, 0, Math.PI); ctx.fill();
+    ctx.fillStyle = "#6f6d67";
+    ctx.beginPath(); ctx.ellipse(m.x * S, (m.y + 0.4) * S, (m.rx - 2.6) * S, (m.ry - 1.4) * S, 0, 0, Math.PI); ctx.fill();
+    ctx.restore();
+  }
+
+  // Runde 42: weiße, sanft pulsierende Hover-Umrandung für das ganze Gebäude (oder den Truck)
+  function drawCityHoverOutline() {
+    const id = cityOpen ? null : cityHoverBuilding;
+    if (!id || drive.active) return;
+    const S = SCALE;
+    const pulse = 0.8 + 0.2 * Math.sin(cityTime * 6.0);
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    if (id === "home") {
+      if (!truckImg) { ctx.restore(); return; }
+      if (!truckSil) {
+        const c = document.createElement("canvas");
+        c.width = truckImg.naturalWidth || truckImg.width; c.height = truckImg.naturalHeight || truckImg.height;
+        const g = c.getContext("2d");
+        g.imageSmoothingEnabled = false;
+        g.drawImage(truckImg, 0, 0);
+        g.globalCompositeOperation = "source-in";
+        g.fillStyle = "#ffffff";
+        g.fillRect(0, 0, c.width, c.height);
+        truckSil = c;
+      }
+      const tp = cityScene().truck, td = truckDims();
+      ctx.globalAlpha = pulse;
+      for (const o of [[-1.5, 0], [1.5, 0], [0, -1.5], [0, 1.5], [-1.2, -1.2], [1.2, -1.2], [-1.2, 1.2], [1.2, 1.2]]) {
+        ctx.save();
+        ctx.translate(Math.round((tp.cx + o[0]) * S), Math.round((tp.groundY - td.h + o[1]) * S));
+        ctx.scale(-1, 1);
+        ctx.drawImage(truckSil, -td.w / 2 * S, 0, td.w * S, td.h * S);
+        ctx.restore();
+      }
+    } else {
+      const o = cityOutlines[id];
+      if (!o || !o.img) { ctx.restore(); return; }
+      ctx.globalAlpha = pulse;
+      ctx.drawImage(o.img, Math.round(o.x * S), Math.round(o.y * S), Math.round(o.w * S), Math.round(o.h * S));
+    }
+    ctx.restore();
   }
 
   function drawCity() {
@@ -5115,18 +6133,22 @@
     ctx.drawImage(cityBgImg, -CW, 0, CW, CH);
     ctx.drawImage(cityBgImg, CW, 0, CW, CH);
     ctx.drawImage(cityBgImg, 0, 0, CW, CH);
+    drawCityClouds();
+    drawCityFlag();
     drawCityClock();
     drawCitySkaters();
-    drawCitySattler();
-    drawCitySpeaker();
-    drawCitySword();
+    drawCitySitters();
     drawCityDoorOverlay();
-    // Runde 34: Tiere laufen auf Straßen, nach Grundlinie sortiert und von Objekten verdeckt.
-    // Der geparkte Truck steht davor – Tiere verschwinden hinter ihm statt vor ihm zu laufen.
+    drawCitySattler();
+    drawCityNpcs();
+    // Runde 42: Tiere laufen auf Straßen, nach Grundlinie sortiert und von Objekten verdeckt.
     const petOrder = Object.values(cityPets).filter((p) => p.active).sort((a, b) => a.y - b.y);
     for (const p of petOrder) drawPet(p.key);
+    drawManholeMouseLip();
     drawCityParkedTruck();
+    drawCityHoverOutline();
     ctx.restore();
+    if (npcDialog) drawNpcPortrait();
     if (cityFlash > 0) {
       ctx.save();
       ctx.globalAlpha = Math.min(1, cityFlash / 0.45);
@@ -12091,10 +13113,15 @@
   if (areaBack) areaBack.addEventListener("click", backToFarm);
   // Runde 11: Stadt-Knöpfe, Zurück-Knopf, Fenster und Debug-Knöpfe
   cityBtns.forEach((btn) => {
-    btn.addEventListener("click", () => openCityPlace(btn.dataset.city));
-    bindCityDoor(btn); // Runde 14: Tür öffnet sich beim Drüberfahren
+    btn.addEventListener("click", () => openCityPlace(btn.dataset.city || btn.dataset.place));
+    bindCityDoor(btn);
   });
-  if (cityHome) cityHome.addEventListener("click", leaveCity);
+  if (cityHome) {
+    cityHome.addEventListener("click", leaveCity);
+    cityHome.addEventListener("focus", () => { if (sceneMode === "city" && !cityOpen && !drive.active && !cityNpcHover) setCityHoverBuilding("home"); });
+    cityHome.addEventListener("blur", () => { if (cityHoverBuilding === "home") setCityHoverBuilding(null); });
+  }
+  initCityUiExtras();
   if (cityModal) cityModal.querySelectorAll("[data-close-city]").forEach((n) => n.addEventListener("click", () => closeCityPlace(false)));
   if (TENTATIVE.debug && debugReadBtn) {
     debugReadBtn.addEventListener("click", () => {
@@ -12472,7 +13499,8 @@
   }
   document.addEventListener("keydown", (ev) => {
     if (ev.key === "Escape") {
-      if (houseOpen) closeHouseMenu(false);
+      if (npcDialog) closeNpcDialog();
+      else if (houseOpen) closeHouseMenu(false);
       else if (mailOpen) closeMail(false);
       else if (storageOpen) closeStorage(false);
       else if (decoOpen) closeDeco();
@@ -14695,7 +15723,7 @@
       const propDefs = Array.isArray(data.scene.props) ? data.scene.props : [];
       const extraProps = propDefs.filter((p) => p.id !== "shed");
       const out = data.scene.outside || {};
-      const [bgImg, frontImg, shadowSprite, shedSprite, skyMask, cloudsImg, cloudShadowsImg, lightPool, lightHalo, outsideBg, blockSprite, logSprite, hareSprite, cityBg, cityDepth, cityTruck, cityBirds, meadowBg, wildBg, penBackSprite, penFrontSprite, mailboxSprite, puddleSprite, grassSprite, crateSprite, decoSpriteList, sceneSpriteList, ...rest] = await Promise.all([
+      const [bgImg, frontImg, shadowSprite, shedSprite, skyMask, cloudsImg, cloudShadowsImg, lightPool, lightHalo, outsideBg, blockSprite, logSprite, hareSprite, cityBg, cityDepth, cityTruck, cityBirds, cityOutlineList, meadowBg, wildBg, penBackSprite, penFrontSprite, mailboxSprite, puddleSprite, grassSprite, crateSprite, decoSpriteList, sceneSpriteList, ...rest] = await Promise.all([
         loadImage(BASE + data.scene.bg),
         loadImage(BASE + data.scene.front),
         loadImage(BASE + data.scene.shadow),
@@ -14713,6 +15741,7 @@
         data.scene.city && data.scene.city.depth ? loadImage(BASE + data.scene.city.depth) : Promise.resolve(null),
         data.scene.city && data.scene.city.truck ? loadImage(BASE + data.scene.city.truck.src) : Promise.resolve(null),
         data.scene.city && data.scene.city.birds ? loadImage(BASE + data.scene.city.birds.src) : Promise.resolve(null),
+        data.scene.city && Array.isArray(data.scene.city.outlines) ? Promise.all(data.scene.city.outlines.map((o) => loadImage(BASE + o.src).then((img) => Object.assign({}, o, { img })).catch(() => null))) : Promise.resolve([]),
         data.scene.meadow && data.scene.meadow.bg ? loadImage(BASE + data.scene.meadow.bg) : Promise.resolve(null),
         data.scene.wild && data.scene.wild.bg ? loadImage(BASE + data.scene.wild.bg) : Promise.resolve(null),
         data.scene.pen ? loadImage(BASE + data.scene.pen.back) : Promise.resolve(null),
@@ -14762,6 +15791,12 @@
       birdSheet = cityBirds;
       cityInfo = data.scene.city || null;
       birdInfo = (data.scene.city && data.scene.city.birds) || null;
+      // Runde 42: Hover-Outlines (weiße Silhouetten) übernehmen und Szenen-Cache neu aufbauen
+      cityOutlines = {};
+      for (const o of (cityOutlineList || [])) if (o && o.img) cityOutlines[o.id] = o;
+      truckSil = null;
+      resetCityScene();
+      initCityUiExtras();
       // Runde 30: Wildpfad-Assets (vier Gebiete + Gegner-Sheet)
       runInfo = null;
       runEnemySheet = null;
@@ -15422,16 +16457,25 @@
             found: gemsCollected,
             purseHud: resGemsEl ? resGemsEl.textContent : null,
             hoverGate: cityGateHovered,
-            truck: (() => { const td = truckDims(); return { homeBtn: !!cityHome, x: 322, y: 352, w: td.w, h: td.h, exhaust: td.ex, cargo: truckCargoCount() }; })(),
+            hoverBuilding: cityHoverBuilding,
+            hoverNpc: cityNpcHover,
+            npcDialog,
+            npcs: npcList().map((n) => ({ id: n.id, name: n.name, role: n.role, x: n.x, y: n.y })),
+            npcDialogInfo: npcDialog ? Object.assign({}, NPC_DATA[npcDialog], { visible: !!npcDom("npc-dialog") && !npcDom("npc-dialog").hidden }) : null,
+            outlines: Object.keys(cityOutlines),
+            scene: (() => { const s = cityScene(); return { flag: Object.assign({}, s.flag), manhole: Object.assign({}, s.manhole), lake: Object.assign({}, s.lake, { benches: s.lake.benches.map((b) => ({ x: b.x, y: b.y })) }), truck: Object.assign({}, s.truck), clock: Object.assign({}, s.clock) }; })(),
+            hunt: { active: petHunt.active, phase: petHunt.phase, pending: petHunt.pending, shown: petHunt.shown },
+            clouds: cityClouds ? cityClouds.map((c) => ({ x: +c.x.toFixed(1), y: c.y, speed: c.speed })) : [],
+            truck: (() => { const td = truckDims(); const tp = cityScene().truck; return { homeBtn: !!cityHome, x: tp.cx, y: tp.groundY, w: td.w, h: td.h, exhaust: td.ex, cargo: truckCargoCount() }; })(),
             door: cityHoverDoor,
             bell: bellPlays,
             clock: cityClockInfo(),
             cityTime: +cityTime.toFixed(2),
-            skaters: CITY_SKATERS.map((s) => ({ lane: s.lane, x: +(284 + Math.sin(cityTime * s.speed + s.phase) * s.span).toFixed(1) })),
+            skaters: CITY_SKATERS.map((s) => { const pos = skaterPos(s); return { lane: s.lane, x: +pos.x.toFixed(1), y: +pos.y.toFixed(1) }; }),
             people: { saddler: true, speaker: true, arena: true, shop: false, eggs: false },
             pets: Object.fromEntries(["dog", "cat", "mouse"].map((k) => {
               const p = cityPets[k];
-              return [k, { active: p.active, x: +p.x.toFixed(1), y: +p.y.toFixed(1), dir: p.dir, route: p.routeId, idx: p.idx, wait: +p.wait.toFixed(2), frozen: p.frozen, occlusion: petOcclusion(p) }];
+              return [k, { active: p.active, x: +p.x.toFixed(1), y: +p.y.toFixed(1), dir: p.dir, route: p.routeId, idx: p.idx, wait: +p.wait.toFixed(2), frozen: p.frozen, occlusion: petOcclusion(p), activity: p.activity, mode: p.mode, pose: p.pose || "", alpha: +(p.alpha === undefined ? 1 : p.alpha).toFixed(2), node: p.node || null, hunt: petHunt.active }];
             })),
             birdsCity: {
               flying: birds.map((b) => ({ x: +b.x.toFixed(1), y: +b.y.toFixed(1), dir: b.dir })),
@@ -15493,6 +16537,15 @@
           return sceneMode;
         },
         wild: wildSnapshot,
+        // Runde 42: Hooks für NPCs, Hover-Umrandung, Türen und Szenenmaße
+        npcList() { return npcList(); },
+        npcAt(x, y) { return npcAt(Number(x), Number(y)); },
+        npcHover(x, y) { return npcSetHoverFromPoint(Number(x), Number(y)); },
+        npcTalk(id) { return openNpcDialog(id); },
+        npcClose() { return closeNpcDialog(); },
+        cityOutlines() { return Object.keys(cityOutlines); },
+        cityHover(id) { setCityHoverBuilding(id || null); return { hover: cityHoverBuilding, door: cityHoverDoor }; },
+        cityScene() { return JSON.parse(JSON.stringify(cityScene())); },
         goCity() {
           return startDrive("city");
         },
@@ -15526,13 +16579,14 @@
           if (!p) return null;
           p.active = true; p.frozen = true; p.route = [[x, y]]; p.routeId = -1; p.idx = 0;
           p.x = x; p.y = y; p.dir = dir === -1 ? -1 : 1; p.wait = 0; p.walked = 0; p.t = 0;
+          p.mode = "placed"; p.activity = "placed"; p.pose = ""; p.alpha = 1; p.plan = null; p.path = null; p.pathDest = null; p.node = null;
           drawScene();
           return { key, x, y, occlusion: petOcclusion(p) };
         },
         cityPetStop(key) {
           const p = cityPets[key];
           if (!p) return false;
-          p.active = false; p.frozen = false; p.timer = 999;
+          p.active = false; p.frozen = false; p.timer = 999; p.mode = "hidden"; p.activity = "hidden"; p.pose = ""; p.plan = null; p.path = null; p.pathDest = null; p.alpha = 1;
           drawScene();
           return true;
         },

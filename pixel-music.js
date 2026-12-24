@@ -1,4 +1,4 @@
-/* Mooswinkel – Hof- und Stadtmusik (Runde 17, Lautstärken Runde 28, Themesong Runde 29)
+/* Mooswinkel – Hof- und Stadtmusik (Runde 17, Lautstärken Runde 28, Themesong Runde 29, Kinder/Tiere Runde 42)
    Komponiert und spielt komplett im Browser: Web Audio API, keine Dateien, kein Netz.
    Sechs Stücke (3 Hof, 3 Stadt) sind Variationen eines gemeinsamen Marktplatz-Themas:
    weiche Fahrstuhl-/Bossa-/Lounge-Klänge mit Rhodes, Vibrafon, Flöte, Nylon-Gitarre,
@@ -638,8 +638,9 @@
       var r = Math.random();
       var kind;
       if (st.area === "city" || (cur && cur.area === "city")) {
-        kind = r < 0.42 ? "kids" : r < 0.72 ? "car" : "door";
-        nextAmbient = now + 16 + Math.random() * 20;
+        // Runde 42: Stadtatmosphäre – Kinder, Hund, Katze, Auto, Tür, Vogel (leise, nicht zu dicht)
+        kind = r < 0.3 ? "kids" : r < 0.48 ? "dog" : r < 0.66 ? "cat" : r < 0.82 ? "car" : r < 0.92 ? "door" : "bird";
+        nextAmbient = now + 9 + Math.random() * 9;
       } else if (st.area === "farm" || (cur && cur.area === "farm")) {
         kind = r < 0.55 ? "bird" : r < 0.72 ? "bell" : null;
         nextAmbient = now + 22 + Math.random() * 23;
@@ -698,37 +699,233 @@
 
   /* ---------- Umgebungsgeräusche (leise, selten) ---------- */
 
-  function kidsLaugh(t) {
-    var n = 4 + Math.floor(Math.random() * 3);
-    var base = 430 + Math.random() * 140;
-    var band = ctx.createBiquadFilter();
-    band.type = "bandpass";
-    band.frequency.value = 1050;
-    band.Q.value = 0.55;
-    band.connect(sfxBus);
-    for (var i = 0; i < n; i++) {
-      var tt = t + i * (0.14 + Math.random() * 0.03);
-      var f = base * (1 + (Math.random() - 0.5) * 0.08) * (i === 0 ? 1.16 : 1 - i * 0.035);
-      for (var v = 0; v < 2; v++) {
-        var ff = v === 0 ? f : f * 1.32;
-        var vol = v === 0 ? 0.14 : 0.055;
-        if (v === 1 && i % 2 === 0) continue;
-        var o = ctx.createOscillator();
-        o.type = "triangle";
-        o.frequency.setValueAtTime(ff, tt);
-        o.frequency.linearRampToValueAtTime(ff * 1.22, tt + 0.038);
-        o.frequency.linearRampToValueAtTime(ff * 0.9, tt + 0.1);
-        var g = ctx.createGain();
-        g.gain.setValueAtTime(0.0001, tt);
-        g.gain.linearRampToValueAtTime(vol, tt + 0.02);
-        g.gain.exponentialRampToValueAtTime(0.0001, tt + 0.115);
-        o.connect(g);
-        g.connect(band);
-        o.start(tt);
-        o.stop(tt + 0.15);
-      }
+  /* ---------- Runde 42: Kinderstimmen, Hund und Katze (Formantsynthese) ----------
+     Kinder (ca. 6–10 Jahre): Sprech-F0 ~260–300 Hz, Lachen ~380–500 Hz mit
+     Rise–Fall-Kontur; Formanten F1 500–1200, F2 1500–3200, F3 3300–3800 Hz,
+     heller Flach-Tilt (Hochpass ~290 Hz, Präsenz 1–4 kHz, sanfter Hochcut).
+     Hund (klein): Japsen 80–150 ms, F0 700–900 Hz (Chevron), Formant-Cluster 2–3 kHz,
+     viel Hauch. Katze: Miauen 500–750 ms, F0 520–600 Hz mit Bogen, F1 ~1450, F2 ~3050 Hz.
+     Alle Pegel bewusst leise (Hintergrundatmosphäre, Spitzen um 0.05–0.08). */
+
+  // Vokal-Formanten für Kinderstimmen: [F1, F2, F3] in Hz
+  var KID_VOWEL = {
+    i: [520, 2850, 3650],  // "hi", "mi"
+    e: [700, 2500, 3600],  // "he", "hej"
+    a: [1050, 1950, 3500], // "ha", "ja"
+    o: [660, 1600, 3450],  // "lo"
+    u: [540, 1700, 3500],  // "hu"
+  };
+
+  function rampFreq(param, f, t, dur) {
+    if (typeof f === "number") { param.setValueAtTime(f, t); return; }
+    if (!f || !f.length) return;
+    if (typeof f[0] === "number") {
+      // [startHz, endHz, ...]: gleichmäßig über die Dauer verteilt
+      param.setValueAtTime(f[0], t);
+      for (var j = 1; j < f.length; j++) param.linearRampToValueAtTime(f[j], t + dur * (j / (f.length - 1)));
+      return;
     }
-    ambientUntil = t + n * 0.16 + 0.2;
+    for (var i = 0; i < f.length; i++) {
+      var hz = f[i][1];
+      var when = t + Math.min(dur, Math.max(0, f[i][0]) * dur);
+      if (i === 0) param.setValueAtTime(hz, t);
+      else param.linearRampToValueAtTime(hz, when);
+    }
+  }
+
+  /* Eine Formantstimme: Sägezahn + Dreieck durch drei parallele Bandpässe (F1–F3),
+     dazu ein leiser Direktanteil und optional ein Hauch (Rauschen). o.pitch, o.f1, o.f2
+     sind entweder Hz-Zahlen oder Punktlisten [[anteil 0..1, Hz], ...]. */
+  function formantVoice(o) {
+    var t = o.t, dur = o.dur;
+    var attack = o.attack != null ? o.attack : 0.018;
+    var out = ctx.createGain();
+    out.gain.setValueAtTime(0.0001, t);
+    out.gain.linearRampToValueAtTime(o.vol, t + attack);
+    if (o.hold) {
+      var rel = o.release != null ? o.release : 0.05;
+      out.gain.setValueAtTime(o.vol, Math.max(t + attack, t + dur - rel));
+      out.gain.linearRampToValueAtTime(0.0001, t + dur);
+    } else {
+      out.gain.linearRampToValueAtTime(o.vol * 0.72, t + dur * 0.55);
+      out.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    }
+    // weiche Begrenzung: kein Dröhnen, keine schrillen Höhen
+    var hp = ctx.createBiquadFilter();
+    hp.type = "highpass"; hp.frequency.value = o.hp || 290; hp.Q.value = 0.6;
+    var lp = ctx.createBiquadFilter();
+    lp.type = "lowpass"; lp.frequency.value = o.lp || 6800; lp.Q.value = 0.5;
+    out.connect(hp); hp.connect(lp); lp.connect(sfxBus);
+
+    var srcGain = ctx.createGain();
+    srcGain.gain.value = o.srcGain != null ? o.srcGain : 0.5;
+    var mkSrc = function (type, mul, lvl) {
+      var n = ctx.createOscillator();
+      n.type = type;
+      var pts = o.pitch || [[0, 300]];
+      for (var i = 0; i < pts.length; i++) {
+        var f = pts[i][1] * mul;
+        var when = t + Math.min(dur, Math.max(0, pts[i][0]) * dur);
+        if (i === 0) n.frequency.setValueAtTime(f, t);
+        else n.frequency.linearRampToValueAtTime(f, when);
+      }
+      var g = ctx.createGain(); g.gain.value = lvl;
+      n.connect(g); g.connect(srcGain);
+      n.start(t); n.stop(t + dur + 0.06);
+    };
+    mkSrc("sawtooth", 1, 0.7);
+    mkSrc("triangle", 1, 0.45);
+    if (o.dup) mkSrc("sawtooth", 1.006, 0.25);
+
+    var qs = o.q || [5.5, 6.5, 7];
+    var mkFmt = function (f, q, gain) {
+      var b = ctx.createBiquadFilter();
+      b.type = "bandpass";
+      b.Q.value = q;
+      rampFreq(b.frequency, f, t, dur);
+      var g = ctx.createGain(); g.gain.value = gain;
+      srcGain.connect(b); b.connect(g); g.connect(out);
+    };
+    mkFmt(o.f1, qs[0], 1.0);
+    mkFmt(o.f2, qs[1], 0.62);
+    mkFmt(o.f3 != null ? o.f3 : 3550, qs[2], 0.28);
+    var dg = ctx.createGain();
+    dg.gain.value = o.direct != null ? o.direct : 0.2;
+    srcGain.connect(dg); dg.connect(out);
+    if (o.breath) {
+      noise(t, dur, out, o.breath, { type: "bandpass", from: o.breathHz || 2500, q: 0.9, attack: attack * 1.3 });
+    }
+  }
+
+  // Eine Kindsilbe: F0-Kontur steigt an und fällt (Rise–Fall), Vokalformanten in Kinderlage
+  function childSyllable(t, f0, vowel, dur, vol, rise, shift) {
+    var v = KID_VOWEL[vowel] || KID_VOWEL.a;
+    var sc = shift || 1;
+    formantVoice({
+      t: t, dur: dur, vol: vol,
+      pitch: [[0, f0 * 0.9], [0.3, f0 * (rise || 1.2)], [0.62, f0 * 1.05], [1, f0 * 0.84]],
+      f1: [v[0] * sc * 0.95, v[0] * sc], f2: v[1] * sc, f3: v[2] * sc,
+      attack: 0.018, hold: true, release: dur * 0.42,
+      breath: vol * 0.1, breathHz: 2600 * sc, hp: 290, lp: 6800,
+      srcGain: 0.5, direct: 0.2
+    });
+  }
+
+  function kidsLaugh(t) {
+    var mode = Math.random();
+    var shift = 0.96 + Math.random() * 0.09; // leicht unterschiedliche Kinderstimmen
+    var f0 = 385 + Math.random() * 70;        // Lach-Grundton ~385–455 Hz
+    var n = 0, i, tt = t, dur, end = t + 0.6;
+    if (mode < 0.34) {
+      // Kichern: 4–6 kurze, helle "hi/hi/hi"-Silben, leicht abfallend
+      n = 4 + Math.floor(Math.random() * 3);
+      for (i = 0; i < n; i++) {
+        dur = 0.115 + Math.random() * 0.03;
+        childSyllable(tt, f0 * (1.04 - i * 0.022) * (1 + (Math.random() - 0.5) * 0.05), (i % 3 === 1 ? "e" : "i"), dur, (0.108 - i * 0.006) * (0.9 + Math.random() * 0.2), 1.2, shift);
+        tt += dur + 0.045 + Math.random() * 0.035;
+      }
+      end = tt + 0.08;
+    } else if (mode < 0.64) {
+      // Lachen: 3–4 "ha-ha-ha" (Rise–Fall), etwas tiefer als das Kichern
+      n = 3 + Math.floor(Math.random() * 2);
+      for (i = 0; i < n; i++) {
+        dur = 0.165 + Math.random() * 0.04;
+        childSyllable(tt, f0 * (0.97 - i * 0.03), (i === n - 1 && Math.random() < 0.3 ? "e" : "a"), dur, (0.118 - i * 0.008) * (0.9 + Math.random() * 0.2), 1.26, shift);
+        tt += dur + 0.05 + Math.random() * 0.035;
+      }
+      end = tt + 0.08;
+    } else if (mode < 0.84) {
+      // Kleiner Ruf: "Hal-lo!" oder "Ju-hu!" – kindliche Sprechlage 280–330 Hz
+      var cf = (285 + Math.random() * 45) * shift;
+      if (Math.random() < 0.5) {
+        childSyllable(tt, cf * 1.04, "a", 0.18, 0.108, 1.16, shift);
+        childSyllable(tt + 0.235, cf * 1.16, "o", 0.26, 0.104, 1.1, shift);
+        end = tt + 0.56;
+      } else {
+        childSyllable(tt, cf * 1.16, "u", 0.15, 0.108, 1.14, shift);
+        childSyllable(tt + 0.2, cf * 1.24, "u", 0.24, 0.098, 1.12, shift);
+        end = tt + 0.52;
+      }
+      n = 2;
+    } else {
+      // Zwei Kinder durcheinander: Lachen und Kichern versetzt
+      var f0b = f0 * (0.95 + Math.random() * 0.12);
+      childSyllable(t, f0, "a", 0.18, 0.098, 1.26, shift);
+      childSyllable(t + 0.16, f0b * 1.07, "i", 0.13, 0.078, 1.2, 1.05);
+      childSyllable(t + 0.28, f0 * 0.97, "a", 0.18, 0.09, 1.25, shift);
+      childSyllable(t + 0.4, f0b * 1.03, "e", 0.12, 0.072, 1.2, 1.05);
+      childSyllable(t + 0.52, f0 * 0.95, "a", 0.17, 0.08, 1.22, shift);
+      n = 5;
+      end = t + 0.8;
+    }
+    ambientUntil = Math.max(ambientUntil, end + 0.1);
+  }
+
+  // Kleiner Hund: 1–3 Japsen, F0 ~700–900 Hz mit schnellem Hoch–Runter, Formanten ~2–3 kHz
+  function dogBark(t) {
+    var n = 1 + Math.floor(Math.random() * 3);
+    var base = (700 + Math.random() * 110) * (n === 1 && Math.random() < 0.35 ? 1.12 : 1);
+    var tt = t;
+    for (var i = 0; i < n; i++) {
+      var dur = 0.092 + Math.random() * 0.042; // 92–134 ms
+      var f = base * (1 - i * 0.045) * (1 + (Math.random() - 0.5) * 0.07);
+      var vol = (i === n - 1 && n > 1 ? 0.088 : 0.108) * (0.9 + Math.random() * 0.2);
+      formantVoice({
+        t: tt, dur: dur, vol: vol,
+        pitch: [[0, f * 0.8], [0.24, f * 1.14], [0.5, f * 1.02], [1, f * 0.64]],
+        f1: [2050, 2500], f2: [3000, 3300], f3: 3900,
+        q: [2.2, 2.8, 4.2],
+        attack: 0.008, hold: true, release: 0.038,
+        breath: 0.12, breathHz: 2350, hp: 330, lp: 5400,
+        srcGain: 0.55, direct: 0.42, dup: true
+      });
+      tt += dur + 0.065 + Math.random() * 0.06;
+    }
+    ambientUntil = Math.max(ambientUntil, tt + 0.1);
+  }
+
+  // Katze: freundliches Miauen (520–600 Hz, sanfter Bogen, F1 ~1450, F2 ~3050 Hz),
+  // manchmal zweisilbig "mi-aou"
+  function catMeow(t) {
+    var base = 520 + Math.random() * 70;
+    var vol = 0.105;
+    if (Math.random() < 0.62) {
+      var dur = 0.54 + Math.random() * 0.18; // 540–720 ms
+      formantVoice({
+        t: t, dur: dur, vol: vol,
+        pitch: [[0, base * 0.94], [0.2, base * 1.04], [0.42, base * 1.24], [0.68, base * 1.1], [1, base * 0.84]],
+        f1: [[0, 950], [0.4, 1480], [0.75, 1300], [1, 1050]],
+        f2: [[0, 3000], [0.45, 2750], [1, 2500]], f3: 3600,
+        q: [3.2, 4.5, 6],
+        attack: 0.085, hold: true, release: dur * 0.42,
+        breath: 0.03, breathHz: 2600, hp: 380, lp: 5300,
+        srcGain: 0.5, direct: 0.16, dup: true
+      });
+      ambientUntil = Math.max(ambientUntil, t + dur + 0.15);
+    } else {
+      var d1 = 0.2 + Math.random() * 0.05, d2 = 0.42 + Math.random() * 0.1;
+      formantVoice({
+        t: t, dur: d1, vol: vol * 0.85,
+        pitch: [[0, base * 0.98], [0.5, base * 1.12], [1, base * 1.06]],
+        f1: [[0, 620], [0.6, 900], [1, 1050]], f2: [[0, 3000], [1, 2750]], f3: 3650,
+        q: [3.4, 5, 6],
+        attack: 0.055, hold: true, release: d1 * 0.35,
+        breath: 0.025, breathHz: 2700, hp: 380, lp: 5300,
+        srcGain: 0.5, direct: 0.15
+      });
+      var t2 = t + d1 + 0.055;
+      formantVoice({
+        t: t2, dur: d2, vol: vol,
+        pitch: [[0, base * 1.08], [0.28, base * 1.26], [0.62, base * 1.12], [1, base * 0.82]],
+        f1: [[0, 1000], [0.35, 1480], [0.7, 1250], [1, 780]],
+        f2: [[0, 2950], [0.4, 2700], [1, 2250]], f3: 3550,
+        q: [3.2, 4.5, 6],
+        attack: 0.035, hold: true, release: d2 * 0.45,
+        breath: 0.028, breathHz: 2500, hp: 380, lp: 5200,
+        srcGain: 0.5, direct: 0.15, dup: true
+      });
+      ambientUntil = Math.max(ambientUntil, t2 + d2 + 0.15);
+    }
   }
 
   function carPass(t) {
@@ -851,6 +1048,8 @@
     var t = ctx.currentTime + 0.03;
     try {
       if (kind === "kids") { kidsLaugh(t); return true; }
+      if (kind === "dog") { dogBark(t); return true; }
+      if (kind === "cat") { catMeow(t); return true; }
       if (kind === "car") { carPass(t); return true; }
       if (kind === "door") { doorClose(t); return true; }
       if (kind === "bird") { birdChirp(t); return true; }

@@ -2920,26 +2920,48 @@ body.game-mode .stage__fs {
   height: var(--h);
 }
 
-.city-site::before {
-  inset: 5px 3px 34px 3px;
+/* Runde 42: keine eckigen Markierungen in der Stadt – die weiße Umrandung zeichnet die Szene selbst */
+.city-site::before,
+.city-home::before {
+  display: none;
 }
 
-/* Runde 14: Plaketten auf Dachhöhe, damit die Türen frei bleiben */
-.city-site .site__tag {
-  top: 0;
-  bottom: auto;
+/* Runde 42: kurze Namen nur beim Hover/Fokus, mittig über dem Gebäude */
+.city-site .site__tag,
+.city-home .site__tag {
+  top: auto;
+  bottom: calc(100% + 4px);
+  padding: 3px 10px 4px;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateX(-50%) translateY(4px);
+  transition: opacity 0.14s ease, transform 0.14s ease, background 0.14s ease, color 0.14s ease;
+  pointer-events: none;
 }
 
 .city-site:hover .site__tag,
-.city-site:focus-visible .site__tag {
-  transform: translateX(-50%) translateY(-3px);
+.city-site:focus-visible .site__tag,
+.city-home:hover .site__tag,
+.city-home:focus-visible .site__tag {
+  opacity: 1;
+  visibility: visible;
+  transform: translateX(-50%) translateY(0);
+  background: linear-gradient(180deg, #f8e4bd 0%, #eccb8b 100%);
+  color: #3a2a1c;
 }
 
-.city-site .site__tag {
-  transition: transform 0.14s ease, background 0.14s ease, color 0.14s ease;
+/* Runde 42: NPC hat Vorrang – unter dem Zeiger keine Gebäude-Labels/Buttons */
+.city-ui.is-npc-hover .city-site,
+.city-ui.is-npc-hover .city-home {
+  pointer-events: none;
 }
 
-/* Runde 14: der rote Truck unten am Stadteingang ist der Weg zurück zum Hof */
+.city-ui.is-npc-hover .site__tag {
+  opacity: 0 !important;
+  visibility: hidden !important;
+}
+
+/* Runde 14: der rote Truck ist der Weg zurück zum Hof – Runde 42: auf der Parkbucht, ohne Kasten */
 .city-home {
   position: absolute;
   left: 41.2%;
@@ -2957,38 +2979,138 @@ body.game-mode .stage__fs {
   -webkit-tap-highlight-color: transparent;
 }
 
-.city-home::before {
-  content: "";
-  position: absolute;
-  inset: 4px 6px 4px 6px;
-  border: 2px dashed transparent;
-  border-radius: 12px;
-  background: transparent;
-  transition: background 0.15s ease, border-color 0.15s ease;
-  pointer-events: none;
-}
-
-.city-home:hover::before,
-.city-home:focus-visible::before {
-  border-color: rgba(255, 244, 212, 0.85);
-  background: rgba(255, 246, 220, 0.12);
-}
-
 .city-home:focus-visible {
   outline: 3px solid #f2cf5b;
   outline-offset: 2px;
 }
 
-.city-home .site__tag {
-  top: auto;
-  bottom: calc(100% + 2px);
+/* Runde 42: kleines NPC-Dialogfenster (für Quests später) */
+.npc-dialog {
+  position: absolute;
+  z-index: 8;
+  left: 50%;
+  bottom: 4%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: min(430px, calc(100% - 26px));
+  padding: 9px 11px 10px;
+  border: 2px solid #241911;
+  border-radius: 10px;
+  background: linear-gradient(180deg, rgba(86, 64, 44, 0.97), rgba(48, 35, 25, 0.97));
+  box-shadow: inset 0 0 0 1px #7c6046, 0 4px 0 rgba(16, 11, 7, 0.55), 0 10px 24px rgba(0, 0, 0, 0.35);
+  color: #f7ebd0;
+  font-size: clamp(0.7rem, 1.25vw, 0.86rem);
+  pointer-events: auto;
+  animation: npc-dialog-in 0.16s ease-out;
 }
 
-.city-home:hover .site__tag,
-.city-home:focus-visible .site__tag {
-  transform: translateX(-50%) translateY(-3px);
+.npc-dialog[hidden] {
+  display: none;
+}
+
+@keyframes npc-dialog-in {
+  from { opacity: 0; transform: translateX(-50%) translateY(6px); }
+  to { opacity: 1; transform: translateX(-50%) translateY(0); }
+}
+
+#npc-dialog-portrait {
+  flex: 0 0 auto;
+  width: 74px;
+  height: 74px;
+  border: 2px solid #241911;
+  border-radius: 8px;
+  background: #cfe3ec;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.npc-dialog__body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.npc-dialog__role {
+  margin: 0;
+  font-size: clamp(0.52rem, 0.9vw, 0.64rem);
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #e6c98f;
+}
+
+.npc-dialog__name {
+  margin: 1px 0 3px;
+  font-size: clamp(0.82rem, 1.5vw, 1.02rem);
+  font-weight: 700;
+  color: #fff3cf;
+}
+
+.npc-dialog__text {
+  margin: 0 0 7px;
+  line-height: 1.35;
+}
+
+.npc-dialog__quest {
+  margin: 0 0 7px;
+  padding: 5px 8px;
+  border: 1px dashed #b99a6b;
+  border-radius: 6px;
+  background: rgba(20, 14, 9, 0.45);
+  font-size: 0.92em;
+}
+
+.npc-dialog__quest[hidden] {
+  display: none;
+}
+
+.npc-dialog__ok {
+  padding: 4px 12px 5px;
+  border: 2px solid #241911;
+  border-radius: 7px;
   background: linear-gradient(180deg, #f8e4bd 0%, #eccb8b 100%);
   color: #3a2a1c;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.npc-dialog__close {
+  position: absolute;
+  top: -10px;
+  right: -8px;
+  width: 24px;
+  height: 24px;
+  border: 2px solid #241911;
+  border-radius: 50%;
+  background: #f8e4bd;
+  color: #3a2a1c;
+  font: inherit;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.npc-dialog__ok:hover,
+.npc-dialog__ok:focus-visible,
+.npc-dialog__close:hover,
+.npc-dialog__close:focus-visible {
+  background: #fff3cf;
+}
+
+@media (max-width: 760px) {
+  .npc-dialog {
+    bottom: 2.5%;
+    width: calc(100% - 16px);
+    gap: 8px;
+    padding: 7px 8px 8px;
+  }
+
+  #npc-dialog-portrait {
+    width: 58px;
+    height: 58px;
+  }
 }
 
 /* bei mittleren Breiten die HUD beschriften kürzen, damit der Zurück-Knopf oben frei bleibt */

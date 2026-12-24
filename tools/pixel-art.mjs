@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { Px, C, mulberry32 } from "./pixel-lib.mjs";
 import { makeHouse, grassBlades, flower, flowerPatch, cloverPatch, butterfly } from "./scene-kit.mjs";
 import { ANIMALS, CLIP_INFO, CLIP_LAYOUT, buildAnimations } from "./pixel-animals.mjs";
-import { makeCityBackground, makeTruck, makeCityIcons, makeFoeIcons, buildBirdSheet, TRUCK_EXHAUST } from "./pixel-city.mjs";
+import { makeCityBackground, makeTruck, makeCityIcons, makeFoeIcons, buildBirdSheet, TRUCK_EXHAUST, CITY_SCENE, CITY_OUTLINES } from "./pixel-city.mjs";
 import { PEN, makePenBack, makePenFront } from "./pixel-barn.mjs";
 import { GRASS, makeGrassSheet, DECOS, makeDeco, makeDecoCrate, PRODUCTS, makeProductIcon, makeStorageSprite, makeIncubatorSprite, makeLagerIcon, makeSnowPatch, makeMailbox } from "./pixel-deco.mjs";
 import { buildRunArt } from "./pixel-run.mjs";
@@ -2043,17 +2043,20 @@ function buildSheet(anims) {
    Runde 11: Stadt Moosstadt – Hotspots, Katalog, Icons
    ============================================================ */
 
-const CITY_HOTSPOTS = [
-  { id: "townhall", name: "Rathaus", sub: "Dein Fortschritt", icon: "icon-city-townhall.png", x: 42, y: 68, w: 162, h: 186 },
-  { id: "arena", name: "Arena", sub: "Kämpfe, Ruhm & Runs", icon: "icon-city-arena.png", x: 358, y: 116, w: 140, h: 120 },
-  { id: "shop", name: "Laden", sub: "Skins, Deko & Besonderes", icon: "icon-city-shop.png", x: 500, y: 132, w: 100, h: 98 },
-  { id: "saddler", name: "Ausstatter", sub: "44 Artikel für Gold", icon: "icon-city-saddler.png", x: 12, y: 236, w: 94, h: 94 },
-  { id: "eggs", name: "Eierladen", sub: "Eier für Gold", icon: "icon-city-eggs.png", x: 472, y: 222, w: 88, h: 106 },
-  // Runde 39: Marktstand, Tierladen und Dungeon-Luke · Runde 40: Marktstand ist Tauschstand (Ware gegen Ware)
-  { id: "markt", name: "Tauschstand", sub: "Waren tauschen", icon: "icon-city-markt.png", x: 226, y: 246, w: 86, h: 86 },
-  { id: "tiere", name: "Tierladen", sub: "Jedes Tier kaufen", icon: "icon-city-tiere.png", x: 122, y: 252, w: 92, h: 82 },
-  { id: "dungeon", name: "Dungeon-Luke", sub: "Bosse & besondere Items", icon: "icon-city-dungeon.png", x: 328, y: 252, w: 92, h: 82 },
+// Runde 42: Stadt-Hotspots aus der Szenen-Geometrie (tools/pixel-city.mjs).
+// Kurze Namen nur beim Hover, keine Untertitel, kein Tauschstand mehr.
+const CITY_HOTSPOT_NAMES = [
+  ["townhall", "Rathaus"],
+  ["arena", "Arena"],
+  ["shop", "Laden"],
+  ["saddler", "Ausstatter"],
+  ["eggs", "Eierladen"],
+  ["tiere", "Tierladen"],
+  ["dungeon", "Dungeon"],
 ];
+const CITY_HOTSPOTS = CITY_HOTSPOT_NAMES.map(([id, name]) => ({
+  id, name, x: CITY_SCENE.hotspots[id].x, y: CITY_SCENE.hotspots[id].y, w: CITY_SCENE.hotspots[id].w, h: CITY_SCENE.hotspots[id].h,
+}));
 const CITY_SKINS = [
   { id: "silberpfote", animal: "cat", name: "Silberpfote", desc: "Eisig silbernes Fell für die Katze.", price: 1, tint: "#a8d8ff", alpha: 0.42 },
   { id: "goldpfote", animal: "dog", name: "Goldpfote", desc: "Goldenes Fell für den Hund.", price: 1, tint: "#ffc94a", alpha: 0.48 },
@@ -2186,7 +2189,7 @@ function buildPreviewHtml() {
     <header class="hero">
       <p class="kicker">Animierte Pixel-Art Vorschau</p>
       <h1>Mooswinkel · Ranch-Hub</h1>
-      <p class="lead">Hinter dem Hof liegen Himmel und sanfte Hügel, Schnee fällt dicht. Oben links siehst du, wie viel Platz im Lager noch frei ist, und darunter die Edelsteine. Neben den Edelsteinen zeigt ein kleiner Hase nur dann, wenn die Hasen gerade nicht auf dem Feld sind – ohne Zeitangabe. Durch das Tor unten kommst du zu Steinbruch, Holzfällerlager und Erzsteinbruch. Die zwei kleinen Hasen kommen aus einem Loch in der Wiese: Antippen lässt einen Edelstein zur Leiste fliegen, +3 pro Hase, zusammen +6. Beim Neuladen sind sie sofort da; danach gilt ein 15-Minuten-Takt mit zwei kurzen Test-Besuchen nach je einer Minute. Auf dem Hof leben höchstens zehn Tiere; die übrigen wohnen im geschlossenen Stallgehege rechts neben dem Schuppen. Das neueste Tier ist der Tiger – ein legendäres Tier; das Wolkenkamel ist durch eine gewöhnliche Ziege ersetzt. Am Weg steht ein kleiner Briefkasten, den du anklicken und mit Fahne und Post öffnen kannst. Links im Zaun steht ein zweites Tor: Ein Klick und der rote Truck fährt mit dir in die Stadt Moosstadt – mit Rathaus, Arena, Laden, Ausstatter und Eierladen. Bezahlt wird mit Gold vom Goldkonto (Stadtbank), das nur durch Roguelite-Runs (Wildpfad) gefüllt wird; am Tauschstand tauschst du Tier-Produkte gegen andere Waren, nie gegen Gold. Edelsteine gibt es nur für Skins und Deko. Dazu kommen Tauschstand, Tierladen und die Dungeon-Luke. Rechts am Hof führt ein Tor auf einen Erdweg: Er bringt dich zur Brunnenwiese, einer großen Y-Kreuzung mit Brunnen, Steinkreis, Bänken, Apfelbaum ohne Früchte und hüpfenden Fröschen – hier fließt ein kleiner Bach in den Brunnen, und nach einer Weile zeigen sich Fische (Angeln folgt später). Oben und unten bleiben Wege für künftige Gebiete offen; rechts geht es weiter zur Wildfahrtlichtung. Dort wählst du am Anschlagbrett dein Tier, läufst durch das Tor in die Wildnis und startest den Run – alles als 2,5D-Szene wie Hof und Stadt. Die Kämpfe im Wildpfad laufen jetzt wie bei Shakes & Fidget ab: Das Tier greift vorn links an, der Gegner steht rechts, beide haben eine Lebensleiste, und jeder einzelne Schlag ist als Animation mit Schadenszahl zu sehen. Im Testzustand startest du ohne Tiere und mit 999.000 von allem. Auf dem Hof lassen sich Haus, Scheune und Gehege frei verschieben – die Wege wandern mit. Gras wächst verstreut auf der Wiese und wird von den Tieren abgefressen, der Knopf „Futter geben“ hilft nach. Im Laden gibt es Deko, die in der Geschenkkiste unten links liegt. Jedes Tier sammelt bei der Arbeit einen eigenen Rohstoff; ein paar Kisten auf dem Hof sind das Lager. Im Eierladen gibt es den Brutkasten und Seiten zum Rüberblättern. Und ab und zu ziehen Vögel über den Himmel.</p>
+      <p class="lead">Hinter dem Hof liegen Himmel und sanfte Hügel, Schnee fällt dicht. Oben links siehst du, wie viel Platz im Lager noch frei ist, und darunter die Edelsteine. Neben den Edelsteinen zeigt ein kleiner Hase nur dann, wenn die Hasen gerade nicht auf dem Feld sind – ohne Zeitangabe. Durch das Tor unten kommst du zu Steinbruch, Holzfällerlager und Erzsteinbruch. Die zwei kleinen Hasen kommen aus einem Loch in der Wiese: Antippen lässt einen Edelstein zur Leiste fliegen, +3 pro Hase, zusammen +6. Beim Neuladen sind sie sofort da; danach gilt ein 15-Minuten-Takt mit zwei kurzen Test-Besuchen nach je einer Minute. Auf dem Hof leben höchstens zehn Tiere; die übrigen wohnen im geschlossenen Stallgehege rechts neben dem Schuppen. Das neueste Tier ist der Tiger – ein legendäres Tier; das Wolkenkamel ist durch eine gewöhnliche Ziege ersetzt. Am Weg steht ein kleiner Briefkasten, den du anklicken und mit Fahne und Post öffnen kannst. Links im Zaun steht ein zweites Tor: Ein Klick und der rote Truck fährt mit dir in die Stadt Moosstadt – mit Rathaus, Arena, Laden, Ausstatter und Eierladen. Bezahlt wird mit Gold vom Goldkonto (Stadtbank), das nur durch Roguelite-Runs (Wildpfad) gefüllt wird. Edelsteine gibt es nur für Skins und Deko. Dazu kommen Tierladen und die Dungeon-Luke; der Tauschstand ist vorerst entfernt. Die Stadt ist neu gestaltet: Rathaus mit einer wehenden Fahne, Arena als offenes Kolosseum, Läden mit Tiefe, sichtbare Dungeon-Luke, weiße Hover-Umrandung und kurze Namen nur beim Drüberfahren, drei ansprechbare Stadtfiguren mit kleinem Dialog, ziehende Wolken und Hund, Katze und Maus mit wechselnden Streifzügen rund um den Gullydeckel. Rechts am Hof führt ein Tor auf einen Erdweg: Er bringt dich zur Brunnenwiese, einer großen Y-Kreuzung mit Brunnen, Steinkreis, Bänken, Apfelbaum ohne Früchte und hüpfenden Fröschen – hier fließt ein kleiner Bach in den Brunnen, und nach einer Weile zeigen sich Fische (Angeln folgt später). Oben und unten bleiben Wege für künftige Gebiete offen; rechts geht es weiter zur Wildfahrtlichtung. Dort wählst du am Anschlagbrett dein Tier, läufst durch das Tor in die Wildnis und startest den Run – alles als 2,5D-Szene wie Hof und Stadt. Die Kämpfe im Wildpfad laufen jetzt wie bei Shakes & Fidget ab: Das Tier greift vorn links an, der Gegner steht rechts, beide haben eine Lebensleiste, und jeder einzelne Schlag ist als Animation mit Schadenszahl zu sehen. Im Testzustand startest du ohne Tiere und mit 999.000 von allem. Auf dem Hof lassen sich Haus, Scheune und Gehege frei verschieben – die Wege wandern mit. Gras wächst verstreut auf der Wiese und wird von den Tieren abgefressen, der Knopf „Futter geben“ hilft nach. Im Laden gibt es Deko, die in der Geschenkkiste unten links liegt. Jedes Tier sammelt bei der Arbeit einen eigenen Rohstoff; ein paar Kisten auf dem Hof sind das Lager. Im Eierladen gibt es den Brutkasten und Seiten zum Rüberblättern. Und ab und zu ziehen Vögel über den Himmel.</p>
       <p class="warn">Vorschau – noch nicht im Spiel eingebaut</p>
     </header>
 
@@ -2226,11 +2229,22 @@ function buildPreviewHtml() {
           </div>
           <div class="city-ui" id="city-ui" hidden>
             <button class="city-home" id="city-home" type="button" aria-label="Zurück zum Hof – mit dem Truck">
-              <span class="site__tag"><span class="site__title"><img src="assets/pixel/icon-city-truck.png" alt="" width="20" height="20">Zurück zum Hof</span></span>
+              <span class="site__tag"><span class="site__title">Zurück zum Hof</span></span>
             </button>
-            ${CITY_HOTSPOTS.map((h) => `<button class="site city-site" id="city-${h.id}" data-city="${h.id}" type="button" style="--x:${((h.x / 640) * 100).toFixed(2)}%;--w:${((h.w / 640) * 100).toFixed(2)}%;--y:${((h.y / 360) * 100).toFixed(2)}%;--h:${((h.h / 360) * 100).toFixed(2)}%" aria-label="${h.name} – ${h.sub}">
-              <span class="site__tag"><span class="site__title"><img src="assets/pixel/${h.icon}" alt="" width="20" height="20">${h.name}</span><span class="site__sub">${h.sub}</span></span>
+            ${CITY_HOTSPOTS.map((h) => `<button class="site city-site" id="city-${h.id}" data-city="${h.id}" type="button" style="--x:${((h.x / 640) * 100).toFixed(2)}%;--w:${((h.w / 640) * 100).toFixed(2)}%;--y:${((h.y / 360) * 100).toFixed(2)}%;--h:${((h.h / 360) * 100).toFixed(2)}%" aria-label="${h.name}">
+              <span class="site__tag"><span class="site__title">${h.name}</span></span>
             </button>`).join("\n            ")}
+          </div>
+          <div id="npc-dialog" class="npc-dialog" hidden>
+            <canvas id="npc-dialog-portrait" width="96" height="96" aria-hidden="true"></canvas>
+            <div class="npc-dialog__body">
+              <div class="npc-dialog__role" id="npc-dialog-role"></div>
+              <div class="npc-dialog__name" id="npc-dialog-name"></div>
+              <p class="npc-dialog__text" id="npc-dialog-text"></p>
+              <div class="npc-dialog__quest" id="npc-dialog-quest" hidden></div>
+              <button type="button" id="npc-dialog-ok" class="npc-dialog__ok">Bis später</button>
+            </div>
+            <button type="button" id="npc-dialog-close" class="npc-dialog__close" aria-label="Dialog schließen">×</button>
           </div>
           <div class="wild-ui meadow-ui" id="meadow-ui" hidden>
             <button class="area-back wild-back" id="meadow-home-top" type="button">‹ Zurück zum Hof</button>
@@ -2451,6 +2465,7 @@ function buildPreviewHtml() {
         <li>Tiere sammeln beim Arbeiten ihr Produkt: Kuh Milch, Schwein Trüffel, Katze Fundstück, Hund Stock, Huhn Eier, Schaf Wolle, Alpaka Feinwolle, Pfau Feder, Pferd Mähnenhaar, Moosrind Moos, Tiger Goldhaar, Ziege Ziegenmilch – jetzt 1 pro Minute pro Tier; im Testzustand fasst das Lager 999.000 Plätze je Produkt</li>
         <li><strong>Runde 39 – Langzeitspielwert:</strong> Spielerstufe mit XP, Arena-Kämpfe mit Freischaltung nach Stufe (nur Ruhm, kein Gold, keine Edelsteine), Ruhm-Umtausch im Rathaus, Gold am Marktstand (freier Verkauf + Kundenaufträge, Eier als Ersatzware für ein Fünftel), Tierladen mit festen Goldpreisen für alle 12 Tiere, Dungeon-Luke mit 4 Bossen und 6 starken Beute-Items, 10 besondere Items insgesamt (4 im Laden ab Stufe, 6 nur im Dungeon), 12 Skins und 6 Deko-Stücke nur für Edelsteine, Hasen lassen ab Stufe 10 Dungeonschlüssel fallen (spätestens nach 20 Edelstein-Abgaben), Wildpfad-Run für 200 Gold, Start ohne Tiere mit 999.000 von allem, Debug-Knöpfe für Stufe und Schlüssel</li>
         <li><strong>Runde 40 – Gold nur aus Runs, Tauschstand ohne Gold:</strong> Der Marktstand ist jetzt ein Tauschstand: Tier-Produkte werden nur gegen andere Waren getauscht (Kundenaufträge und feste Tauschbörse), Ersatzware gibt ein Fünftel, Gold gibt es dort nicht. Auch Ruhm-Umtausch im Rathaus und Dungeon-Wiederholungssiege geben Waren statt Gold. Goldmünzen findest du nur in den Roguelite-Runs (Kämpfe, Elite, Boss, Ereignisse); der Eintritt ist frei. Die Münzen werden am Run-Ende auf das Goldkonto (Stadtbank) eingezahlt; Kontostand, alle Einzahlungen aus Runs und die letzten Einzahlungen stehen im Rathaus.</li>
+        <li><strong>Runde 42 – Stadt Moosstadt neu gestaltet:</strong> Das Rathaus ist neu texturiert (Sandstein, Arkaden, Schieferdach, Uhrturm mit Zifferblatt) und trägt nur noch eine Fahne, die animiert im Wind weht. Die Arena ist ein offenes Rund-Kolosseum im Corrida-Stil von Dressrosa (Creme-Stein, Terrakotta, Gold, Banner, Rundbögen); ihr Fallgitter öffnet sich nicht mehr wie eine Tür, sondern der Bogen ist beim Drüberfahren frei. Laden und Ausstatter haben mehr Tiefe und Textur, der Eierladen steht unverändert in der rechten Ecke, und der Tierladen ist jetzt ein sichtbares Haus. Der Tauschstand ist entfernt; die Dungeon-Luke ist als eiserne Falltür auf dem Pflaster zu sehen. Statt Plaketten und gestrichelter Kästen gibt es eine weiße, pulsierende Umrandung um das ganze Gebäude und kurze Namen (Rathaus, Arena, Laden …) nur beim Hover. Türen öffnen mit demselben Blatt, das nach innen klappt; der Eierladen hat keinen rosa Rahmen mehr. Der rote Truck steht auf einer Parkbucht weiter rechts. Die Eislaufbahn ist weiter nach hinten gerückt, mit Steinweg und nur Tannen und Büschen am Ufer; links und rechts liegen Wohnviertel mit Gassen (links Birken, rechts Schneebäume), die Bäume sind größer als Menschen. Wolken ziehen über den Himmel. Die drei Hauptfiguren (Bürgermeister, Ausstatterin, Arena-Kämpfer) und das Pferd sind feiner gezeichnet, anklickbar und öffnen ein kleines Dialogfenster. Hund, Katze und Maus streifen frei umher: Die Maus kommt aus dem Gullydeckel, die Katze jagt sie bis dorthin und sucht sich danach etwas anderes. Dazu neue Kinder-, Hunde- und Katzengeräusche, leiser abgemischt.</li>
         <li><strong>Runde 41 – Brunnenwiese aufgeräumt:</strong> Die vier Wegarme der Kreuzung sind jetzt eine zusammenhängende Wegefläche statt übereinanderliegender Bänder. Bänke, Wegweiser, Bäume und Büsche stehen frei und überlappen weder Wege noch Bach oder Apfelbaum; die Beschriftungen der Ausgänge liegen neben den Wegen.</li>
         <li><strong>Runde 41 – Brunnenwiese, Wildfahrtlichtung und Schlag-für-Schlag-Kämpfe:</strong> Rechts am Hof ist der Zaun geöffnet: Ein Erdweg mit Holztor und Schild („Zum Wildpfad“) führt zur <strong>Brunnenwiese</strong>, einer großen Y-Kreuzung. In der Mitte liegt ein großer Brunnen mit Steinkreis, Bänken, Schilf und Seerosen; ein kleiner Bach fließt von rechts oben hinein. Ein Apfelbaum trägt gerade keine Früchte. Drei Frösche hüpfen umher, und nach etwa 20 Sekunden zeigen sich Fische im Brunnen (Angeln ist hier später geplant). Die Wege nach oben und unten bleiben gesperrt und offen für künftige Gebiete; der Weg nach rechts führt zur <strong>Wildfahrtlichtung</strong> als eigener 2,5D-Szene: Anschlagbrett (Tier wählen mit allen 12 Tieren), Tor in die Wildnis (Run starten), Lagerfeuer mit dem gewählten Tier (in voller Größe, mit Ausrüstung), Ruhm/Touren/Siege/Bestzeit als Anzeigen und der Weg zurück zur Brunnenwiese. Die Arena in der Stadt zeigt nur noch die Arena-Kämpfe. Die Kämpfe im Wildpfad laufen jetzt wie bei Shakes &amp; Fidget: Das Tier greift von links an, der Gegner steht rechts, beide haben eine Lebensleiste, und jeder Schlag läuft als eigene Animation mit Ausholen, Zuschlagen, Treffer, Schadenszahl und Lebensleisten-Verlust nacheinander ab. Dungeons bleiben vorerst beim alten Ablauf.</li>
         <li><strong>Runde 41 – Wildpfad-Lager als 2,5D-Welt:</strong> Das Run-Menü ist jetzt eine eigene 2,5D-Szene am Waldrand („Wildpfad-Lager“). Rechts am Hof ist der Zaun geöffnet: Ein Erdweg führt durch ein Holztor mit Schild hinaus; beim Drüberfahren erscheint „Zum Wildpfad“, ein Klick bringt dich zur Lichtung. Dort stehen ein Anschlagbrett (Tier wählen mit allen 12 Tieren), das Tor in die Wildnis (Run starten), ein Lagerfeuer mit dem gewählten Tier (in voller Größe, mit Ausrüstung) und der Weg zurück zum Hof. Ruhm, Touren, Siege und Bestzeit stehen als kleine Anzeigen oben rechts. Die Arena in der Stadt zeigt nur noch die Arena-Kämpfe; nach einem Run kehrst du ins Wildpfad-Lager zurück.</li>
@@ -3012,6 +3027,12 @@ function depthToPng(depth, w, h) {
 const cityBgPx = makeCityBackground();
 writeFileSync(resolve(root, "assets/pixel/city-bg.png"), cityBgPx.scaled(2).toPNG());
 writeFileSync(resolve(root, "assets/pixel/city-depth.png"), depthToPng(cityBgPx.depth, cityBgPx.w, cityBgPx.h));
+// Runde 42: weiße Hover-Umrandungen für die Stadt-Gebäude
+const cityOutlineMeta = [];
+for (const [id, o] of Object.entries(CITY_OUTLINES)) {
+  writeFileSync(resolve(root, `assets/pixel/city-outline-${id}.png`), o.px.toPNG());
+  cityOutlineMeta.push({ id, src: `city-outline-${id}.png`, x: o.x, y: o.y, w: o.px.w, h: o.px.h });
+}
 const truckImg = makeTruck();
 writeFileSync(resolve(root, "assets/pixel/city-truck.png"), truckImg.toPNG());
 writeFileSync(resolve(root, "assets/pixel/birds.png"), buildBirdSheet().toPNG());
@@ -3214,6 +3235,8 @@ const manifest = {
       depth: "city-depth.png",
       truck: { src: "city-truck.png", w: truckImg.w, h: truckImg.h, exhaust: { x: TRUCK_EXHAUST.x, y: TRUCK_EXHAUST.y } },
       hotspots: CITY_HOTSPOTS,
+      scene: CITY_SCENE,
+      outlines: cityOutlineMeta,
       skins: CITY_SKINS,
       gear: CITY_GEAR,
       decos: DECOS.map((d) => ({ ...d, src: `deco-${d.id}.png` })),

@@ -319,6 +319,23 @@
   let faunaInfo = null;
   let faunaInited = false;
   const fauna = { squirrels: [], moles: [] };
+  // Runde 45: Steintafeln an den Farm-Ausgängen, Brunnenwiese-/Wildpfad-Leben
+  // (Wolken, Frösche, Eichhörnchen, Vögel, Blätter, Wegweiser-Texte bei Hover)
+  const TABLET_POS = { city: { cx: 78, y: 92 }, wild: { cx: 556, y: 86 }, mine: { cx: 306, y: 250 } };
+  const TABLET_FALLBACK = {
+    city: { src: "sign-tablet-city.png", w: 120, h: 48, text: "Zur Stadt" },
+    wild: { src: "sign-tablet-wild.png", w: 132, h: 48, text: "Zum Wildpfad" },
+    mine: { src: "sign-tablet-mine.png", w: 190, h: 48, text: "Zu den Rohstoffgebieten" },
+  };
+  let tabletDefs = null;
+  const tabletImgs = { city: null, wild: null, mine: null };
+  const tabletState = { city: { on: false, t: 0 }, wild: { on: false, t: 0 }, mine: { on: false, t: 0 } };
+  const TABLET_IN = 0.22, TABLET_OUT = 0.14;
+  let meadowMetaRaw = null, wildMetaRaw = null;
+  let meadowLife = null, wildLife = null;
+  let meadowSignHover = null;
+  let angelnHovered = false;
+  let frogHoverIdx = -1;
   let workStations = [];
   let workOpen = false;
   let workStationId = null;
@@ -1186,7 +1203,9 @@
   }
 
   function update(dt) {
+    updateExitTablets(dt); // Runde 45: Steintafeln an den Farm-Ausgängen (Auf-/Zuklappen)
     if (sceneMode === "meadow") updateMeadow(dt);
+    else if (sceneMode === "wild") updateWildLife(dt);
     updateSky(dt);
     updateCityLife(dt); // Runde 14: Stadtleben (Zeit, Schlittschuhläufer, Streuner)
     if (cityFlash > 0) cityFlash = Math.max(0, cityFlash - dt);
@@ -1662,10 +1681,106 @@
     if (gateHovered) return { text: "Zu den Rohstoffgebieten", cx: 306, y: 296, pointer: "down" };
     return null;
   }
+  // Runde 45: Statt der Holzschilder ploppt an jedem Ausgang eine gravierte Steintafel auf.
+  function exitTabletKind() {
+    if (sceneMode !== "farm" || overlayQuiet()) return null;
+    if (cityGateHovered) return "city";
+    if (wildGateHovered) return "wild";
+    if (gateHovered) return "mine";
+    return null;
+  }
+  function updateExitTablets(dt) {
+    const step = Math.max(0, Number(dt) || 0);
+    const target = exitTabletKind();
+    for (const k of ["city", "wild", "mine"]) {
+      const st = tabletState[k];
+      if (k === target) {
+        st.on = true;
+        st.t = Math.min(1, st.t + step / TABLET_IN);
+      } else {
+        st.on = false;
+        st.t = Math.max(0, st.t - step / TABLET_OUT);
+      }
+    }
+  }
+  function tabletLook(kind) {
+    const st = tabletState[kind];
+    if (!st || st.t <= 0.001) return null;
+    const fb = TABLET_FALLBACK[kind];
+    const def = Object.assign({}, fb, (tabletDefs && tabletDefs[kind]) || {});
+    const pos = TABLET_POS[kind];
+    const w = Math.max(40, Number(def.w) || fb.w);
+    const h = Math.max(20, Number(def.h) || fb.h);
+    let alpha, scale, off;
+    if (st.on) {
+      const k = Math.min(1, st.t);
+      alpha = Math.min(1, k * 3.2);
+      const e = 1 - Math.pow(1 - Math.min(1, k / 0.72), 3);
+      const settle = Math.max(0, (k - 0.72) / 0.28);
+      scale = k < 0.72 ? 0.82 + 0.24 * e : 1.06 - 0.06 * (1 - Math.pow(1 - settle, 2));
+      off = (1 - e) * 8;
+    } else {
+      alpha = st.t;
+      scale = 1 - 0.14 * (1 - st.t);
+      off = (1 - st.t) * 6;
+    }
+    const cx = Math.max(w / 2 + 4, Math.min(SW - w / 2 - 4, pos.cx));
+    return { kind, def, w, h, cx, top: pos.y, alpha, scale, off, phase: st.on ? "in" : "out" };
+  }
+  function drawTabletPlaceholder(look) {
+    const S = SCALE;
+    const x = look.cx - look.w / 2, y = look.top + look.off, w = look.w, h = look.h;
+    const B = (bx, by, bw, bh, col) => { ctx.fillStyle = col; ctx.fillRect(Math.round(bx * S), Math.round(by * S), Math.max(1, Math.round(bw * S)), Math.max(1, Math.round(bh * S))); };
+    B(x + 3, y + h - 4, w - 4, 5, "rgba(20, 14, 8, 0.3)");
+    B(x + 1, y + 1, w - 2, h - 5, "#333a40");
+    B(x + 2, y + 2, w - 4, h - 7, "#9aa0a3");
+    B(x + 2, y + 2, w - 4, 2, "#c9ced0");
+    B(x + 2, y + h - 7, w - 4, 2, "#6f767c");
+    B(x + 4, y + 1, w - 10, 2, "#eef6fb");
+    const text = look.def.text || TABLET_FALLBACK[look.kind].text;
+    ctx.save();
+    ctx.font = "bold " + Math.round(7.5 * S) + "px ui-monospace, Menlo, Consolas, monospace";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    const cxT = (x + w / 2) * S, cyT = (y + (h - 3) / 2) * S;
+    ctx.fillStyle = "#e6ecef";
+    ctx.fillText(text, cxT + S * 0.6, cyT + S * 0.7);
+    ctx.fillStyle = "#2b3036";
+    ctx.fillText(text, cxT, cyT);
+    ctx.restore();
+  }
   function drawExitSigns() {
-    const s = exitSignShown();
-    if (!s) return;
-    drawSignBoard(s.text, s.cx, s.y, s.pointer);
+    for (const kind of ["city", "wild", "mine"]) {
+      const look = tabletLook(kind);
+      if (!look) continue;
+      const S = SCALE;
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      ctx.globalAlpha = Math.max(0, Math.min(1, look.alpha));
+      const img = tabletImgs[kind];
+      const dw = look.w * S * look.scale, dh = look.h * S * look.scale;
+      const cx = look.cx * S, bottom = (look.top + look.h + look.off) * S;
+      // Fußpunkt (unten mittig) bleibt stehen: die Tafel wächst beim Aufploppen nach oben
+      const dx = Math.round(cx - dw / 2), dy = Math.round(bottom - dh);
+      if (img) ctx.drawImage(img, dx, dy, Math.round(dw), Math.round(dh));
+      else drawTabletPlaceholder(look);
+      ctx.restore();
+    }
+  }
+  function exitTabletSnapshot() {
+    let best = null;
+    const all = {};
+    for (const kind of ["city", "wild", "mine"]) {
+      const st = tabletState[kind];
+      const look = tabletLook(kind);
+      all[kind] = { on: st.on, t: +st.t.toFixed(3) };
+      if (look && (!best || st.t > best.t)) best = Object.assign({ t: st.t }, look);
+    }
+    if (!best) return { visible: false, kind: null, phase: "hidden", alpha: 0, scale: 0, x: 0, y: 0, w: 0, h: 0, all };
+    return {
+      visible: true, kind: best.kind, phase: best.phase, alpha: +best.alpha.toFixed(3), scale: +best.scale.toFixed(3),
+      x: Math.round(best.cx - best.w / 2), y: Math.round(best.top + best.off), w: best.w, h: best.h, all,
+    };
   }
 
   /* ---------- Runde 32: bewegter Schornsteinrauch mit dem Wind der Schneeflocken ---------- */
@@ -11061,28 +11176,777 @@
   }
 
   /* ---------- Runde 41: Brunnenwiese – Leben auf der Y-Kreuzung ---------- */
-  function meadowStreamPoint(t) {
-    const pts = [[634, 112], [612, 128], [590, 146], [570, 166], [552, 186], [534, 204], [514, 218], [494, 228], [474, 236]];
-    const f = Math.max(0, Math.min(1, t)) * (pts.length - 1);
-    const i = Math.min(pts.length - 2, Math.floor(f));
-    const k = f - i;
-    return [pts[i][0] + (pts[i + 1][0] - pts[i][0]) * k, pts[i][1] + (pts[i + 1][1] - pts[i][1]) * k];
+  /* ============================================================
+     Runde 45: Brunnenwiese & Wildfahrtlichtung – Wolken, Frösche, Eichhörnchen, Vögel, Blätter, Wegweiser
+     ============================================================ */
+  const MEADOW_META_DEFAULT = {
+    stream: [[570, 158], [566, 170], [556, 181], [559, 191], [544, 200], [522, 209], [504, 218], [486, 227], [472, 234]],
+    spring: [570, 156], inflow: [472, 235],
+    water: { cx: 400, cy: 242, rx: 54, ry: 17 },
+    posts: {
+      west: { x: 88, y: 262, dir: "left", text: "Zum Hof" },
+      east: { x: 566, y: 256, dir: "right", text: "Zur Wildfahrtlichtung" },
+      north: { x: 232, y: 164, dir: "up", text: "Weg nach oben" },
+      south: { x: 316, y: 328, dir: "down", text: "Weg nach unten" },
+    },
+    squirrelTrees: [{ x: 315, baseY: 205, h: 96, dir: 1 }, { x: 62, baseY: 240, h: 80, dir: -1 }],
+    leaf: { x: 315, y: 140, rx: 62, ry: 34 },
+    angelnSign: { x: 448, y: 270 },
+    clouds: { yMin: 10, yMax: 64 },
+  };
+  const WILD_META_DEFAULT = {
+    squirrelTrees: [{ x: 575, baseY: 240, h: 74, dir: -1 }, { x: 35, baseY: 246, h: 74, dir: 1 }],
+    clouds: { yMin: 14, yMax: 110 },
+    birds: [[140, 290], [520, 286]],
+  };
+  function objOr(v, fb) { return v && typeof v === "object" && !Array.isArray(v) ? v : fb; }
+  function meadowMeta() {
+    const raw = objOr(meadowMetaRaw, {});
+    const D = MEADOW_META_DEFAULT;
+    const posts = {};
+    for (const k of ["west", "east", "north", "south"]) posts[k] = Object.assign({}, D.posts[k], objOr(raw.posts && raw.posts[k], {}));
+    return {
+      stream: Array.isArray(raw.stream) && raw.stream.length >= 2 ? raw.stream : D.stream,
+      spring: Array.isArray(raw.spring) ? raw.spring : D.spring,
+      inflow: Array.isArray(raw.inflow) ? raw.inflow : D.inflow,
+      water: Object.assign({}, D.water, objOr(raw.water, {})),
+      posts,
+      squirrelTrees: Array.isArray(raw.squirrelTrees) && raw.squirrelTrees.length ? raw.squirrelTrees : D.squirrelTrees,
+      leaf: Object.assign({}, D.leaf, objOr(raw.leaf, {})),
+      angelnSign: Object.assign({}, D.angelnSign, objOr(raw.angelnSign, {})),
+      clouds: Object.assign({}, D.clouds, objOr(raw.clouds, {})),
+      frogSpots: Array.isArray(raw.frogSpots) && raw.frogSpots.length ? raw.frogSpots : null,
+    };
   }
+  function wildMeta() {
+    const raw = objOr(wildMetaRaw, {});
+    const D = WILD_META_DEFAULT;
+    return {
+      squirrelTrees: Array.isArray(raw.squirrelTrees) && raw.squirrelTrees.length ? raw.squirrelTrees : D.squirrelTrees,
+      clouds: Object.assign({}, D.clouds, objOr(raw.clouds, {})),
+      birds: Array.isArray(raw.birds) && raw.birds.length ? raw.birds : D.birds,
+    };
+  }
+
+  /* ---------- ziehende Wolken (prozedural, 2 Ebenen je nach Größe/Geschwindigkeit) ---------- */
+  function makeClouds(kind) {
+    const M = kind === "meadow" ? meadowMeta() : wildMeta();
+    const c = objOr(M.clouds, {});
+    const yMin = Number.isFinite(c.yMin) ? c.yMin : (kind === "meadow" ? 10 : 14);
+    const yMax = Math.max(yMin + 8, Number.isFinite(c.yMax) ? c.yMax : (kind === "meadow" ? 64 : 110));
+    const defs = kind === "meadow"
+      ? [[-40, 3.0, 46], [120, 2.2, 34], [300, 3.6, 54], [470, 2.6, 38], [610, 3.2, 48]]
+      : [[-30, 2.4, 44], [170, 1.8, 32], [390, 2.8, 50], [540, 2.0, 38]];
+    return defs.map(([x, speed, w], i) => {
+      const f = (i * 0.37 + 0.11) % 1;
+      return { x, y: Math.round(yMin + f * (yMax - yMin)), w, speed, seed: i * 7 + 3 };
+    });
+  }
+  function updateClouds(list, dt) {
+    for (const c of list) {
+      c.x += c.speed * dt;
+      if (c.x - c.w > SW + 20) c.x = -c.w - 10;
+    }
+  }
+  function drawCloudSprite(c, pal, alpha) {
+    const S = SCALE, w = c.w;
+    const u = Math.max(2, w / 12), rh = Math.max(2, u * 0.8);
+    const cx = c.x, cy = c.y;
+    const off = (c.seed % 3) - 1;
+    ctx.globalAlpha = alpha;
+    const row = (col, r, c0, c1) => {
+      ctx.fillStyle = col;
+      ctx.fillRect(Math.round((cx - w / 2 + c0 * u) * S), Math.round((cy + r * rh) * S), Math.max(1, Math.round((c1 - c0) * u * S)), Math.max(1, Math.round(rh * S)));
+    };
+    row(pal.body, 0, 4 + off, 9 + off);
+    row(pal.hi, 0, 5 + off, 8 + off);
+    row(pal.body, 1, 2, 11);
+    row(pal.hi, 1, 3, 7);
+    row(pal.body, 2, 0, 12);
+    row(pal.shade, 3, 1, 11);
+  }
+  function drawSceneClouds(kind) {
+    const life = kind === "meadow" ? meadowLife : wildLife;
+    if (!life || !life.clouds.length) return;
+    const horizon = kind === "meadow" ? 90 : 150;
+    const pal = kind === "meadow"
+      ? { body: "#dce8f0", hi: "#f3f9fc", shade: "#b3c9d8" }
+      : { body: "#6c809c", hi: "#8b9fba", shade: "#4c5e79" };
+    const alpha = kind === "meadow" ? 0.88 : 0.6;
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.beginPath();
+    ctx.rect(0, 0, CW, horizon * SCALE);
+    ctx.clip();
+    for (const c of life.clouds) drawCloudSprite(c, pal, alpha);
+    ctx.globalAlpha = 1;
+    ctx.restore();
+  }
+
+  /* ---------- Flusslauf ---------- */
+  function buildStreamPath(life, meta) {
+    const pts = (meta.stream || []).map((p) => [Number(p[0]) || 0, Number(p[1]) || 0]);
+    const cum = [0];
+    for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+    life.streamPts = pts;
+    life.streamCum = cum;
+    life.streamTotal = Math.max(0.001, cum[cum.length - 1] || 0.001);
+  }
+  function streamPoint(life, t) {
+    const pts = life.streamPts, cum = life.streamCum;
+    if (!pts || pts.length < 2) return [400, 230];
+    const d = Math.max(0, Math.min(1, t)) * life.streamTotal;
+    let i = 1;
+    while (i < pts.length - 1 && cum[i] < d) i++;
+    const seg = Math.max(0.0001, cum[i] - cum[i - 1]);
+    const k = Math.max(0, Math.min(1, (d - cum[i - 1]) / seg));
+    return [pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * k, pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * k];
+  }
+  function meadowStreamPoint(t) {
+    if (!meadowLife) ensureMeadowLife();
+    return streamPoint(meadowLife, t);
+  }
+
+  /* ---------- Frösche: Sprung aus dem Brunnen, Sonnen am Rand, Flucht bei Klick ---------- */
+  function frogLandSpots(meta) {
+    const ang = meta.angelnSign || { x: -999, y: -999 };
+    const avoid = [ang].concat(Object.values(meta.posts || {}));
+    let rawSpots;
+    if (meta.frogSpots) {
+      rawSpots = meta.frogSpots.map((p) => Array.isArray(p) ? { x: Number(p[0]) || 0, y: Number(p[1]) || 0 } : { x: Number(p.x) || 0, y: Number(p.y) || 0 });
+    } else {
+      const w = meta.water;
+      rawSpots = [
+        { x: w.cx - w.rx - 22, y: w.cy + w.ry + 10 },
+        { x: w.cx + w.rx + 22, y: w.cy + w.ry + 12 },
+        { x: w.cx - w.rx + 8, y: w.cy + w.ry + 24 },
+        { x: w.cx + w.rx - 10, y: w.cy + w.ry + 26 },
+        { x: w.cx - 18, y: w.cy + w.ry + 34 },
+      ];
+    }
+    const out = [];
+    for (const p of rawSpots) {
+      const x = Math.round(p.x), y = Math.round(p.y);
+      let bad = false;
+      for (const a of avoid) if (a && Math.abs(x - a.x) < 17 && Math.abs(y - a.y) < 17) bad = true;
+      if (!bad && !out.some((o) => Math.hypot(o.x - x, o.y - y) < 20)) out.push({ x, y });
+    }
+    return out.length ? out : rawSpots.map((p) => ({ x: Math.round(p.x), y: Math.round(p.y) }));
+  }
+  function frogWaterPoint(meta, toward, rnd) {
+    const w = meta.water;
+    const a = toward
+      ? Math.atan2((toward.y - w.cy) / Math.max(4, w.ry), (toward.x - w.cx) / Math.max(8, w.rx))
+      : rnd * Math.PI * 2;
+    return { x: w.cx + Math.cos(a) * w.rx * 0.72, y: w.cy + Math.sin(a) * w.ry * 0.66 };
+  }
+  function frogPickSpot(life, f, near) {
+    const taken = {};
+    for (const o of life.frogs) if (o !== f && o.spot >= 0 && o.state !== "hidden" && o.state !== "jumpIn") taken[o.spot] = true;
+    const cand = [];
+    for (let i = 0; i < life.frogSpots.length; i++) {
+      if (taken[i]) continue;
+      if (near && Math.hypot(life.frogSpots[i].x - near.x, life.frogSpots[i].y - near.y) > 62) continue;
+      cand.push(i);
+    }
+    if (!cand.length) return -1;
+    return cand[(Math.random() * cand.length) | 0];
+  }
+  function frogStartOut(life, f) {
+    const idx = frogPickSpot(life, f, null);
+    if (idx < 0) { f.hiddenT = 1.2 + Math.random() * 1.5; f.t = 0; return; }
+    const sp = life.frogSpots[idx];
+    const from = frogWaterPoint(life.meta, sp, Math.random());
+    f.spot = idx; f.fromX = from.x; f.fromY = from.y; f.toX = sp.x; f.toY = sp.y;
+    f.x = from.x; f.y = from.y; f.facing = sp.x >= from.x ? 1 : -1;
+    f.arc = 15 + Math.random() * 7; f.dur = 0.52 + Math.random() * 0.16; f.t = 0;
+    f.state = "jumpOut"; f.visible = true; f.alertT = 0; f.pendingScare = false; f.air = true;
+    spawnMeadowSplash(life, from.x, from.y, false);
+  }
+  function frogStartIn(life, f, scared) {
+    const sp = life.frogSpots[f.spot] || { x: f.x, y: f.y };
+    const to = frogWaterPoint(life.meta, sp, Math.random());
+    f.fromX = sp.x; f.fromY = sp.y; f.toX = to.x; f.toY = to.y;
+    f.facing = to.x >= sp.x ? 1 : -1;
+    f.arc = scared ? 26 : 19;
+    f.dur = scared ? 0.42 : 0.58 + Math.random() * 0.12;
+    f.t = 0; f.state = "jumpIn"; f.visible = true; f.pendingScare = false; f.air = true;
+  }
+  function updateFrog(life, f, dt) {
+    if (f.alertT > 0) f.alertT = Math.max(0, f.alertT - dt);
+    f.t += dt;
+    if (f.state === "hidden") {
+      f.visible = false; f.air = false;
+      if (f.t >= f.hiddenT) { f.t = 0; frogStartOut(life, f); }
+      return;
+    }
+    if (f.state === "jumpOut") {
+      const k = Math.min(1, f.t / f.dur);
+      f.x = f.fromX + (f.toX - f.fromX) * k;
+      f.y = f.fromY + (f.toY - f.fromY) * k - Math.sin(k * Math.PI) * f.arc;
+      f.air = true;
+      if (k >= 1) {
+        f.x = f.toX; f.y = f.toY; f.air = false; f.t = 0;
+        if (f.pendingScare) { f.state = "scare"; f.dur = 0.16; }
+        else { f.state = "sit"; f.sitT = 3.2 + Math.random() * 4.2; f.hopsLeft = Math.random() < 0.45 ? 1 : 0; }
+      }
+      return;
+    }
+    if (f.state === "sit") {
+      f.air = false;
+      f.sitT -= dt;
+      if (f.sitT <= 0) {
+        if (f.hopsLeft > 0) {
+          const sp = life.frogSpots[f.spot] || { x: f.x, y: f.y };
+          const idx = frogPickSpot(life, f, sp);
+          if (idx >= 0) {
+            const nx = life.frogSpots[idx];
+            f.fromX = sp.x; f.fromY = sp.y; f.toX = nx.x; f.toY = nx.y; f.spot = idx;
+            f.facing = nx.x >= sp.x ? 1 : -1; f.arc = 10 + Math.random() * 4; f.dur = 0.4 + Math.random() * 0.12; f.t = 0;
+            f.hopsLeft--; f.state = "hop";
+            return;
+          }
+        }
+        frogStartIn(life, f, false);
+      }
+      return;
+    }
+    if (f.state === "hop") {
+      const k = Math.min(1, f.t / f.dur);
+      f.x = f.fromX + (f.toX - f.fromX) * k;
+      f.y = f.fromY + (f.toY - f.fromY) * k - Math.sin(k * Math.PI) * f.arc;
+      f.air = true;
+      if (k >= 1) {
+        f.x = f.toX; f.y = f.toY; f.air = false; f.t = 0;
+        if (f.pendingScare) { f.state = "scare"; f.dur = 0.16; }
+        else { f.state = "sit"; f.sitT = 2.2 + Math.random() * 3.2; }
+      }
+      return;
+    }
+    if (f.state === "scare") {
+      f.air = false;
+      if (f.t >= f.dur) frogStartIn(life, f, true);
+      return;
+    }
+    if (f.state === "jumpIn") {
+      const k = Math.min(1, f.t / f.dur);
+      f.x = f.fromX + (f.toX - f.fromX) * k;
+      f.y = f.fromY + (f.toY - f.fromY) * k - Math.sin(k * Math.PI) * f.arc;
+      f.air = true;
+      if (k >= 1) {
+        spawnMeadowSplash(life, f.toX, f.toY, true);
+        f.air = false; f.visible = false; f.state = "hidden"; f.spot = -1; f.t = 0;
+        f.hiddenT = 2.0 + Math.random() * 3.0;
+        f.x = f.toX; f.y = f.toY;
+      }
+    }
+  }
+  function drawFrog(f) {
+    if (!f.visible || f.state === "hidden") return;
+    const air = !!f.air;
+    let squash = 0, croak = 0;
+    if (f.state === "sit") croak = Math.pow(Math.max(0, Math.sin(elapsed * 1.5 + f.phase)), 8);
+    else if (f.state === "scare") squash = Math.min(1, f.t / Math.max(0.01, f.dur)) * 0.9;
+    drawMeadowFrog(f.x, f.y, squash, air, f.facing, croak);
+    if (f.alertT > 0) {
+      const S = SCALE;
+      const ax = Math.round((f.x + 2) * S), ay = Math.round((f.y - 24 - (1 - f.alertT / 0.35) * 4) * S);
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      ctx.fillStyle = "#2e2013";
+      ctx.fillRect(ax - S, ay - S, 4 * S, 11 * S);
+      ctx.fillStyle = "#ffe27a";
+      ctx.fillRect(ax, ay, 2 * S, 6 * S);
+      ctx.fillRect(ax, ay + 8 * S, 2 * S, 2 * S);
+      ctx.restore();
+    }
+  }
+  function spawnMeadowSplash(life, x, y, big) {
+    life.splashes.push({ x, y, t: 0, life: big ? 0.7 : 0.45, big: !!big, seed: Math.random() * 6.28 });
+    if (life.splashes.length > 14) life.splashes.shift();
+  }
+  function drawMeadowSplashes(life) {
+    const S = SCALE;
+    if (!life.splashes.length) return;
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    for (const sp of life.splashes) {
+      const k = Math.min(1, sp.t / sp.life);
+      ctx.globalAlpha = (1 - k) * 0.85;
+      ctx.strokeStyle = "#eaf8fc";
+      ctx.lineWidth = Math.max(1, S * 0.6);
+      const rx = (4 + k * (sp.big ? 18 : 11)) * S, ry = rx * 0.36;
+      ctx.beginPath();
+      ctx.ellipse(sp.x * S, sp.y * S, rx, ry, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      if (sp.big) {
+        ctx.globalAlpha = (1 - k) * 0.6;
+        ctx.beginPath();
+        ctx.ellipse(sp.x * S, sp.y * S, Math.max(1, rx - 4 * S), Math.max(1, ry - 1.4 * S), 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      for (let i = 0; i < (sp.big ? 5 : 3); i++) {
+        const a = -Math.PI * 0.5 + Math.sin(i * 2.3 + sp.seed) * 0.9;
+        const d = k * (sp.big ? 15 : 9);
+        ctx.fillStyle = i % 2 ? "#dff4fa" : "#bfe7f4";
+        ctx.fillRect(Math.round((sp.x + Math.cos(a) * d) * S), Math.round((sp.y - 2 + Math.sin(a) * d * 0.8 + k * k * 8) * S), Math.round(1.4 * S), Math.round(1.4 * S));
+      }
+    }
+    ctx.restore();
+  }
+  function frogHitList() {
+    const life = ensureMeadowLife();
+    const out = [];
+    for (const f of life.frogs) {
+      if (!f.visible || f.state === "hidden" || f.state === "jumpIn" || f.state === "jumpOut") continue;
+      out.push(f);
+    }
+    return out;
+  }
+  function frogHitTest(pt) {
+    let best = -1, bestD = 1e9;
+    for (const f of frogHitList()) {
+      const dx = Math.abs(pt.x - f.x), dy = Math.abs(pt.y - (f.y - 5));
+      if (dx <= 15 && dy <= 13 && dx + dy < bestD) { bestD = dx + dy; best = f.i; }
+    }
+    return best;
+  }
+  function scareMeadowFrog(i) {
+    const life = ensureMeadowLife();
+    const idx = Number.isInteger(i) ? i : -1;
+    const f = life.frogs[idx];
+    if (!f || !f.visible || f.state === "hidden" || f.state === "jumpIn") return false;
+    f.alertT = 0.35;
+    if (f.state === "jumpOut" || f.state === "hop") { f.pendingScare = true; return true; }
+    if (f.state === "sit") { f.state = "scare"; f.t = 0; f.dur = 0.16; return true; }
+    return f.state === "scare";
+  }
+
+  /* ---------- Eichhörnchen & kleine Wintervögel (Brunnenwiese & Wildfahrtlichtung) ---------- */
+  function makeSceneSquirrels(trees, kind) {
+    const out = [];
+    const list = Array.isArray(trees) ? trees : [];
+    for (let i = 0; i < Math.min(2, list.length); i++) {
+      const tr = list[i] || {};
+      const tx = Number(tr.x) || 0, baseY = Number(tr.baseY) || 220;
+      const maxH = Math.max(14, Number(tr.h) || 60);
+      const h = 10 + Math.random() * Math.max(2, maxH - 18);
+      out.push({
+        i, tree: { x: tx, baseY, dir: tr.dir === -1 ? -1 : 1 }, maxH, h,
+        gx: tx, dir: tr.dir === -1 ? -1 : 1,
+        state: "sit", t: 0, dur: 1.2 + Math.random() * 2.2, targetH: h, climbDir: 1,
+        animT: Math.random() * 2, fromG: tx, toG: tx, kind,
+      });
+    }
+    return out;
+  }
+  function sceneSqSet(s, state, dur) { s.state = state; s.t = 0; s.dur = dur || 0; }
+  function sceneSqStartClimb(s, targetH) {
+    s.targetH = Math.max(0, Math.min(s.maxH, targetH));
+    s.climbDir = s.targetH >= s.h ? 1 : -1;
+    sceneSqSet(s, "climb", 0);
+  }
+  function updateSceneSquirrel(s, dt) {
+    s.t += dt;
+    s.animT += dt;
+    if (s.state === "sit") {
+      if (s.t >= s.dur) {
+        const r = Math.random();
+        if (r < 0.42) sceneSqStartClimb(s, 10 + Math.random() * Math.max(4, s.maxH - 14));
+        else if (r < 0.72) sceneSqStartClimb(s, 0);
+        else if (r < 0.86) sceneSqSet(s, "nut", 1.0 + Math.random() * 0.5);
+        else sceneSqSet(s, "sit", 1.4 + Math.random() * 2.4);
+      }
+      return;
+    }
+    if (s.state === "climb") {
+      const ph = s.t % 0.38;
+      if (ph < 0.21) s.h += s.climbDir * 52 * dt;
+      if ((s.climbDir > 0 && s.h >= s.targetH) || (s.climbDir < 0 && s.h <= s.targetH)) s.h = s.targetH;
+      if (Math.abs(s.h - s.targetH) <= 0.001) {
+        s.h = s.targetH;
+        if (s.targetH > 0) sceneSqSet(s, "sit", 1.4 + Math.random() * 2.6);
+        else {
+          s.gx = s.tree.x + (Math.random() * 16 - 8);
+          s.dir = s.tree.dir;
+          sceneSqSet(s, "sitGround", 0.7 + Math.random() * 1.2);
+        }
+      }
+      return;
+    }
+    if (s.state === "nut") {
+      if (s.t >= s.dur) sceneSqSet(s, "sit", 1.2 + Math.random() * 2.0);
+      return;
+    }
+    if (s.state === "hop") {
+      const k = s.dur > 0 ? Math.min(1, s.t / s.dur) : 1;
+      s.gx = s.fromG + (s.toG - s.fromG) * k;
+      if (k >= 1) { s.gx = s.toG; sceneSqSet(s, "sitGround", 0.8 + Math.random() * 1.2); }
+      return;
+    }
+    if (s.state === "sitGround") {
+      if (s.t >= s.dur) {
+        if (Math.random() < 0.62) { sceneSqStartClimb(s, 12 + Math.random() * Math.max(4, s.maxH - 16)); return; }
+        const tx = Math.max(6, Math.min(SW - 6, s.tree.x + (Math.random() * 44 - 22)));
+        s.fromG = s.gx; s.toG = tx; s.dir = tx >= s.gx ? 1 : -1;
+        sceneSqSet(s, "hop", 0.5 + Math.random() * 0.25);
+      }
+    }
+  }
+  function drawSceneSquirrel(s) {
+    if (!squirrelSheet) return;
+    const S = SCALE;
+    const meta = faunaDef("squirrel");
+    const onTree = s.state !== "sitGround" && s.state !== "hop";
+    const clipKey = s.state === "climb" ? "climb" : s.state === "nut" ? "nut" : s.state === "hop" ? "hop" : "sit";
+    const clip = meta.clips[clipKey] || meta.clips.sit;
+    const count = Math.max(1, clip.count || 1);
+    const idx = (clip.start || 0) + (Math.floor((s.animT * 1000) / Math.max(40, clip.ms || 200)) % count);
+    let px, py, dir = s.dir;
+    if (onTree) {
+      px = s.tree.x + (s.tree.dir < 0 ? -1.5 : 1.5);
+      py = s.tree.baseY - s.h;
+      dir = s.tree.dir;
+    } else {
+      px = s.gx;
+      const k = s.state === "hop" ? Math.min(1, s.t / Math.max(0.01, s.dur)) : 0;
+      py = s.tree.baseY - Math.sin(k * Math.PI) * 7;
+      ctx.save();
+      ctx.fillStyle = "rgba(24, 36, 20, 0.26)";
+      ctx.fillRect(Math.round((s.gx - 6) * S), Math.round((s.tree.baseY - 1) * S), Math.round(12 * S), Math.max(1, Math.round(2 * S)));
+      ctx.restore();
+    }
+    drawFaunaSprite(squirrelSheet, meta, idx, px, py, dir, 1);
+  }
+  function makeBirds(kind, meta) {
+    const pals = kind === "meadow"
+      ? [{ body: "#8a6a4a", belly: "#e8dcc4", head: "#5a4230", beak: "#e8a23a" }, { body: "#7a5c3e", belly: "#f0e2c8", head: "#4a3424", beak: "#d9902e" }, { body: "#6f7f96", belly: "#e9eef2", head: "#3e4a60", beak: "#e8a23a" }]
+      : [{ body: "#6a5a4c", belly: "#c8bca8", head: "#42362c", beak: "#d99a3a" }, { body: "#5e5044", belly: "#b8ac98", head: "#3a2e24", beak: "#cf8c30" }];
+    const base = kind === "meadow" ? [[168, 286], [452, 306], [540, 276]] : (meta.birds || []).map((p) => Array.isArray(p) ? p : [p.x, p.y]);
+    const list = [];
+    for (let i = 0; i < base.length; i++) {
+      const x = Number(base[i][0]) || 200, y = Number(base[i][1]) || 290;
+      list.push({
+        i, x, y, homeX: x, homeY: y, dir: Math.random() < 0.5 ? -1 : 1,
+        state: "peck", t: Math.random() * 1.5, dur: 0.7 + Math.random() * 1.5,
+        fromX: x, toX: x, fromY: y, toY: y, hopLift: 0, kind,
+        pal: pals[i % pals.length], phase: Math.random() * 6.28,
+      });
+    }
+    return list;
+  }
+  function birdSet(b, state, dur) { b.state = state; b.t = 0; b.dur = dur; }
+  function updateBird(b, dt, bounds) {
+    b.t += dt;
+    if (b.state === "peck" || b.state === "look") {
+      if (b.t >= b.dur) {
+        const r = Math.random();
+        const x0 = bounds ? bounds.x0 : 30, x1 = bounds ? bounds.x1 : SW - 30;
+        const y0 = bounds ? bounds.y0 : 268, y1 = bounds ? bounds.y1 : 332;
+        if (r < 0.52) {
+          let tx = b.x + (Math.random() * 26 + 8) * (Math.random() < 0.5 ? -1 : 1);
+          if (tx < x0 || tx > x1) tx = b.x - (tx - b.x);
+          tx = Math.max(x0, Math.min(x1, tx));
+          const ty = Math.max(y0, Math.min(y1, b.y + (Math.random() * 10 - 5)));
+          b.fromX = b.x; b.fromY = b.y; b.toX = tx; b.toY = ty;
+          b.dir = tx >= b.x ? 1 : -1; b.hopLift = 5;
+          birdSet(b, "hop", 0.3 + Math.random() * 0.08);
+        } else if (r < 0.64) {
+          let tx = b.x + (24 + Math.random() * 30) * (Math.random() < 0.5 ? -1 : 1);
+          if (tx < x0 || tx > x1) tx = b.x - (tx - b.x) * 0.8;
+          tx = Math.max(x0, Math.min(x1, tx));
+          const ty = Math.max(y0, Math.min(y1, b.y + (Math.random() * 14 - 7)));
+          b.fromX = b.x; b.fromY = b.y; b.toX = tx; b.toY = ty;
+          b.dir = tx >= b.x ? 1 : -1; b.hopLift = 9;
+          birdSet(b, "fly", 0.42 + Math.random() * 0.12);
+        } else birdSet(b, Math.random() < 0.5 ? "look" : "peck", 0.45 + Math.random() * 0.9);
+      }
+      return;
+    }
+    if (b.state === "hop" || b.state === "fly") {
+      const k = Math.min(1, b.t / b.dur);
+      b.x = b.fromX + (b.toX - b.fromX) * k;
+      b.y = b.fromY + (b.toY - b.fromY) * k - Math.sin(k * Math.PI) * b.hopLift;
+      if (k >= 1) { b.x = b.toX; b.y = b.toY; birdSet(b, "peck", 0.6 + Math.random() * 1.4); }
+    }
+  }
+  function drawSceneBird(b) {
+    const S = SCALE;
+    const px = Math.round(b.x), py = Math.round(b.y);
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    const R = (dx, dy, w, h, col) => {
+      ctx.fillStyle = col;
+      const rx = b.dir >= 0 ? px + dx : px - dx - w;
+      ctx.fillRect(Math.round(rx * S), Math.round((py + dy) * S), Math.max(1, Math.round(w * S)), Math.max(1, Math.round(h * S)));
+    };
+    const flying = b.state === "fly";
+    const peckK = b.state === "peck" ? (0.5 + 0.5 * Math.sin(b.t * 9 + b.phase)) : 0;
+    ctx.fillStyle = "rgba(20, 30, 18, 0.22)";
+    ctx.fillRect(Math.round((b.x - 2.5) * S), Math.round((b.y - 0.5) * S), Math.round(5 * S), Math.max(1, Math.round(1.2 * S)));
+    if (flying) {
+      const up = Math.sin(b.t * 34) > 0;
+      R(-7, -4.5, 3, 1.6, b.pal.head);
+      R(-4, -5, 4, 2, b.pal.body);
+      R(-5, up ? -8 : -2.6, 4, 2, b.pal.head);
+      R(0, -4, 4, 3, b.pal.body);
+      R(1, -3, 2, 1.6, b.pal.belly);
+      R(4, -5, 2, 2, b.pal.head);
+      R(6, -4.4, 1.8, 1.2, b.pal.beak);
+    } else {
+      R(-5, -3, 2, 1.4, b.pal.head);
+      R(-3, -3, 5, 3, b.pal.body);
+      R(-2, -2, 3, 1.6, b.pal.belly);
+      const hx = 1.6, hy = -4.6 + peckK * 1.6;
+      R(hx, hy, 2.6, 2.4, b.pal.head);
+      R(hx + (peckK > 0.4 ? 1.4 : 0.8), hy + 0.6 + peckK * 1.4, 1.8, 1.2, b.pal.beak);
+      R(hx + 0.6, hy + 0.4, 0.9, 0.9, "#1c1610");
+      R(-1, -0.8, 0.8, 1.8, b.pal.beak);
+      R(1, -0.8, 0.8, 1.8, b.pal.beak);
+    }
+    ctx.restore();
+  }
+
+  /* ---------- fallende Blätter vom großen Baum ---------- */
+  const LEAF_COLS = ["#c98a3a", "#d9a441", "#b4762f", "#a86a2c"];
+  function updateLeaves(life, dt) {
+    const L = life.meta.leaf || MEADOW_META_DEFAULT.leaf;
+    life.leafT -= dt;
+    if (life.leafT <= 0 && life.leaves.length < 4) {
+      life.leafT = 2.4 + Math.random() * 2.6;
+      const a = Math.random() * Math.PI * 2;
+      const rr = 0.35 + Math.random() * 0.6;
+      const sx = L.x + Math.cos(a) * L.rx * rr;
+      const sy = L.y + Math.sin(a) * L.ry * rr + 12;
+      const landY = Math.max(sy + 26, Math.min(262, 198 + Math.random() * 58));
+      life.leaves.push({
+        x: sx, y: sy, sx, landY, t: 0, life: 0, landed: false, landT: 1.6 + Math.random() * 0.8,
+        swayAmp: 5 + Math.random() * 7, swayHz: 1.1 + Math.random() * 0.7, phase: Math.random() * 6.28,
+        fall: 15 + Math.random() * 8, drift: 4 + Math.random() * 8, col: LEAF_COLS[(Math.random() * LEAF_COLS.length) | 0],
+      });
+    }
+    for (let i = life.leaves.length - 1; i >= 0; i--) {
+      const lf = life.leaves[i];
+      lf.t += dt;
+      if (!lf.landed) {
+        lf.y += lf.fall * dt;
+        lf.x = lf.sx + Math.sin(lf.t * lf.swayHz + lf.phase) * lf.swayAmp + lf.drift * lf.t;
+        if (lf.y >= lf.landY) { lf.y = lf.landY; lf.landed = true; lf.t = 0; }
+      } else {
+        lf.life += dt;
+        if (lf.life >= lf.landT) life.leaves.splice(i, 1);
+      }
+    }
+  }
+  function drawLeaves(life) {
+    if (!life.leaves.length) return;
+    const S = SCALE;
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    for (const lf of life.leaves) {
+      const x = lf.x, y = lf.y;
+      if (lf.landed) {
+        ctx.globalAlpha = Math.max(0, 1 - lf.life / lf.landT) * 0.85;
+        ctx.fillStyle = "rgba(20, 30, 18, 0.2)";
+        ctx.fillRect(Math.round((x - 1) * S), Math.round((y + 0.6) * S), Math.round(3.8 * S), Math.max(1, Math.round(1 * S)));
+        ctx.fillStyle = lf.col;
+        ctx.fillRect(Math.round((x - 1.5) * S), Math.round((y - 1) * S), Math.round(3.4 * S), Math.round(1.6 * S));
+        ctx.globalAlpha = 1;
+        continue;
+      }
+      ctx.globalAlpha = 0.95;
+      ctx.fillStyle = lf.col;
+      if (Math.sin(lf.t * 5 + lf.phase) > 0) ctx.fillRect(Math.round(x * S), Math.round(y * S), Math.round(2.6 * S), Math.round(2 * S));
+      else ctx.fillRect(Math.round((x - 1) * S), Math.round(y * S), Math.round(3.4 * S), Math.max(1, Math.round(1.2 * S)));
+      ctx.fillStyle = "#f0c060";
+      ctx.fillRect(Math.round(x * S), Math.round(y * S), Math.max(1, Math.round(1 * S)), Math.max(1, Math.round(1 * S)));
+    }
+    ctx.restore();
+  }
+
+  /* ---------- kleine Holzplaketten für Wegweiser & Angel-Schild (nur bei Hover/Druck) ---------- */
+  function drawTinyPlaque(text, cx, y, arrowDown) {
+    const S = SCALE;
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.font = "bold " + Math.round(7 * S) + "px ui-monospace, Menlo, Consolas, monospace";
+    const tw = ctx.measureText(text).width / S;
+    const w = Math.ceil(tw) + 12, h = 15;
+    const bx = Math.max(4, Math.min(SW - w - 4, Math.round(cx - w / 2)));
+    const by = Math.max(5, Math.round(y));
+    ctx.fillStyle = "rgba(16, 12, 8, 0.35)";
+    ctx.fillRect(Math.round((bx + 1.5) * S), Math.round((by + 2) * S), w * S, h * S);
+    ctx.fillStyle = "#3a2a1c";
+    ctx.fillRect(Math.round((bx - 1) * S), Math.round((by - 1) * S), (w + 2) * S, (h + 2) * S);
+    ctx.fillStyle = "#c39a64";
+    ctx.fillRect(Math.round(bx * S), Math.round(by * S), w * S, h * S);
+    ctx.fillStyle = "#dcb680";
+    ctx.fillRect(Math.round(bx * S), Math.round(by * S), w * S, S);
+    ctx.fillStyle = "#8a6540";
+    ctx.fillRect(Math.round(bx * S), Math.round((by + h - 1) * S), w * S, S);
+    ctx.fillStyle = "#eef6fb";
+    ctx.fillRect(Math.round((bx + 2) * S), Math.round((by - 2) * S), Math.round((w - 4) * S), 2 * S);
+    ctx.fillStyle = "#ffffff";
+    for (let k = 2; k < w - 4; k += 5) ctx.fillRect(Math.round((bx + 2 + k) * S), Math.round((by - 2) * S), 3 * S, S);
+    if (arrowDown) {
+      ctx.fillStyle = "#3a2a1c";
+      ctx.beginPath();
+      ctx.moveTo(Math.round((bx + w / 2) * S), Math.round((by + h + 7) * S));
+      ctx.lineTo(Math.round((bx + w / 2 - 5) * S), Math.round((by + h + 1) * S));
+      ctx.lineTo(Math.round((bx + w / 2 + 5) * S), Math.round((by + h + 1) * S));
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.fillStyle = "#2e2013";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(text, Math.round((bx + w / 2) * S), Math.round((by + h / 2 + 0.5) * S));
+    ctx.textAlign = "left";
+    ctx.textBaseline = "alphabetic";
+    ctx.restore();
+    return { x: bx, y: by, w, h };
+  }
+  function meadowSignTipFor(dir) {
+    if (!dir) return null;
+    const meta = ensureMeadowLife().meta;
+    const p = meta.posts[dir];
+    if (!p) return null;
+    let text = String(p.text || "");
+    if ((dir === "north" || dir === "south") && !/gesperrt/i.test(text)) text += " – gesperrt";
+    const S = SCALE;
+    ctx.save();
+    ctx.font = "bold " + Math.round(7 * S) + "px ui-monospace, Menlo, Consolas, monospace";
+    const tw = ctx.measureText(text).width / S;
+    ctx.restore();
+    const w = Math.ceil(tw) + 12, h = 15;
+    const x = Math.max(4, Math.min(SW - w - 4, Math.round(p.x - w / 2)));
+    const y = Math.max(5, Math.round(p.y - 59));
+    return { dir, text, px: p.x, py: p.y, x, y, w, h };
+  }
+  function meadowHoverSignSnapshot() {
+    const info = meadowSignTipFor(meadowSignHover);
+    return { hover: meadowSignHover, text: info ? info.text : null, x: info ? info.x : 0, y: info ? info.y : 0, w: info ? info.w : 0, h: info ? info.h : 0 };
+  }
+  function drawMeadowSignTip() {
+    if (!meadowSignHover) return;
+    const info = meadowSignTipFor(meadowSignHover);
+    if (!info) return;
+    // drawTinyPlaque setzt cx/y selbst; hier direkt zeichnen, damit Position = Rechteck aus dem Hook ist
+    drawTinyPlaqueAt(info.text, info.x, info.y);
+  }
+  function drawTinyPlaqueAt(text, bx, by) {
+    const S = SCALE;
+    const w = Math.ceil(measurePlaqueText(text)) + 12, h = 15;
+    drawTinyPlaque(text, bx + w / 2, by, false);
+  }
+  function measurePlaqueText(text) {
+    const S = SCALE;
+    ctx.save();
+    ctx.font = "bold " + Math.round(7 * S) + "px ui-monospace, Menlo, Consolas, monospace";
+    const w = ctx.measureText(text).width / S;
+    ctx.restore();
+    return w;
+  }
+  function angelnTipInfo() {
+    const meta = ensureMeadowLife().meta;
+    const s = meta.angelnSign;
+    const text = "Angeln – im Bau (Under Construction)";
+    const w = Math.ceil(measurePlaqueText(text)) + 12, h = 15;
+    const x = Math.max(4, Math.min(SW - w - 4, Math.round(s.x - w / 2)));
+    const y = Math.max(5, Math.round(s.y - 40));
+    return { x, y, w, h, text, sx: s.x, sy: s.y };
+  }
+  function drawAngelnTip() {
+    if (!angelnHovered) return;
+    const info = angelnTipInfo();
+    drawTinyPlaqueAt(info.text, info.x, info.y);
+  }
+  function angelnHitTest(pt) {
+    const meta = ensureMeadowLife().meta;
+    const s = meta.angelnSign;
+    return Math.abs(pt.x - s.x) <= 26 && Math.abs(pt.y - s.y) <= 20;
+  }
+
+  /* ---------- Lebenszustände anlegen ---------- */
+  function ensureMeadowLife() {
+    if (meadowLife) return meadowLife;
+    const meta = meadowMeta();
+    const spots = frogLandSpots(meta);
+    const frogs = [];
+    for (let i = 0; i < 3; i++) {
+      frogs.push({
+        i, state: "hidden", x: meta.water.cx, y: meta.water.cy, fromX: 0, fromY: 0, toX: 0, toY: 0,
+        t: 0, dur: 0, air: false, visible: false, facing: i % 2 ? 1 : -1, spot: -1,
+        hiddenT: 0.7 + i * 1.25 + Math.random() * 1.2, sitT: 0, hopsLeft: 0, phase: Math.random() * 6.28,
+        arc: 18, alertT: 0, pendingScare: false,
+      });
+    }
+    const life = {
+      meta, clouds: makeClouds("meadow"), frogs, frogSpots: spots, splashes: [],
+      squirrels: makeSceneSquirrels(meta.squirrelTrees, "meadow"),
+      birds: makeBirds("meadow", meta), birdBounds: { x0: 96, x1: 574, y0: 280, y1: 334 },
+      leaves: [], leafT: 1.4 + Math.random() * 1.6,
+    };
+    buildStreamPath(life, meta);
+    meadowLife = life;
+    return life;
+  }
+  function ensureWildLife() {
+    if (wildLife) return wildLife;
+    const meta = wildMeta();
+    wildLife = {
+      meta, clouds: makeClouds("wild"), squirrels: makeSceneSquirrels(meta.squirrelTrees, "wild"),
+      birds: makeBirds("wild", meta), birdBounds: { x0: 60, x1: 590, y0: 276, y1: 318 },
+    };
+    return wildLife;
+  }
+  function updateWildLife(dt) {
+    const life = ensureWildLife();
+    updateClouds(life.clouds, dt);
+    for (const s of life.squirrels) updateSceneSquirrel(s, dt);
+    for (const b of life.birds) updateBird(b, dt, life.birdBounds);
+  }
+  async function loadRound45Assets() {
+    try {
+      const res = await fetch(BASE + "sign-tablets.json", { cache: "no-store" });
+      tabletDefs = res.ok ? await res.json() : null;
+    } catch (err) { tabletDefs = null; }
+    await Promise.all(["city", "wild", "mine"].map(async (kind) => {
+      const fb = TABLET_FALLBACK[kind];
+      const d = (tabletDefs && tabletDefs[kind]) || fb;
+      tabletImgs[kind] = await loadImage(BASE + (d.src || fb.src)).catch(() => null);
+    }));
+    try {
+      const res = await fetch(BASE + "meadow-meta.json", { cache: "no-store" });
+      meadowMetaRaw = res.ok ? await res.json() : null;
+    } catch (err) { meadowMetaRaw = null; }
+    try {
+      const res = await fetch(BASE + "wild-meta.json", { cache: "no-store" });
+      wildMetaRaw = res.ok ? await res.json() : null;
+    } catch (err) { wildMetaRaw = null; }
+    meadowLife = null;
+    wildLife = null;
+  }
+
   function drawMeadowWater() {
     const S = SCALE, t = elapsed;
+    const life = ensureMeadowLife();
+    const W = life.meta.water;
     ctx.save();
     ctx.imageSmoothingEnabled = false;
     ctx.globalAlpha = 0.7;
+    // Glanzstreifen auf der Wasserfläche
     for (let i = 0; i < 7; i++) {
-      const wx = 362 + ((i * 13 + t * (5 + (i % 3) * 2)) % 76);
-      const wy = 233 + (i % 4) * 3.2 + Math.sin(t * 1.3 + i) * 0.8;
+      const wx = W.cx - W.rx * 0.72 + ((i * 13 + t * (5 + (i % 3) * 2)) % (W.rx * 1.44));
+      const wy = W.cy - 9 + (i % 4) * (W.ry * 0.18) + Math.sin(t * 1.3 + i) * 0.8;
       ctx.fillStyle = i % 2 ? "#c4ebf4" : "#a9dceb";
       ctx.fillRect(Math.round(wx * S), Math.round(wy * S), Math.round((4 + (i % 3) * 2) * S), Math.round(1 * S));
     }
+    // Laufstriche des Baches entlang des Flusslaufs (Quelle → Becken)
     for (let i = 0; i < 10; i++) {
       const t0 = (t * 0.11 + i / 10) % 1;
-      const a = meadowStreamPoint(t0);
-      const b = meadowStreamPoint(Math.min(1, t0 + 0.035));
+      const a = streamPoint(life, t0);
+      const b = streamPoint(life, Math.min(1, t0 + 0.045));
       ctx.strokeStyle = i % 2 ? "#e6f7fb" : "#b9e6f2";
       ctx.lineWidth = Math.max(1, S * 0.55);
       ctx.beginPath();
@@ -11090,11 +11954,27 @@
       ctx.lineTo(b[0] * S, (b[1] - 1) * S);
       ctx.stroke();
     }
+    // Gischt, die vom Einlauf in das Becken wandert
+    const inf = life.meta.inflow;
+    const dirx = W.cx - inf[0], diry = W.cy - inf[1];
+    const dl = Math.max(1, Math.hypot(dirx, diry));
+    for (let i = 0; i < 5; i++) {
+      const ph = (t * (0.55 + i * 0.08) + i * 0.23) % 1;
+      const dist = 1 + ph * 15;
+      const bx = inf[0] + (dirx / dl) * dist + Math.sin(i * 2.1 + t * 1.7) * 2.4;
+      const by = inf[1] + (diry / dl) * dist * 0.7 + Math.cos(i * 1.7 + t * 1.3) * 1.2;
+      ctx.globalAlpha = (1 - ph) * 0.85;
+      ctx.fillStyle = i % 2 ? "#f4fcff" : "#cfedf6";
+      const sz = i % 2 ? 2.2 : 1.6;
+      ctx.fillRect(Math.round(bx * S), Math.round(by * S), Math.round(sz * S), Math.round(sz * S));
+    }
     ctx.restore();
   }
   function drawMeadowFish() {
     if (meadowClock < MEADOW_FISH_DELAY) return;
     const S = SCALE, t = elapsed;
+    const W = ensureMeadowLife().meta.water;
+    const kx = W.rx / 54, ky = W.ry / 17;
     const fishies = [
       { rx: 28, ry: 7, sp: 0.65, ph: 0.3, col: "#f08a3a", col2: "#c45f24", len: 9 },
       { rx: 34, ry: 5.5, sp: 0.52, ph: 2.1, col: "#f6e6cf", col2: "#d9573a", len: 8 },
@@ -11105,8 +11985,8 @@
     ctx.imageSmoothingEnabled = false;
     for (const f of fishies) {
       const a = t * f.sp + f.ph;
-      const fx = 400 + Math.cos(a) * f.rx;
-      const fy = 240 + Math.sin(a) * f.ry * 0.9;
+      const fx = W.cx + Math.cos(a) * f.rx * kx;
+      const fy = W.cy + Math.sin(a) * f.ry * ky * 0.9;
       const dir = -Math.sin(a) >= 0 ? 1 : -1;
       const depth = Math.sin(a);
       ctx.globalAlpha = depth > 0.1 ? 0.92 : 0.55;
@@ -11122,7 +12002,7 @@
     ctx.globalAlpha = 1;
     for (let i = 0; i < 3; i++) {
       const a = t * 0.6 + i * 2.3;
-      const rx = 400 + Math.cos(a) * 30, ry = 241 + Math.sin(a) * 6;
+      const rx = W.cx + Math.cos(a) * 30 * kx, ry = W.cy - 1 + Math.sin(a) * 6 * ky;
       const k = (t * 0.5 + i * 0.37) % 1;
       ctx.globalAlpha = (1 - k) * 0.55;
       ctx.strokeStyle = "#c4ebf4";
@@ -11183,36 +12063,38 @@
   }
   function drawMeadow() {
     if (!meadowBgImg) return;
+    const life = ensureMeadowLife();
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(meadowBgImg, 0, 0, CW, CH);
+    drawSceneClouds("meadow");
     drawMeadowWater();
     drawMeadowFish();
-    // Frösche: zwei sitzen am Beckenrand, einer hüpft um den Steinkreis
-    const t = elapsed;
-    drawMeadowFrog(367, 240, 0, false, 1, Math.pow(Math.max(0, Math.sin(t * 1.7)), 8));
-    drawMeadowFrog(440, 256, 0, false, -1, Math.pow(Math.max(0, Math.sin(t * 1.3 + 2.2)), 8));
-    const cycle = 3.2, hopT = 0.85;
-    const spots = [[330, 272], [350, 270], [338, 262]];
-    const p = t % cycle;
-    const idx = Math.floor(t / cycle) % spots.length;
-    const next = (idx + 1) % spots.length;
-    let fx = spots[idx][0], fy = spots[idx][1], air = false, sq = 0;
-    if (p > cycle - hopT) {
-      const k = (p - (cycle - hopT)) / hopT;
-      fx = spots[idx][0] + (spots[next][0] - spots[idx][0]) * k;
-      fy = spots[idx][1] + (spots[next][1] - spots[idx][1]) * k - Math.sin(k * Math.PI) * 15;
-      air = true;
-    } else if (p < 0.16) {
-      sq = 1 - p / 0.16;
-    }
-    drawMeadowFrog(fx, fy, sq, air, spots[next][0] >= spots[idx][0] ? 1 : -1, 0);
+    // Runde 45: Eichhörnchen an den Bäumen, Frösche am Brunnen (Sprung aus dem Wasser, Flucht bei Klick)
+    for (const s of life.squirrels) drawSceneSquirrel(s);
+    drawMeadowSplashes(life);
+    for (const f of life.frogs) drawFrog(f);
+    drawLeaves(life);
+    for (const b of life.birds) drawSceneBird(b);
     drawMeadowButterflies();
+    drawMeadowSignTip();
+    drawAngelnTip();
   }
   function updateMeadow(dt) {
     meadowClock += Math.max(0, Number(dt) || 0);
     if (meadowHintT > 0) {
       meadowHintT = Math.max(0, meadowHintT - dt);
       if (meadowHintT <= 0) { meadowHint = ""; updateMeadowUi(); }
+    }
+    const life = ensureMeadowLife();
+    updateClouds(life.clouds, dt);
+    for (const f of life.frogs) updateFrog(life, f, dt);
+    for (const s of life.squirrels) updateSceneSquirrel(s, dt);
+    for (const b of life.birds) updateBird(b, dt, life.birdBounds);
+    updateLeaves(life, dt);
+    for (let i = life.splashes.length - 1; i >= 0; i--) {
+      const sp = life.splashes[i];
+      sp.t += dt;
+      if (sp.t >= sp.life) life.splashes.splice(i, 1);
     }
   }
 
@@ -11260,9 +12142,13 @@
 
   function drawWild() {
     if (!wildBgImg) return;
+    const life = ensureWildLife();
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(wildBgImg, 0, 0, CW, CH);
+    drawSceneClouds("wild");
+    for (const s of life.squirrels) drawSceneSquirrel(s);
     drawWildFire();
+    for (const b of life.birds) drawSceneBird(b);
     const pick = runEnsurePick();
     if (pick && manifest) {
       const meta = metaOf(pick);
@@ -14031,6 +14917,16 @@
     if (ev.pointerType === "mouse" && ev.button !== 0) return;
     // Runde 22: In der Layout-Werkstatt gehen Klicks an den Editor (Objekte ziehen, Stadt schieben, setzen)
     if (layoutEdit.open && editorPointerDown(ev)) return;
+    if (sceneMode === "meadow") {
+      // Runde 45: Klick auf einen Frosch erschreckt ihn – er flüchtet mit einem Satz zurück in den Brunnen
+      const fpt = scenePoint(ev);
+      const fi = frogHitTest(fpt);
+      if (fi >= 0 && scareMeadowFrog(fi)) {
+        ev.preventDefault();
+        redrawNow();
+      }
+      return;
+    }
     if (sceneMode !== "farm") return;
     if (dragGesture) return;
     const pt = scenePoint(ev);
@@ -14326,8 +15222,21 @@
       return;
     }
     editorHover = null;
+    if (sceneMode === "meadow") {
+      // Runde 45: Zeiger über Frosch oder Angel-Schild → Handzeiger + Plakette
+      clearHoverAll();
+      const mpt = scenePoint(ev);
+      const fi = frogHitTest(mpt);
+      const ah = fi < 0 && angelnHitTest(mpt);
+      frogHoverIdx = fi;
+      angelnHovered = ah;
+      canvas.style.cursor = fi >= 0 || ah ? "pointer" : "default";
+      return;
+    }
     if (sceneMode !== "farm") {
       clearHoverAll();
+      frogHoverIdx = -1;
+      angelnHovered = false;
       canvas.style.cursor = "default";
       return;
     }
@@ -14338,6 +15247,8 @@
     if (layoutEdit.open) { layoutEdit.cursor = null; editorHover = null; if (!dragGesture) redrawNow(); }
     if (dragGesture) return;
     clearHoverAll();
+    frogHoverIdx = -1;
+    angelnHovered = false;
     canvas.style.cursor = "default";
   });
 
@@ -15259,11 +16170,11 @@
     const fish = meadowFishVisible();
     if (meadowFishEl) meadowFishEl.textContent = fish ? "4 Fische" : "still";
     if (meadowFishNoteEl) meadowFishNoteEl.textContent = fish
-      ? "Fische schwimmen im Brunnen! Der Bach bringt immer wieder neue – Angeln ist hier später geplant."
-      : "Nach einer Weile zeigen sich Fische im Brunnen – Angeln ist hier später geplant.";
+      ? "Fische schwimmen im Brunnen! Der Bach bringt immer wieder neue – Angeln ist im Bau (Under Construction)."
+      : "Nach einer Weile zeigen sich Fische im Brunnen – Angeln ist im Bau (Under Construction).";
     if (meadowTipEl) {
       meadowTipEl.textContent = meadowHint || (fish
-        ? "Fische zeigen sich im Brunnen! Geangelt wird hier später."
+        ? "Fische zeigen sich im Brunnen! Geangelt wird hier, sobald das Schild weg ist."
         : "Ein stiller Ort zum Durchatmen. Nach etwa " + MEADOW_FISH_DELAY + " Sekunden zeigen sich Fische im Brunnen.");
     }
     if (meadowNorthBtn) meadowNorthBtn.classList.add("is-locked");
@@ -15294,6 +16205,7 @@
     syncMusicArea();
     hoveredId = null; hoveredHare = null; shedHovered = false; houseHovered = false;
     gateHovered = false; cityGateHovered = false; wildGateHovered = false;
+    meadowSignHover = null; angelnHovered = false; frogHoverIdx = -1;
     dragGesture = null;
     canvas.style.cursor = "default";
     if (areaUi) areaUi.hidden = true;
@@ -15301,7 +16213,7 @@
     if (travelEl) travelEl.hidden = true;
     if (wildUi) wildUi.hidden = mode !== "wild";
     if (meadowUi) meadowUi.hidden = mode !== "meadow";
-    if (hubTitle) hubTitle.textContent = mode === "wild" ? "Wildfahrtlichtung – Lager am Waldrand" : "Brunnenwiese – die Y-Kreuzung";
+    if (hubTitle) hubTitle.textContent = mode === "wild" ? "Wildfahrtlichtung – Lager am Waldrand" : "Brunnenwiese – am Brunnen";
     updatePurse(false);
     if (mode === "wild") updateWildUi(); else updateMeadowUi();
     syncBodyLock();
@@ -15317,6 +16229,7 @@
   function leaveMeadow() {
     if (sceneMode !== "meadow") return false;
     meadowHint = ""; meadowHintT = 0;
+    meadowSignHover = null; angelnHovered = false; frogHoverIdx = -1;
     sceneMode = "farm";
     hoveredId = null; hoveredHare = null; shedHovered = false; houseHovered = false;
     gateHovered = false; cityGateHovered = false; wildGateHovered = false; dragGesture = null;
@@ -15336,6 +16249,20 @@
   if (meadowEastBtn) meadowEastBtn.addEventListener("click", () => enterWild());
   if (meadowNorthBtn) meadowNorthBtn.addEventListener("click", meadowFutureHint);
   if (meadowSouthBtn) meadowSouthBtn.addEventListener("click", meadowFutureHint);
+  // Runde 45: Wegweiser-Texte nur bei Hover/Fokus/Tippen anzeigen (kein Dauertext)
+  function bindMeadowSignHover(btn, dir) {
+    if (!btn) return;
+    const on = () => { meadowSignHover = dir; angelnHovered = false; frogHoverIdx = -1; if (sceneMode === "meadow") redrawNow(); };
+    const off = () => { if (meadowSignHover === dir) { meadowSignHover = null; if (sceneMode === "meadow") redrawNow(); } };
+    btn.addEventListener("pointerenter", on);
+    btn.addEventListener("pointerleave", off);
+    btn.addEventListener("focus", on);
+    btn.addEventListener("blur", off);
+  }
+  bindMeadowSignHover(meadowWestBtn, "west");
+  bindMeadowSignHover(meadowEastBtn, "east");
+  bindMeadowSignHover(meadowNorthBtn, "north");
+  bindMeadowSignHover(meadowSouthBtn, "south");
 
   function meadowSnapshot() {
     return {
@@ -17118,6 +18045,8 @@
       incubatorGlassImg = data.scene.incubator && data.scene.incubator.glassSrc ? await loadImage(BASE + data.scene.incubator.glassSrc).catch(() => null) : null;
       // Runde 44: Ressourcen-Gruppen (Bäume/Steine/Erz) und Kleintiere der Rohstoffgebiete
       await loadOutsideAssets(out);
+      // Runde 45: Steintafeln der Farm-Ausgänge + Metadaten für Brunnenwiese/Wildfahrtlichtung
+      await loadRound45Assets();
       bg = bgImg;
       front = frontImg;
       shadowImg = shadowSprite;
@@ -17919,6 +18848,73 @@
           drawScene();
           redrawNow();
           return meadowSnapshot();
+        },
+        // Runde 45: Steintafeln, Frösche, Wolken, Eichhörnchen, Vögel, Blätter, Wegweiser-Plaketten
+        exitTablet: exitTabletSnapshot,
+        frogs() {
+          const life = ensureMeadowLife();
+          return life.frogs.map((f) => ({
+            i: f.i, state: f.state, visible: !!f.visible, x: +f.x.toFixed(1), y: +f.y.toFixed(1),
+            spot: f.spot, facing: f.facing, air: !!f.air,
+            timer: +(f.state === "hidden" ? Math.max(0, f.hiddenT - f.t) : f.state === "sit" ? Math.max(0, f.sitT) : f.t).toFixed(2),
+          }));
+        },
+        scareFrog(i) {
+          const ok = scareMeadowFrog(Number(i));
+          if (sceneMode === "meadow") drawScene();
+          return ok;
+        },
+        frogAt(x, y) { return frogHitTest({ x: Number(x), y: Number(y) }); },
+        meadowClouds() {
+          const life = ensureMeadowLife();
+          return life.clouds.map((c) => ({ x: +c.x.toFixed(1), y: c.y, w: c.w, speed: c.speed }));
+        },
+        wildClouds() {
+          const life = ensureWildLife();
+          return life.clouds.map((c) => ({ x: +c.x.toFixed(1), y: c.y, w: c.w, speed: c.speed }));
+        },
+        meadowFauna() {
+          const life = ensureMeadowLife();
+          return {
+            metaLoaded: !!(meadowMetaRaw && wildMetaRaw), metaMeadow: !!meadowMetaRaw, metaWild: !!wildMetaRaw,
+            squirrels: life.squirrels.map((s) => ({
+              i: s.i, state: s.state,
+              x: +((s.state === "sitGround" || s.state === "hop") ? s.gx : s.tree.x).toFixed(1),
+              y: +((s.state === "sitGround" || s.state === "hop") ? s.tree.baseY : s.tree.baseY - s.h).toFixed(1),
+              h: +s.h.toFixed(1),
+            })),
+            birds: life.birds.map((b) => ({ i: b.i, state: b.state, x: +b.x.toFixed(1), y: +b.y.toFixed(1) })),
+          };
+        },
+        wildFauna() {
+          const life = ensureWildLife();
+          return {
+            squirrels: life.squirrels.map((s) => ({
+              i: s.i, state: s.state,
+              x: +((s.state === "sitGround" || s.state === "hop") ? s.gx : s.tree.x).toFixed(1),
+              y: +((s.state === "sitGround" || s.state === "hop") ? s.tree.baseY : s.tree.baseY - s.h).toFixed(1),
+              h: +s.h.toFixed(1),
+            })),
+            birds: life.birds.map((b) => ({ i: b.i, state: b.state, x: +b.x.toFixed(1), y: +b.y.toFixed(1) })),
+          };
+        },
+        leaves() {
+          const life = ensureMeadowLife();
+          return life.leaves.map((l) => ({ x: +l.x.toFixed(1), y: +l.y.toFixed(1), t: +l.t.toFixed(2), landed: !!l.landed }));
+        },
+        splashes() { return ensureMeadowLife().splashes.map((s) => ({ x: +s.x.toFixed(1), y: +s.y.toFixed(1), t: +s.t.toFixed(2), big: !!s.big })); },
+        meadowHoverSign() { return meadowHoverSignSnapshot(); },
+        setMeadowSignHover(dir) {
+          meadowSignHover = dir === "west" || dir === "east" || dir === "north" || dir === "south" ? dir : null;
+          if (sceneMode === "meadow") { drawScene(); redrawNow(); }
+          return meadowHoverSignSnapshot();
+        },
+        angelnHover() { return !!angelnHovered; },
+        setAngelnHover(on) { angelnHovered = !!on; if (sceneMode === "meadow") { drawScene(); redrawNow(); } return angelnHovered; },
+        angelnTip() { return angelnTipInfo(); },
+        meadowMeta() {
+          const m = ensureMeadowLife().meta;
+          return { stream: m.stream, spring: m.spring, inflow: m.inflow, water: m.water, posts: m.posts, leaf: m.leaf, angelnSign: m.angelnSign, clouds: m.clouds, metaMeadow: !!meadowMetaRaw, metaWild: !!wildMetaRaw };
         },
         goWild() {
           enterWild();

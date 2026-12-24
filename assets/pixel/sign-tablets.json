@@ -1,0 +1,32 @@
+{
+  "city": {
+    "src": "sign-tablet-city.png",
+    "w": 120,
+    "h": 51,
+    "plateW": 114,
+    "plateH": 44,
+    "pad": 5,
+    "offsetX": 1,
+    "offsetY": 3
+  },
+  "wild": {
+    "src": "sign-tablet-wild.png",
+    "w": 142,
+    "h": 51,
+    "plateW": 136,
+    "plateH": 44,
+    "pad": 5,
+    "offsetX": 1,
+    "offsetY": 3
+  },
+  "mine": {
+    "src": "sign-tablet-mine.png",
+    "w": 168,
+    "h": 53,
+    "plateW": 162,
+    "plateH": 46,
+    "pad": 5,
+    "offsetX": 1,
+    "offsetY": 3
+  }
+}
